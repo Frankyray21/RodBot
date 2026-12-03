@@ -202,6 +202,7 @@ const USURE_PROFIL = {
 const USURE_PARS = /* glsl */`
 varying vec3 vMonde;
 uniform float uSale;
+uniform vec3 uMatO, uMatU;
 float usH( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
 float usN( vec3 x ) {
   vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
@@ -225,6 +226,13 @@ const USURE_FRAG = /* glsl */`
   // peinture délavée (farineuse) et crasse en taches
   diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), 0.14 * min( uSale, 1.0 ) );
   diffuseColor.rgb *= mix( 1.0, crasse, min( uSale, 1.0 ) );
+  // graisse et huile du mât (glissières, chariot, tête, tables) : coulées le long du mât, brun-noir et luisantes
+  vec3 dM = vMonde - uMatO; float sM = dot( dM, uMatU ); vec3 lM = dM - sM * uMatU;
+  float zoneM = ( 1.0 - smoothstep( 0.8, 0.98, length( lM ) ) ) * step( -0.1, sM ) * ( 1.0 - step( 3.45, sM ) );
+  float coulee = usN( lM * 14.0 + uMatU * sM * 1.2 ) * 0.65 + usN( lM * 5.0 + 1.7 ) * 0.35;   // peu de variation le long du mât : la tête monte et descend sans que les coulées glissent
+  float gr = zoneM * smoothstep( 0.42, 0.62, coulee ) * min( uSale, 1.0 ) * 0.92;
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.18 + vec3( 0.022, 0.015, 0.008 ), gr );
+  roughnessFactor = mix( roughnessFactor, 0.28, gr );
   diffuseColor.rgb = mix( diffuseColor.rgb, cBoue, m );
   diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.09, 0.086, 0.08 ), d );
   roughnessFactor = mix( roughnessFactor, 1.0, max( m, d ) );
@@ -240,6 +248,7 @@ function salir(mat) {
   if (f <= 0) return;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uSale = { value: f };
+    sh.uniforms.uMatO = { value: F_O }; sh.uniforms.uMatU = { value: F_U };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMonde;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMonde = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + USURE_PARS)
