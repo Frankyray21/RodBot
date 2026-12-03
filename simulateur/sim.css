@@ -81,6 +81,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #mission.plie .m-plier i { transform: rotate(-90deg); margin-top: 0; }
 #m-temps { flex: 0 0 auto; color: var(--jaune); font-variant-numeric: tabular-nums; }
 #m-desc { margin: 2px 0 8px; }
+/* dépannage (scénario 9) : le symptôme, sur sa propre ligne */
+.m-symptome { display: block; margin-top: 4px; color: #ffd0a0; }
 #m-etapes { margin: 0; padding-left: 22px; }
 #m-etapes li { margin: 5px 0; color: var(--doux); }
 #m-etapes li.courant { color: #fff; font-weight: 600; }
@@ -148,6 +150,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .res.ko { background: #2c1311; }
 .res .score { font-size: 38px; font-weight: 800; }
 .res-ligne { margin: 6px 0; }
+/* dépannage : la cause et la page du guide */
+.res-bilan { margin: 6px 0 8px; padding: 8px 10px; border-left: 3px solid #6fb3ff; background: #142636; border-radius: 6px; }
 .raisons { margin: 4px 0 8px; padding-left: 0; list-style: none; }
 .raisons li { margin: 3px 0; color: #ffd0a0; }
 .a-refaire { margin: 2px 0 8px; padding-left: 22px; }
@@ -156,7 +160,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #aide-corps table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 #aide-corps td, #aide-corps th { border-bottom: 1px solid var(--bord); padding: 6px 4px; text-align: left; vertical-align: top; }
 #aide-corps p { margin: 10px 0 4px; font-size: 14px; }
-#aide-corps ul { margin: 2px 0 6px; padding-left: 22px; font-size: 14px; }
+#aide-corps ul, #aide-corps ol { margin: 2px 0 6px; padding-left: 22px; font-size: 14px; }
 
 /* panneau 24 V : l'IHM à gauche, les commandes à droite (l'une sous l'autre si la fenêtre est étroite) */
 .pn-corps { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 12px; align-items: start; }
@@ -323,6 +327,9 @@ progress { width: 240px; }
 .ec-haut { flex: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 8px; padding: 2px 6px; background: #183a5a; }
 .ec-haut b { color: #fff; letter-spacing: .01em; }
 .ec-haut .bat { color: #c4dcf3; }
+/* batterie faible (10.1) : en rouge, elle clignote sur l'écran de la télécommande */
+.ec-haut .bat.faible { color: #ff8a80; font-weight: 700; animation: clig 1s steps(2) infinite; }
+.hmi-bas .bat { font-weight: 700; } .hmi-bas .bat.faible { color: #ff8a80; }
 .ec-corps { flex: 1 1 auto; min-height: 0; padding: 3px 6px; display: flex; flex-direction: column; gap: 2px; }
 .ec-pts { flex: 0 0 auto; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; }
 .ec-pts li { padding: 0 3px; border-radius: 2px; }

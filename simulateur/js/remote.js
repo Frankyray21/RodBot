@@ -142,6 +142,8 @@ export function initTelecommande() {
   champignon(document.getElementById('b-au'), au);
   appui(document.getElementById('b-cle'), () => { R.cle = !R.cle; evt({ t: 'cle' }); });
   appui(document.getElementById('b-incliner'), () => { R.incline = !R.incline; evt({ t: 'incline' }); });
+  // batterie de rechange, prise au chargeur du coffret (10.1, 10.2)
+  appui(document.getElementById('b-batterie'), () => evt({ t: 'batterie' }));
   // tiroir « Télécommande » (petit écran) : un geste l'ouvre, un geste le referme
   const tele = document.getElementById('tele'), tiroir = document.getElementById('b-tiroir');
   appui(tiroir, () => { const o = !tele.classList.contains('ouvert'); tele.classList.toggle('ouvert', o); tiroir.setAttribute('aria-expanded', String(o)); });

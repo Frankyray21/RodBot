@@ -66,6 +66,20 @@ test('chaque message, aide, étape et faute écrite dans le code existe', () => 
   }
 });
 
+test('chaque panne du dépannage a son symptôme, sa cause et sa page du guide (section 12)', () => {
+  const cles = new Set(Object.keys(textes()));
+  const bloc = lire('simulateur/js/scenarios.js').match(/export const PANNES = \{([\s\S]*?)\n\};/)[1];
+  const pannes = [...bloc.matchAll(/^\s+([a-z_]+): \{ sy: '([a-z_]+)', p: \[(\d+), (\d+)\]/gm)];
+  assert.ok(pannes.length >= 9, 'pannes : ' + pannes.length);
+  for (const [, id, sy, fr, en] of pannes) {
+    assert.ok(cles.has(sy), id + ' : ' + sy);
+    assert.ok(cles.has('pn_' + id), 'pn_' + id);
+    // guide de dépannage : pages 67 et 68 du manuel français, 63 et 64 du manuel anglais
+    assert.ok([67, 68].includes(+fr) && [63, 64].includes(+en), id + ' : pages ' + fr + ', ' + en);
+  }
+  for (const k of cles) if (k.startsWith('pn_') && k !== 'pn_page') assert.ok(pannes.some(p => 'pn_' + p[1] === k), 'cause sans panne : ' + k);
+});
+
 test('chaque état de la foreuse a son pas, au forage comme à la remontée', () => {
   const src = lire('simulateur/js/env.js');
   const pas = new Set([...src.matchAll(/case '([a-z_]+)'/g)].map(m => m[1]));

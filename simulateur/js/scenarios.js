@@ -10,6 +10,8 @@ export const GRAVITE = {
   f_chute: ['critique', 30], f_personne: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30],
   f_services: ['majeure', 15], f_foreuse: ['majeure', 10], f_machine: ['majeure', 10], f_sol: ['majeure', 10], f_mur: ['majeure', 10], f_toit: ['majeure', 10],
   f_pose: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
+  // batterie de la télécommande (10.1) : le RodBot et la foreuse s'arrêtent
+  f_batt_au: ['majeure', 10], f_batt_vide: ['majeure', 10], f_batt_ordre: ['majeure', 10],
 };
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
@@ -71,6 +73,34 @@ const plusRienARemonter = c => c.foreuse.tigesTrou() === 0 && !c.foreuse.tige;
 const MARGE_SUP = 0.05, MARGE_INF = 0.03, MIN_INF = 0.12, MARGE_TOIT = 0.20;
 const SOUS_CONDUITES = Math.min(...SERVICES.map(s => Math.min(s.a.y, s.b.y) - s.r)) - MARGE_TOIT;
 const CENTRE_TIGE = 0.05;   // FOREUSE et PLATEAU 2 se règlent avec une tige tenue à 5 cm au plus de son centre
+
+// Guide de dépannage du manuel (section 12). Chaque panne : le symptôme montré au départ (sy), la page du guide
+// [manuel FR, manuel EN], l'état que la vraie cause aurait laissé (poser) et la cause corrigée (ok).
+const arretUrgence = s => { s.securite = false; s.arret = 'AU'; s.foreuseArretee = true; };   // le RodBot et la foreuse arrêtés (2.4)
+const teleEteinte = s => { s.teleOn = false; s.appaire = false; };
+export const PANNES = {
+  // le panneau est passé À DISTANCE télécommande éteinte : arrêt d'urgence (p. 67)
+  radio: { sy: 'sy_eteint', p: [67, 63], poser: c => { teleEteinte(c.sys); arretUrgence(c.sys); }, ok: c => c.sys.teleOn && c.sys.appaire },
+  au_chassis: { sy: 'sy_eteint', p: [67, 63], poser: c => { c.sys.auChassis = true; arretUrgence(c.sys); }, ok: c => !c.sys.auChassis },
+  au_leviers: { sy: 'sy_eteint', p: [67, 63], poser: c => { c.sys.auLeviers = true; arretUrgence(c.sys); }, ok: c => !c.sys.auLeviers },
+  au_tele: { sy: 'sy_arret', p: [67, 63], poser: c => { R.au = true; teleEteinte(c.sys); arretUrgence(c.sys); }, ok: () => !R.au },
+  // l'interrupteur d'inclinaison arrête le RodBot au pas suivant (controle.js)
+  incline: { sy: 'sy_arret', p: [67, 63], poser: () => { R.incline = true; }, ok: () => !R.incline },
+  batterie: { sy: 'sy_tele', p: [67, 63], poser: c => { c.sys.batterie = 0; c.sys.battAverti = true; teleEteinte(c.sys); arretUrgence(c.sys); }, ok: c => c.sys.batterie > 0.5 },
+  cle: { sy: 'sy_tele', p: [67, 63], poser: c => { R.cle = false; teleEteinte(c.sys); arretUrgence(c.sys); }, ok: () => R.cle },
+  securite: { sy: 'sy_commande', p: [68, 63], poser: c => { c.sys.securite = false; }, ok: c => c.sys.securite },
+  tortue: { sy: 'sy_lent', p: [68, 64], poser: () => { R.vitesse = 'bas'; }, ok: () => R.vitesse === 'haut' },
+};
+// Une cause au hasard, jamais deux fois de suite la même. Essais : SIM.panne('cle') impose la prochaine.
+let dernierePanne = null;
+function choisirPanne(c) {
+  let id = PANNES[c.panneVoulue] ? c.panneVoulue : null;
+  c.panneVoulue = null;
+  if (!id) { const ids = Object.keys(PANNES).filter(x => x !== dernierePanne); id = ids[Math.floor(Math.random() * ids.length)]; }
+  return (dernierePanne = id);
+}
+const panne = c => PANNES[c.f.panne] || null;
+const auTravail = c => c.sys.actif && (c.sys.mode === 'DIRECT' || c.sys.mode === 'LINEAIRE');
 
 export const SCENARIOS = [
   { id: 'libre', titre: 's_libre', desc: 's_libre_d', libre: true, init: c => { c.sys.pretDirect(); } },
@@ -139,6 +169,36 @@ export const SCENARIOS = [
       { k: 'st_r_2', ok: c => (c.f.rRangees || 0) >= 2 || ((c.f.rRangees || 0) >= 1 && plusRienARemonter(c) && !tigeRemontee(c)) },
     ],
   },
+  {
+    // Changer la batterie de la télécommande pendant le travail (10.1) : la foreuse ne doit pas s'arrêter.
+    // Au départ, la batterie est faible (8 %) : l'écran de la télécommande avertit.
+    id: 's8', titre: 's8', desc: 's8_d',
+    init: c => { c.sys.pretDirect(); c.sys.batterie = 0.08; c.sys.battAverti = false; },
+    // éteindre la télécommande (arrêt d'urgence ou clé) avant de passer en LOCAL : arrêt d'urgence du RodBot et de la foreuse
+    surAU: source => source === 'tele' || source === 'cle' ? 'f_batt_ordre' : null,
+    etapes: [
+      { k: 'st_b_local', ok: c => !c.sys.distance },
+      { k: 'st_b_eteindre', ok: c => !c.sys.teleOn && !c.sys.distance },
+      { k: 'st_b_changer', ok: c => !!c.f.battNeuve },
+      { k: 'st_b_allumer', ok: c => c.sys.teleOn && c.sys.appaire },
+      // l'icône de liaison radio est en bas de l'écran du panneau (IHM) : le voyant Radio de la fenêtre du panneau
+      { k: 'st_b_liaison', ok: c => !!c.f.battNeuve && c.sys.teleOn && c.sys.appaire && !!c.panneauOuvert && c.panneauOuvert() },
+      { k: 'st_b_distance', ok: c => c.sys.distance && c.sys.actif },
+    ],
+  },
+  {
+    // Dépannage (section 12) : une cause tirée du guide. Le symptôme est donné au départ ; la cause et la page, au résultat.
+    id: 's9', titre: 's9', desc: 's9_d',
+    init: c => { c.sys.pretDirect(); R.vitesse = 'haut'; c.f.panne = choisirPanne(c); PANNES[c.f.panne].poser(c); },
+    avis: c => panne(c) && panne(c).sy,
+    symptome: c => panne(c) && panne(c).sy,
+    bilan: c => panne(c) && { cause: c.f.panne, p: panne(c).p },   // texte : pn_<cause> (i18n.js)
+    etapes: [
+      { k: 'st_d_cause', ok: c => !!panne(c) && panne(c).ok(c) },
+      { k: 'st_d_marche', ok: auTravail },
+      { k: 'st_d_bouger', ok: c => auTravail(c) && c.rb.enMouvement },
+    ],
+  },
 ];
 
 export class Evaluation {
@@ -153,6 +213,8 @@ export class Evaluation {
       .map(e => e.kPoste && this.ctx.f.versPoste ? { ...e, k: e.kPoste } : e);
     this.tHorsMode = -9;
     this.etat = this.etapes.map(() => false);
+    // dépannage : le symptôme est écrit sous la consigne (clé de texte, traduite à l'affichage)
+    this.symptome = sc.symptome && !sc.libre ? sc.symptome(this.ctx) : null;
     this.ui.mission(sc, this);
     // rien à livrer ou à remonter : on le dit tout de suite (scénario 7 pour remonter les tiges)
     const avis = sc.avis && !sc.libre ? sc.avis(this.ctx) : null;
@@ -179,6 +241,10 @@ export class Evaluation {
     if (nom === 'offerte') f.offerte = true;
     if (nom === 'liberee') f.rLiberees = (f.rLiberees || 0) + 1;
     if (nom === 'rangee' && d && d.remontee) f.rRangees = (f.rRangees || 0) + 1;
+    // batterie de la télécommande remplacée (scénario 8)
+    if (nom === 'batterie') f.battNeuve = true;
+    // arrêt d'urgence qui est une faute dans ce scénario (scénario 8 : télécommande éteinte en À DISTANCE)
+    if (nom === 'au' && this.sc.surAU && !this.sc.libre) { const k = this.sc.surAU(d); if (k) this.faute(k); }
     if (nom === 'inclin') f.inclin = true;
     if (nom === 'inclin_fin' && f.inclin) f.inclinFin = true;
     if (nom === 'config') f.config = true;
@@ -290,8 +356,10 @@ export class Evaluation {
     const critique = this.fautes.some(f => f.grav === 'critique');
     // étapes non faites (numéro et texte) : l'écran de résultat les liste sous « À refaire »
     const manque = this.etapes.map((e, i) => ({ i, k: e.k })).filter(m => !this.etat[m.i]);
+    // dépannage : la cause et la page du guide, montrées au résultat
+    const bilan = this.sc && this.sc.bilan ? this.sc.bilan(this.ctx) || null : null;
     // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique
-    return { score, faites, n, critique, manque, reussi: score >= 70 && !critique && faites === n, temps: (performance.now() - this.debut) / 1000 };
+    return { score, faites, n, critique, manque, bilan, reussi: score >= 70 && !critique && faites === n, temps: (performance.now() - this.debut) / 1000 };
   }
   terminer() {
     if (this.fini || !this.sc) return; this.fini = true;

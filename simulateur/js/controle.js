@@ -9,6 +9,10 @@ const D2R = Math.PI / 180;
 export const LISTE_POINTS = ['PLATEAU1', 'PLATEAU2', 'ATTENTE', 'FOREUSE', 'POINT1', 'POINT2', 'LIMSUP', 'LIMINF'];
 export const STAB_SOL = 0.98;   // vérin sorti au delà de cette course : le stabilisateur porte au sol
 export const HMI_DEMARRAGE = 30;   // s : « Attendez que l'écran de l'IHM s'allume (environ 30 secondes) » (11.2)
+// Batterie de la télécommande (10.1) : son niveau s'affiche sur l'écran de la télécommande et en bas de l'IHM.
+// Le manuel ne donne pas l'autonomie : 10 h de marche supposées. Sous 10 %, l'écran avertit. À plat, la télécommande
+// s'éteint ; en À DISTANCE, la machine le traite comme un arrêt d'urgence (10.1).
+export const AUTONOMIE_BATT = 10 * 3600, BATT_FAIBLE = 0.10;
 const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
 const CENTRE_TIGE = 0.05;                 // le planificateur suppose une tige tenue à 5 cm au plus de son centre (11.6.4.3)
 // Pas de vérification d'un trajet, par articulation : aucun obstacle ne passe entre deux poses vérifiées
@@ -43,7 +47,7 @@ export class Systeme {
     this.tOuvre = 0; this.tContact = -9;
     this.gyro = false; this.klaxonPrec = null; this.ptsPrec = null; this.enrPrec = null;
     this.fautePince = 0; this.dejaDeplace = false; this.foreuseArretee = false;
-    this.batterie = 0.86;
+    this.batterie = 0.86; this.battAverti = false;
   }
   toast(k, suffixe = '') { this.bus.toast(t(k) + suffixe); }
 
@@ -67,6 +71,8 @@ export class Systeme {
     this.traj = null; this.attendNeutre = false; this.tOuvre = 0; this.refusStabs = false;
     this.foreuseArretee = false; this.auPanneau = false; this.auChassis = false; this.auLeviers = false;
     R.cle = true; R.incline = false;
+    // une batterie faible est remplacée par celle du chargeur, dans le coffret de la télécommande (10.2)
+    if (this.batterie < BATT_FAIBLE) { this.batterie = 1; this.battAverti = false; }
   }
   // Fin du réglage des points : le curseur de PTS AUTO revient sur la destination active, côté bac
   finReglage() { this.config = false; this.sel = Math.max(0, LISTE_POINTS.indexOf(this.destBac)); }
@@ -89,7 +95,7 @@ export class Systeme {
     // En LOCAL, l'arrêt d'urgence de la télécommande éteint seulement la télécommande (6, 6.3, 10.1)
     if (source === 'tele' && !this.distance) { this.teleOn = false; this.appaire = false; this.toast('t_au_local'); return; }
     this.securite = false; this.traj = null;
-    if (source === 'tele' || source === 'cle') { this.teleOn = false; this.appaire = false; }
+    if (source === 'tele' || source === 'cle' || source === 'batterie') { this.teleOn = false; this.appaire = false; }
     if (this.arret !== 'PROTECTION') this.arret = 'AU';
     this.foreuseArretee = true; this.toast(message);
     this.bus.evt('au', source);
@@ -99,6 +105,7 @@ export class Systeme {
     for (const e of R.evts.splice(0)) {
       switch (e.t) {
         case 'commencer':
+          if (this.batterie <= 0) { this.toast('t_batt_morte'); break; }
           if (!R.cle) { this.toast('t_cle'); break; }
           if (R.au) { this.toast('t_au_tire'); break; }
           if (R.incline) { this.toast('t_inclin_on'); break; }   // p. 67 : inclinée, la télécommande ne s'active pas
@@ -114,6 +121,7 @@ export class Systeme {
             else { this.teleOn = false; this.appaire = false; this.toast('t_cle_local'); }
           }
           break;
+        case 'batterie': this.changerBatterie(); break;
         // l'inclinaison est un état, lu à chaque image dans pas()
         case 'gyro': if (this.hmiPret && this.radioOk) this.gyro = !this.gyro; break;
         case 'manette': this.toast('t_manette_ok'); break;
@@ -130,6 +138,26 @@ export class Systeme {
     if (this.config) { this.finReglage(); this.toast('t_config_fin'); }
     this.mode = m; this.traj = null; this.bus.evt('mode', m);
     if (m === 'VEILLE') this.toast('t_veille');
+  }
+
+  // Changer la batterie de la télécommande (10.1). La bonne façon : panneau en LOCAL, télécommande éteinte (son arrêt
+  // d'urgence), batterie chargée, télécommande rallumée, liaison radio vérifiée à l'IHM, retour À DISTANCE et réarmement.
+  // La batterie retirée va au chargeur du coffret (10.2).
+  changerBatterie() {
+    const allumee = this.teleOn, distance = this.distance;
+    if (allumee) {
+      // télécommande allumée : retirer la batterie coupe la radio. En À DISTANCE, c'est un arrêt d'urgence (10.1).
+      if (distance) { this.arretUrgence('batterie', 't_batt_retiree'); this.bus.faute('f_batt_au'); }
+      else { this.teleOn = false; this.appaire = false; }
+    }
+    this.batterie = 1; this.battAverti = false;
+    this.toast('t_batt_neuve');
+    this.bus.evt('batterie', { allumee, distance });
+  }
+  // Batterie à plat : la télécommande s'éteint. En À DISTANCE, la machine le traite comme un arrêt d'urgence (10.1).
+  battVide() {
+    if (this.distance) { this.arretUrgence('batterie', 't_batt_vide'); this.bus.faute('f_batt_vide'); }
+    else { this.teleOn = false; this.appaire = false; this.toast('t_batt_vide_local'); }
   }
 
   // Panneau 24 V
@@ -183,6 +211,12 @@ export class Systeme {
   pas(dt, levierCmd) {
     this.temps += dt;
     if (!this.hmiPret) { this.tHmi += dt; if (this.tHmi >= HMI_DEMARRAGE) this.hmiPret = true; }
+    // batterie de la télécommande (10.1) : elle se vide quand la télécommande est allumée ; un avertissement sous 10 %
+    if (this.teleOn) {
+      this.batterie = Math.max(0, this.batterie - dt / AUTONOMIE_BATT);
+      if (this.batterie < BATT_FAIBLE && !this.battAverti) { this.battAverti = true; this.toast('t_batt_faible'); this.bus.evt('batt_faible'); }
+      if (this.batterie <= 0) this.battVide();
+    }
     // interrupteur d'inclinaison (6.5) : un état, lu à chaque image. Il ne remplace jamais un arrêt d'urgence ni un arrêt de protection.
     if (R.incline && this.radioOk && this.securite && !this.arret && !this.auActif) { this.arret = 'INCLIN'; this.traj = null; this.bus.evt('inclin'); }
     this.evenements();
@@ -706,11 +740,16 @@ export class Systeme {
     const ligne = aide ? `<div class="ec-aide${this.foreuseArretee ? ' stop' : ''}">${aide}</div>`
       : `<div class="ec-j">J1 ${rb.j.slew.toFixed(0)}° · J2 ${rb.j.epaule.toFixed(0)}° · J3 ${(rb.j.tele * 39.37).toFixed(0)} ${t('pouces')} · J4 ${rb.j.poignet.toFixed(0)}° · J5 ${rb.j.rot.toFixed(0)}° · J6 ${rb.j.incl.toFixed(0)}°</div>`;
     // le témoin de marche, en bas à gauche de l'écran, est vert dès que la télécommande est allumée (6.2)
-    return `<div class="ec-haut"><span class="bat">▮▮▮▯ ${Math.round(this.batterie * 100)} %</span><b>${mode}</b><span>${R.vitesse === 'haut' ? '🐇' : '🐢'}</span></div>
+    return `<div class="ec-haut">${this.jaugeBatt()}<b>${mode}</b><span>${R.vitesse === 'haut' ? '🐇' : '🐢'}</span></div>
       <div class="ec-corps"><ul class="ec-pts">${pts}</ul>
       <div class="ec-etat"><span>${pince}</span><span>${t('aimant')}${dp} ${rb.aimantOn ? t('on') : t('off')}</span></div>
       ${ligne}</div>
       <div class="ec-bas ${etat}"><i></i>${alerte || 'OK'}</div>`;
+  }
+  // Niveau de la batterie (10.1) : 4 barres et le pourcentage ; en rouge sous 10 %
+  jaugeBatt() {
+    const n = Math.max(0, Math.min(4, Math.ceil(this.batterie * 4 - 1e-9)));
+    return `<span class="bat${this.batterie < BATT_FAIBLE ? ' faible' : ''}">${'▮'.repeat(n)}${'▯'.repeat(4 - n)} ${Math.round(this.batterie * 100)}${t('pc')}</span>`;
   }
   // Voyant ambre sur le RodBot (6.6) : allumé en À DISTANCE, éteint en LOCAL, clignote en TRAJECTOIRE ou en déplacement
   voyantAmbre() {
@@ -720,7 +759,8 @@ export class Systeme {
   }
   // IHM du panneau (11.2) : état du démarrage, puis VEILLE quand le système est prêt
   hmi() {
-    const radio = this.radioOk ? 'vert' : 'rouge';
+    // liaison radio (10.1, étape 5) : télécommande allumée et appairée, même panneau en LOCAL
+    const lien = this.teleOn && this.appaire, radio = lien ? 'vert' : 'rouge';
     let etat = 'vert', mode, consigne = '', defaut = true;
     if (!this.hmiPret) { etat = 'jaune'; mode = '…'; defaut = false; consigne = t('e_hmi').replace('{n}', Math.max(1, Math.ceil(HMI_DEMARRAGE - this.tHmi))); }
     else if (this.auActif) { etat = 'rouge'; mode = t('m_DEFAUT'); consigne = t('e_au') + '<br>👉 ' + t('t_au_tire'); }
@@ -741,6 +781,7 @@ export class Systeme {
       <div class="hmi-l"><span>${t('h_systeme')}</span><i class="pt ${etat}"></i></div>
       <div class="hmi-l"><span>${t('cmd_operateur')}</span><b>${this.distance ? t('distance') : 'LOCAL'}</b></div>
       ${consigne ? `<div class="hmi-alerte${defaut ? '' : ' info'}">${consigne}</div>` : ''}
-      ${this.foreuseArretee ? `<div class="hmi-alerte">🛑 ${t('e_foreuse')}</div>` : ''}`;
+      ${this.foreuseArretee ? `<div class="hmi-alerte">🛑 ${t('e_foreuse')}</div>` : ''}
+      ${lien ? `<div class="hmi-l hmi-bas"><span>${t('h_batterie')}</span>${this.jaugeBatt()}</div>` : ''}`;
   }
 }

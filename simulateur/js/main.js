@@ -53,7 +53,8 @@ const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const charge = url => new Promise((ok, ko) => loader.load(url, ok, undefined, ko));
 
 let rb, sys, evalu, travailleur = null, intrus = null;
-const ctx = { f: {}, foreuse };
+// panneauOuvert : la fenêtre du panneau 24 V (IHM, voyant Radio) est à l'écran (scénario 8, manuel 10.1 étape 5)
+const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden };
 const ui = {};
 const bus = {
   toast: (m, c) => ui.toast(m, c),
@@ -590,6 +591,8 @@ ui.mission = (sc, ev, garder) => {
   $('m-titre').textContent = t(sc.titre);
   // la consigne est hors de la liste ; chaque étape garde son numéro, même consigne repliée
   $('m-desc').textContent = t(sc.desc);
+  // dépannage : le symptôme, en gras sous la consigne
+  if (!sc.libre && ev.symptome) { const b = document.createElement('b'); b.className = 'm-symptome'; b.textContent = t(ev.symptome); $('m-desc').append(b); }
   $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li value="${i + 1}" data-i="${i}">${t(e.k)}</li>`).join('');
   $('m-act').innerHTML = sc.libre ? '' : `<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
@@ -614,6 +617,7 @@ ui.resultat = (sc, r, fautes) => {
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
     ${raisons.length ? `<ul class="raisons">${raisons.map(k => `<li>👉 ${t(k)}</li>`).join('')}</ul>` : ''}
+    ${r.bilan ? `<p class="res-bilan">ℹ️ ${t('pn_' + r.bilan.cause)} ${t('pn_page').replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
     <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites} / ${r.n} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
     ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}</li>`).join('')}</ol>` : ''}
     <p class="note">ℹ️ ${t('seuil')}</p>
@@ -684,6 +688,15 @@ function remplirAide() {
   <p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>
   <p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>
   <p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot of the rack.</p>
+  <p>👉 To change the remote battery (scenario 8, manual 10.1):</p>
+  <ol><li>24 V panel: switch to LOCAL.</li>
+  <li>Turn the remote off: press its e-stop.</li>
+  <li>Change the battery: 🔋 button under the remote.</li>
+  <li>Turn it back on: release the e-stop, then COMMENCER (Start) twice.</li>
+  <li>On the panel, the Radio light must be green.</li>
+  <li>Switch back to REMOTE, then press the safety reset.</li></ol>
+  <p>🛑 Battery removed with the remote on, in REMOTE: e-stop. The RodBot AND the drill stop.</p>
+  <p>👉 Troubleshooting (scenario 9): read the symptom. Look it up in the troubleshooting guide of the manual (section 12). Fix the cause, then get the RodBot working again.</p>
   <p>👉 PTS AUTO (path point switch), outside the PATH settings: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>` : `
   <p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>
   <table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
@@ -712,6 +725,15 @@ function remplirAide() {
   <p>👉 Prendre une tige : aimant SOUS TENSION, grappin ouvert. Tournez le grappin dans l’axe de la tige et posez-le dessus. Levez-la de 10 cm, puis fermez le grappin.</p>
   <p>👉 Donner la tige à la foreuse : présentez-la dans le mât de la foreuse, bout femelle en haut. Attendez que la tête de rotation la tienne. Ouvrez ensuite le grappin et coupez l’aimant.</p>
   <p>👉 Remonter une tige (scénario 7) : attendez que la tête la présente. Amenez le grappin ouvert autour de la tige, à son centre, puis fermez-le. Ne bougez plus : la tête lâche la tige. Rangez-la dans une place libre du bac.</p>
+  <p>👉 Changer la batterie de la télécommande (scénario 8, manuel 10.1) :</p>
+  <ol><li>Panneau 24 V : sélecteur sur LOCAL.</li>
+  <li>Éteignez la télécommande : appuyez sur son arrêt d’urgence.</li>
+  <li>Changez la batterie : bouton 🔋 sous la télécommande.</li>
+  <li>Rallumez-la : déverrouillez l’arrêt d’urgence, puis COMMENCER 2 fois.</li>
+  <li>Au panneau, le voyant Radio doit être vert.</li>
+  <li>Remettez le sélecteur sur À DISTANCE, puis faites le réarmement de sécurité.</li></ol>
+  <p>🛑 Batterie retirée télécommande allumée, en À DISTANCE : arrêt d’urgence. Le RodBot ET la foreuse s’arrêtent.</p>
+  <p>👉 Dépannage (scénario 9) : lisez le symptôme. Cherchez-le dans le guide de dépannage du manuel (section 12). Corrigez la cause, puis remettez le RodBot au travail.</p>
   <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`;
 }
 
@@ -730,7 +752,8 @@ function lancerScenario(sc) {
   env.zonePoste.visible = evalu.etapes.some(e => e.poste) || !!ctx.f.versPoste;
 }
 
-window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
+// panne : impose la cause du prochain scénario 9 (essais), ex. SIM.panne('cle')
+window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, panne: id => { ctx.panneVoulue = id; }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
 demarrer().catch(e => {
   console.error(e);
   const detail = (e && e.message) || String(e);
