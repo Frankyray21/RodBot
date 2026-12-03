@@ -257,12 +257,13 @@ export function creerSons(options = {}) {
     // réverbération de la galerie
     const conv = c.createConvolver(); conv.normalize = false; conv.buffer = T.galerie;
     const versGalerie = g(1); chaine(versGalerie, conv, mix);
-    // une source par endroit : atténuation avec la distance, gauche ou droite, part envoyée à la galerie
+    // une source par endroit : atténuation avec la distance, gauche ou droite, part envoyée à la galerie.
+    // sec : entrée sans galerie, pour un son tenu d'une seule note (la galerie le déporterait d'un côté).
     const bus = envoi => {
       const entree = g(1), dist = g(1), pan = c.createStereoPanner ? c.createStereoPanner() : null;
       chaine(entree, dist, pan || mix); if (pan) pan.connect(mix);
       chaine(entree, g(envoi), versGalerie);
-      return { entree, dist: P(dist.gain), pan: pan ? P(pan.pan) : null };
+      return { entree, sec: dist, dist: P(dist.gain), pan: pan ? P(pan.pan) : null };
     };
     const B = { machine: bus(0.22), pince: bus(0.28), foreuse: bus(0.4), groupe: bus(0.06) };   // groupe : son tenu et grave, peu de galerie (sa queue grave le déporterait d'un côté)
     if (options.isoler) for (const k in B) if (!options.isoler.includes(k)) B[k].entree.gain.value = 0;   // essais : une source seule
@@ -303,7 +304,7 @@ export function creerSons(options = {}) {
     // avertisseur sonore : avertisseur de la tour lumineuse TL50 (tonalité aiguë), ou klaxon de véhicule (option)
     const corne = options.klaxon === 'corne';
     const oK = osc(corne ? onde([1, 0.85, 0.9, 0.7, 0.75, 0.55, 0.5, 0.36, 0.3, 0.2, 0.14, 0.1], 7) : onde([1, 0.1, 0.035], 7), corne ? 420 : 2500), gK = g(0);
-    chaine(oK, bq('lowpass', corne ? 3800 : 5200), gK, B.machine.entree);
+    chaine(oK, bq('lowpass', corne ? 3800 : 5200), gK, B.machine.sec); chaine(gK, g(0.05), versGalerie);
 
     // foreuse : rotation de la tête, avance du chariot, forage dans le roc
     const oTete = osc(W_RONRON, 150), gTete = g(0); chaine(oTete, bq('lowpass', 850), gTete, B.foreuse.entree); flotte(oTete.detune, 12);
