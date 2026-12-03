@@ -27,9 +27,11 @@ const DEG = Math.PI / 180;
  * (flèche à l'horizontale, pince pendante, tige tenue en travers). Sources : pivotement 330° entre butées
  * (manuel opérateur 11.4.2) ; télescope 36 po (manuel de pièces) ; levage d'après un vérin de 8,5 po de course.
  * Poignet, rotation et inclinaison : estimations, à confirmer sur la machine. Le poignet monte assez pour tenir la tige
- * parallèle à un mât incliné à 62°, flèche à l'horizontale (manuel opérateur p. 59). */
+ * parallèle à un mât incliné à 62°, flèche à l'horizontale (manuel opérateur p. 59).
+ * Rotation : actionneur rotatif à butées mécaniques (manuel opérateur p. 31, J5). Un tour complet est supposé : il en faut plus
+ * de 220° pour prendre dans le même sens toutes les tiges du bac, et un plateau au sol peut être tourné autrement (11.6.4.1.1). */
 export const COURSES = {
-  turret: [-165, 165], arm: [-33, 71], tele: [0, 0.914], wrist: [-105, 75], tool: [-100, 100], tilt: [-20, 20],
+  turret: [-165, 165], arm: [-33, 71], tele: [0, 0.914], wrist: [-105, 75], tool: [-180, 180], tilt: [-20, 20],
   grip: [0, 100], jacks: [0, 100],
 };
 const isNode = (o) => o.userData && (o.userData.type === 'asm' || o.userData.type === 'part' || o.userData.type === 'seg');

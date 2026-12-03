@@ -3,13 +3,17 @@
 import * as THREE from 'three';
 import { R } from './remote.js';
 import { t } from './i18n.js';
-import { JOINTS, VITESSES, LIMITES, POSE_TRANSPORT } from './machine.js';
+import { JOINTS, VITESSES, LIMITES, POSE_TRANSPORT, BANDE_APPUI } from './machine.js';
 
 const D2R = Math.PI / 180;
 export const LISTE_POINTS = ['PLATEAU1', 'PLATEAU2', 'ATTENTE', 'FOREUSE', 'POINT1', 'POINT2', 'LIMSUP', 'LIMINF'];
 export const STAB_SOL = 0.98;   // vérin sorti au delà de cette course : le stabilisateur porte au sol
 const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
 const CENTRE_TIGE = 0.05;                 // le planificateur suppose une tige tenue à 5 cm au plus de son centre (11.6.4.3)
+// Pas de vérification d'un trajet, par articulation : aucun obstacle ne passe entre deux poses vérifiées
+const PAS_VERIF = { slew: 2, epaule: 1.5, tele: 0.03, poignet: 3, rot: 6, incl: 4 };
+const TOL_PLAN = 0.02;     // tolérance de mesure sur un plan limite
+const MARGE_PLAN = 0.10;   // le planificateur porte la tige à 10 cm au moins sous la LIMITE SUPÉRIEURE
 
 export class Systeme {
   constructor(rb, foreuse, bus) {
@@ -67,7 +71,7 @@ export class Systeme {
     // PLATEAU 1 : par défaut au dessus et au centre du bac (11.6.4.1.1), grappin pendant, tourné dans l'axe des tiges
     const c = new THREE.Vector3(CENTRE_BAC.x, CENTRE_BAC.y, 0); this.rb.racine.localToWorld(c);
     const p = this.rb.poseVers(c, 0, { rot: 90, incl: 0 });
-    if (p) this.points.PLATEAU1 = { j: p };
+    if (p) this.points.PLATEAU1 = { j: p, defaut: true };
   }
 
   // Arrêt d'urgence (2.4, 6.3) : le RodBot et la foreuse s'arrêtent. Source : tele, panneau, chassis, leviers, cle, radio.
@@ -297,6 +301,7 @@ export class Systeme {
         case 'saisie':
           this.toast(e.par === 'aimant' ? 't_saisie_aimant' : 't_saisie');
           if (Math.abs(e.decal) > CENTRE_TIGE) this.toast('t_hors_centre');
+          if (e.deBac) this.orienterPlateau();
           this.bus.evt('saisie', e); break;
         case 'serree': this.toast('t_serree'); this.bus.evt('serree', e); break;
         case 'relache':
@@ -329,6 +334,22 @@ export class Systeme {
     else this.points[nom] = { j: { ...this.rb.j } };
     this.toast('t_point_enr', t('p_' + nom)); this.bus.evt('point', nom);
   }
+  // PLATEAU 1 par défaut (11.6.4.1.1) : le grappin y garde le sens que l'opérateur lui a donné pour prendre une tige dans le bac.
+  // Les deux sens (un demi tour d'écart) prennent la tige aussi bien, mais ils la présentent à la foreuse par un bout ou par l'autre.
+  orienterPlateau() {
+    const p = this.points.PLATEAU1; if (!p || !p.defaut) return;
+    let cap = (this.rb.j.slew + this.rb.j.rot - p.j.slew) % 360; if (cap > 180) cap -= 360; if (cap < -180) cap += 360;
+    if (Math.abs(Math.abs(cap) - 90) < 25) p.j = { ...p.j, rot: Math.sign(cap) * 90 };
+  }
+  // Hauteurs extrêmes [bas, haut] d'une tige tenue par son centre à un point enregistré (11.6.4.3) ; null si le point n'existe pas
+  etenduePoint(nom) {
+    const p = this.points[nom]; if (!p || !p.j) return null;
+    const rb = this.rb, sauve = rb.j;
+    rb.j = { ...p.j }; rb.appliquer();
+    const e = rb.etendueY(true);
+    rb.j = sauve; rb.appliquer();
+    return e;
+  }
   // Hauteur du centre du grappin à un point enregistré (repère de la galerie) ; null si le point n'existe pas
   hauteurPoint(nom) {
     const p = this.points[nom]; if (!p) return null;
@@ -352,69 +373,145 @@ export class Systeme {
 
   // Mode TRAJECTOIRE (11.6.5) : bouton jaune + manette droite ; à gauche = FOREUSE (ou ATTENTE), à droite = PLATEAU
   trajectoire(dt, cmd, f) {
-    const dir = R.js3.x < -0.3 ? 'FOREUSE' : R.js3.x > 0.3 ? 'PLATEAU' : null;
+    const dir = R.js3.x < -0.3 ? 'FOREUSE' : R.js3.x > 0.3 ? 'PLATEAU' : null, rb = this.rb;
     if (!this.traj) {
       // points exigés (11.6.4) : FOREUSE, ATTENTE, les deux limites et le plateau choisi
       const manque = ['FOREUSE', 'ATTENTE', 'LIMSUP', 'LIMINF', this.destBac].filter(n => !this.points[n]);
       if (manque.length) { this.refuserTrajet('t_traj_manque', manque.map(n => t('p_' + n)).join(', ')); return; }
       const plan = this.planifier(dir);
       if (plan.refus) { this.refuserTrajet(plan.refus); return; }
-      this.traj = { dir, chemin: plan.pts, i: 0 }; this.toast('t_traj_go'); this.bus.evt('traj_debut', dir);
+      this.traj = { dir, chemin: plan.pts, i: 0, fin: plan.fin, attendre: plan.attendre, de: null, tBloque: 0 };
+      this.toast('t_traj_go'); this.bus.evt('traj_debut', dir);
       // 11.6.4.3 : le planificateur suppose une tige tenue à 5 cm au plus de son centre
-      const tt = this.rb.tigeTenue; if (tt && Math.abs(tt.decalSaisie || 0) > CENTRE_TIGE) this.bus.faute('f_hors_centre');
+      const tt = rb.tigeTenue; if (tt && Math.abs(tt.decalSaisie || 0) > CENTRE_TIGE) this.bus.faute('f_hors_centre');
     }
     const tr = this.traj;
     if (dir !== tr.dir) { // manette relâchée : le mât s'arrête ; il faut reprendre avec le bouton jaune
       this.traj = null; this.verrouNeutre(); return;
     }
-    const cible = tr.chemin[tr.i];
-    let T = 0; const d = {};
-    for (const k of JOINTS) { d[k] = cible[k] - this.rb.j[k]; T = Math.max(T, Math.abs(d[k]) / (VITESSES[k] * f * 0.8)); }
-    // points de passage : à peu près ; point d'arrivée : au plus juste (la foreuse prend la tige à 4 cm et 4° près)
-    if (T < (tr.i < tr.chemin.length - 1 ? 0.02 : 0.004)) {
-      tr.i++;
+    // Chaque tronçon est suivi en ligne droite d'une pose à l'autre : c'est la ligne que le planificateur a vérifiée.
+    for (;;) {
+      const b = tr.chemin[tr.i];
+      if (!tr.de) {
+        // départ du tronçon. Sa durée à pleine vitesse compte l'articulation la plus lente et le débit de la pompe, partagé entre les fonctions.
+        tr.de = { ...rb.j }; tr.s = 0; tr.vs = 0;
+        let lent = 0, somme = 0;
+        for (const k of JOINTS) { const l = Math.abs(b[k] - tr.de[k]) / VITESSES[k]; lent = Math.max(lent, l); somme += l; }
+        tr.T0 = Math.max(lent / 0.8, somme / 1.3, 0.2);
+      }
+      // points de passage : à peu près ; point d'arrivée : au plus juste (la foreuse prend la tige à 4 cm et 4° près)
+      let T = 0; for (const k of JOINTS) T = Math.max(T, Math.abs(b[k] - rb.j[k]) / (VITESSES[k] * 0.8));
+      if (T >= (tr.i < tr.chemin.length - 1 ? 0.02 : 0.005)) break;
+      tr.i++; tr.de = null;
       if (tr.i >= tr.chemin.length) {
         // arrivé : la manette encore tenue ne devient pas une commande manuelle
-        this.traj = null; this.verrouNeutre(); this.toast('t_traj_fin');
-        this.bus.evt('traj_fin', dir === 'FOREUSE' ? this.destForeuse : 'PLATEAU');
+        this.traj = null; this.verrouNeutre(); this.toast(tr.attendre ? 't_traj_attente' : 't_traj_fin');
+        this.bus.evt('traj_fin', tr.fin);
+        return;
       }
-      return;
     }
-    const Te = Math.max(T, 0.35);
-    for (const k of JOINTS) cmd[k] = d[k] / Te;
+    const a = tr.de, b = tr.chemin[tr.i];
+    // retard du mât sur sa consigne, compté en pas de vérification : la consigne attend un mât qui ne suit pas
+    let retard = 0; for (const k of JOINTS) retard = Math.max(retard, Math.abs(a[k] + (b[k] - a[k]) * tr.s - rb.j[k]) / PAS_VERIF[k]);
+    const vMax = f / tr.T0;
+    const vCible = Math.min(vMax, Math.max((1 - tr.s) / 0.4, 0.03 * vMax)) * Math.max(0, Math.min(1, 2 - retard));
+    tr.vs += Math.max(-vMax * dt / 0.25, Math.min(vMax * dt / 0.5, vCible - tr.vs));   // départ progressif, arrivée douce
+    tr.s = Math.min(1, tr.s + tr.vs * dt);
+    for (const k of JOINTS) {
+      const v = (b[k] - a[k]) * tr.vs + 3 * (a[k] + (b[k] - a[k]) * tr.s - rb.j[k]);
+      cmd[k] = Math.max(-VITESSES[k], Math.min(VITESSES[k], v));
+    }
+    tr.retard = Math.max(tr.retard || 0, retard);
+    // Mât bloqué (appui sur une tige, obstacle arrivé après le calcul du trajet) : le trajet s'arrête et le dit.
+    tr.tBloque = retard > 1.5 ? tr.tBloque + dt : 0;
+    if (tr.tBloque > 1.2) { this.traj = null; this.verrouNeutre(); this.toast('t_traj_bloquee'); this.bus.evt('traj_refus', 't_traj_bloquee'); for (const k of JOINTS) cmd[k] = 0; }
   }
   // Trajet refusé : le message dit pourquoi. La manette droite doit revenir au neutre avant un nouvel essai.
   refuserTrajet(k, suffixe = '') { this.verrouNeutre(); this.toast(k, suffixe); this.bus.evt('traj_refus', k); }
   verrouNeutre() { this.attendNeutre = true; this.tNeutre = this.temps; }
-  // Trajet vers la destination choisie. Rend { pts } ou { refus: clé du message }.
+  // Trajet vers la destination choisie. Rend { pts, fin, attendre } ou { refus: clé du message }.
   planifier(dir) {
-    const P = this.points, versForeuse = dir === 'FOREUSE' && this.destForeuse === 'FOREUSE';
+    const P = this.points, rb = this.rb;
+    // La foreuse travaille encore sur la tige précédente : le trajet s'arrête au point d'ATTENTE (11.6.4.1.2)
+    const occupee = dir === 'FOREUSE' && this.destForeuse === 'FOREUSE' && !!this.foreuse && this.foreuse.etat !== 'attente';
+    const versForeuse = dir === 'FOREUSE' && this.destForeuse === 'FOREUSE' && !occupee;
     // ordre du manuel : PLATEAU, POINT 2, POINT 1, ATTENTE, FOREUSE. Le trajet finit à ATTENTE quand elle est la destination.
-    const chaine = [P[this.destBac], P.POINT2, P.POINT1, P.ATTENTE, this.destForeuse === 'FOREUSE' ? P.FOREUSE : null].filter(Boolean).map(p => p.j);
+    const chaine = [P[this.destBac], P.POINT2, P.POINT1, P.ATTENTE, this.destForeuse === 'FOREUSE' && !occupee ? P.FOREUSE : null].filter(Boolean).map(p => p.j);
     const dist = (a, b) => JOINTS.reduce((s, k) => s + Math.abs(a[k] - b[k]) * (k === 'tele' ? 60 : 1), 0);
-    let k = 0, best = 1e9; chaine.forEach((p, i) => { const d = dist(p, this.rb.j); if (d < best) { best = d; k = i; } });
-    let pts;
-    if (dir === 'FOREUSE') pts = chaine.slice(best < 3 ? k + 1 : k);
-    else pts = chaine.slice(0, best < 3 ? k : k + 1).reverse();
-    if (!pts.length) return { refus: 't_traj_deja' };
-    // vérification : limites supérieure et inférieure, collisions (planificateur du RodBot)
-    const sauve = { ...this.rb.j }; let prec = { ...sauve }, refus = null;
-    const ymin = P.LIMINF.y, ymax = P.LIMSUP.y;
-    for (const p of pts) {
-      for (let s = 1; s <= 16 && !refus; s++) {
-        const q = {}; for (const kk of JOINTS) q[kk] = prec[kk] + (p[kk] - prec[kk]) * s / 16;
-        this.rb.j = q; this.rb.appliquer();
-        const y = this.rb.pointSerrage(new THREE.Vector3()).y;
-        const fin = versForeuse && p === pts[pts.length - 1] && s > 12;   // approche finale du mât de la foreuse
-        const col = this.rb.collision();                                   // un appui léger sur les tiges (c_...) n'est pas une collision
-        if (!fin && y < ymin - 0.03) refus = 't_traj_inf';
-        else if (!fin && y > ymax + 0.03) refus = 't_traj_sup';
-        else if (col && !col.startsWith('c_')) refus = 't_traj_col';
-      }
-      prec = p;
+    let k = 0, best = 1e9; chaine.forEach((p, i) => { const d = dist(p, rb.j); if (d < best) { best = d; k = i; } });
+    let buts;
+    if (dir === 'FOREUSE') buts = chaine.slice(best < 3 ? k + 1 : k);
+    else buts = chaine.slice(0, best < 3 ? k : k + 1).reverse();
+    if (!buts.length) return { refus: occupee ? 't_traj_attendre' : 't_traj_deja' };
+    // planificateur du RodBot (11.6.4.3) : chaque tronçon reste entre les deux limites et ne touche rien
+    const sauve = { ...rb.j }, lim = { ymin: P.LIMINF.y, ymax: P.LIMSUP.y };
+    let prec = { ...sauve }, refus = null; const pts = [];
+    // départ dans le bac : la tige sort d'abord à la verticale, entre ses voisines, jusqu'à la hauteur du point du plateau
+    if (rb.auDessusBac()) {
+      const g = rb.pointSerrage(new THREE.Vector3()), y = rb.hauteurBac(0.3);
+      const s = g.y < y - 0.02 ? rb.poseVers(new THREE.Vector3(g.x, y, g.z), rb.assiette, { rot: sauve.rot, incl: sauve.incl }) : null;
+      if (s && !this.verifierTroncon(sauve, s, lim)) { pts.push(s); prec = s; }
     }
-    this.rb.j = sauve; this.rb.appliquer();
-    return refus ? { refus } : { pts: pts.map(p => ({ ...p })) };
+    // loin du point d'ATTENTE : y passer d'abord, sauf si le chemin tout droit vers le mât est libre
+    if (versForeuse && buts.length === 1 && best >= 3 && P.ATTENTE && this.verifierTroncon(prec, buts[0], lim)) buts = [P.ATTENTE.j, buts[0]];
+    for (const but of buts) {
+      // 11.6.4.1.2 : le dernier mouvement va tout droit vers le train de tiges
+      const r = this.relier(prec, but, lim, versForeuse && but === buts[buts.length - 1]);
+      if (r.refus) { refus = r.refus; break; }
+      pts.push(...r.pts); prec = but;
+    }
+    rb.j = sauve; rb.appliquer();
+    if (refus) return { refus };
+    return { pts: pts.map(p => ({ ...p })), fin: dir === 'PLATEAU' ? 'PLATEAU' : versForeuse ? 'FOREUSE' : 'ATTENTE', attendre: occupee };
+  }
+  // Un tronçon du trajet, de la pose a à la pose b. Direct si le chemin est libre.
+  // Sinon le mât lève la tige de niveau, pivote, puis redescend vers le point : c'est le geste d'un opérateur prudent.
+  // toutDroit : aucun détour permis. Rend { pts } ou { refus }.
+  relier(a, b, lim, toutDroit = false) {
+    const direct = this.verifierTroncon(a, b, lim);
+    if (!direct) return { pts: [b] };
+    if (toutDroit) return { refus: direct };
+    const haut = Math.max(this.hauteurPose(a), this.hauteurPose(b)), plafond = lim.ymax - MARGE_PLAN;
+    let trop = direct === 't_traj_sup';
+    const hauteurs = [haut + 0.05, haut + 0.25, haut + 0.5, plafond].filter((y, i, l) => l.findIndex(z => Math.abs(z - y) < 0.04) === i).sort((x, y) => x - y);
+    for (const y of hauteurs) {
+      if (y > plafond + 1e-6) { trop = true; continue; }
+      for (const r of [1.55, 1.75, 1.4]) {
+        const ah = this.poseHaute(a, r, y), bh = this.poseHaute(b, r, y);
+        if (!ah || !bh) continue;
+        const e = this.verifierTroncon(a, ah, lim) || this.verifierTroncon(ah, bh, lim) || this.verifierTroncon(bh, b, lim);
+        if (!e) return { pts: [ah, bh, b] };
+        if (e === 't_traj_sup') trop = true;
+      }
+    }
+    // la LIMITE SUPÉRIEURE trop basse empêche de lever la tige au dessus des obstacles : le message le dit
+    return { refus: trop ? 't_traj_sup' : direct };
+  }
+  // Pose de portage : même pivot, même rotation, grappin pendant (tige de niveau), centre de serrage au rayon r et à la hauteur y
+  poseHaute(p, r, y) {
+    const rb = this.rb, piv = rb.racine.worldToLocal(rb.axePivot(new THREE.Vector3())), s = p.slew * D2R;
+    const c = rb.racine.localToWorld(new THREE.Vector3(piv.x + r * Math.cos(s), 0, piv.z - r * Math.sin(s))); c.y = y;
+    return rb.poseVers(c, 0, { rot: p.rot, incl: p.incl });
+  }
+  hauteurPose(p) { this.rb.j = { ...p }; this.rb.appliquer(); return this.rb.pointSerrage(new THREE.Vector3()).y; }
+  // Vérifie le tronçon a -> b par petits pas : collisions, et plans limites. Rend la clé du refus, ou null.
+  // 11.6.4.3 : aucune partie de la tige tenue ne traverse la LIMITE SUPÉRIEURE ni la LIMITE INFÉRIEURE.
+  verifierTroncon(a, b, lim) {
+    const rb = this.rb, n = Math.max(2, Math.ceil(Math.max(...JOINTS.map(k => Math.abs(b[k] - a[k]) / PAS_VERIF[k]))));
+    // Un appui léger sur une tige (c_...) est permis tant qu'il ne s'enfonce pas : sortie du bac, grappin autour de la tige livrée.
+    rb.j = { ...a }; rb.appliquer();
+    const c0 = rb.collision(); let appui = Math.max(c0 && c0.startsWith('c_') ? rb.exces : 0, BANDE_APPUI);
+    for (let s = 1; s <= n; s++) {
+      const q = {}; for (const k of JOINTS) q[k] = a[k] + (b[k] - a[k]) * s / n;
+      rb.j = q; rb.appliquer();
+      const [bas, haut] = rb.etendueY();
+      if (bas < lim.ymin - TOL_PLAN) return 't_traj_inf';
+      if (haut > lim.ymax + TOL_PLAN) return 't_traj_sup';
+      const col = rb.collision();
+      if (col && (!col.startsWith('c_') || rb.exces > appui + 1e-7)) return 't_traj_col';
+      appui = Math.max(col ? rb.exces : 0, BANDE_APPUI);
+    }
+    return null;
   }
 
   // ---------- écran de la télécommande (6.8) ----------

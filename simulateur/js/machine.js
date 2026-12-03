@@ -65,7 +65,7 @@ const TOL_PINCE = 0.02, ANG_PINCE = 10;     // les mâchoires calent une tige qu
 const SERRE = 0.3;              // ouverture sous laquelle les mâchoires tiennent la tige
 const DUREE_MACH = 1.0;         // course complète des mâchoires (s)
 const JEU_MACH = 0.005;         // en s'ouvrant ou en se fermant, une mâchoire tasse un peu plus les tiges voisines que la pince qui descend
-const BANDE_APPUI = JEU_MACH + 0.001;   // appui léger (celui que les mâchoires peuvent créer) : la flèche reste libre de bouger
+export const BANDE_APPUI = JEU_MACH + 0.001;   // appui léger (celui que les mâchoires peuvent créer) : la flèche reste libre de bouger
 const ASSISE = 0.035;           // une tige relâchée à moins de 3,5 cm de sa place s'y pose ; plus haut, elle tombe
 
 const VY = new THREE.Vector3(0, 1, 0);
@@ -204,6 +204,22 @@ export class RodBot {
   axePince(out = new THREE.Vector3()) { return out.set(0, 0, 1).applyQuaternion(this.n.incl.getWorldQuaternion(_q)).normalize(); }
   /** Point de l'axe de pivotement de la flèche (monde). */
   axePivot(out = new THREE.Vector3()) { return this.n.turret.getWorldPosition(out); }
+  /** Le centre de serrage est-il dans le bac, ou à moins de h au dessus de ses flancs ? */
+  auDessusBac(h = 0.25) {
+    const l = this.pointSerrage(new THREE.Vector3()).applyMatrix4(new THREE.Matrix4().copy(this.caisse.matrixWorld).invert());
+    return l.x > T.x0 && l.x < T.x1 && Math.abs(l.z) < T.zo && l.y < HAUT_BAC + h;
+  }
+  /** Hauteur (monde) d'un point situé à h au dessus des flancs du bac. */
+  hauteurBac(h = 0.3) { return new THREE.Vector3(0, HAUT_BAC + h, 0).applyMatrix4(this.caisse.matrixWorld).y; }
+  /** Hauteurs extrêmes [bas, haut] du centre de serrage et de la tige tenue (monde) : plans limites de la trajectoire (11.6.4.3).
+   *  supposee : sans tige tenue, compter une tige tenue par son centre dans l'axe de la pince. */
+  etendueY(supposee = false) {
+    const g = this.pointSerrage(new THREE.Vector3()), t = this.tigeTenue;
+    if (!t && !supposee) return [g.y, g.y];
+    const c = t ? this.centreTige(t.obj, new THREE.Vector3()) : g, ax = t ? this.axeTige(t.obj, new THREE.Vector3()) : this.axePince(new THREE.Vector3());
+    const d = Math.abs(ax.y) * L_TIGE / 2 + R_TIGE * Math.sqrt(Math.max(0, 1 - ax.y * ax.y));
+    return [Math.min(g.y, c.y - d), Math.max(g.y, c.y + d)];
+  }
   /** Assiette de la pince dans le plan de la flèche (degrés) : 0 = pendante, positive = relevée vers l'extérieur. */
   get assiette() { return this.j.epaule + this.j.poignet; }
 

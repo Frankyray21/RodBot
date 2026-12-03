@@ -50,8 +50,9 @@ export function auPoste(c) {
 // Étape ajoutée en tête des scénarios de travail quand la machine n'est pas à son poste (aucune téléportation)
 const ETAPE_POSTE = { k: 'st_poste', poste: true, ok: auPoste };
 
-// LIMITE SUPÉRIEURE (11.6.4.3) : au dessus des points de la trajectoire, sous les conduites du toit
-const MARGE_SUP = 0.10, MARGE_TOIT = 0.20;
+// LIMITES SUPÉRIEURE et INFÉRIEURE (11.6.4.3) : la tige tenue aux points de la trajectoire reste entre les deux plans.
+// En haut : sous les conduites du toit. En bas : le manuel conseille 30 cm du sol.
+const MARGE_SUP = 0.05, MARGE_INF = 0.03, MIN_INF = 0.12, MARGE_TOIT = 0.20;
 const SOUS_CONDUITES = Math.min(...SERVICES.map(s => Math.min(s.a.y, s.b.y) - s.r)) - MARGE_TOIT;
 const CENTRE_TIGE = 0.05;   // FOREUSE et PLATEAU 2 se règlent avec une tige tenue à 5 cm au plus de son centre
 
@@ -141,11 +142,10 @@ export class Evaluation {
     if (nom === 'point_sup') {
       if (d === 'FOREUSE') f.ptForeuse = false;
       if (d === 'ATTENTE') f.ptAttente = false;
-      if (d === 'LIMINF') f.ptInf = false;
       if (d === 'PLATEAU2') f.ptPlateau2 = false;
     }
-    // la limite supérieure dépend des autres points : elle est revue à chaque réglage
-    if (nom === 'point' || nom === 'point_sup') this.controleSup(nom === 'point' && d === 'LIMSUP');
+    // les limites dépendent des autres points : elles sont revues à chaque réglage
+    if (nom === 'point' || nom === 'point_sup') this.controleLimites(nom === 'point' ? d : null);
   }
   // Contrôle d'un point à son enregistrement (11.6.4.1) : un message dit pourquoi il n'est pas valide
   controlePoint(d) {
@@ -161,16 +161,24 @@ export class Evaluation {
     }
     if (d === 'PLATEAU2') { f.ptPlateau2 = auCentre; if (!auCentre) this.ui.toast(t('t_pt_centre')); }
     if (d === 'ATTENTE') { const g = rb.pointSerrage(new THREE.Vector3()); const dd = g.distanceTo(cible); f.ptAttente = dd > 0.2 && dd < 1.4; if (!f.ptAttente) this.ui.toast(t('st_pt_attente') + ' ✗'); }
-    if (d === 'LIMINF') { const y = sys.points.LIMINF.y; f.ptInf = y > 0.12 && y < cible.y - 0.1; if (!f.ptInf) this.ui.toast(t('st_pt_inf') + ' ✗'); }
   }
-  controleSup(dire) {
-    const f = this.ctx.f, sys = this.ctx.sys, sup = sys.points.LIMSUP;
-    if (!sup) { f.ptSup = false; return; }
-    const hauts = ['PLATEAU1', 'ATTENTE', 'FOREUSE'].map(n => sys.hauteurPoint(n)).filter(y => y != null);
-    const k = hauts.some(y => sup.y < y + MARGE_SUP) ? 't_sup_basse' : sup.y > SOUS_CONDUITES ? 't_sup_haute' : null;
-    // le message est donné à l'enregistrement de la limite, et aussi quand un autre point la rend trop basse
-    if (k && (dire || f.ptSup)) this.ui.toast(t(k));
-    f.ptSup = !k;
+  // Les deux limites dépendent des autres points (11.6.4.3) : aucune partie d'une tige tenue par son centre ne doit les traverser.
+  // dire : la limite qui vient d'être enregistrée. Son message est donné ; une limite qu'un autre point rend fausse est signalée aussi.
+  controleLimites(dire) {
+    const f = this.ctx.f, sys = this.ctx.sys, sup = sys.points.LIMSUP, inf = sys.points.LIMINF;
+    const e = ['PLATEAU1', 'ATTENTE', 'FOREUSE'].map(n => sys.etenduePoint(n)).filter(Boolean);
+    if (!sup) f.ptSup = false;
+    else {
+      const k = e.some(([, haut]) => sup.y < haut + MARGE_SUP) ? 't_sup_basse' : sup.y > SOUS_CONDUITES ? 't_sup_haute' : null;
+      if (k && (dire === 'LIMSUP' || f.ptSup)) this.ui.toast(t(k));
+      f.ptSup = !k;
+    }
+    if (!inf) f.ptInf = false;
+    else {
+      const k = inf.y < MIN_INF ? 't_inf_basse' : e.some(([bas]) => inf.y > bas - MARGE_INF) ? 't_inf_haute' : null;
+      if (k && (dire === 'LIMINF' || f.ptInf)) this.ui.toast(t(k));
+      f.ptInf = !k;
+    }
   }
   faute(code) {
     if (!this.sc || this.fini) return;
