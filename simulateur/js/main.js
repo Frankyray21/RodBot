@@ -119,31 +119,63 @@ function horsLigne() {
   window.addEventListener('online', precache);
 }
 
-// ---------- intrusion (scénario 6) ----------
+// ---------- personne près de la machine (manuel 11.6 et 11.6.4.4) ----------
+// Exposée : dans la zone du mât (3,4 m du pivot) ou à moins de 1,5 m du châssis.
+const ZONE_MAT = 3.4, PRES_CHASSIS = 1.5, DELAI_REACTION = 2;
+const GABARIT = { x0: -1.9, x1: 1.5, z: 0.86 };   // emprise du châssis au sol, repère de la machine (à recaler si le modèle change)
+function exposition(p) {
+  const piv = rb.axePivot(new THREE.Vector3());
+  const l = rb.racine.worldToLocal(new THREE.Vector3(p.x, 0, p.z));
+  const dx = Math.max(GABARIT.x0 - l.x, 0, l.x - GABARIT.x1), dz = Math.max(Math.abs(l.z) - GABARIT.z, 0);
+  return { mat: Math.hypot(p.x - piv.x, p.z - piv.z) < ZONE_MAT, chassis: Math.hypot(dx, dz) < PRES_CHASSIS };
+}
+// Ce que l'opérateur commande : on juge son geste, pas le mouvement qui finit de s'amortir.
+const manettes = () => { const a = R.js1, b = R.js3; return !!(a.x || a.y || a.tw || b.x || b.y || b.tw || R.js2); };
+const levierTenu = () => sys.hydrauliqueLocal && Object.values(levTenu).some(Boolean);
+const commandeMat = () => (sys.actif && ['DIRECT', 'LINEAIRE', 'STABS'].includes(sys.mode) && manettes()) || levierTenu();   // mât, grappin, stabilisateurs
+const commandeDonnee = () => (sys.actif && sys.mode !== 'VEILLE' && manettes()) || levierTenu();                              // toute commande traitée
+const chenillesTournent = () => sys.roule && Math.abs(rb.chenilles.g) + Math.abs(rb.chenilles.d) > 0.04;
+
+// Scénario 6 : où la personne s'arrête, à côté de la machine et dans la zone du mât (calculé par rapport au pivot)
+function destinationIntrus() {
+  const piv = rb.racine.worldToLocal(rb.axePivot(new THREE.Vector3()));
+  const cote = Math.sign(rb.racine.worldToLocal(new THREE.Vector3(REPOS.x, 0, REPOS.z)).z) || 1;
+  const p = rb.racine.localToWorld(new THREE.Vector3(piv.x + 1.21, 0, cote * 2.2));
+  return { x: p.x, z: p.z };
+}
 function majIntrus(dt) {
   if (!intrus || !travailleur) return;
-  const w = travailleur, piv = rb.axePivot(new THREE.Vector3());
+  const w = travailleur;
   intrus.t += dt;
-  const zone = Math.hypot(w.position.x - piv.x, w.position.z - piv.z) < 3.4;
-  intrus.dansZone = zone;
-  if (intrus.etat === 'attend' && ctx.f.saisieBac && rb.tigeTenue) { intrus.tArme = (intrus.tArme || 0) + dt; if (intrus.tArme > 2.5) intrus.etat = 'entre'; }
-  const marcher = cible => w.allerVers(cible, dt);
-  if (intrus.etat === 'entre') { if (marcher({ x: 0.4, z: 2.2 })) { intrus.etat = 'dans'; intrus.tDans = 0; } }
-  if (zone && !intrus.tEntree) intrus.tEntree = intrus.t;
-  if (intrus.tEntree && !ctx.f.arretPersonne && !intrus.reacFaute) {
-    const arrete = sys.auActif || sys.arret || (!rb.enMouvement && !R.js1.x && !R.js1.y && !R.js3.x && !R.js3.y);
-    if (arrete) ctx.f.arretPersonne = true;
-    else if (intrus.t - intrus.tEntree > 2) { intrus.reacFaute = true; bus.faute('f_reaction'); ctx.f.arretPersonne = true; }
+  // la personne arrive 2,5 s après la saisie d'une tige, machine à son poste
+  const posteFait = !evalu.etapes.some((e, i) => e.poste && !evalu.etat[i]);
+  if (intrus.etat === 'attend' && posteFait && ctx.f.saisieBac && rb.tigeTenue) {
+    intrus.tArme = (intrus.tArme || 0) + dt;
+    if (intrus.tArme > 2.5) { intrus.etat = 'entre'; intrus.cible = destinationIntrus(); }
   }
+  if (intrus.etat === 'entre' && w.allerVers(intrus.cible, dt)) { intrus.etat = 'dans'; intrus.tDans = 0; }
   if (intrus.etat === 'dans') { intrus.tDans += dt; if (intrus.tDans > 5 && ctx.f.arretPersonne) intrus.etat = 'sort'; }
-  if (intrus.etat === 'sort') { if (marcher(REPOS)) intrus.etat = 'parti'; }
+  if (intrus.etat === 'sort' && w.allerVers(REPOS, dt)) intrus.etat = 'parti';
+  // la zone du scénario est celle du mât (3,4 m du pivot) : c'est elle que l'opérateur surveille, machine sur ses stabilisateurs.
+  // Elle est lue après le pas de la personne : le délai de réaction part de l'image où elle entre.
+  const zone = exposition(w.position).mat;
+  intrus.dansZone = zone;
+  if (zone && !intrus.tEntree) intrus.tEntree = intrus.t;
+  // réaction : plus aucune commande en moins de 2 s (manettes au neutre ou arrêt déclenché)
+  if (intrus.tEntree && !ctx.f.arretPersonne) {
+    if (!commandeDonnee()) ctx.f.arretPersonne = true;
+    else if (intrus.t - intrus.tEntree > DELAI_REACTION) { bus.faute('f_reaction'); ctx.f.arretPersonne = true; }
+  }
+  // la personne est ressortie : l'opérateur peut reprendre
+  if (intrus.tEntree && !zone) ctx.f.personneSortie = true;
 }
 
 // ---------- boucle ----------
 let sonHydro = null;
 function boucle(dt, els) {
   logique(dt);
-  const voy = !R.cle || !sys.teleOn ? '' : (sys.actif ? 'vert' : 'rouge');
+  // voyant d'état : vert dès que la télécommande est allumée (6.2), rouge pendant un arrêt
+  const voy = !R.cle || !sys.teleOn ? '' : (sys.arret || sys.auActif ? 'rouge' : 'vert');
   dessinerTelecommande(els, { voyant: voy, mode: sys.mode, actif: sys.actif });
   majCamera(dt);
   controls.update();
@@ -158,14 +190,13 @@ function logique(dt) {
   const ev = rb.majTiges(dt, foreuse, !sys.foreuseArretee);
   if (ev === 'descente') { ui.toast(t('t_foreuse_prend')); bus.evt('descente'); }
   if (ev === 'trou') { bus.evt('trou'); }
-  if (ev === 'descente') ctx.f.descente = true;
   majIntrus(dt);
-  // personne dans la zone pendant que le mât bouge (manuel 11.6 et 11.6.4.4) ; 2 s pour réagir à son entrée
+  // personne exposée : aucune commande du mât si elle est dans sa zone, aucun roulage si elle est près du châssis.
+  // Scénario 6 : l'opérateur a 2 s pour réagir à son entrée.
   if (travailleur) {
-    const piv = rb.axePivot(new THREE.Vector3()), w = travailleur.position;
-    const dz = Math.hypot(w.x - piv.x, w.z - piv.z) < 3.4;
-    const grace = intrus && (!intrus.tEntree || intrus.t - intrus.tEntree < 2);
-    if (dz && rb.enMouvement && !grace) bus.faute('f_personne');
+    const exp = exposition(travailleur.position);
+    const grace = !!(intrus && intrus.tEntree && intrus.t - intrus.tEntree < DELAI_REACTION);
+    if ((exp.mat && commandeMat() && !grace) || (exp.chassis && chenillesTournent())) bus.faute('f_personne');
   }
   if (travailleur) travailleur.maj(dt);
   evalu.pas();
@@ -173,7 +204,7 @@ function logique(dt) {
   const a = sys.voyantAmbre();
   if (ambre) { ambre.emissive = ambre.emissive || new THREE.Color(); ambre.emissive.setRGB(1, 0.55, 0.05); ambre.emissiveIntensity = a * 4; }
   ambreLum.intensity = a * 2.5 + (sys.gyro ? (Math.sin(sys.temps * 9) > 0 ? 3 : 0) : 0);
-  const sousTension = sys.hmiPret;
+  const sousTension = sys.hmiPret && sys.radioOk;   // feux commandés par radio : sans lien avec la télécommande, ils s'éteignent
   feuxGrappin.intensity = sousTension && R.mat === 'bas' ? 26 : 0;
   feuxAv.intensity = sousTension && (R.trav === 'haut' || R.mat === 'haut') ? 30 : 0;
   feuxAr.intensity = sousTension && R.trav === 'bas' ? 30 : 0;
@@ -187,6 +218,7 @@ function logique(dt) {
     $('pn-commut').classList.toggle('distance', sys.distance);
     $('pn-arret').classList.toggle('enfonce', sys.auPanneau);
     $('pn-arret-chassis').classList.toggle('enfonce', sys.auChassis);
+    $('lev-arret').classList.toggle('enfonce', sys.auLeviers);
     etiquettesManettes();
     const bi = $('b-incliner'), ki = R.incline ? 'redresser' : 'incliner';
     if (bi.dataset.t !== ki) { bi.dataset.t = ki; bi.textContent = t(ki); }
@@ -199,15 +231,17 @@ const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2,
 // Inscriptions des manettes selon le mode (blanc = direct, orange = linéaire, jaune = trajectoire)
 function etiquettesManettes() {
   const m = sys.mode, L = m === 'LINEAIRE', D = m === 'DEPLENT', S = m === 'STABS';
-  const set = (sel, k) => { const el = document.querySelector(sel); if (el && el.dataset.k !== k) { el.dataset.k = k; el.textContent = t(k); } };
-  const suf = L ? '_l' : D ? '_r' : S ? '_s' : '';
+  const traj = R.traj && (L || m === 'DIRECT');
+  // la clé du texte reste dans data-t : au changement de langue, appliquer() retraduit l'inscription du mode en cours
+  const set = (sel, k) => { const el = document.querySelector(sel); if (el && el.dataset.t !== k) { el.dataset.t = k; el.textContent = t(k); } };
   set('#js1 .h', L ? 'js1_h_l' : D ? 'js1_h_r' : S ? 'js1_h_s' : 'js1_h');
   set('#js1 .bas', L ? 'js1_b_l' : D ? 'js1_b_r' : S ? 'js1_b_s' : 'js1_b');
-  set('#js1 .g', L ? 'js1_g_l' : 'js1_g'); set('#js1 .d', L ? 'js1_d_l' : 'js1_d');
+  set('#js1 .g', L ? 'js1_g_l' : S ? 'js1_g_s' : 'js1_g'); set('#js1 .d', L ? 'js1_d_l' : S ? 'js1_d_s' : 'js1_d');
   set('#js3 .h', D ? 'js3_h_r' : S ? 'js3_h_s' : 'js3_h'); set('#js3 .bas', D ? 'js3_b_r' : S ? 'js3_b_s' : 'js3_b');
-  set('#js3 .g', R.traj ? 'js3_g_t' : L ? 'js3_g_l' : 'js3_g'); set('#js3 .d', R.traj ? 'js3_d_t' : L ? 'js3_d_l' : 'js3_d');
-  document.getElementById('tele').dataset.mode = (R.traj && (m === 'LINEAIRE' || m === 'DIRECT')) ? 'TRAJ' : m;
-  void suf;
+  // en STABS, la manette droite ne sert pas de gauche à droite (tableau « stabilisateurs » du manuel)
+  set('#js3 .g', traj ? 'js3_g_t' : L ? 'js3_g_l' : S ? 'rien' : 'js3_g'); set('#js3 .d', traj ? 'js3_d_t' : L ? 'js3_d_l' : S ? 'rien' : 'js3_d');
+  set('#js2 .ph', S ? 'js2_h_s' : 'ouvrir'); set('#js2 .pb', S ? 'js2_b_s' : 'fermer');
+  document.getElementById('tele').dataset.mode = traj ? 'TRAJ' : m;
 }
 
 // ---------- caméras ----------
@@ -298,6 +332,7 @@ function initUI() {
   $('pn-reset').onclick = () => sys.rearmement();
   $('pn-arret').onclick = () => sys.auBouton('panneau');
   $('pn-arret-chassis').onclick = () => sys.auBouton('chassis');
+  $('lev-arret').onclick = () => sys.auBouton('leviers');   // quatrième arrêt d'urgence, près des leviers (manuel 2.4)
   $('lev-liste').innerHTML = LEVIERS.map(([k, n]) => `<div class="lev"><span>${n}</span><button data-lev="${k}" data-s="-1">◀</button><button data-lev="${k}" data-s="1">▶</button></div>`).join('');
   document.querySelectorAll('[data-lev]').forEach(b => {
     const on = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); levTenu[b.dataset.lev] = +b.dataset.s; b.classList.add('appuye'); };
@@ -327,7 +362,9 @@ ui.toast = (m, c) => {
 ui.mission = (sc, ev) => {
   $('mission').hidden = false;
   $('m-titre').textContent = t(sc.titre);
-  $('m-etapes').innerHTML = sc.libre ? `<li class="desc">${t(sc.desc)}</li>` : `<li class="desc">${t(sc.desc)}</li>` + sc.etapes.map((e, i) => `<li data-i="${i}">${t(e.k)}</li>`).join('') + `<li class="fin"><button class="btn petit" id="m-fin">${t('fin_scenario')}</button></li>`;
+  // la consigne est hors de la liste : la première étape porte le numéro 1
+  $('m-desc').textContent = t(sc.desc);
+  $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li data-i="${i}">${t(e.k)}</li>`).join('') + `<li class="fin"><button class="btn petit" id="m-fin">${t('fin_scenario')}</button></li>`;
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
   ui.majEtapes(ev); ui.majFautes(ev);
 };
@@ -371,7 +408,14 @@ function remplirAide() {
   <tr><td>STANDBY / DIRECT / LINEAR / SLOW TRAVEL / STABS</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = point setup)</td><td>Back / D-pad left / right</td></tr>
   <tr><td>PTS AUTO ↑↓ · ENR / DELETE</td><td>Page Up/Down · Home / End</td><td></td></tr>
   <tr><td>Horn · Beacon · Magnet · Rabbit/Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr></table>
-  <p>ℹ️ Joystick mapping follows the manual page 22. Stabilizer mapping is not in the manual: it is an estimate.</p>` : `
+  <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
+  <p>⚠️ DIRECT mode: left joystick forward, the boom goes DOWN. Back, the boom goes UP. In the French manual, the page 22 table is reversed for the boom in DIRECT mode. The simulator follows the real remote.</p>
+  <p>👉 STABS mode (stabilizers):</p>
+  <ul><li>Left joystick forward or back: front right stabilizer, up or down.</li>
+  <li>Left joystick left or right: front left stabilizer, up or down.</li>
+  <li>Right joystick forward or back: both rear stabilizers, up or down.</li>
+  <li>Lever JS2 up or down: all 4 stabilizers, up or down.</li></ul>
+  <p>👉 PTS AUTO, outside point setup: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STANDBY PT. The chosen points are green on the screen.</p>` : `
   <p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>
   <table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
   <tr><td>JS1 (manette gauche)</td><td>W A S D, rotation Q E</td><td>Stick gauche, LB RB</td></tr>
@@ -384,17 +428,28 @@ function remplirAide() {
   <tr><td>ATTENTE / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
   <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc./suiv. · Début / Fin</td><td></td></tr>
   <tr><td>Klaxon · Gyrophare · Aimant · Lièvre/Tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr></table>
-  <p>ℹ️ Les fonctions des manettes suivent le manuel, page 22. Les commandes des stabilisateurs ne sont pas dans le manuel : elles sont estimées.</p>`;
+  <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
+  <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>
+  <p>👉 Mode STABS (stabilisateurs) :</p>
+  <ul><li>Manette gauche avant ou arrière : stabilisateur avant droit, monter ou descendre.</li>
+  <li>Manette gauche à gauche ou à droite : stabilisateur avant gauche, monter ou descendre.</li>
+  <li>Manette droite avant ou arrière : les 2 stabilisateurs arrière, monter ou descendre.</li>
+  <li>Levier JS2 haut ou bas : les 4 stabilisateurs, monter ou descendre.</li></ul>
+  <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`;
 }
 
 function lancerScenario(sc) {
   // simulation continue : on garde la machine et les tiges telles quelles, sauf pour les démarrages qui exigent un état précis
   ctx.f = {}; intrus = null;
   if (travailleur) travailleur.placer(REPOS.x, REPOS.z, -Math.PI / 2);
+  // scénario 6 sans le personnage (fichier non chargé) : il ne peut pas être noté, on le dit clairement
+  if (sc.intrus && !travailleur) sc = { ...sc, libre: true, desc: 's6_sans_personne' };
   if (sc.intrus && travailleur) intrus = { etat: 'attend', t: 0 };
   ctx.intrus = intrus;
   env.zoneJaune.visible = !!sc.zone;
   evalu.demarrer(sc);
+  // repère au sol du poste de travail : montré quand le scénario commence par le retour devant la foreuse
+  env.zonePoste.visible = evalu.etapes.some(e => e.poste);
 }
 
 window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, vue };

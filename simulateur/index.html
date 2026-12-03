@@ -44,6 +44,7 @@
     <!-- Consigne et évaluation du scénario -->
     <aside id="mission" hidden>
       <div class="m-tete"><b id="m-titre"></b><span id="m-temps">0:00</span></div>
+      <p id="m-desc"></p>
       <ol id="m-etapes"></ol>
       <div id="m-fautes"></div>
     </aside>
@@ -72,7 +73,11 @@
     <!-- Leviers manuels (commande LOCAL) -->
     <section id="leviers" class="fenetre" hidden>
       <div class="f-tete"><b data-t="leviers_titre"></b><button class="fermer" data-ferme="leviers">✕</button></div>
-      <p class="note" data-t="leviers_note"></p>
+      <!-- Quatrième arrêt d'urgence du manuel (2.4) : à l'arrière, près des leviers hydrauliques. En haut : toujours visible. -->
+      <div class="lev-haut">
+        <p class="note" data-t="leviers_note"></p>
+        <button id="lev-arret" class="champi"><span data-t="au_leviers"></span></button>
+      </div>
       <div id="lev-liste"></div>
     </section>
 

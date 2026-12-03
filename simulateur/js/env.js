@@ -141,7 +141,20 @@ export function construireGalerie(scene, base) {
   const zone = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.8), new THREE.MeshStandardMaterial({ map: zt, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
   zone.rotation.x = -Math.PI / 2; zone.position.set(-5.3, 0.012, -0.5); zone.receiveShadow = true; zone.visible = false; scene.add(zone);
 
-  return { sol: msol, zoneJaune: zone, princ, lampes };
+  // Repère du poste de travail devant la foreuse (retour après un déplacement) : cadre rayé, aucun mot.
+  // Les chevrons montrent l'avant de la machine (vers -X).
+  const pc = document.createElement('canvas'); pc.width = 512; pc.height = 298;
+  const px = pc.getContext('2d'); px.fillStyle = '#e6b800'; px.fillRect(0, 0, 512, 298); px.clearRect(24, 24, 464, 250);
+  px.save(); px.beginPath(); px.rect(0, 0, 512, 298); px.rect(24, 24, 464, 250); px.clip('evenodd');
+  px.fillStyle = '#111'; for (let i = -298; i < 810; i += 56) { px.beginPath(); px.moveTo(i, 0); px.lineTo(i + 28, 0); px.lineTo(i - 270, 298); px.lineTo(i - 298, 298); px.fill(); }
+  px.restore();
+  px.strokeStyle = '#e6b800'; px.lineWidth = 16; px.lineJoin = 'miter'; px.globalAlpha = 0.85;
+  for (const x of [150, 230, 310]) { px.beginPath(); px.moveTo(x + 46, 92); px.lineTo(x, 149); px.lineTo(x + 46, 206); px.stroke(); }
+  const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace;
+  const poste = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.5), new THREE.MeshStandardMaterial({ map: pt, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+  poste.name = 'zonePoste'; poste.rotation.x = -Math.PI / 2; poste.position.set(-0.2, 0.012, 0); poste.receiveShadow = true; poste.visible = false; scene.add(poste);
+
+  return { sol: msol, zoneJaune: zone, zonePoste: poste, princ, lampes };
 }
 
 /* ------------------------------------------------------------------ */
