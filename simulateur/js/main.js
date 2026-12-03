@@ -5,7 +5,7 @@ import { t, lang, setLang, appliquer } from './i18n.js';
 import { construireGalerie, construireForeuse, FOREUSE } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
-import { Systeme, LISTE_POINTS, COURBES } from './controle.js';
+import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine } from './controle.js';
 import { creerSons } from './sons.js';
 import { SCENARIOS, Evaluation, GRAVITE, NOTES } from './scenarios.js';
 import * as progres from './progres.js';
@@ -120,6 +120,7 @@ async function demarrer() {
   window.SIM.allege = await alleger(rb, { progres: p => { $('ch-prog').value = 0.875 + 0.125 * p; } });   // après feux() : les verres des feux gardent leur matière
   sys = new Systeme(rb, foreuse, bus);
   sys.courbe = lireCourbe();   // courbe des manettes choisie à l'IHM (8.4), gardée sur l'appareil
+  sys.valves = lireValves();   // limite des consignes de valve (8.5), gardée sur l'appareil
   Object.assign(ctx, { rb, sys });
   sys.defautPoints();
   if (w) { travailleur = new Travailleur(w, scene); travailleur.placer(REPOS.x, REPOS.z, -Math.PI / 2); }
@@ -462,9 +463,18 @@ function initUI() {
   btnOutils.onclick = () => { const o = !outils.classList.contains('ouvert'); outils.classList.toggle('ouvert', o); btnOutils.setAttribute('aria-expanded', String(o)); };
   outils.addEventListener('click', e => { if (e.target.closest('button')) fermerOutils(); });
   document.addEventListener('pointerdown', e => { if (outils.classList.contains('ouvert') && !e.target.closest('#outils, #btn-outils')) fermerOutils(); }, true);
-  // le panneau s'ouvre sur l'écran d'accueil de l'IHM ; « Réglages » montre la courbe des manettes (8.4)
+  // le panneau s'ouvre sur l'écran d'accueil de l'IHM ; « Réglages » montre la courbe des manettes (8.4),
+  // puis, avec les flèches, la limite des consignes de valve (8.5)
   $('btn-panneau').onclick = () => { reglagesIHM(false); ui.fenetre('panneau'); };
   $('hmi-reglages').onclick = () => reglagesIHM($('hmi-param').hidden);
+  // pavé numérique ouvert : les chiffres tapés au clavier vont au pavé, pas à la télécommande (1 à 5 = modes)
+  $('hmi-param').addEventListener('keydown', e => {
+    if (!reglage.pave || e.ctrlKey || e.metaKey || e.altKey) return;
+    const v = /^\d$/.test(e.key) ? e.key : { '.': 'point', ',': 'point', '-': 'signe', Backspace: 'retour', Delete: 'retour', Escape: 'annuler', Enter: 'entree' }[e.key];
+    if (!v) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat || v === 'retour') touchePave(v);
+  });
   $('btn-leviers').onclick = () => ui.fenetre('leviers');
   $('btn-menu').onclick = () => { remplirMenu(); ui.fenetre('menu'); };
   $('btn-aide').onclick = () => { remplirAide(); ui.fenetre('aide'); };
@@ -689,27 +699,100 @@ function remplirMenu() {
   };
   remplirQualite();
 }
-// Réglages de l'IHM : courbe des manettes (8.4), de 0 (linéaire) à 3. Réglage de la machine, gardé sur l'appareil.
-const CLE_COURBE = 'rodbot-sim-courbe';
+// Réglages de l'IHM (7.1.4) : deux écrans, comme l'IHM réelle, avec les flèches en haut à droite.
+//  1. courbe des manettes (8.4), de 0 (linéaire) à 3 ;
+//  2. limite des consignes de valve (8.5), de 10 à 100 % par fonction, saisie au pavé numérique.
+// Ce sont des réglages de la machine : gardés sur l'appareil, ils ne changent pas d'un scénario à l'autre.
+const CLE_COURBE = 'rodbot-sim-courbe', CLE_VALVES = 'rodbot-sim-valves';
+const NOM_VALVE = { slew: 'lev_slew', epaule: 'lev_epaule', tele: 'lev_tele', poignet: 'lev_poignet', rot: 'lev_rot', incl: 'lev_incl', chenilles: 'valve_chenilles', stabs: 'valve_stabs' };
+const reglage = { page: 0, pave: null };   // pave : { k, saisie, neuf, erreur } pendant une saisie au pavé numérique
 function lireCourbe() { try { const n = Number(localStorage.getItem(CLE_COURBE)); return Number.isInteger(n) && n >= 0 && n < COURBES.length ? n : 0; } catch (e) { return 0; } }
+function lireValves() {
+  const v = valvesUsine();
+  try {
+    const m = JSON.parse(localStorage.getItem(CLE_VALVES) || '{}');
+    if (m && typeof m === 'object') for (const k of VALVES) { const n = typeof m[k] === 'number' ? valeurValve(String(m[k])) : null; if (n !== null) v[k] = n; }
+  } catch (e) {}
+  return v;
+}
+const garderValves = () => { try { localStorage.setItem(CLE_VALVES, JSON.stringify(sys.valves)); } catch (e) {} };
 function reglagesIHM(ouvrir) {
-  if (ouvrir) remplirReglages();
+  reglage.pave = null;
+  if (ouvrir) { reglage.page = 0; remplirReglages(); }
   $('hmi-param').hidden = !ouvrir; $('hmi').hidden = ouvrir;
+  $('hmi-param').closest('.pn-corps').classList.toggle('reglages', ouvrir);   // réglages : l'IHM prend toute la largeur
   const b = $('hmi-reglages'); b.dataset.t = ouvrir ? 'reglages_retour' : 'reglages'; b.textContent = t(b.dataset.t);
   b.setAttribute('aria-expanded', String(ouvrir));
 }
-function remplirReglages() {
-  const n = sys.courbe, choix = COURBES.map((_, i) => i);
-  $('hmi-param').innerHTML = `<b class="hp-titre" id="hp-t">${t('courbe_titre')}</b>
-    <div class="hp-choix" role="radiogroup" aria-labelledby="hp-t">${choix.map(i => `<button class="hp-n${i === n ? ' actif' : ''}" role="radio" aria-checked="${i === n}" aria-label="${i} : ${t('courbe_' + i)}" data-courbe="${i}">${i}</button>`).join('')}</div>
+function remplirReglages(focus) {
+  const p = reglage.page, pc = lang() === 'en' ? '%' : ' %';
+  const tete = `<div class="hp-tete"><b class="hp-titre" id="hp-t">${t(p === 0 ? 'courbe_titre' : 'valve_titre')}</b>
+    <span class="hp-fleches"><button class="hp-f" data-page="-1" aria-label="${t('ecran_prec')}"><span aria-hidden="true">◀</span></button><button class="hp-f" data-page="1" aria-label="${t('ecran_suiv')}"><span aria-hidden="true">▶</span></button></span></div>`;
+  let corps;
+  if (p === 0) {
+    const n = sys.courbe, choix = COURBES.map((_, i) => i);
+    corps = `<div class="hp-choix" role="radiogroup" aria-labelledby="hp-t">${choix.map(i => `<button class="hp-n${i === n ? ' actif' : ''}" role="radio" aria-checked="${i === n}" aria-label="${i} : ${t('courbe_' + i)}" data-courbe="${i}">${i}</button>`).join('')}</div>
     <ul class="hp-liste">${choix.map(i => `<li${i === n ? ' class="actif"' : ''}>${i} : ${t('courbe_' + i)}</li>`).join('')}</ul>
     <p class="hp-note">ℹ️ ${t('courbe_note')}</p>`;
+  } else if (reglage.pave) {
+    // pavé numérique de l'IHM, mêmes touches que l'image du manuel (p. 35) :
+    // la valeur actuelle est choisie, le premier chiffre la remplace ; Entrée enregistre, Annuler revient à la liste.
+    const { k, saisie, erreur } = reglage.pave;
+    const touche = (v, txt, cls = '', aria = '') => `<button class="hp-t${cls}" data-touche="${v}"${aria ? ` aria-label="${aria}"` : ''}>${txt}</button>`;
+    corps = `<div class="hp-pave" role="group" aria-labelledby="hp-pt">
+      <b id="hp-pt">${t(NOM_VALVE[k])}</b>
+      <div class="hp-saisie${reglage.pave.neuf ? ' neuf' : ''}" aria-live="polite">${saisie ? decimale(saisie) : '&nbsp;'}${pc}</div>
+      <small class="hp-bornes">Min ${VALVE_MIN} · Max ${VALVE_MAX}</small>
+      ${erreur ? `<p class="hp-erreur" role="alert">⚠️ ${t('valve_hors')}</p>` : ''}
+      <div class="hp-touches">${['7', '8', '9'].map(d => touche(d, d)).join('')}${touche('retour', '⌫', ' f', t('pave_effacer'))}
+        ${['4', '5', '6'].map(d => touche(d, d)).join('')}${touche('annuler', t('pave_annuler'), ' f')}
+        ${['1', '2', '3'].map(d => touche(d, d)).join('')}${touche('entree', t('pave_entree'), ' f entree')}
+        ${touche('0', '0')}${touche('signe', '+/-', '', t('pave_signe'))}${touche('point', decimale('.'), '', t('pave_point'))}</div></div>`;
+  } else {
+    corps = `<div class="hp-valves">${VALVES.map(k => `<div class="hp-v"><span>${t(NOM_VALVE[k])}</span><button class="hp-val${sys.valves[k] < VALVE_MAX ? ' limite' : ''}" data-valve="${k}" aria-label="${t(NOM_VALVE[k])} : ${decimale(sys.valves[k])}${pc}. ${t('valve_modifier')}">${decimale(sys.valves[k])}${pc}</button></div>`).join('')}</div>
+    <p class="hp-note">ℹ️ ${t('valve_note')}</p>
+    <button class="btn petit hp-defaut" id="hp-defaut">${t('valve_defaut')}</button>`;
+  }
+  $('hmi-param').innerHTML = tete + corps;
+  const refaire = cible => { remplirReglages(cible); };
+  document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => { reglage.page = (reglage.page + Number(b.dataset.page) + 2) % 2; reglage.pave = null; refaire(`[data-page="${b.dataset.page}"]`); });
   document.querySelectorAll('[data-courbe]').forEach(b => b.onclick = () => {
     sys.courbe = +b.dataset.courbe;
     try { localStorage.setItem(CLE_COURBE, String(sys.courbe)); } catch (e) {}
-    remplirReglages();
-    const nb = document.querySelector(`[data-courbe="${sys.courbe}"]`); if (nb) nb.focus();
+    refaire(`[data-courbe="${sys.courbe}"]`);
   });
+  document.querySelectorAll('[data-valve]').forEach(b => b.onclick = () => {
+    reglage.pave = { k: b.dataset.valve, saisie: String(sys.valves[b.dataset.valve]), neuf: true, erreur: false };
+    refaire('[data-touche="entree"]');
+  });
+  const d = $('hp-defaut');
+  if (d) d.onclick = () => { sys.valves = valvesUsine(); garderValves(); refaire('#hp-defaut'); };
+  document.querySelectorAll('[data-touche]').forEach(b => b.onclick = () => touchePave(b.dataset.touche));
+  if (focus) { const f = document.querySelector('#hmi-param ' + focus); if (f) f.focus(); }
+}
+// Virgule décimale en français, point en anglais (la valeur est gardée avec un point).
+const decimale = v => lang() === 'en' ? String(v) : String(v).replace('.', ',');
+// Valeur de 10 à 100, au dixième près ; sinon null.
+function valeurValve(s) {
+  const n = Number(s);
+  return s !== '' && s !== '-' && Number.isFinite(n) && n >= VALVE_MIN && n <= VALVE_MAX ? Math.round(n * 10) / 10 : null;
+}
+// Une touche du pavé numérique, touchée à l'écran ou tapée au clavier.
+function touchePave(v) {
+  const pv = reglage.pave; if (!pv) return;
+  const base = pv.neuf ? '' : pv.saisie;
+  if (/^\d$/.test(v)) pv.saisie = (base + v).slice(0, 6);
+  else if (v === 'point') pv.saisie = base.includes('.') ? base : (/\d$/.test(base) ? base : base + '0') + '.';
+  else if (v === 'signe') pv.saisie = pv.saisie.startsWith('-') ? pv.saisie.slice(1) : '-' + pv.saisie;
+  else if (v === 'retour') pv.saisie = base.slice(0, -1);
+  else if (v === 'annuler') { reglage.pave = null; remplirReglages(`[data-valve="${pv.k}"]`); return; }
+  else if (v === 'entree') {
+    const n = valeurValve(pv.saisie);
+    if (n !== null) { sys.valves[pv.k] = n; garderValves(); reglage.pave = null; remplirReglages(`[data-valve="${pv.k}"]`); return; }
+    pv.erreur = true; remplirReglages('[data-touche="entree"]'); return;
+  } else return;
+  pv.neuf = false; pv.erreur = false;
+  remplirReglages(`[data-touche="${v}"]`);
 }
 // Qualité de l'image (qualite.js) : automatique selon l'appareil, ou choisie. Le choix est gardé sur l'appareil.
 function remplirQualite() {
@@ -744,6 +827,7 @@ function remplirAide() {
   <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>
   <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
   <p>⚙️ Moves too quick? Open the 24 V panel, then HMI settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
+  <p>⚙️ A joint still too fast in DIRECT mode? Press ▶ in HMI settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
   <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
   <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
   <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
@@ -788,6 +872,7 @@ function remplirAide() {
   <tr><td>Fenêtres</td><td>Échap ferme la fenêtre du dessus · ? ouvre cette aide</td><td></td></tr></table>
   <p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
   <p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Réglages de l’IHM. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
+  <p>⚙️ Une articulation encore trop rapide en mode DIRECT ? Touchez ▶ dans les réglages. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
   <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
   <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
   <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>

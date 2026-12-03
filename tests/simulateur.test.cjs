@@ -127,6 +127,35 @@ test('courbe des manettes (8.4) : 0 linéaire, 1 à 3 plus douces, même vitesse
   assert.ok(/sys\.courbe = lireCourbe\(\);/.test(main), 'courbe relue au démarrage');
 });
 
+test('limite des consignes de valve (8.5) : 8 fonctions de l’écran, 10 à 100 %, DIRECT, chenilles et stabilisateurs', () => {
+  const ctl = lire('simulateur/js/controle.js');
+  // les huit fonctions de l'écran du manuel (p. 35) : six articulations, Crawl et Jacks
+  assert.match(ctl, /export const VALVES = \[\.\.\.JOINTS, 'chenilles', 'stabs'\];/);
+  const joints = lire('simulateur/js/machine.js').match(/export const JOINTS = (\[[^\]]*\])/)[1].replace(/'/g, '"');
+  assert.equal(JSON.parse(joints).length, 6, 'six articulations');
+  assert.match(ctl, /export const VALVE_MIN = 10, VALVE_MAX = 100;/, 'de 10 à 100 % (manuel 8.5)');
+  assert.match(ctl, /this\.valves = valvesUsine\(\);/, 'valeurs d’usine au départ');
+  const remise = ctl.match(/\n  remiseAZero\(\) \{([\s\S]*?)\n  \}\n/);
+  assert.ok(remise && !/this\.valves\b/.test(remise[1]), 'réglage de la machine : gardé d’un scénario à l’autre');
+  // DIRECT seulement pour les articulations (8.5) : la limite est appliquée avant le LINÉAIRE
+  const manuel = ctl.match(/\n  manuel\(m, cmd, f\) \{([\s\S]*?)\n  \}\n/)[1];
+  const iLim = manuel.indexOf('cmd[k] *= this.valves[k] / 100'), iLin = manuel.indexOf('LINÉAIRE (11.6.3)');
+  assert.ok(iLim > 0 && iLin > iLim, 'limite dans la branche DIRECT, pas en LINÉAIRE');
+  assert.match(ctl, /this\.valves\.chenilles \/ 100/, 'chenilles (déplacement lent)');
+  assert.match(ctl, /this\.valves\.stabs \/ 100/, 'stabilisateurs');
+  // écran de l'IHM : textes FR / EN, pavé numérique, valeurs gardées sur l'appareil et relues au démarrage
+  const cles = new Set(Object.keys(textes()));
+  for (const k of ['ecran_prec', 'ecran_suiv', 'valve_titre', 'valve_chenilles', 'valve_stabs', 'valve_modifier', 'valve_note', 'valve_defaut', 'valve_hors', 'pave_effacer', 'pave_annuler', 'pave_entree', 'pave_signe', 'pave_point']) assert.ok(cles.has(k), k);
+  const main = lire('simulateur/js/main.js');
+  assert.ok(/sys\.valves = lireValves\(\);/.test(main), 'limites relues au démarrage');
+  for (const k of ['retour', 'annuler', 'entree', 'signe', 'point']) assert.ok(main.includes(`touche('${k}'`), 'touche ' + k);
+  // valeurs acceptées : 10 à 100, au dixième près
+  const src = main.match(/function valeurValve\(s\) \{([\s\S]*?)\n\}/)[1];
+  const f = new Function('VALVE_MIN', 'VALVE_MAX', 's', src), valeur = s => f(10, 100, s);
+  assert.equal(valeur('60'), 60); assert.equal(valeur('10'), 10); assert.equal(valeur('100'), 100); assert.equal(valeur('55.55'), 55.6);
+  for (const s of ['', '-', '9', '5', '101', '150', '-50', '1e3', 'abc']) assert.equal(valeur(s), null, 'refusé : ' + s);
+});
+
 test('progression de l’apprenant : meilleur résultat par scénario, reprise de l’historique, effacement', async () => {
   const P = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/progres.js')).href);
   const mem = {};

@@ -17,6 +17,12 @@ export const AUTONOMIE_BATT = 10 * 3600, BATT_FAIBLE = 0.10;
 // L'écran de l'IHM les nomme sans en donner la forme : puissances estimées. Manette à fond : même vitesse pour toutes.
 export const COURBES = [1, 1.5, 2, 2.5];
 export const courbeManette = (v, n) => Math.sign(v) * Math.pow(Math.abs(v), COURBES[n] || 1);
+// Limite des consignes de valve (8.5) : débit maximal de chaque fonction, manette à fond, de 10 à 100 %.
+// Les six articulations en mode DIRECT, les chenilles (DÉP. LENTE) et les stabilisateurs, comme l'écran de l'IHM.
+// Valeurs d'usine supposées à 100 % : les vitesses du simulateur sont celles d'une machine non limitée.
+export const VALVES = [...JOINTS, 'chenilles', 'stabs'];
+export const VALVE_MIN = 10, VALVE_MAX = 100;
+export const valvesUsine = () => Object.fromEntries(VALVES.map(k => [k, VALVE_MAX]));
 const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
 const CENTRE_TIGE = 0.05;                 // le planificateur suppose une tige tenue à 5 cm au plus de son centre (11.6.4.3)
 // Pas de vérification d'un trajet, par articulation : aucun obstacle ne passe entre deux poses vérifiées
@@ -55,6 +61,7 @@ export class Systeme {
     this.fautePince = 0; this.dejaDeplace = false; this.foreuseArretee = false;
     this.batterie = 0.86; this.battAverti = false;
     this.courbe = 0;             // courbe des manettes choisie à l'IHM (8.4) : réglage de la machine, gardé d'un scénario à l'autre
+    this.valves = valvesUsine(); // limite des consignes de valve (8.5), en % : réglage de la machine, lui aussi gardé
   }
   toast(k, suffixe = '') { this.bus.toast(t(k) + suffixe); }
 
@@ -273,7 +280,9 @@ export class Systeme {
         const v = 0.42; // vitesse lente : 1,5 km/h (11.4.1). Le lièvre et la tortue ne changent pas les chenilles (6.4).
         vg = (R.js1.y + R.js2) * v; vd = (R.js3.y + R.js2) * v;
         vg += R.js3.tw * 0.18; vd -= R.js3.tw * 0.18;
-        vg = Math.max(-v, Math.min(v, vg)); vd = Math.max(-v, Math.min(v, vd));
+        // limite de la valve des chenilles (8.5)
+        const lim = this.valves.chenilles / 100;
+        vg = Math.max(-v, Math.min(v, vg)) * lim; vd = Math.max(-v, Math.min(v, vd)) * lim;
         if (!vg && !vd) this.refusStabs = false;
         else if (this.stabsAuSol) {
           // le manuel ne décrit aucun verrou : la machine ne peut simplement pas avancer sur ses stabilisateurs
@@ -283,8 +292,8 @@ export class Systeme {
       } else if (m === 'STABS') {
         // tableau « stabilisateurs » du manuel (anglais p. 22, français p. 23). Vérins : AVG, AVD, ARG, ARD ; positif = le vérin sort.
         // JS1 avant = avant droit monte ; JS1 gauche = avant gauche monte ; JS3 avant = les deux arrière montent ; JS2 haut = tous montent.
-        const avd = -R.js1.y - R.js2, avg = R.js1.x - R.js2, ar = -R.js3.y - R.js2;
-        rb.vVerins = [avg, avd, ar, ar].map(x => Math.max(-1, Math.min(1, x)));
+        const avd = -R.js1.y - R.js2, avg = R.js1.x - R.js2, ar = -R.js3.y - R.js2, lim = this.valves.stabs / 100;   // limite de valve (8.5)
+        rb.vVerins = [avg, avd, ar, ar].map(x => Math.max(-1, Math.min(1, x)) * lim);
       } else this.aideGeste('t_veille');   // VEILLE : aucune commande n'est traitée (11.5)
       if (m !== 'STABS') rb.vVerins = [0, 0, 0, 0];
       if (m !== 'DEPLENT') this.refusStabs = false;
@@ -342,6 +351,8 @@ export class Systeme {
       // Le tableau français de la page 22 est inversé pour le levage.
       cmd.epaule = -y1 * V.epaule * f;
       cmd.tele = x3 * V.tele * f;
+      // limite des consignes de valve (8.5) : débit maximal de chaque articulation, en mode DIRECT
+      for (const k of JOINTS) cmd[k] *= this.valves[k] / 100;
     } else {
       // LINÉAIRE (11.6.3) : JS1 avant = BAS, arrière = HAUT ; JS3 gauche = INTÉRIEUR, droite = EXTÉRIEUR
       const vy = -y1 * 0.22 * f, vr = x3 * 0.22 * f;
