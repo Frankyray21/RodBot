@@ -96,7 +96,7 @@
 
     <div id="chargement"><div class="ch-boite"><b>RodBot LP</b><span data-t="chargement">Chargement de la machine…</span><progress id="ch-prog" max="1" value="0"></progress>
       <!-- Panne : message clair, « Réessayer » et retour à la formation (le voile couvre la barre du haut). Rempli par le script qui suit. -->
-      <div id="ch-panne" role="alert" hidden><div style="display: grid; gap: 12px; justify-items: center; max-width: min(30em, 86vw); line-height: 1.45;">
+      <div id="ch-panne" role="alert" hidden><div style="display: grid; gap: 12px; justify-items: center; max-width: min(30em, 86vw); line-height: 1.45; background: #0b0c0e; padding: 10px 14px; border-radius: 10px;">
         <p id="ch-message" style="margin: 0; font-size: 16px;"></p>
         <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;"><button class="btn" id="ch-reessayer" type="button">Réessayer</button><a class="btn-lien" id="ch-retour" href="../index.html">◀ Retour à la formation</a></div>
         <small id="ch-detail" style="color: var(--doux); overflow-wrap: anywhere;"></small>
@@ -123,6 +123,7 @@
       var $ = function (id) { return document.getElementById(id); };
       var tr = function (k) { return T[k][EN ? 1 : 0]; };
       var voile = $('chargement'), panne = $('ch-panne'), prog = $('ch-prog'), cle = '';
+      var titre = voile.querySelector('.ch-boite > b'), libelle = voile.querySelector('[data-t="chargement"]');
       var libelles = function () {
         $('ch-reessayer').textContent = tr('reessayer');
         $('ch-retour').textContent = tr('retour');
@@ -133,7 +134,9 @@
         libelles();
         $('ch-message').textContent = message;
         $('ch-detail').textContent = detail ? String(detail).slice(0, 300) : '';
-        prog.hidden = k !== 'bloque';
+        // « Chargement… » et la barre seulement si le chargement continue ; message seul pendant l'usage.
+        prog.hidden = libelle.hidden = k !== 'bloque';
+        titre.hidden = k === 'avis';
         panne.hidden = false;
         voile.hidden = false;
       };
@@ -144,10 +147,10 @@
         // message de main.js, déjà traduit (affichage interrompu)
         avis: function (message, en) { if (en !== undefined) EN = !!en; montrer('avis', message, ''); },
         // retour à la normale : le simulateur, ou la barre de chargement s'il n'a pas fini
-        fin: function () { cle = ''; panne.hidden = true; prog.hidden = false; voile.hidden = garde.demarre; }
+        fin: function () { cle = ''; panne.hidden = true; prog.hidden = libelle.hidden = titre.hidden = false; voile.hidden = garde.demarre; }
       };
       $('ch-reessayer').onclick = function () { location.reload(); };
-      voile.querySelector('[data-t="chargement"]').textContent = tr('chargement');
+      libelle.textContent = tr('chargement');
       libelles();
       var webgl2 = function () { try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; } };
       // Le fichier refusé par le serveur (un import manquant est signalé sur la balise du module principal).
