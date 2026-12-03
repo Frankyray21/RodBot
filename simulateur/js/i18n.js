@@ -79,6 +79,10 @@ const T = {
   etal_titre: ['Étalonnage (manuel 8.1 et 8.2)', 'Calibration (manual 8.1 and 8.2)'],
   et_slew: ['Pivotement J1', 'Slew J1'], et_epaule: ['Levage J2', 'Hoist J2'], et_tele: ['Télescope J3', 'Telescope J3'],
   et_poignet: ['Poignet J4', 'Wrist J4'], et_rot: ['Rotation J5', 'Rotate J5'], et_incl: ['Inclinaison J6', 'Tilt J6'],
+  // butée de point zéro de chaque articulation (manuel p. 31)
+  etb_slew: ['Zéro : butée antihoraire', 'Zero: counterclockwise stop'], etb_epaule: ['Zéro : tout en haut', 'Zero: fully up'],
+  etb_tele: ['Zéro : tout rentré', 'Zero: fully retracted'], etb_poignet: ['Zéro : tout en bas', 'Zero: fully down'],
+  etb_rot: ['Zéro : butée antihoraire', 'Zero: counterclockwise stop'], etb_incl: ['Zéro : vérin tout sorti', 'Zero: cylinder fully out'],
   et_zero: ['ZÉRO', 'ZERO'], et_zero_aria: ['Point zéro de {j}', 'Zero point of {j}'],
   et_limites: ['Limites de pivotement', 'Slew limits'], et_min: ['Pivotement min', 'Slew rotation min'], et_max: ['Pivotement max', 'Slew rotation max'],
   et_neutre: ['Neutraliser les limites', 'Override joint limits'], et_defaut: ['Rétablir les limites par défaut', 'Restore limit defaults'],
@@ -461,6 +465,8 @@ const T = {
   sy_commande: ['⚠️ Symptôme : la télécommande est allumée, À DISTANCE, mais le RodBot ne répond pas.', '⚠️ Symptom: the remote is on, in REMOTE, but the RodBot does not respond.'],
   sy_lent: ['⚠️ Symptôme : le mât bouge plus lentement que d’habitude.', '⚠️ Symptom: the arm moves slower than usual.'],
   sy_codeur: ['⚠️ Symptôme : le RodBot ne marche pas en mode LINÉAIRE ni en TRAJECTOIRE.', '⚠️ Symptom: the RodBot does not operate on LINEAR or PATH control.'],
+  sy_pivot: ['⚠️ Symptôme : le mât ne pivote plus assez loin. Il n’atteint plus la foreuse.', '⚠️ Symptom: the arm no longer slews far enough. It cannot reach the drill.'],
+  sy_zero: ['⚠️ Symptôme : au quart d’avant, en mode TRAJECTOIRE, le mât a suivi des trajets imprévus. Il n’allait plus au bon endroit.', '⚠️ Symptom: on the last shift, in PATH mode, the arm followed unexpected paths. It no longer went to the right place.'],
   pn_radio: ['Cause : la télécommande était éteinte quand le panneau est passé À DISTANCE.', 'Cause: the remote was off when the panel was set to REMOTE.'],
   pn_au_chassis: ['Cause : l’arrêt d’urgence du châssis était enfoncé.', 'Cause: the chassis e-stop was pushed in.'],
   pn_au_leviers: ['Cause : l’arrêt d’urgence des leviers manuels était enfoncé.', 'Cause: the manual lever e-stop was pushed in.'],
@@ -472,6 +478,8 @@ const T = {
   pn_tortue: ['Cause : la télécommande était en mode lent (tortue) au lieu du mode rapide (lièvre).', 'Cause: the remote was in slow mode (turtle) instead of fast mode (rabbit).'],
   pn_codeur: ['Cause : un codeur du mât (capteur de position) était en défaut, en rouge à l’IHM (📊 Diagnostics). On ne le répare pas soi-même : on le signale, son câblage est à vérifier.', 'Cause: an arm encoder (position sensor) was faulty, red on the HMI (📊 Diagnostics). You do not repair it yourself: you report it, its wiring must be checked.'],
   pn_defaut: ['Cause : un défaut du système attendait d’être effacé (IHM du panneau, ⚠️ Alarmes).', 'Cause: a system fault was waiting to be cleared (panel HMI, ⚠️ Alarms).'],
+  pn_butees: ['Cause : les limites de pivotement étaient trop serrées. On les remet à 10° et 320° à l’IHM (🔑 Connexion, puis 🎯 Étalonnage, manuel 8.2).', 'Cause: the slew limits were set too tight. Reset them to 10° and 320° on the HMI (🔑 Login, then 🎯 Calibration, manual 8.2).'],
+  pn_zero: ['Cause : un codeur avait glissé sur son arbre ({j}). Sa lecture était décalée. La vue TRAJECTOIRE ne montrait pas le mât où il était. On refait son point zéro à sa butée (🎯 Étalonnage, manuel 8.1).', 'Cause: an encoder had slipped on its shaft ({j}). Its reading was offset. The PATH view did not show the arm where it was. Set its zero point again at its stop (🎯 Calibration, manual 8.1).'],
   pn_page: ['Guide de dépannage du manuel : section 12, page {p}.', 'Troubleshooting guide of the manual: section 12, page {p}.'],
   // vérifications du début de quart (13.2) : arrêts d'urgence (2.4) et mouvements sans tige
   st_v_vide: ['Grappin vide : le test se fait sans tige', 'Empty gripper: the test is done without a rod'],

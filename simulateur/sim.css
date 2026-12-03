@@ -277,6 +277,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .et-l { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; align-items: center; gap: 8px; min-height: 46px; border-bottom: 1px solid #ffffff14; }
 .et-limites .et-l { grid-template-columns: minmax(0, 1fr) auto; }
 .et-n { min-width: 0; color: #fff; font-weight: 600; font-size: 13.5px; overflow-wrap: break-word; }
+.et-n small { display: block; margin-top: 1px; color: #b9c8d8; font-weight: 400; font-size: 12px; }   /* butée de point zéro (p. 31) */
 .et-v { text-align: right; white-space: nowrap; font-size: 15px; font-variant-numeric: tabular-nums; }
 .et-zero { min-height: 38px; padding: 0 6px; font-weight: 700; letter-spacing: .03em; }
 .et-sous { display: block; margin: 12px 0 2px; color: #cfe6ff; }

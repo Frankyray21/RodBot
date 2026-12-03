@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 import { R } from './remote.js';
 import { HAUT_BAC, JOINTS } from './machine.js';
 import { SERVICES } from './env.js';
-import { STAB_SOL } from './controle.js';
+import { STAB_SOL, CODEURS, CODEUR, ZERO_TOL, BUTEES_USINE } from './controle.js';
 import { garder } from './progres.js';
 
 export const GRAVITE = {
@@ -103,7 +103,26 @@ export const PANNES = {
   // L'opérateur ne répare pas un codeur ni son câblage : il le signale, et le RodBot reste hors service (2.3).
   // La vue TRAJECTOIRE de l'IHM (7.1.8) garde l'articulation à sa dernière lecture (jGele) : elle ne suit plus le vrai mât.
   codeur: { sy: 'sy_codeur', p: [68, 64], poser: c => { const k = JOINTS[Math.floor(Math.random() * JOINTS.length)]; c.sys.codeurDefaut = k; c.sys.jGele = c.rb.j[k]; }, ok: c => !!c.f.signale },
+  // « L'amplitude de rotation de la base du mât est trop limitée » (p. 69) : les limites de pivotement ont été resserrées
+  // au quart d'avant. Le mât n'atteint plus la foreuse (flèche à 90°). On les remet à l'IHM : 🔑 Connexion (7.1.5),
+  // puis 🎯 Étalonnage, « Rétablir les limites par défaut » ou les valeurs d'usine au pavé numérique (8.2).
+  butees: { sy: 'sy_pivot', p: [69, 64], poser: c => { c.sys.butees = [...BUTEES_SERREES]; }, ok: c => c.sys.butees[0] <= BUTEES_USINE[0] && c.sys.butees[1] >= BUTEES_USINE[1] },
+  // « Le mât … suit des trajectoires imprévisibles » (p. 69) : un codeur a glissé sur son arbre (8.1). Sa lecture est
+  // décalée : les trajets vont au mauvais endroit, la vue TRAJECTOIRE ne montre pas le mât où il est (« comparez la
+  // visualisation à la position réelle »). On refait son point zéro : l'articulation à sa butée (p. 31), puis ZÉRO.
+  zero: { sy: 'sy_zero', p: [69, 65], poser: glisserCodeur, ok: c => CODEURS.every(d => Math.abs(c.sys.ecartCodeur(d.k)) <= ZERO_TOL) },
 };
+// Limites de pivotement resserrées (lues au codeur J1) : le mât pivote de 55° de chaque côté au lieu de 155°.
+export const BUTEES_SERREES = [110, 220];
+// Codeur glissé sur son arbre : un des cinq qui ont un bouton ZÉRO, décalé de 8 à 15°, dans un sens ou l'autre.
+// Assez pour que la pince manque le bac en TRAJECTOIRE et que la vue TRAJECTOIRE s'écarte du vrai mât.
+export const GLISSE = [8, 15];
+function glisserCodeur(c) {
+  const ks = CODEURS.filter(d => !d.mm).map(d => d.k), k = ks[Math.floor(Math.random() * ks.length)];
+  const d = (GLISSE[0] + Math.random() * (GLISSE[1] - GLISSE[0])) * (Math.random() < 0.5 ? -1 : 1);
+  c.sys.zeros[k] = CODEUR[k].zero + d;
+  c.f.glisse = k;
+}
 // Une cause au hasard, jamais deux fois de suite la même. Essais : SIM.panne('cle') impose la prochaine.
 let dernierePanne = null;
 function choisirPanne(c) {
@@ -274,7 +293,8 @@ export const SCENARIOS = [
     init: c => { c.sys.pretDirect(); R.vitesse = 'haut'; c.f.panne = choisirPanne(c); PANNES[c.f.panne].poser(c); },
     avis: c => panne(c) && panne(c).sy,
     symptome: c => panne(c) && panne(c).sy,
-    bilan: c => panne(c) && { cle: 'pn_' + c.f.panne, page: 'pn_page', p: panne(c).p },   // la cause, puis la page du guide
+    // la cause (avec l'articulation du codeur glissé), puis la page du guide
+    bilan: c => panne(c) && { cle: 'pn_' + c.f.panne, page: 'pn_page', p: panne(c).p, j: c.f.glisse ? 'et_' + c.f.glisse : null },
     // bouton « Signaler un problème » : accepté pour un codeur en défaut déjà vu à l'IHM. Le scénario s'arrête alors.
     signaler: c => { if (c.f.panne !== 'codeur' || c.f.tVu == null) return false; c.f.signale = true; return true; },
     rien: 't_d_rien', arreter: signale, suivre: suivreCodeur,

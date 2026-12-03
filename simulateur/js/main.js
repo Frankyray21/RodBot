@@ -666,7 +666,7 @@ ui.resultat = (sc, r, fautes) => {
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
     ${raisons.length ? `<ul class="raisons">${raisons.map(k => `<li>👉 ${t(k)}</li>`).join('')}</ul>` : ''}
-    ${r.bilan ? `<p class="res-bilan">ℹ️ ${t(r.bilan.cle)} ${t(r.bilan.page).replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
+    ${r.bilan ? `<p class="res-bilan">ℹ️ ${t(r.bilan.cle).replace('{j}', r.bilan.j ? t(r.bilan.j) : '')} ${t(r.bilan.page).replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
     <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0)} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
     ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}</li>`).join('')}</ol>` : ''}
     <p class="note">ℹ️ ${t('seuil')}</p>
@@ -1030,7 +1030,7 @@ function remplirEtal(focus) {
     const usine = sys.butees.join() === BUTEES_USINE.join();
     const lim = (q, v) => `<div class="et-l"><span class="et-n">${t('et_' + q)}</span><button class="hp-val${usine ? '' : ' limite'}" data-butee="${q}" aria-label="${t('et_' + q)} : ${v}°. ${t('valve_modifier')}">${v}°</button></div>`;
     corps = `<div class="dg-bandeau" id="et-mode">${sys.etatHMI().mode}</div>
-      <div class="et-codeurs" role="group" aria-labelledby="hp-t">${ETAL.map(k => `<div class="et-l"><span class="et-n">${t('et_' + k)}</span><b class="et-v" data-lec="${k}">${lectureEtal(k)}</b>${CODEUR[k].mm ? '<span aria-hidden="true"></span>' : `<button class="btn petit et-zero" data-zero="${k}" aria-label="${t('et_zero_aria').replace('{j}', t('et_' + k))}">${t('et_zero')}</button>`}</div>`).join('')}</div>
+      <div class="et-codeurs" role="group" aria-labelledby="hp-t">${ETAL.map(k => `<div class="et-l"><span class="et-n">${t('et_' + k)}<small>${t('etb_' + k)}</small></span><b class="et-v" data-lec="${k}">${lectureEtal(k)}</b>${CODEUR[k].mm ? '<span aria-hidden="true"></span>' : `<button class="btn petit et-zero" data-zero="${k}" aria-label="${t('et_zero_aria').replace('{j}', t('et_' + k))}">${t('et_zero')}</button>`}</div>`).join('')}</div>
       <b class="et-sous" id="et-lim">${t('et_limites')}</b>
       <div class="et-limites" role="group" aria-labelledby="et-lim">${lim('min', sys.butees[0])}${lim('max', sys.butees[1])}</div>
       <div class="et-boutons"><button class="btn petit et-neutre${sys.neutralise ? ' actif' : ''}" id="et-neutre" aria-pressed="${sys.neutralise}">${t('et_neutre')}</button><button class="btn petit" id="et-defaut">${t('et_defaut')}</button></div>

@@ -43,6 +43,9 @@ export const lectureCodeur = (c, x, zero = c.zero) => c.mm ? Math.round(x * 1000
 // Le télescope n'a pas de bouton ZÉRO (image de la p. 30).
 export const zerosUsine = () => Object.fromEntries(CODEURS.filter(c => !c.mm).map(c => [c.k, c.zero]));
 export const ZERO_TOL = 2;   // ° : articulation à sa butée de point zéro (le manuel accepte 1° ou 359° au lieu de 0°)
+// Écart d'angle ramené entre -180° et 180° : un codeur lit l'angle sur un tour. La rotation J5 fait un tour complet,
+// ses deux butées donnent donc la même lecture.
+export const ecartAngle = d => d - 360 * Math.round(d / 360);
 // Limites de pivotement (8.2) : butées logicielles lues au codeur J1, de 0 à 330°. Usine : 10° et 320°.
 export const BUTEES_USINE = [10, 320], BUTEE_MIN = 0, BUTEE_MAX = 330;
 // Connexion de l'administrateur (7.1.5 et annexe A du manuel) : elle ouvre l'écran d'étalonnage
@@ -151,7 +154,7 @@ export class Systeme {
   // appuyé loin de la butée) décale la lecture : points enregistrés, trajets, vue TRAJECTOIRE et limites de pivotement
   // sont comptés dans cette lecture, pas dans la position vraie (dépannage, p. 69).
   // Écart du codeur k : position lue moins position vraie (unités de l'articulation). Nul quand le point zéro est à sa butée.
-  ecartCodeur(k) { const c = CODEUR[k]; return c && !c.mm ? c.zero - this.zeros[k] : 0; }
+  ecartCodeur(k) { const c = CODEUR[k]; return c && !c.mm ? ecartAngle(c.zero - this.zeros[k]) : 0; }
   // Lectures exactes : aucun écart, aucun codeur en défaut. Le contrôleur voit alors le mât où il est.
   get lectureExacte() { return !this.codeurDefaut && JOINTS.every(k => this.ecartCodeur(k) === 0); }
   // Articulations telles que le contrôleur les lit. Un codeur en défaut reste à sa dernière lecture (jGele).
@@ -198,7 +201,7 @@ export class Systeme {
     if (!this.hmiPret || !this.connecte || !c || c.mm) return false;
     if (k === this.codeurDefaut) { this.toast('t_zero_defaut'); return false; }
     this.zeros[k] = this.rb.j[k];
-    const loin = Math.abs(this.rb.j[k] - c.zero) > ZERO_TOL;
+    const loin = Math.abs(ecartAngle(this.rb.j[k] - c.zero)) > ZERO_TOL;
     this.bus.toast((loin ? '⚠️ ' : '') + t('et_' + k) + t(loin ? 't_zero_loin' : 't_zero_ok'));
     this.bus.evt('zero', { k, loin });
     return true;

@@ -70,12 +70,12 @@ test('chaque panne du dépannage a son symptôme, sa cause et sa page du guide (
   const cles = new Set(Object.keys(textes()));
   const bloc = lire('simulateur/js/scenarios.js').match(/export const PANNES = \{([\s\S]*?)\n\};/)[1];
   const pannes = [...bloc.matchAll(/^\s+([a-z_]+): \{ sy: '([a-z_]+)', p: \[(\d+), (\d+)\]/gm)];
-  assert.ok(pannes.length >= 11, 'pannes : ' + pannes.length);
+  assert.ok(pannes.length >= 13, 'pannes : ' + pannes.length);
   for (const [, id, sy, fr, en] of pannes) {
     assert.ok(cles.has(sy), id + ' : ' + sy);
     assert.ok(cles.has('pn_' + id), 'pn_' + id);
-    // guide de dépannage : pages 67 et 68 du manuel français, 63 et 64 du manuel anglais
-    assert.ok([67, 68].includes(+fr) && [63, 64].includes(+en), id + ' : pages ' + fr + ', ' + en);
+    // guide de dépannage : pages 67 à 69 du manuel français, 63 à 65 du manuel anglais
+    assert.ok([67, 68, 69].includes(+fr) && [63, 64, 65].includes(+en), id + ' : pages ' + fr + ', ' + en);
   }
   for (const k of cles) if (k.startsWith('pn_') && k !== 'pn_page') assert.ok(pannes.some(p => 'pn_' + p[1] === k), 'cause sans panne : ' + k);
 });
@@ -380,21 +380,25 @@ test('connexion et étalonnage de l’IHM (7.1.5, 8.1, 8.2) : identifiants du ma
   // lecture des codeurs (8.1) : un point zéro décalé décale la pose lue ; la pose vraie se retrouve
   const JOINTS = ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl'];
   const sys = { rb: { j: { slew: 20, epaule: 10, tele: 0.3, poignet: -20, rot: 5, incl: 0 } }, zeros: { ...zerosUsine(), slew: 160 }, codeurDefaut: null };
-  sys.ecartCodeur = k => { const c = CODEUR[k]; return c && !c.mm ? c.zero - sys.zeros[k] : 0; };
-  assert.match(ctl, /ecartCodeur\(k\) \{ const c = CODEUR\[k\]; return c && !c\.mm \? c\.zero - this\.zeros\[k\] : 0; \}/);
+  const ecartAngle = new Function('return ' + ctl.match(/export const ecartAngle = (d => [^;\n]*);/)[1])();
+  assert.equal(ecartAngle(360), 0, 'J5 : ses deux butées lisent pareil'); assert.equal(ecartAngle(-12), -12); assert.equal(ecartAngle(350), -10);
+  sys.ecartCodeur = k => { const c = CODEUR[k]; return c && !c.mm ? ecartAngle(c.zero - sys.zeros[k]) : 0; };
+  assert.match(ctl, /ecartCodeur\(k\) \{ const c = CODEUR\[k\]; return c && !c\.mm \? ecartAngle\(c\.zero - this\.zeros\[k\]\) : 0; \}/);
   const jLu = new Function('JOINTS', 'return function () {' + methode('jLu') + '}')(JOINTS);
   const vraiDe = new Function('JOINTS', 'return function (jl) {' + ctl.match(/\n  vraiDe\(jl\) \{ ([^\n]*) \}\n/)[1] + '}')(JOINTS);
   const l = jLu.call(sys);
   assert.equal(l.slew, 25, 'J1 lu 5° plus loin'); assert.equal(l.epaule, 10);
   assert.deepEqual(vraiDe.call(sys, l), sys.rb.j);
   // bouton ZÉRO : connecté, IHM prête ; pas pour le télescope ; un codeur en défaut ne se répare pas ainsi
-  const zero = new Function('CODEUR', 'ZERO_TOL', 't', 'return function (k) {' + methode('zeroCodeur', 'k') + '}')(CODEUR, 2, k => k);
+  const zero = new Function('CODEUR', 'ZERO_TOL', 't', 'ecartAngle', 'return function (k) {' + methode('zeroCodeur', 'k') + '}')(CODEUR, 2, k => k, ecartAngle);
   const z = { hmiPret: true, connecte: true, codeurDefaut: null, rb: { j: { slew: 140, epaule: LIMITES.epaule[1] } }, zeros: zerosUsine(), msgs: [], ev: [] };
   z.toast = k => z.msgs.push(k); z.bus = { toast: m => z.msgs.push(m), evt: (n, d) => z.ev.push(d) };
   assert.equal(zero.call({ ...z, connecte: false }, 'slew'), false); assert.equal(zero.call(z, 'tele'), false);
   assert.equal(zero.call(z, 'epaule'), true); assert.deepEqual(z.ev.pop(), { k: 'epaule', loin: false }, 'à sa butée');
   assert.equal(zero.call(z, 'slew'), true); assert.equal(z.zeros.slew, 140); assert.deepEqual(z.ev.pop(), { k: 'slew', loin: true }, 'loin de sa butée');
   assert.equal(zero.call({ ...z, codeurDefaut: 'rot' }, 'rot'), false);
+  assert.equal(zero.call({ ...z, rb: { j: { rot: LIMITES.rot[0] } } }, 'rot'), true);
+  assert.deepEqual(z.ev.pop(), { k: 'rot', loin: false }, 'J5 à son autre butée : un tour plus loin, même lecture');
   // machine : les limites arrêtent le pivotement commandé à distance (pas les leviers manuels) ; un mât au-delà peut revenir
   assert.match(mach, /const bs = controle && controle\.actif && controle\.buteesSlew \? controle\.buteesSlew\(\) : null;/);
   assert.match(mach, /const a2 = Math\.max\(a, Math\.min\(bs\[0\], avant\.slew\)\), b2 = Math\.min\(b, Math\.max\(bs\[1\], avant\.slew\)\);/);
@@ -413,6 +417,40 @@ test('connexion et étalonnage de l’IHM (7.1.5, 8.1, 8.2) : identifiants du ma
   for (const k of ['etal', 'connexion', 'cx_titre', 'cx_nom', 'cx_mdp', 'cx_ok', 'cx_annuler', 'cx_erreur', 'cx_requis', 'cx_connecte', 'cx_sortir', 'cx_note',
     'etal_titre', 'et_zero', 'et_zero_aria', 'et_limites', 'et_min', 'et_max', 'et_neutre', 'et_defaut', 'etal_note', 'etal_verrou', 'etal_hors', 'etal_ordre',
     ...JOINTS.map(k => 'et_' + k), 't_butee_slew', 't_traj_butee', 't_zero_ok', 't_zero_loin', 't_zero_defaut', 't_neutre_on', 't_neutre_off', 't_neutre_fin', 't_butees_usine', 't_cx_ok', 't_cx_sortie']) assert.ok(cles.has(k), k);
+});
+
+test('dépannage, guide p. 69 : limites de pivotement trop serrées, codeur glissé sur son arbre, corrigés à l’IHM', () => {
+  const sc = lire('simulateur/js/scenarios.js'), main = lire('simulateur/js/main.js'), T = textes();
+  assert.match(sc, /butees: \{ sy: 'sy_pivot', p: \[69, 64\], poser: c => \{ c\.sys\.butees = \[\.\.\.BUTEES_SERREES\]; \}, ok: c => c\.sys\.butees\[0\] <= BUTEES_USINE\[0\] && c\.sys\.butees\[1\] >= BUTEES_USINE\[1\] \}/);
+  assert.match(sc, /zero: \{ sy: 'sy_zero', p: \[69, 65\], poser: glisserCodeur, ok: c => CODEURS\.every\(d => Math\.abs\(c\.sys\.ecartCodeur\(d\.k\)\) <= ZERO_TOL\) \}/);
+  // limites serrées : le départ (J1 lu 165°) reste dedans, la foreuse (flèche à 90° : J1 lu 75° ou 255°) non
+  const BUTEES_SERREES = JSON.parse(sc.match(/export const BUTEES_SERREES = (\[[^\]]*\]);/)[1]);
+  assert.ok(BUTEES_SERREES[0] < 165 && BUTEES_SERREES[1] > 165 && BUTEES_SERREES[0] > 75 && BUTEES_SERREES[1] < 255, BUTEES_SERREES);
+  // codeur glissé : un des cinq qui ont un ZÉRO, décalé au-delà de la tolérance du ZÉRO ; les autres restent étalonnés
+  const GLISSE = JSON.parse(sc.match(/export const GLISSE = (\[[^\]]*\]);/)[1]);
+  assert.ok(GLISSE[0] > 2 && GLISSE[1] <= 20, GLISSE);
+  const C = new Function('return ' + lire('3d/eclate/rig.js').match(/export const COURSES = (\{[\s\S]*?\});/)[1])();
+  const LIMITES = { slew: C.turret, epaule: C.arm, tele: C.tele, poignet: C.wrist, rot: C.tool, incl: C.tilt };
+  const CODEURS = new Function('LIMITES', 'return ' + lire('simulateur/js/controle.js').match(/export const CODEURS = (\[[\s\S]*?\]);/)[1])(LIMITES);
+  const CODEUR = Object.fromEntries(CODEURS.map(c => [c.k, c])), zerosUsine = () => Object.fromEntries(CODEURS.filter(c => !c.mm).map(c => [c.k, c.zero]));
+  const glisser = new Function('CODEURS', 'CODEUR', 'GLISSE', 'return ' + sc.match(/function glisserCodeur\(c\) \{[\s\S]*?\n\}/)[0])(CODEURS, CODEUR, GLISSE);
+  const vus = new Set();
+  for (let i = 0; i < 300; i++) {
+    const c = { sys: { zeros: zerosUsine() }, f: {} };
+    glisser(c);
+    const k = c.f.glisse, d = c.sys.zeros[k] - CODEUR[k].zero;
+    assert.ok(CODEUR[k] && !CODEUR[k].mm && Math.abs(d) >= GLISSE[0] && Math.abs(d) <= GLISSE[1], k + ' ' + d);
+    for (const x of Object.keys(c.sys.zeros)) if (x !== k) assert.equal(c.sys.zeros[x], CODEUR[x].zero);
+    vus.add(k + (d > 0 ? '+' : '-'));
+  }
+  assert.equal(vus.size, 10, 'cinq codeurs, deux sens : ' + [...vus]);
+  // au résultat : la cause nomme l'articulation du codeur glissé
+  assert.match(sc, /j: c\.f\.glisse \? 'et_' \+ c\.f\.glisse : null/);
+  assert.match(main, /t\(r\.bilan\.cle\)\.replace\('\{j\}', r\.bilan\.j \? t\(r\.bilan\.j\) : ''\)/);
+  assert.ok(T.pn_zero.every(s => s.includes('{j}')));
+  // écran d'étalonnage : la butée de point zéro de chaque articulation (image p. 31)
+  assert.match(main, /<span class="et-n">\$\{t\('et_' \+ k\)\}<small>\$\{t\('etb_' \+ k\)\}<\/small><\/span>/);
+  for (const k of ['sy_pivot', 'sy_zero', 'pn_butees', 'pn_zero', ...Object.keys(LIMITES).map(k => 'etb_' + k)]) assert.ok(T[k] && T[k].length === 2, k);
 });
 
 test('progression de l’apprenant : meilleur résultat par scénario, reprise de l’historique, effacement', async () => {
