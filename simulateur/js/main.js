@@ -10,7 +10,7 @@ import { creerSons } from './sons.js';
 import { SCENARIOS, Evaluation, GRAVITE, NOTES } from './scenarios.js';
 import * as progres from './progres.js';
 import { Travailleur } from './travailleur.js';
-import { alleger, suivreCorps } from './allege.js';
+import { alleger, suivreCorps, inscrireFusion } from './allege.js';
 import { Qualite } from './qualite.js';
 import { VueTrajectoire } from './vuetraj.js';
 
@@ -115,7 +115,9 @@ function placerPoste() {
 
 async function demarrer() {
   // Le modèle est construit par code d'après le livre de pièces : quelques secondes.
-  const [machine, w] = await Promise.all([RodBot.creer(scene, p => { $('ch-prog').value = p; }), charge('assets/travailleur.glb').catch(() => null)]);
+  // La Cubex (modèle du livre de pièces, allégé) se charge en même temps.
+  const [machine, w] = await Promise.all([RodBot.creer(scene, p => { $('ch-prog').value = p; }), charge('assets/travailleur.glb').catch(() => null),
+    foreuse.charger(loader, 'assets/', inscrireFusion)]);
   rb = machine; rb.foreuse = foreuse;
   // Au départ, la foreuse a déjà foré deux tiges : elles sont dans le trou (scénario 7, remontée)
   for (const tg of rb.nouvellesTiges(2)) foreuse.enfoncer(tg);

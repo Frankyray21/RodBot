@@ -5,7 +5,7 @@
    ne fait jamais attendre plus de 3 s (voir DELAI_RESEAU). */
 /* Nom du cache de coquille aligné sur APP_VERSION (app.js) : à incrémenter à
    chaque changement. Le changement de nom force le rafraîchissement du code. */
-const CACHE = 'rodbot-formation-v1.156.0';
+const CACHE = 'rodbot-formation-v1.157.0';
 /* Cache de CONTENU (images, PDF, vidéos, modèles 3D) : nom STABLE, il survit
    aux mises à jour du code. Les fichiers sont immuables : pas de re-téléchargement
    de ~150 Mo à chaque version. Incrémenter seulement si le contenu doit repartir à zéro. */
@@ -115,7 +115,7 @@ const MODELE_3D = ['./3d/assets/warehouse-v5.hdr'];
    avec le reste du contenu et comptés dans « Prêt pour le terrain » : le simulateur s'ouvre sous terre
    même si on ne l'a jamais ouvert en surface. */
 const SIMULATEUR = [
-  './simulateur/assets/travailleur.glb',
+  './simulateur/assets/travailleur.glb', './simulateur/assets/cubex5200-v1.glb',
   './simulateur/assets/tex/roc_mega_couleur_1k.jpg', './simulateur/assets/tex/roc_mega_normale_1k.jpg',
   './simulateur/assets/tex/roc_mega_ord_1k.jpg', './simulateur/assets/tex/sol_couleur_1k.jpg',
   './simulateur/assets/tex/sol_normale_1k.jpg', './simulateur/assets/tex/sol_orm_1k.jpg'

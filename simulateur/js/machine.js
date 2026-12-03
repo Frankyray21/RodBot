@@ -823,7 +823,7 @@ export class RodBot {
     }
     if (h > 0) { machine = true; h += this.caisse.position.y; }
     const C = FOREUSE.chassis;
-    if (p.x > C.x0 && p.x < C.x1 && p.z > C.z0 && p.z < C.z1 && h < 0.75) { h = 0.75; machine = false; }
+    if (p.x > C.x0 && p.x < C.x1 && p.z > C.z0 && p.z < C.z1 && h < C.pont) { h = C.pont; machine = false; }
     return { h, machine };
   }
 

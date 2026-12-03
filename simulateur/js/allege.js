@@ -46,6 +46,18 @@ export function reglerDetail({ ombrePetits = DETAIL.ombrePetits, minuscules = DE
   return { ...DETAIL };
 }
 export const fusions = () => FUSIONS;
+/** Inscrit un mesh déjà rangé par taille de pièce (modèle chargé, comme la Cubex) : f = { iGrand, iPetit, iTotal } (indices).
+ *  Le niveau de qualité règle alors ses ombres et ses pièces minuscules comme celles du RodBot. */
+export function inscrireFusion(mesh, f) {
+  mesh.userData.fusion = { ...f, ombre: mesh.castShadow, iDessin: f.iTotal };
+  mesh.onBeforeShadow = avantOmbre; mesh.onAfterShadow = apresOmbre;
+  FUSIONS.push(mesh);
+  const g = mesh.userData.fusion;
+  g.iDessin = DETAIL.minuscules ? g.iTotal : g.iPetit;
+  mesh.geometry.setDrawRange(0, g.iDessin);
+  mesh.visible = g.iDessin > 0;
+  mesh.castShadow = g.ombre && (DETAIL.ombrePetits ? g.iDessin > 0 : g.iGrand > 0);
+}
 
 // ---------- nœuds mobiles : on fait jouer la machine ----------
 function releve(noeuds, a = new Float64Array(noeuds.length * 10)) {
@@ -435,7 +447,7 @@ export async function alleger(rb, { progres = null, canaux = true, mobiles: enPl
   for (const [porteur, mesh] of nouveaux) { porteur.add(mesh); mesh.updateMatrixWorld(true); FUSIONS.push(mesh); }
   for (const s of suivis.values()) SUIVIS.push(s);
   suivreCorps(true);
-  for (const m of FUSIONS) { m.geometry.attributes.position.clearUpdateRanges(); m.geometry.attributes.normal.clearUpdateRanges(); }
+  for (const m of FUSIONS) { m.geometry.attributes.position.clearUpdateRanges?.(); m.geometry.attributes.normal.clearUpdateRanges?.(); }   // maillages chargés : normales entrelacées
   reglerDetail();
   stats.fusionnes = aRetirer.length; stats.corps = poids.size; stats.grosCorps = [...poids.keys()].filter(c => gros.has(c)).length; stats.suivis = suivis.size;
   stats.apres = stats.avant - aRetirer.length + nouveaux.length;

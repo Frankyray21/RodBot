@@ -139,7 +139,8 @@ test("l'ancien moteur 3D a bien disparu", () => {
   }
   const sw = fs.readFileSync(path.join(racine, 'sw.js'), 'utf8');
   assert.ok(!sw.includes('cdn.jsdelivr.net'), "plus aucune origine CDN de code : le moteur 3D est local");
-  // Seul le personnage du simulateur reste un fichier GLB (téléchargé avec le contenu, voir sw.test.cjs).
+  // Seuls le personnage et la foreuse (Cubex 5200, modèle du livre de pièces) du simulateur restent des fichiers GLB
+  // (téléchargés avec le contenu, voir sw.test.cjs). Le RodBot est du code.
   const glb = [...sw.matchAll(/'([^']+\.glb)'/g)].map(m => m[1]);
-  assert.deepEqual(glb, ['./simulateur/assets/travailleur.glb'], 'plus aucun modèle GLB de la machine à télécharger : le modèle est du code');
+  assert.deepEqual(glb, ['./simulateur/assets/travailleur.glb', './simulateur/assets/cubex5200-v1.glb'], 'plus aucun modèle GLB de la machine à télécharger : le modèle est du code');
 });

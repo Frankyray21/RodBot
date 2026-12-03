@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.156.0 (version d'essai)
+## Simulateur opérateur v1.157.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -72,6 +72,8 @@ Depuis la version 1.154.0, deux boutons de plus sous l'IHM, dans l'ordre de la b
 Depuis la version 1.155.0, le scénario 9 (dépannage) tire deux pannes de plus, prises au guide p. 69. « Limites trop serrées » : les limites de pivotement sont à 110° et 220°, le mât n'atteint plus la foreuse ; on se connecte et on rétablit 10° et 320° à l'écran d'étalonnage (8.2). « Codeur glissé sur son arbre » : un des cinq codeurs qui ont un ZÉRO lit 8 à 15° de travers ; les trajets vont au mauvais endroit et la vue TRAJECTOIRE ne montre pas le mât où il est. On refait son point zéro : l'articulation à sa butée de point zéro, puis ZÉRO (8.1). Pour J1, il faut parfois neutraliser les limites pour atteindre la butée. L'écran d'étalonnage rappelle la butée de point zéro de chaque articulation (image p. 31). La rotation J5 fait un tour complet : ses deux butées lisent pareil.
 
 Depuis la version 1.156.0, le bouton « 🆘 Que faire ? » sous la télécommande dit pourquoi la machine ne bouge pas, et quoi faire : VEILLE, panneau en LOCAL, télécommande éteinte ou pas appairée, arrêt d'urgence (lequel), réarmement, défaut à effacer, démarrage de l'IHM. Un geste ignoré donne le même message, avec la prochaine étape 👉. En dépannage (scénario 9), l'aide renvoie au guide, sans donner la cause. Quand le grappin touche les tiges, aimant éteint, le message rappelle de mettre l'aimant SOUS TENSION (touche M). Avec une souris seule, un clic sur PINCE le garde enfoncé 4 s, le temps de pousser le levier OUVRIR. Le panneau 24 V ouvert ne couvre plus la télécommande : barre latérale à gauche comme sur l'IHM (p. 25), commandes sur une rangée. La limite des consignes de valve vaut aussi en LINÉAIRE et en TRAJECTOIRE. Corrections : limites de pivotement cohérentes avec un codeur décalé, historique des alarmes fermé au changement de scénario, mode VEILLE affiché au lieu de DÉFAUT, IHM inutilisable pendant son démarrage, pavé numérique sur clavier AZERTY.
+
+Depuis la version 1.157.0, la foreuse est une vraie Cubex 5200 (modèle 3D du manuel, allégé pour le téléphone) : porteur à chenilles, mât roulé de 28° par l'actionneur rotatif, pied au sol. Le RodBot livre et reprend les tiges dans le mât : la tête de rotation descend sur son chariot, les deux moitiés des tables s'ouvrent pour le forage et se referment pour casser le joint. La console de commande n'est pas montrée.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 
