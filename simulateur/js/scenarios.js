@@ -257,15 +257,22 @@ export class Evaluation {
     const pen = this.fautes.reduce((s, f) => s + f.pts, 0);
     const score = Math.max(0, Math.round(100 * faites / n - pen));
     const critique = this.fautes.some(f => f.grav === 'critique');
-    return { score, faites, n, critique, reussi: score >= 70 && !critique && faites === n, temps: (performance.now() - this.debut) / 1000 };
+    // étapes non faites (numéro et texte) : l'écran de résultat les liste sous « À refaire »
+    const manque = this.etapes.map((e, i) => ({ i, k: e.k })).filter(m => !this.etat[m.i]);
+    // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique
+    return { score, faites, n, critique, manque, reussi: score >= 70 && !critique && faites === n, temps: (performance.now() - this.debut) / 1000 };
   }
   terminer() {
     if (this.fini || !this.sc) return; this.fini = true;
     clearTimeout(this.tFin);
     const r = this.note();
     try {
-      const h = JSON.parse(localStorage.getItem('rodbot-sim-resultats') || '[]');
-      h.unshift({ id: this.sc.id, score: r.score, reussi: r.reussi, temps: Math.round(r.temps), date: new Date().toISOString().slice(0, 16).replace('T', ' ') });
+      let h = JSON.parse(localStorage.getItem('rodbot-sim-resultats') || '[]');
+      if (!Array.isArray(h)) h = [];
+      // date et heure locales (AAAA-MM-JJ HH:MM), pas le temps universel
+      const d = new Date(), z = v => String(v).padStart(2, '0');
+      const date = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`;
+      h.unshift({ id: this.sc.id, score: r.score, reussi: r.reussi, temps: Math.round(r.temps), date });
       localStorage.setItem('rodbot-sim-resultats', JSON.stringify(h.slice(0, 30)));
     } catch (e) {}
     this.ui.resultat(this.sc, r, this.fautes);

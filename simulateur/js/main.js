@@ -4,7 +4,7 @@ import { GLTFLoader, OrbitControls, RoomEnvironment, MeshoptDecoder, SkeletonUti
 import { t, lang, setLang, appliquer } from './i18n.js';
 import { construireGalerie, construireForeuse, FOREUSE } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
-import { R, initTelecommande, lireEntrees, dessinerTelecommande } from './remote.js';
+import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
 import { Systeme, LISTE_POINTS } from './controle.js';
 import { creerSons } from './sons.js';
 import { SCENARIOS, Evaluation, GRAVITE } from './scenarios.js';
@@ -330,12 +330,22 @@ function etiquettesManettes() {
   const set = (sel, k) => { const el = document.querySelector(sel); if (el && el.dataset.t !== k) { el.dataset.t = k; el.textContent = t(k); } };
   set('#js1 .h', L ? 'js1_h_l' : D ? 'js1_h_r' : S ? 'js1_h_s' : 'js1_h');
   set('#js1 .bas', L ? 'js1_b_l' : D ? 'js1_b_r' : S ? 'js1_b_s' : 'js1_b');
-  set('#js1 .g', L ? 'js1_g_l' : S ? 'js1_g_s' : 'js1_g'); set('#js1 .d', L ? 'js1_d_l' : S ? 'js1_d_s' : 'js1_d');
+  // en mode ralenti, gauche et droite ne commandent rien (tableau du manuel, page 22)
+  set('#js1 .g', L ? 'js1_g_l' : D ? 'rien' : S ? 'js1_g_s' : 'js1_g'); set('#js1 .d', L ? 'js1_d_l' : D ? 'rien' : S ? 'js1_d_s' : 'js1_d');
   set('#js3 .h', D ? 'js3_h_r' : S ? 'js3_h_s' : 'js3_h'); set('#js3 .bas', D ? 'js3_b_r' : S ? 'js3_b_s' : 'js3_b');
   // en STABS, la manette droite ne sert pas de gauche à droite (tableau « stabilisateurs » du manuel)
-  set('#js3 .g', traj ? 'js3_g_t' : L ? 'js3_g_l' : S ? 'rien' : 'js3_g'); set('#js3 .d', traj ? 'js3_d_t' : L ? 'js3_d_l' : S ? 'rien' : 'js3_d');
-  set('#js2 .ph', S ? 'js2_h_s' : 'ouvrir'); set('#js2 .pb', S ? 'js2_b_s' : 'fermer');
-  document.getElementById('tele').dataset.mode = traj ? 'TRAJ' : m;
+  set('#js3 .g', traj ? 'js3_g_t' : L ? 'js3_g_l' : S || D ? 'rien' : 'js3_g'); set('#js3 .d', traj ? 'js3_d_t' : L ? 'js3_d_l' : S || D ? 'rien' : 'js3_d');
+  // palette : grappin ; en mode ralenti, la machine avance ou recule ; en STABS, les 4 stabilisateurs
+  set('#js2 .ph', S ? 'js2_h_s' : D ? 'js2_h_r' : 'ouvrir'); set('#js2 .pb', S ? 'js2_b_s' : D ? 'js2_b_r' : 'fermer');
+  // torsion : inclinaison (JS1) et rotation (JS3) du grappin ; en mode ralenti, JS3 fait virer la machine
+  set('#js1 [data-s="-1"] small', D || S ? 'rien' : 'tw1_g'); set('#js1 [data-s="1"] small', D || S ? 'rien' : 'tw1_d');
+  set('#js3 [data-s="-1"] small', S ? 'rien' : D ? 'tw3_g_r' : 'tw3_g'); set('#js3 [data-s="1"] small', S ? 'rien' : D ? 'tw3_d_r' : 'tw3_d');
+  const tele = document.getElementById('tele');
+  tele.dataset.mode = m; tele.dataset.traj = traj ? '1' : '';   // TRAJ tenu : étiquettes jaunes de la manette droite
+  tele.dataset.config = sys.config ? '1' : '';   // écran court (petit écran) : le point choisi reste visible pendant le réglage
+  // état des commandes du panneau et des leviers pour les lecteurs d'écran
+  const presse = (id, v) => { const el = $(id), s = String(!!v); if (el.getAttribute('aria-pressed') !== s) el.setAttribute('aria-pressed', s); };
+  presse('pn-commut', sys.distance); presse('pn-arret', sys.auPanneau); presse('pn-arret-chassis', sys.auChassis); presse('lev-arret', sys.auLeviers);
 }
 
 // ---------- caméras ----------
@@ -406,7 +416,7 @@ function etatSons() {
 }
 
 // ---------- leviers manuels (commande LOCAL) ----------
-const LEVIERS = [['slew', 'J1 Pivotement / Slew'], ['epaule', 'J2 Levage / Boom'], ['tele', 'J3 Télescope'], ['poignet', 'J4 Poignet / Wrist'], ['rot', 'J5 Rotation'], ['incl', 'J6 Inclinaison / Tilt'], ['mach', 'Grappin / Gripper']];
+const LEVIERS = [['slew', 'lev_slew'], ['epaule', 'lev_epaule'], ['tele', 'lev_tele'], ['poignet', 'lev_poignet'], ['rot', 'lev_rot'], ['incl', 'lev_incl'], ['mach', 'lev_mach']];   // clés de texte (i18n.js)
 const levTenu = {};
 function leviersCmd() {
   const j = {}; let any = false, mach = 0;
@@ -418,28 +428,96 @@ function leviersCmd() {
 
 // ---------- interface ----------
 function initUI() {
-  $('btn-langue').onclick = () => { setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue); if (evalu.sc) ui.mission(evalu.sc, evalu); remplirMenu(); remplirAide(); };
+  brancherMessages(m => ui.toast(m));
+  $('btn-langue').onclick = () => {
+    setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue);
+    if (evalu.sc) ui.mission(evalu.sc, evalu, true);
+    remplirMenu(); remplirAide(); ui.majLeviers();
+    if (!$('resultat').hidden && ui.dernierResultat) ui.resultat(...ui.dernierResultat);
+  };
   $('btn-vue').onclick = () => vue(modeVue === 'op' ? 'grappin' : modeVue === 'grappin' ? 'libre' : 'op');
-  const ouvrir = id => { const el = $(id); el.hidden = !el.hidden; };
-  $('btn-panneau').onclick = () => ouvrir('panneau');
-  $('btn-leviers').onclick = () => ouvrir('leviers');
-  $('btn-menu').onclick = () => { remplirMenu(); ouvrir('menu'); };
-  $('btn-aide').onclick = () => { remplirAide(); ouvrir('aide'); };
-  $('btn-qr').onclick = () => ouvrir('qr');
-  $('btn-zone').onclick = () => { zoneVis.visible = !zoneVis.visible; $('btn-zone').classList.toggle('actif', zoneVis.visible); };
-  document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => { $(b.dataset.ferme).hidden = true; });
-  $('pn-commut').onclick = () => sys.commutateur();
-  $('pn-reset').onclick = () => sys.rearmement();
-  $('pn-arret').onclick = () => sys.auBouton('panneau');
-  $('pn-arret-chassis').onclick = () => sys.auBouton('chassis');
-  $('lev-arret').onclick = () => sys.auBouton('leviers');   // quatrième arrêt d'urgence, près des leviers (manuel 2.4)
-  $('lev-liste').innerHTML = LEVIERS.map(([k, n]) => `<div class="lev"><span>${n}</span><button data-lev="${k}" data-s="-1">◀</button><button data-lev="${k}" data-s="1">▶</button></div>`).join('');
-  document.querySelectorAll('[data-lev]').forEach(b => {
-    const on = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); levTenu[b.dataset.lev] = +b.dataset.s; b.classList.add('appuye'); };
-    const off = () => { levTenu[b.dataset.lev] = 0; b.classList.remove('appuye'); };
-    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off);
+  // outils : sous 1280 px de large, rangés sous le bouton Menu de la barre
+  const outils = $('outils'), btnOutils = $('btn-outils');
+  const fermerOutils = () => { outils.classList.remove('ouvert'); btnOutils.setAttribute('aria-expanded', 'false'); };
+  btnOutils.onclick = () => { const o = !outils.classList.contains('ouvert'); outils.classList.toggle('ouvert', o); btnOutils.setAttribute('aria-expanded', String(o)); };
+  outils.addEventListener('click', e => { if (e.target.closest('button')) fermerOutils(); });
+  document.addEventListener('pointerdown', e => { if (outils.classList.contains('ouvert') && !e.target.closest('#outils, #btn-outils')) fermerOutils(); }, true);
+  $('btn-panneau').onclick = () => ui.fenetre('panneau');
+  $('btn-leviers').onclick = () => ui.fenetre('leviers');
+  $('btn-menu').onclick = () => { remplirMenu(); ui.fenetre('menu'); };
+  $('btn-aide').onclick = () => { remplirAide(); ui.fenetre('aide'); };
+  $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
+  $('btn-zone').onclick = () => { zoneVis.visible = !zoneVis.visible; $('btn-zone').classList.toggle('actif', zoneVis.visible); $('btn-zone').setAttribute('aria-pressed', String(zoneVis.visible)); };
+  document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => ui.fenetre(b.dataset.ferme, false));
+  $('m-plier').onclick = () => ui.plier(!$('mission').classList.contains('plie'));
+  // panneau 24 V : à l'appui, comme la télécommande (un autre doigt peut tenir une commande)
+  appui($('pn-commut'), () => sys.commutateur());
+  appui($('pn-reset'), () => sys.rearmement());
+  // arrêts d'urgence câblés (2.4) : un appui les enclenche ; tenus 1 s, ils se déverrouillent (on les tourne)
+  const auCable = (id, quel, cle) => champignon($(id), {
+    enfonce: () => sys[cle], enfoncer: () => { if (!sys[cle]) sys.auBouton(quel); }, deverrouiller: () => { if (sys[cle]) sys.auBouton(quel); },
   });
-  addEventListener('keydown', e => { if (e.key === '?') { remplirAide(); ouvrir('aide'); } });
+  auCable('pn-arret', 'panneau', 'auPanneau'); auCable('pn-arret-chassis', 'chassis', 'auChassis');
+  auCable('lev-arret', 'leviers', 'auLeviers');   // quatrième arrêt d'urgence, près des leviers (manuel 2.4)
+  // leviers manuels : tenus au doigt, à la souris (bouton gauche) ou au clavier (Espace ou Entrée tenus)
+  $('lev-liste').innerHTML = LEVIERS.map(([k, n]) => `<div class="lev"><span data-t="${n}">${t(n)}</span><button data-lev="${k}" data-s="-1"><span aria-hidden="true">◀</span></button><button data-lev="${k}" data-s="1"><span aria-hidden="true">▶</span></button></div>`).join('');
+  const relacher = [];
+  document.querySelectorAll('[data-lev]').forEach(b => {
+    let id = null;
+    const on = () => { levTenu[b.dataset.lev] = +b.dataset.s; b.classList.add('appuye'); };
+    const off = e => { if (id === null || (e && e.pointerId !== undefined && e.pointerId !== id)) return; id = null; levTenu[b.dataset.lev] = 0; b.classList.remove('appuye'); };
+    b.addEventListener('pointerdown', e => {
+      if ((e.pointerType === 'mouse' && e.button !== 0) || id !== null) return;
+      e.preventDefault(); id = e.pointerId; try { b.setPointerCapture(e.pointerId); } catch (_) {} on();
+    });
+    b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+    b.addEventListener('keydown', e => { if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); id = 'clavier'; on(); } });
+    b.addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); off(); } });
+    b.addEventListener('blur', () => off());
+    relacher.push(() => off());
+  });
+  ui.majLeviers();
+  // fenêtre quittée, application en arrière-plan : aucun levier ne reste tenu
+  const toutRelacher = () => relacher.forEach(f => f());
+  addEventListener('blur', toutRelacher); addEventListener('pagehide', toutRelacher);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) toutRelacher(); });
+  // Échap ferme le menu ou la fenêtre du dessus (puis le tiroir) ; « ? » ouvre l'aide
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape') {
+      if (outils.classList.contains('ouvert')) { fermerOutils(); btnOutils.focus(); return; }
+      const id = ui.pile[ui.pile.length - 1];
+      if (id) {
+        ui.fenetre(id, false);
+        const b = ui.BOUTONS[id] && $(ui.BOUTONS[id]);
+        if (b && b.offsetParent) b.focus(); else if (btnOutils.offsetParent) btnOutils.focus();
+        return;
+      }
+      const tele = $('tele'); if (tele.classList.contains('ouvert')) { tele.classList.remove('ouvert'); $('b-tiroir').setAttribute('aria-expanded', 'false'); }
+    }
+    if (e.key === '?') { remplirAide(); ui.fenetre('aide', true); }
+  });
+  // clic droit sur la vue 3D : pas de menu du navigateur
+  $('c3d').addEventListener('contextmenu', e => e.preventDefault());
+  // Petit écran : la télécommande est posée sur la vue. Sa hauteur (--tele-h) borne la consigne et les fenêtres.
+  // --au-haut : haut de l'arrêt d'urgence ; les messages s'arrêtent au-dessus (petit écran)
+  const majTele = () => {
+    const c = ui.compact.matches, st = document.documentElement.style;
+    st.setProperty('--tele-h', (c ? Math.round($('tele').getBoundingClientRect().height) : 0) + 'px');
+    st.setProperty('--au-haut', (c ? Math.round($('b-au').getBoundingClientRect().top) : innerHeight) + 'px');
+  };
+  if (window.ResizeObserver) new ResizeObserver(majTele).observe($('tele')); else addEventListener('resize', majTele);
+  $('tele').addEventListener('scroll', majTele, { passive: true });   // tiroir ouvert et défilé
+  const changeDisposition = () => {
+    majTele();
+    if (!ui.compact.matches) return;
+    // passage au petit écran (rotation, fenêtre réduite) : rien n'est perdu, seulement replié
+    ui.plier(true);
+    for (const id of ui.pile.slice(0, -1)) ui.fenetre(id, false);
+  };
+  if (ui.compact.addEventListener) ui.compact.addEventListener('change', changeDisposition); else if (ui.compact.addListener) ui.compact.addListener(changeDisposition);
+  addEventListener('resize', () => ui.caser());   // rotation d'une tablette : les fenêtres ouvertes doivent encore tenir
+  majTele();
   // zone du mât au sol : couleurs de sécurité, aucun mot
   zoneVis = zoneBalayage(); rb.racine.add(zoneVis); zoneVis.visible = false;
 }
@@ -454,84 +532,146 @@ function zoneBalayage() {
   return g;
 }
 
+// Messages courts : affichés le temps de les lire (2 s, plus 0,4 s par mot ; une faute reste plus longtemps).
+// Le dernier reste écrit en bas de la consigne.
 ui.toast = (m, c) => {
-  const el = document.createElement('div'); el.className = 'toast ' + (c || ''); el.textContent = m; $('toasts').appendChild(el);
-  while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
-  setTimeout(() => el.classList.add('fin'), 3600); setTimeout(() => el.remove(), 4200);
+  const boite = $('toasts'), el = document.createElement('div'); el.className = 'toast ' + (c || ''); el.textContent = m; boite.appendChild(el);
+  while (boite.children.length > 4) boite.firstChild.remove();
+  const mots = String(m).trim().split(/\s+/).length, duree = Math.max(c === 'faute' ? 8000 : 5000, 2000 + 400 * mots);
+  setTimeout(() => el.classList.add('fin'), duree); setTimeout(() => el.remove(), duree + 600);
+  $('m-dernier').textContent = m;
 };
-ui.mission = (sc, ev) => {
+// Fenêtres : petit écran, une seule à la fois ; ailleurs, une seule grande (scénarios, résultat, commandes) à la fois.
+ui.compact = matchMedia('(max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px)');
+ui.LARGES = ['menu', 'resultat', 'aide', 'qr'];
+ui.BOUTONS = { panneau: 'btn-panneau', leviers: 'btn-leviers', aide: 'btn-aide', menu: 'btn-menu', qr: 'btn-qr' };
+ui.pile = [];   // fenêtres ouvertes, la dernière en haut (Échap la ferme)
+ui.fenetre = (id, ouvrir) => {
+  const el = $(id); if (ouvrir === undefined) ouvrir = el.hidden;
+  if (ouvrir) {
+    for (const autre of [...ui.pile]) if (autre !== id && (ui.compact.matches || (ui.LARGES.includes(id) && ui.LARGES.includes(autre)))) ui.fenetre(autre, false);
+    el.hidden = false; ui.pile = ui.pile.filter(x => x !== id); ui.pile.push(id);
+    ui.caser();
+    try { el.focus({ preventScroll: true }); } catch (e) {}
+  } else { el.hidden = true; ui.pile = ui.pile.filter(x => x !== id); }
+  const b = ui.BOUTONS[id] && $(ui.BOUTONS[id]); if (b) b.setAttribute('aria-expanded', String(!el.hidden));
+  return !el.hidden;
+};
+// Les fenêtres ouvertes se rangent côte à côte. Si elles ne tiennent pas, même à leur largeur minimale
+// (sim.css : 360 px pour les grandes, 300 px pour le panneau et les leviers), la plus ancienne se ferme.
+ui.caser = () => {
+  const min = x => ui.LARGES.includes(x) ? 360 : 300, place = $('fenetres').clientWidth;
+  while (ui.pile.length > 1 && ui.pile.reduce((s, x) => s + min(x), 0) + 8 * (ui.pile.length - 1) > place) ui.fenetre(ui.pile[0], false);
+};
+ui.plier = p => { $('mission').classList.toggle('plie', p); $('m-plier').setAttribute('aria-expanded', String(!p)); };
+ui.majLeviers = () => document.querySelectorAll('[data-lev]').forEach(b => {
+  const n = (LEVIERS.find(l => l[0] === b.dataset.lev) || [])[1], v = t(n) + ', ' + t(+b.dataset.s < 0 ? 'lev_moins' : 'lev_plus');
+  b.setAttribute('aria-label', v); b.title = v;
+});
+// garder : même scénario (changement de langue) ; la consigne reste repliée ou ouverte
+ui.mission = (sc, ev, garder) => {
   $('mission').hidden = false;
   $('m-titre').textContent = t(sc.titre);
-  // la consigne est hors de la liste : la première étape porte le numéro 1
+  // la consigne est hors de la liste ; chaque étape garde son numéro, même consigne repliée
   $('m-desc').textContent = t(sc.desc);
-  $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li data-i="${i}">${t(e.k)}</li>`).join('') + `<li class="fin"><button class="btn petit" id="m-fin">${t('fin_scenario')}</button></li>`;
+  $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li value="${i + 1}" data-i="${i}">${t(e.k)}</li>`).join('');
+  $('m-act').innerHTML = sc.libre ? '' : `<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
+  if (!garder) { ui.plier(ui.compact.matches); $('m-dernier').textContent = ''; }
   ui.majEtapes(ev); ui.majFautes(ev);
 };
 ui.majEtapes = ev => {
   const i0 = ev.etat.indexOf(false);
   ev.etat.forEach((ok, i) => { const li = document.querySelector(`#m-etapes li[data-i="${i}"]`); if (li) { li.classList.toggle('fait', ok); li.classList.toggle('courant', i === i0); } });
 };
+// « (majeure, 10 points en moins, à 0:42) »
+ui.detail = (f, temps = true) => [t(f.grav), t('pts_moins').replace('{n}', f.pts), temps ? t('moment').replace('{t}', fmt(f.s)) : ''].filter(Boolean).join(', ');
 ui.majFautes = ev => {
-  $('m-fautes').innerHTML = ev.fautes.map(f => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${t(f.grav)}, -${f.pts})</small></div>`).join('');
+  $('m-fautes').innerHTML = ev.fautes.map(f => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small></div>`).join('');
 };
+// Résultat : la vraie règle, ce qui manque pour réussir, et les étapes à refaire
 ui.resultat = (sc, r, fautes) => {
-  const el = $('resultat'); el.hidden = false;
-  el.innerHTML = `<div class="f-tete"><b>${t(sc.titre)}</b><button class="fermer" id="r-x">✕</button></div>
-    <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score} %</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
-    <p>📊 ${t('etapes_ok')} : ${r.faites} / ${r.n} · ${t('temps')} : ${fmt(r.temps)}</p>
-    <p class="note">${t('seuil')}</p>
-    <h4>${t('fautes')}</h4>${fautes.length ? fautes.map(f => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${t(f.grav)}, -${f.pts}, ${fmt(f.s)})</small></div>`).join('') : `<p>${t('aucune_faute')}</p>`}
+  ui.dernierResultat = [sc, r, fautes];
+  const el = $('resultat'), en = lang() === 'en', dp = en ? ':' : ' :', pc = en ? '%' : ' %';
+  const manque = r.manque || [];
+  const raisons = r.reussi ? [] : [manque.length ? 'res_manque' : '', r.critique ? 'res_critique' : '', r.score < 70 ? 'res_note' : ''].filter(Boolean);
+  el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
+    <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
+    ${raisons.length ? `<ul class="raisons">${raisons.map(k => `<li>👉 ${t(k)}</li>`).join('')}</ul>` : ''}
+    <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites} / ${r.n} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
+    ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}</li>`).join('')}</ol>` : ''}
+    <p class="note">ℹ️ ${t('seuil')}</p>
+    <h4>${t('fautes')}</h4>${fautes.length ? fautes.map(f => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small></div>`).join('') : `<p>${t('aucune_faute')}</p>`}
     <div class="r-act"><button class="btn" id="r-again">${t('recommencer')}</button><button class="btn" id="r-menu">${t('scenarios')}</button></div>`;
-  $('r-x').onclick = () => { el.hidden = true; };
-  $('r-again').onclick = () => { el.hidden = true; lancerScenario(sc); };
-  $('r-menu').onclick = () => { el.hidden = true; remplirMenu(); $('menu').hidden = false; };
+  $('r-x').onclick = () => ui.fenetre('resultat', false);
+  $('r-again').onclick = () => { ui.fenetre('resultat', false); lancerScenario(sc); };
+  $('r-menu').onclick = () => { ui.fenetre('resultat', false); remplirMenu(); ui.fenetre('menu', true); };
+  ui.fenetre('resultat', true);
 };
 function remplirMenu() {
   $('menu-liste').innerHTML = SCENARIOS.map((s, i) => `<button class="carte-sc" data-sc="${i}"><b>${t(s.titre)}</b><span>${t(s.desc)}</span></button>`).join('');
-  document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { $('menu').hidden = true; lancerScenario(SCENARIOS[+b.dataset.sc]); });
-  let h = []; try { h = JSON.parse(localStorage.getItem('rodbot-sim-resultats') || '[]'); } catch (e) {}
-  $('menu-histo').innerHTML = h.length ? `<h4>${t('historique')}</h4>` + h.slice(0, 8).map(x => { const s = SCENARIOS.find(y => y.id === x.id); return `<div class="histo">${x.reussi ? '✅' : '🛑'} ${s ? t(s.titre) : x.id} · ${x.score} % · ${fmt(x.temps)} · <small>${x.date}</small></div>`; }).join('') : '';
+  document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { ui.fenetre('menu', false); lancerScenario(SCENARIOS[+b.dataset.sc]); });
+  // historique : une valeur abîmée dans le stockage ne doit pas bloquer le menu
+  let h = [];
+  try { h = JSON.parse(localStorage.getItem('rodbot-sim-resultats') || '[]'); } catch (e) {}
+  if (!Array.isArray(h)) h = [];
+  h = h.filter(x => x && typeof x === 'object' && x.id);
+  const pc = lang() === 'en' ? '%' : ' %', propre = v => String(v == null ? '' : v).replace(/[<>&"]/g, '');
+  $('menu-histo').innerHTML = h.length ? `<h4>${t('historique')}</h4>` + h.slice(0, 8).map(x => {
+    const s = SCENARIOS.find(y => y.id === x.id);
+    return `<div class="histo">${x.reussi ? '✅' : '🛑'} ${s ? t(s.titre) : propre(x.id)} · ${Number(x.score) || 0}${pc} · ${fmt(Number(x.temps) || 0)} · <small>${propre(x.date)}</small></div>`;
+  }).join('') : '';
 }
 function remplirAide() {
   const en = lang() === 'en';
   $('aide-corps').innerHTML = en ? `
   <p>👉 Use the remote on screen (touch or mouse), the keyboard or a USB gamepad.</p>
+  <p>ℹ️ The real remote is engraved in French, in both manuals. The simulator shows the same words. The English name is in brackets.</p>
   <table><tr><th>Remote</th><th>Keyboard</th><th>Gamepad</th></tr>
   <tr><td>JS1 (left joystick)</td><td>W A S D, twist Q E</td><td>Left stick, LB RB</td></tr>
   <tr><td>JS3 (right joystick)</td><td>I J K L, twist U O</td><td>Right stick, LT RT</td></tr>
-  <tr><td>JS2 gripper lever</td><td>R (up) F (down)</td><td>D-pad up/down</td></tr>
-  <tr><td>Green GRIPPER button</td><td>Space</td><td>A</td></tr>
-  <tr><td>Yellow PATH button</td><td>T</td><td>Y</td></tr>
-  <tr><td>E-stop</td><td>X</td><td>B</td></tr>
-  <tr><td>START</td><td>Enter</td><td>Start</td></tr>
-  <tr><td>STANDBY / DIRECT / LINEAR / SLOW TRAVEL / STABS</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = point setup)</td><td>Back / D-pad left / right</td></tr>
-  <tr><td>PTS AUTO ↑↓ · ENR / DELETE</td><td>Page Up/Down · Home / End</td><td></td></tr>
-  <tr><td>Horn · Beacon · Magnet · Rabbit/Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr></table>
+  <tr><td>JS2 gripper toggle</td><td>R (up) F (down)</td><td>D-pad up / down</td></tr>
+  <tr><td>Green PINCE button (gripper enable)</td><td>Space</td><td>A</td></tr>
+  <tr><td>Yellow TRAJ button (path enable)</td><td>T</td><td>Y</td></tr>
+  <tr><td>E-stop (GSS)</td><td>X (hold 1 s to release)</td><td>B (hold 1 s to release)</td></tr>
+  <tr><td>COMMENCER (Start)</td><td>Enter</td><td>Start</td></tr>
+  <tr><td>ATTENTE (Standby) / DIRECT / LINÉAIRE (Linear) / DÉP. LENTE (Crawl) / STABS (Jacks)</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = PATH settings)</td><td>Back / D-pad left / right</td></tr>
+  <tr><td>PTS AUTO ↑↓ · ENR (save) / SUPPRIMER (delete)</td><td>Page Up / Down · Home / End</td><td></td></tr>
+  <tr><td>KLAXON (horn) · GYROPHARE (amber strobe) · Magnet · Rabbit / Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
+  <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>
+  <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
+  <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
   <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
-  <p>⚠️ DIRECT mode: left joystick forward, the boom goes DOWN. Back, the boom goes UP. In the French manual, the page 22 table is reversed for the boom in DIRECT mode. The simulator follows the real remote.</p>
-  <p>👉 STABS mode (stabilizers):</p>
-  <ul><li>Left joystick forward or back: front right stabilizer, up or down.</li>
-  <li>Left joystick left or right: front left stabilizer, up or down.</li>
-  <li>Right joystick forward or back: both rear stabilizers, up or down.</li>
-  <li>Lever JS2 up or down: all 4 stabilizers, up or down.</li></ul>
+  <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
+  <p>👉 LINÉAIRE mode (Linear, orange labels): the gripper moves in a straight line. Left joystick: UP, DOWN, LEFT, RIGHT. Right joystick: IN brings the gripper closer to the RodBot, OUT moves it away.</p>
+  <p>👉 Path: hold TRAJ and push the right joystick. Left: to the DRILL. Right: to the RACK. Once the arm moves, you can release TRAJ: keep holding the joystick.</p>
+  <p>👉 STABS mode (jacks):</p>
+  <ul><li>Left joystick forward or back: front right jack, up or down.</li>
+  <li>Left joystick left or right: front left jack, up or down.</li>
+  <li>Right joystick forward or back: both rear jacks, up or down.</li>
+  <li>JS2 toggle up or down: all 4 jacks, up or down.</li></ul>
   <p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>
   <p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>
-  <p>👉 PTS AUTO, outside point setup: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STANDBY PT. The chosen points are green on the screen.</p>` : `
+  <p>👉 PTS AUTO (path point switch), outside the PATH settings: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>` : `
   <p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>
   <table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
-  <tr><td>JS1 (manette gauche)</td><td>W A S D, rotation Q E</td><td>Stick gauche, LB RB</td></tr>
-  <tr><td>JS3 (manette droite)</td><td>I J K L, rotation U O</td><td>Stick droit, LT RT</td></tr>
-  <tr><td>Levier JS2 du grappin</td><td>R (haut) F (bas)</td><td>Croix haut/bas</td></tr>
+  <tr><td>JS1 (manette gauche)</td><td>W A S D, torsion Q E</td><td>Levier gauche, LB RB</td></tr>
+  <tr><td>JS3 (manette droite)</td><td>I J K L, torsion U O</td><td>Levier droit, LT RT</td></tr>
+  <tr><td>Palette JS2 du grappin</td><td>R (haut) F (bas)</td><td>Croix haut / bas</td></tr>
   <tr><td>Bouton vert PINCE</td><td>Espace</td><td>A</td></tr>
   <tr><td>Bouton jaune TRAJ</td><td>T</td><td>Y</td></tr>
-  <tr><td>Arrêt d’urgence</td><td>X</td><td>B</td></tr>
+  <tr><td>Arrêt d’urgence (GSS)</td><td>X (tenir 1 s pour déverrouiller)</td><td>B (tenir 1 s pour déverrouiller)</td></tr>
   <tr><td>COMMENCER</td><td>Entrée</td><td>Start</td></tr>
   <tr><td>ATTENTE / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
-  <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc./suiv. · Début / Fin</td><td></td></tr>
-  <tr><td>Klaxon · Gyrophare · Aimant · Lièvre/Tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr></table>
+  <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc. / suiv. · Début / Fin</td><td></td></tr>
+  <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
+  <tr><td>Fenêtres</td><td>Échap ferme la fenêtre du dessus · ? ouvre cette aide</td><td></td></tr></table>
+  <p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
+  <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
   <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
   <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>
+  <p>👉 Mode LINÉAIRE (étiquettes orange) : le grappin se déplace en ligne droite. Manette gauche : HAUT, BAS, GAUCHE, DROITE. Manette droite : INT. rapproche le grappin du RodBot, EXT. l’éloigne.</p>
+  <p>👉 Trajectoire : tenez TRAJ et poussez la manette droite. À gauche : vers la FOREUSE. À droite : vers le PLATEAU. Dès que le mât bouge, TRAJ peut être lâché : gardez la manette tenue.</p>
   <p>👉 Mode STABS (stabilisateurs) :</p>
   <ul><li>Manette gauche avant ou arrière : stabilisateur avant droit, monter ou descendre.</li>
   <li>Manette gauche à gauche ou à droite : stabilisateur avant gauche, monter ou descendre.</li>

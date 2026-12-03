@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.140.0 (version d'essai)
+## Simulateur opérateur v1.141.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -35,11 +35,13 @@ Depuis la version 1.136.0, la tige se livre comme sur le terrain : l'aimant la p
 
 Depuis la version 1.137.0, les scénarios sont plus exigeants et disent mieux ce qui ne va pas. Une tige posée en porte-à-faux glisse et tombe. La tige tenue ne traverse plus les parois du bac. Une tige posée au sol hors du bac est une faute mineure. Quand le mât touche le RodBot, le message nomme la pièce touchée et le geste qui l'évite. Les scénarios 2 et 3 se font dans leur mode : une tige bougée dans l'autre mode ne compte pas. Un point refusé dit pourquoi, en rouge, et la TRAJECTOIRE ne part pas tant que le réglage des points est ouvert. Le scénario 5 relancé dans la zone jaune ramène la machine devant la foreuse.
 
-Depuis la version 1.138.0, le bouton Code QR, sous la télécommande, affiche un code qui ouvre le simulateur sur une autre tablette. Le même code se trouve à la racine pour l'imprimer : `qr-simulateur-rodbot.png` et `qr-simulateur-rodbot.svg`, faits par `apk/scripts/generer-qr.py`.
+Depuis la version 1.138.0, le bouton Code QR (barre du haut, ou menu ☰ sur tablette et téléphone) affiche un code qui ouvre le simulateur sur une autre tablette. Le même code se trouve à la racine pour l'imprimer : `qr-simulateur-rodbot.png` et `qr-simulateur-rodbot.svg`, faits par `apk/scripts/generer-qr.py`.
 
 Depuis la version 1.139.0, la TRAJECTOIRE est vérifiée de près, sur la ligne que le mât suit vraiment : un trajet qui frôle la foreuse ou le RodBot est refusé, avec un message qui dit quoi refaire. La LIMITE SUPÉRIEURE retient aussi la flèche et la pince, pas seulement la tige (manuel 11.6.4.3). Un trajet repris après un arrêt repart vers l'avant. Le poste de l'opérateur est un obstacle pour le mât. Le simulateur a des sons synthétisés (groupe hydraulique, vérins, chenilles, pince, klaxon, foreuse), un bouton pour les couper, et il dit pourquoi il ne démarre pas. Ses fichiers lourds font partie du téléchargement « Prêt pour le terrain ».
 
 Depuis la version 1.140.0, le calcul de la trajectoire est deux fois plus rapide (contacts de la pince mesurés seulement près des tiges, poses déjà vérifiées gardées), avec exactement les mêmes trajets. Les tailles annoncées sont à jour : environ 112 Mo pour tout le contenu hors ligne, 111 Mo pour l'application Android, 4 Mo pour la première ouverture de la 3D.
+
+Depuis la version 1.141.0, la télécommande à l'écran a trois dispositions : complète sous la vue sur tablette et ordinateur, comme la vraie sur grand écran, et posée sur la vue sur téléphone (les commandes rares dans un tiroir). Les boutons agissent dès le toucher, avec plusieurs doigts à la fois. L'arrêt d'urgence s'enfonce au premier toucher et se déverrouille quand on le tient 1 seconde (on le tourne). Les fenêtres se rangent côte à côte sans cacher la barre. Le résultat dit pourquoi un scénario est échoué et quelles étapes refaire. Les textes anglais suivent le manuel anglais (ARM, STAGING, NO GO plane, PATH settings) ; les inscriptions gravées restent en français, comme sur la vraie télécommande. Le bouton du son est dans la barre du haut.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 
