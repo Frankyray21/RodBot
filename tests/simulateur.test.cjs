@@ -127,6 +127,31 @@ test('chaque fichier demandé par le simulateur est servi hors ligne (coquille o
   }
 });
 
+test('le démarrage est gardé : message clair, « Réessayer » et retour, en français et en anglais', () => {
+  const bloc = html.match(/<div id="chargement">[\s\S]*?<\/script>/);
+  assert.ok(bloc, 'le voile de chargement est suivi de son script');
+  const script = bloc[0].match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(script, 'script classique (sans type="module") : il tourne même si le module principal ne se charge pas');
+  const T = new Function('return ' + script[1].match(/var T = (\{[\s\S]*?\n\s*\});/)[1])();
+  for (const k of ['chargement', 'ancien', 'webgl', 'fichier', 'demarrage', 'bloque', 'reessayer', 'retour']) {
+    assert.ok(Array.isArray(T[k]) && T[k].length === 2 && T[k][0] && T[k][1] && T[k][0] !== T[k][1], k + ' : FR et EN');
+  }
+  const main = lire('simulateur/js/main.js');
+  const AVIS = new Function('return ' + main.match(/const AVIS = (\{[\s\S]*?\n\});/)[1])();
+  // Phrases courtes pour l'opérateur.
+  for (const [k, v] of [...Object.entries(T), ...Object.entries(AVIS)]) {
+    for (const texte of v) for (const phrase of texte.split(/[.!?…]\s+/)) {
+      assert.ok(phrase.split(/\s+/).filter(Boolean).length <= 15, k + ' : phrase trop longue : ' + phrase);
+    }
+  }
+  assert.ok(/\$\('ch-reessayer'\)\.onclick = function \(\) \{ location\.reload\(\); \}/.test(script[1]), '« Réessayer » recharge la page');
+  assert.ok(/<a class="btn-lien" id="ch-retour" href="\.\.\/index\.html">/.test(bloc[0]), 'retour visible même sous le voile, adresse de fichier (APK)');
+  assert.ok(script[1].includes("addEventListener('error'"), 'fichier introuvable et erreur de démarrage écoutés');
+  // main.js passe par la même garde : erreur de démarrage, affichage interrompu.
+  assert.ok(main.includes("garde.echec('demarrage', detail)"), 'demarrer() en échec : message et Réessayer');
+  assert.ok(main.includes('garde.demarre = true'), 'la garde sait quand le simulateur tourne');
+});
+
 test('la simulation suit le temps réel quand l’affichage est lent (jusqu’à 4 images par seconde)', () => {
   const main = lire('simulateur/js/main.js');
   // La fonction image() de demarrer(), exécutée seule : on note les pas de logique et le pas de l'image.

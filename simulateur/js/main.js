@@ -128,6 +128,7 @@ async function demarrer() {
   window.SIM.pause = oui => { if (oui) arrets.add('essai'); else arrets.delete('essai'); relancer(); };
   window.SIM.image = () => boucle(0, els);
   if (!travailleur) ui.toast(avis('personnage'));   // scénario 6 : voir lancerScenario()
+  if (garde) garde.demarre = true;
 }
 
 // Hors ligne (sous terre) : le service worker de l'app précache le code du simulateur.
@@ -159,8 +160,12 @@ function horsLigne() {
 const AVIS = {
   contexte: ['⚠️ Affichage interrompu par l’appareil. Reprise automatique…', '⚠️ Display interrupted by the device. Resuming…'],
   personnage: ['⚠️ Le personnage n’a pas pu être chargé. Le scénario 6 ne sera pas noté.', '⚠️ The worker could not be loaded. Scenario 6 will not be scored.'],
+  demarrage: ['🛑 Le simulateur n’a pas pu démarrer.', '🛑 The simulator could not start.'],
+  reessayer: ['Réessayer', 'Try again'],
 };
 const avis = k => AVIS[k][lang() === 'en' ? 1 : 0];
+// Garde du démarrage (script classique de index.html) : messages de panne, « Réessayer », retour.
+const garde = window.simGarde || null;
 // La boucle tourne s'il n'y a aucune raison de l'arrêter : essai automatique, page cachée, contexte WebGL perdu.
 // relancer() est posée par demarrer() quand la boucle existe.
 const arrets = new Set();
@@ -169,7 +174,7 @@ let relancer = () => {};
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();   // sans cela, le navigateur ne rend jamais le contexte
   arrets.add('contexte'); relancer();
-  ui.toast(avis('contexte'));
+  if (garde) garde.avis(avis('contexte'), lang() === 'en'); else ui.toast(avis('contexte'));
 });
 // Contexte rendu : three.js renvoie géométries et textures. L'éclairage d'ambiance est une image calculée
 // sur le processeur graphique : elle est perdue, on la refait (sinon la scène reste sombre).
@@ -178,6 +183,7 @@ canvas.addEventListener('webglcontextrestored', () => {
   scene.environment = p.fromScene(new RoomEnvironment(), 0.04).texture;   // l'ancienne appartenait au contexte perdu
   p.dispose();
   renderer.shadowMap.needsUpdate = true;
+  if (garde) garde.fin();
   arrets.delete('contexte'); relancer();
 });
 // Page cachée (autre application, écran éteint) : boucle et son arrêtés. Au retour, l'horloge repart
@@ -538,4 +544,13 @@ function lancerScenario(sc) {
 }
 
 window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue };
-demarrer().catch(e => { console.error(e); $('chargement').innerHTML = '<div class="ch-boite">Erreur : ' + e.message + '</div>'; });
+demarrer().catch(e => {
+  console.error(e);
+  const detail = (e && e.message) || String(e);
+  if (garde) { garde.echec('demarrage', detail); return; }
+  // sans la garde de index.html : message bilingue et bouton pour réessayer
+  const boite = document.createElement('div'), p = document.createElement('p'), b = document.createElement('button');
+  boite.className = 'ch-boite'; p.textContent = avis('demarrage') + ' ' + detail;
+  b.className = 'btn'; b.textContent = avis('reessayer'); b.onclick = () => location.reload();
+  boite.append(p, b); $('chargement').replaceChildren(boite); $('chargement').hidden = false;
+});
