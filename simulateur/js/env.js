@@ -191,6 +191,63 @@ const VX = new THREE.Vector3(1, 0, 0), VY = new THREE.Vector3(0, 1, 0), VZ = new
 /* Cubex MRI 5200 : porteur et mât (immobiles), tête de rotation qui coule le long du mât, saver sub qui tourne,
  * tables qui s'ouvrent pendant le forage. Le modèle se charge à part (charger) ; la logique est prête avant.
  * Repère du mât : Y le long du train de tiges (s), Z vers le RodBot (face d'avance), X le long de la galerie. */
+// ---------------------------------------------------------------- usure de la Cubex
+// Foreuse en service sous terre : boue grise séchée en bas (épaisse sur les chenilles et le pied du mât),
+// éclaboussures plus haut, poussière de roc sur les dessus, crasse en taches. Calculé dans le shader à partir
+// de la position dans la galerie (sol en y = 0) : aucune texture à charger, rien d'ajouté à la scène.
+const USURE_PROFIL = {
+  glass: 0, lamp: 0, tag: 0.35, chrome: 0.25, ceramic: 0.4,
+  rubber: 1.25, yellow: 1.15, urethane: 1.1, hose: 0.8, braid: 0.8,
+};
+const USURE_PARS = /* glsl */`
+varying vec3 vMonde;
+uniform float uSale;
+float usH( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+float usN( vec3 x ) {
+  vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( mix( usH( i ), usH( i + vec3( 1, 0, 0 ) ), f.x ), mix( usH( i + vec3( 0, 1, 0 ) ), usH( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+              mix( mix( usH( i + vec3( 0, 0, 1 ) ), usH( i + vec3( 1, 0, 1 ) ), f.x ), mix( usH( i + vec3( 0, 1, 1 ) ), usH( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+}`;
+const USURE_FRAG = /* glsl */`
+{
+  vec3 nM = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
+  float dessus = clamp( nM.y, 0.0, 1.0 );
+  float n1 = usN( vMonde * 3.1 ), n2 = usN( vMonde * 11.0 + 7.3 ), n3 = usN( vMonde * 37.0 + 3.1 );
+  float y = vMonde.y;
+  // boue : couche du bas, bord irrégulier, plus haute sur les faces tournées vers le bas (projections)
+  float boue = smoothstep( 0.1, 0.0, y - 0.38 + ( n1 - 0.5 ) * 0.34 + ( n3 - 0.5 ) * 0.06 );
+  float ecl = smoothstep( 0.74, 0.86, n2 * 0.8 + n3 * 0.2 ) * smoothstep( 1.3, 0.3, y ) * 0.7;
+  float poussiere = dessus * smoothstep( 0.3, 0.75, n1 * 0.7 + n3 * 0.3 ) * 0.6;
+  float m = min( max( boue, ecl ) * uSale, 1.0 );
+  float d = min( poussiere * uSale, 1.0 ) * ( 1.0 - m );
+  vec3 cBoue = mix( vec3( 0.032, 0.029, 0.025 ), vec3( 0.075, 0.07, 0.062 ), clamp( n3 * n2 * 1.8, 0.0, 1.0 ) );
+  float crasse = mix( 0.7, 1.0, smoothstep( 0.2, 0.8, n1 * 0.6 + n2 * 0.4 ) );
+  // peinture délavée (farineuse) et crasse en taches
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), 0.14 * min( uSale, 1.0 ) );
+  diffuseColor.rgb *= mix( 1.0, crasse, min( uSale, 1.0 ) );
+  diffuseColor.rgb = mix( diffuseColor.rgb, cBoue, m );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.09, 0.086, 0.08 ), d );
+  roughnessFactor = mix( roughnessFactor, 1.0, max( m, d ) );
+  metalnessFactor *= 1.0 - max( m, d );
+}`;
+/** Salit un matériau de la Cubex (une fois par matériau, partagé par ses maillages). */
+function salir(mat) {
+  if (!mat || mat.userData.sale !== undefined) return;
+  const cle = (mat.name || '').replace(/_\d+$/, '');
+  const f = USURE_PROFIL[cle] ?? 1;
+  mat.userData.sale = f;
+  if (f <= 0) return;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uSale = { value: f };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMonde;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMonde = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + USURE_PARS)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + USURE_FRAG);
+  };
+  mat.customProgramCacheKey = () => 'cubex-usure';
+  mat.needsUpdate = true;
+}
+
 export function construireForeuse(scene) {
   const F = FOREUSE, L = ROD_DIM.L, C = F.chassis, K = CUBEX;
   const groupe = new THREE.Group(); groupe.name = 'Foreuse'; scene.add(groupe);
@@ -317,6 +374,7 @@ export function construireForeuse(scene) {
     charger(loader, base, inscrire) {
       return new Promise((ok, ko) => loader.load(base + K.url, gltf => {
         const n = nom => gltf.scene.getObjectByName(nom);
+        gltf.scene.traverse(o => { if (o.isMesh) salir(o.material); });   // seulement les pièces de la Cubex (pas les tiges du RodBot)
         const verser = (src, dest) => { if (!src) throw new Error('Cubex : ' + dest.name + ' absent'); for (const c of [...src.children]) dest.add(c); };
         verser(n('Cubex'), groupe); verser(n('TeteRotation'), tete); verser(n('Broche'), broche);
         verser(n('Table_G'), tables[0]); verser(n('Table_D'), tables[1]);
