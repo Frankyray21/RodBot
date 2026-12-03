@@ -44,6 +44,24 @@ redéployé à chaque push) relie le site à Airtable (base « Formations »).
 6. Difficulté : impossible de réussir sans avoir lu le manuel, mais pensé
    pour des opérateurs, pas des ingénieurs. Seuil 70 %, 5 questions/module.
 
+## Simulateur opérateur (`simulateur/`)
+
+- Même version que l'application. À chaque changement, remplacer l'ancien
+  numéro par le nouveau dans : `app.js`, `sw.js`, `index.html`,
+  `3d/index.html`, `tests/sw.test.cjs`, `simulateur/index.html` et le titre
+  du README. `tests/simulateur.test.cjs` vérifie la cohérence.
+- Chaîne : `remote.js` (état de la télécommande) → `controle.js` (logique du
+  manuel) → `machine.js` (cinématique, collisions, tiges) → `scenarios.js`
+  (étapes, fautes, note). Les modules passent par la carte d'importation de
+  `simulateur/index.html` : tout nouveau module doit y être ajouté.
+- Simulation continue : rien n'apparaît ni ne disparaît, les objets gardent
+  leur état. Ne modéliser que ce qui figure dans le manuel OM 10667.
+- Essai sans affichage : `window.SIM.pause(true)`, puis
+  `window.SIM.avancer(secondes)` (30 pas de logique par seconde simulée) et
+  les vraies commandes (clics, clavier) avec Playwright.
+- Hors ligne : les fichiers du simulateur ne vont PAS dans `CORE` de `sw.js`
+  (trop lourds). `main.js` amorce le cache à la première visite.
+
 ## Pièges connus
 
 - Une session parallèle peut pousser sur la même branche : `git fetch` +

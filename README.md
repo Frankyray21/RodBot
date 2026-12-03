@@ -27,6 +27,20 @@ Le modèle, le moteur d'affichage et les décodeurs sont servis depuis ce dépô
 
 [Application de formation](https://frankyray21.github.io/RodBot/) · [Réplique interactive](https://frankyray21.github.io/RodBot/3d/replique.html) · [Modèle GLB](3d/assets/rodbot-v5.glb) · [Sources et limites](3d/assets/RODBOT-V5.md)
 
+## Simulateur opérateur v1.43.0 (version d'essai)
+
+Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
+
+Six scénarios notés suivent le manuel : mise en marche, livraison d'une tige en DIRECT puis en LINÉAIRE, réglage des points et TRAJECTOIRE, déplacement sur chenilles, personne dans la zone du mât. Les verrouillages du manuel sont reproduits : séquence de démarrage, arrêt de protection, limites des axes, collisions, zone du mât.
+
+- `simulateur/index.html` : page et carte d'importation (la version de tous les modules s'y trouve).
+- `simulateur/js/` : `remote.js` (télécommande), `controle.js` (logique et verrouillages), `machine.js` (cinématique, collisions, tiges), `scenarios.js` (étapes, fautes, note), `env.js` (galerie et foreuse), `travailleur.js` (travailleur du projet DD), `i18n.js` (textes FR et EN), `main.js` (boucle, caméras).
+- `simulateur/assets/` : modèle allégé du RodBot et travailleur. `simulateur/vendor/` : three.js servi depuis le dépôt.
+- Le simulateur fonctionne hors ligne après une première visite en ligne. Ses fichiers lourds ne sont pas dans la précharge de l'application.
+- Essai automatique : `window.SIM.avancer(secondes)` fait avancer le temps simulé sans attendre l'affichage.
+
+Version d'essai : les proportions du mât du modèle 3D ne sont pas encore celles du plan coté du manuel. La tige se livre donc à plat sur un berceau. La livraison à la verticale dans le mât de forage suivra.
+
 ## Lancer en local
 
 Aucune dépendance, aucune étape de build. Ouvrez simplement `index.html` dans un
