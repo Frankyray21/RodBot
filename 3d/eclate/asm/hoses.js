@@ -7,7 +7,7 @@
  * collier Stauff sous la flèche, chaîne porte-câbles, trou oblong du support en U de la pince, trous d'allègement des longerons.
  * Rayons de courbure >= 5 fois le diamètre nominal (contrôlés à la construction).
  */
-import { THREE, G, m, grp, aim, asm, part, IN, DEG } from '../kit.js';
+import { THREE, G, m, grp, aim, asm, part, seg, IN, DEG } from '../kit.js';
 
 /* ------------------------------------------------------------------ */
 /* Outils                                                              */
@@ -100,6 +100,8 @@ function cylAt(p, dir, r, h, mk = 'zincClear', seg = 14) { const g = G.cyl(r, h,
  * Renvoie { meshes, start, dir } : départ du boyau (dans la douille).
  */
 function makeEnd(e, d) {
+  // bout libre (sans embout) : le boyau continue dans un autre tronçon ; dir pointe vers le corps du boyau
+  if (e.free) return { meshes: [], start: v3(e.free), dir: v3(e.dir).normalize() };
   const P = v3(e.tip), D = v3(e.dir).normalize(), r = HR(d), out = [];
   let s = 0;
   if (e.nut !== false) { const c = e.cover ?? 0.010; out.push(hexAt(P.clone().addScaledVector(D, -c), D, NUT(d), 0.017)); s = 0.017 - c; }
@@ -352,12 +354,6 @@ function liftCircuit() {
 /* ------------------------------------------------------------------ */
 // voies de la chaîne : 4 en z ; couche 0 = extérieur de la boucle (dessous du brin bas, dessus du brin haut)
 const LANE = [-0.2255, -0.2085, -0.1915, -0.1745], LAYER = [0.009, -0.009];
-function chainVia(z, rho, short) {
-  const xl = CH.xc - (CH.R + rho), rr = CH.R + rho;
-  const v = [[CH.xfe + 0.035, CH.yl - rho, z], { p: [xl, CH.yl - rho, z], r: rr }, { p: [xl, CH.yu + rho, z], r: rr }, [CH.xme - 0.02, CH.yu + rho, z]];
-  if (!short) v.push([CH.xme + 0.02, CH.yu + rho, z]);
-  return v;
-}
 function gripCircuit() {
   const parts = { wrist: [], rotate: [], tilt: [], clamp: [] }, extra = [];
   // côté pince, par case de sortie [couche][voie]
@@ -409,7 +405,12 @@ function gripCircuit() {
       }
     }
     const fn = dst.startsWith('clamp') ? 'clamp' : dst.replace(/[0-9A-Z].*$/, '');
-    parts[fn].push(...hoseLine(`grip-${dst}`, { a, b, via: [...entry, ...chainVia(z, rho, ly === 1), ...tail], d: D38, R: 0.05 }));
+    // trois tronçons : fixe sur la flèche extérieure, dans la chaîne (refait par le rig quand la flèche sort), puis lié à la flèche intérieure
+    const xin = CH.xfe + 0.035, xout = CH.xme - 0.02, yb = CH.yl - rho, yt = CH.yu + rho, rr = CH.R + rho, xl = CH.xc - rr;
+    const A = hoseLine(`grip-${dst}-a`, { a, b: { free: [xin, yb, z], dir: [1, 0, 0] }, via: entry, d: D38, R: 0.05 });
+    const B = hoseLine(`grip-${dst}-b`, { a: { free: [xin, yb, z], dir: [-1, 0, 0] }, b: { free: [xout, yt, z], dir: [-1, 0, 0] }, via: [{ p: [xl, yb, z], r: rr }, { p: [xl, yt, z], r: rr }], d: D38, R: 0.05 });
+    const C = hoseLine(`grip-${dst}-c`, { a: { free: [xout, yt, z], dir: [1, 0, 0] }, b, via: [...(ly === 1 ? [] : [[CH.xme + 0.02, yt, z]]), ...tail], d: D38, R: 0.05 });
+    parts[fn].push(...A, seg({ seg: 'chainhose', chainhose: { joint: 'tele', x0: xin, x1: xout, yb, yt, xc: CH.xc, z, r: HR(D38) } }, B), seg({ seg: 'tail', rig: 'tele' }, C));
   }
   // attaches du faisceau sur le support de boyaux (tige pliée)
   extra.push(tie([-0.049, 1.43, 0], [0, 1, 0], 0.017, 0.038), tie([-0.049, 1.48, 0], [0, 1, 0], 0.017, 0.038));
@@ -419,7 +420,7 @@ function gripCircuit() {
       note: 'Passent par le trou oblong du support en U et arrivent sur les raccords tournants 2 et 3 (5.7.1).' }, parts.rotate),
     part({ id: 'hose-grip-tilt', sec: '5', fr: 'Boyaux du vérin d\'inclinaison', en: 'Tilt cylinder hoses', qty: '2', page: 10, approx: true, explode: [-0.08, -0.05, -0.08] }, parts.tilt),
     part({ id: 'hose-grip-clamp', sec: '5', fr: 'Boyaux de la valve de pince', en: 'Gripper valve hoses', qty: '2', page: 21, approx: true, explode: [-0.08, -0.10, -0.12] }, parts.clamp),
-    part({ id: 'hose-grip-misc', sec: '5', fr: 'Attaches et adaptateur de valve', en: 'Ties and valve adapter', qty: '-', page: 21, approx: true, explode: [-0.06, 0, 0],
+    part({ id: 'hose-grip-misc', rig: 'tele', sec: '5', fr: 'Attaches et adaptateur de valve', en: 'Ties and valve adapter', qty: '-', page: 21, approx: true, explode: [-0.06, 0, 0],
       note: 'Adaptateur droit ajouté sur le 2e orifice de la valve de maintien (non dessiné au module pince).' }, extra),
   ];
   return asm({ id: 'hose-grip', rig: 'arm', sec: '10.3.1', fr: 'Boyaux de la flèche vers la pince', en: 'Boom to gripper hoses', qty: '8', page: 50, approx: true,

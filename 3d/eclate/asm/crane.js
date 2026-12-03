@@ -47,6 +47,7 @@ const YT = AY - 0.024;           // axe du vérin télescopique (œil arrière p
 const XTB = -1.330;              // axe du pied du vérin télescopique
 const XTR = -0.120;              // axe de l'axe soudé 277365 (oreille de la patte, tige du vérin)
 const EZ0 = -0.20;               // plan de la chaîne porte-câbles (côté -Z)
+export const TELE_STROKE = 36 * IN;   // course du vérin télescopique (0,914 m)
 const WY = 1.470, WZ = 0.205;    // axe de la vis sans fin de la couronne (selon X, côté +Z, op07)
 const WX0 = SX - 0.150, WX1 = SX + 0.145;   // bouts du carter (au-dessus des têtes des 15 vis du socle)
 const ZE1 = [0.1134, 0.1293], ZE2 = [0.1707, 0.1866];   // joues de chape des vérins (côté +Z), 5/8 po
@@ -476,6 +477,7 @@ function buildInner() {
     g.push(st);
   }
   return part({ id: 'crane-inner', sec: '10.3', item: '2', pn: '276502', fr: 'Flèche intérieure usinée', en: 'Inner boom, machined', qty: '1', page: 49, explode: [1.30, 0, 0], approx: true,
+    joint: { id: 'tele', type: 'slide', pivot: [XIF, AY, 0], axis: [1, 0, 0] },   // valeur en mètres, course TELE_STROKE
     note: "Tube carré de 148 mm sur la pointe, rentré comme sur op79. Plaque d'extrémité (grande plaque carrée p. 45 et 49) : face d'appui de la pince à L.boom.tip, 8 trous au gabarit de la bride 276360, passage de boyaux Ø 64 mm. Bandes d'usure vertes (p. 49, op07)." }, g);
 }
 
@@ -486,14 +488,18 @@ function buildTele() {
   g.push(m(G.box(0.072, 0.07, 0.064, 0.005), 'alu', { p: [0, 0.079, 0] }));
   const od = 2.5 * IN, y0 = 0.114, y1 = y0 + 0.980, yC = Lp - 0.045;
   g.push(m(lath([[0, y0], [od / 2 + 0.002, y0], [od / 2 + 0.002, y0 + 0.02], [od / 2, y0 + 0.024], [od / 2, y1 - 0.004], [od / 2 + 0.0025, y1], [od / 2 + 0.0025, y1 + 0.02], [0.0175, y1 + 0.024], [0.0162, y1 + 0.024]], 32), 'black'));
-  g.push(m(G.cyl(0.625 * IN, yC - (y1 + 0.02) + 0.004, 28), 'chrome', { p: [0, (yC + y1 + 0.02) / 2, 0] }));
+  // tige chromée : elle reste dans le fût sur toute la course (segment « rod », coulissé par le rig)
+  const yR = y0 + 0.030, rod = [m(G.cyl(0.625 * IN, yC + 0.004 - yR, 28), 'chrome', { p: [0, (yC + 0.004 + yR) / 2, 0] }),
+    m(G.cyl(0.0245, 0.028, 28), 'machined', { p: [0, yR + 0.014, 0] })];
   // chape de tige autour de l'oreille de la patte 278122 (axe soudé 277365)
-  for (const sz of [-1, 1]) { const e = m(G.plate(earShape(-0.022, 0.022, yC, 0, Lp, 0.024), 0.012, { holes: [{ c: [0, Lp], r: 0.0162 }], curve: 16 }), 'black'); e.position.z = sz * 0.0165; g.push(e); }
-  g.push(m(G.box(0.044, 0.014, 0.045, 0.003), 'black', { p: [0, yC - 0.003, 0] }));
+  for (const sz of [-1, 1]) { const e = m(G.plate(earShape(-0.022, 0.022, yC, 0, Lp, 0.024), 0.012, { holes: [{ c: [0, Lp], r: 0.0162 }], curve: 16 }), 'black'); e.position.z = sz * 0.0165; rod.push(e); }
+  rod.push(m(G.box(0.044, 0.014, 0.045, 0.003), 'black', { p: [0, yC - 0.003, 0] }));
+  g.push(seg({ seg: 'rod' }, rod));
   g.push(m(G.sweep([[-0.036, 0.105, 0], [-0.0395, 0.13, 0], [-0.0395, y1 - 0.01, 0], [-0.034, y1 + 0.012, 0]], 0.005, { radial: 8 }), 'black'));
   const c = grp(g); between(c, [XTB, YT, 0], [XTR, YT, 0], 0);
   return part({ id: 'crane-tele', sec: '10.3', item: '3', pn: '278118', fr: 'Vérin télescopique 36 po', en: 'Telescopic cylinder 36 in', qty: '1', page: 49, explode: [0.35, 0.26, 0], approx: true,
-    note: 'Course 36 po, alésage 2 po, tige 1 1/4 po, rentré (flèche rentrée). Bloc de valve au pied (p. 49) ; chape de tige sur l\'oreille de la patte 278122.' }, [c]);
+    note: 'Course 36 po, alésage 2 po, tige 1 1/4 po, rentré (flèche rentrée). Bloc de valve au pied (p. 49) ; chape de tige sur l\'oreille de la patte 278122.',
+    cyl: { end: 'tele', A: [XTB, YT, 0], B: [XTR, YT, 0] } }, [c]);
 }
 
 /* 10.3.4 Codeur de levage 277383 (p. 57), coaxial à l'axe J2, côté +Z. Support plié vissé sur le gousset. */
@@ -540,12 +546,16 @@ function buildEchain() {
   for (let i = 0; i < n; i++) {
     const [[x, y], [tx, ty]] = at((i + 0.5) * Ltot / n);
     const zo = wc / 2 - tp / 2 - (i % 2 ? tp + 0.0005 : 0);
-    links.push(frame([m(sideGeo, 'plastic', { p: [0, 0, zo] }), m(sideGeo, 'plastic', { p: [0, 0, -zo] }),
-      m(barGeo, 'plastic', { p: [0, hl / 2 - 0.006, 0] }), m(barGeo, 'plastic', { p: [0, -hl / 2 + 0.006, 0] })], [x, y, EZ0], [tx, ty, 0], [-ty, tx, 0]));
+    // un segment par maillon : le rig le replace quand la flèche sort (la boucle avance de la moitié de la course)
+    const lk = seg({ seg: 'link', link: i }, [m(sideGeo, 'plastic', { p: [0, 0, zo] }), m(sideGeo, 'plastic', { p: [0, 0, -zo] }),
+      m(barGeo, 'plastic', { p: [0, hl / 2 - 0.006, 0] }), m(barGeo, 'plastic', { p: [0, -hl / 2 + 0.006, 0] })]);
+    const f = frame([], [x, y, EZ0], [tx, ty, 0], [-ty, tx, 0]); lk.position.copy(f.position); lk.quaternion.copy(f.quaternion);
+    links.push(lk);
   }
   links.push(m(G.box(0.040, hl * 0.9, wc, 0.004), 'plastic', { p: [xfe + 0.016, yl, EZ0] }));
-  links.push(m(G.box(0.040, hl * 0.9, wc, 0.004), 'plastic', { p: [xme - 0.016, yu, EZ0] }));
-  const chain = part({ id: 'crane-echain-chain', sec: '10.3.1', item: '2', pn: '279067', fr: 'Chaîne porte-câbles', en: 'Cable chain PKK 241/75', qty: '1', page: 50, explode: [0, 0.07, 0], note: `1755 mm, ${n} maillons au pas de 60 mm, rayon 72,5 mm (relevé op79).` }, links);
+  links.push(seg({ seg: 'mobile', rig: 'tele' }, [m(G.box(0.040, hl * 0.9, wc, 0.004), 'plastic', { p: [xme - 0.016, yu, EZ0] })]));
+  const chain = part({ id: 'crane-echain-chain', sec: '10.3.1', item: '2', pn: '279067', fr: 'Chaîne porte-câbles', en: 'Cable chain PKK 241/75', qty: '1', page: 50, explode: [0, 0.07, 0], note: `1755 mm, ${n} maillons au pas de 60 mm, rayon 72,5 mm (relevé op79).`,
+    echain: { joint: 'tele', n, L: Ltot, xfe, xc, yl, R, z: EZ0 } }, links);
   const xt0 = XFF - 0.986, xt1 = XFF - 0.326, xm = (xt0 + xt1) / 2;
   const T = [m(G.box(xt1 - xt0, 0.004, 0.107, 0.0015), 'zincClear', { p: [xm, yTray - 0.002, -0.1985] }),
     m(G.box(xt1 - xt0, 0.034, 0.004, 0.0015), 'zincClear', { p: [xm, yTray + 0.013, -0.250] }),
@@ -556,13 +566,15 @@ function buildEchain() {
   const ym = yu - hl / 2 - 0.0005, xb0 = XIF - 0.004;
   const F = [m(G.box(xme + 0.010 - xb0, 0.004, 0.105, 0.0015), 'zinc', { p: [(xme + 0.010 + xb0) / 2, ym - 0.002, EZ0] }),
     m(G.box(0.004, ym - 1.966, wc, 0.0015), 'zinc', { p: [xb0 + 0.002, (ym + 1.966) / 2, EZ0] })];
-  const formed = part({ id: 'crane-echain-plate', sec: '10.3.1', item: '6', pn: '279076', fr: 'Support plié', en: 'Formed plate', qty: '1', page: 50, explode: [0.05, 0.11, 0], approx: true }, F);
+  const formed = part({ id: 'crane-echain-plate', rig: 'tele', sec: '10.3.1', item: '6', pn: '279076', fr: 'Support plié', en: 'Formed plate', qty: '1', page: 50, explode: [0.05, 0.11, 0], approx: true }, F);
   const hw = [];
   for (const xb of XTRB) for (const dy of [-0.014, 0.014]) hw.push(bw([xb, AY - 0.060 + dy, -0.147], [0, 0, -1], 0.4375 * IN, 0.75 * IN));
-  for (const [xe, ye, yb] of [[xme - 0.016, yu, ym - 0.004], [xfe + 0.016, yl, yTray - 0.004]]) for (const dz of [-0.03, 0, 0.03]) {
-    hw.push(bw([xe, ye + hl * 0.45, EZ0 + dz], [0, 1, 0], 0.005, 0.080));
-    hw.push(nw([xe, yb, EZ0 + dz], [0, -1, 0], 0.005, { lock: true }));
+  const hwm = [];   // vis du bout mobile : elles suivent la flèche intérieure
+  for (const [xe, ye, yb, to] of [[xme - 0.016, yu, ym - 0.004, hwm], [xfe + 0.016, yl, yTray - 0.004, hw]]) for (const dz of [-0.03, 0, 0.03]) {
+    to.push(bw([xe, ye + hl * 0.45, EZ0 + dz], [0, 1, 0], 0.005, 0.080));
+    to.push(nw([xe, yb, EZ0 + dz], [0, -1, 0], 0.005, { lock: true }));
   }
+  hw.push(seg({ seg: 'mobile', rig: 'tele' }, hwm));
   const vis = part({ id: 'crane-echain-hw', sec: '10.3.1', item: '7', pn: '279078', fr: 'Visserie', en: 'Hardware', qty: '-', page: 50, explode: [0, 0.15, 0], note: 'Repères 3 (W001M x12), 4 (218014 x4), 5 (B203 x4), 7 (279078 M5x80 x6), 8 (241318 x6).' }, hw);
   return asm({ id: 'crane-echain', sec: '10.3.1', item: '5', pn: '279066', fr: 'Chaîne porte-câbles', en: 'E-chain assembly', qty: '1', page: 50, explode: [0, 0.30, -0.16] }, [tray, chain, formed, vis]);
 }
@@ -594,7 +606,7 @@ function buildLug() {
   }
   hw.push(bw([XTR - 0.030, YT, zt + 0.003], [0, 0, 1], 0.375 * IN, 0.75 * IN));
   const vis = part({ id: 'crane-lug-hw', sec: '10.3.3', item: '2', pn: 'B151', fr: 'Visserie et entretoises', en: 'Hardware and spacers', qty: '-', page: 56, explode: [0.14, 0, 0], note: 'Repères 2 (B151 x6), 3 (B140 x1), 4 (218153 x6), 5 (224166 x1), 7 (entretoises 281190 x6).' }, hw);
-  return asm({ id: 'crane-lug', sec: '10.3.3', item: '6', pn: '278122', fr: 'Patte de bout de flèche', en: 'Boom tip lug', qty: '1', page: 56, explode: [1.62, 0, 0] }, [plate, pinw, vis]);
+  return asm({ id: 'crane-lug', rig: 'tele', sec: '10.3.3', item: '6', pn: '278122', fr: 'Patte de bout de flèche', en: 'Boom tip lug', qty: '1', page: 56, explode: [1.62, 0, 0] }, [plate, pinw, vis]);
 }
 
 function buildBoom() {

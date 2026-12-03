@@ -11,6 +11,11 @@
  *   rig : 'id' : le nœud suit l'articulation id (sinon il suit celle de son parent).
  *   cyl : { end, A, B, rod } : vérin. Le fût pivote autour de A pour viser B, qui suit
  *     l'articulation end ; le segment rod (kit.seg) coulisse pour garder la longueur.
+ *   echain : { joint, n, L, xfe, xc, yl, R, z } sur la pièce d'une chaîne porte-câbles : ses maillons
+ *     (segments « link », numérotés) sont replacés quand l'articulation coulissante joint avance ;
+ *     le bout fixe est en xfe, la boucle (rayon R, centre en xc au repos) avance de la moitié.
+ *   chainhose : { joint, x0, x1, yb, yt, xc, z, r } sur un segment de boyau qui passe dans la chaîne :
+ *     son tube est recalculé (brin bas, boucle, brin haut) ; x0 est fixe, x1 suit l'articulation.
  * Au repos, toutes les articulations ont la rotation identité : leurs axes sont exprimés
  * dans le repère du monde, ce qui reste vrai dans le repère de leur articulation parente.
  * La vue éclatée n'utilise pas ce module : le rig réorganise l'arbre des nœuds.
@@ -20,6 +25,41 @@ import * as THREE from 'three';
 const DEG = Math.PI / 180;
 const isNode = (o) => o.userData && (o.userData.type === 'asm' || o.userData.type === 'part' || o.userData.type === 'seg');
 const v3 = (a, d = [0, 0, 0]) => new THREE.Vector3(...(a || d));
+
+/** Tube à géométrie réécrite à chaque pose : n points, repères transportés (pas de torsion). */
+export function dynTube(n, radial, r) {
+  const nv = n * (radial + 1), pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = [];
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < radial; j++) { const a = i * (radial + 1) + j, b = a + radial + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
+  const T = Array.from({ length: n }, () => new THREE.Vector3()), N = new THREE.Vector3(), B = new THREE.Vector3(), ax = new THREE.Vector3();
+  function write(pts, radius = r) {
+    for (let i = 0; i < n; i++) T[i].copy(pts[Math.min(n - 1, i + 1)]).sub(pts[Math.max(0, i - 1)]).normalize();
+    if (Math.abs(T[0].y) > 0.9) N.set(1, 0, 0); else N.set(0, 1, 0);
+    N.addScaledVector(T[0], -N.dot(T[0])).normalize();
+    let len = 0;
+    for (let i = 0; i < n; i++) {
+      if (i > 0) {
+        len += pts[i].distanceTo(pts[i - 1]);
+        ax.crossVectors(T[i - 1], T[i]); const s = ax.length();
+        if (s > 1e-7) N.applyAxisAngle(ax.divideScalar(s), Math.atan2(s, T[i - 1].dot(T[i])));
+        N.addScaledVector(T[i], -N.dot(T[i])).normalize();
+      }
+      B.crossVectors(T[i], N);
+      for (let j = 0; j <= radial; j++) {
+        const a = j / radial * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = i * (radial + 1) + j;
+        const nx = N.x * c + B.x * s, ny = N.y * c + B.y * s, nz = N.z * c + B.z * s;
+        pos[3 * k] = pts[i].x + radius * nx; pos[3 * k + 1] = pts[i].y + radius * ny; pos[3 * k + 2] = pts[i].z + radius * nz;
+        nor[3 * k] = nx; nor[3 * k + 1] = ny; nor[3 * k + 2] = nz;
+        uv[2 * k] = len * 4; uv[2 * k + 1] = j / radial * Math.PI * 2 * radius * 4;
+      }
+    }
+    geo.attributes.position.needsUpdate = true; geo.attributes.normal.needsUpdate = true; geo.attributes.uv.needsUpdate = true;
+    geo.computeBoundingSphere();
+  }
+  return { geo, write };
+}
 
 export function buildRig(root) {
   root.updateMatrixWorld(true);
@@ -88,6 +128,46 @@ export function buildRig(root) {
     cyls.push(d);
   }
 
+  // chaînes porte-câbles et boyaux qui y passent (coordonnées de repos, dans le repère de leur parent)
+  const chains = [], chainHoses = [];
+  root.traverse(o => {
+    const u = o.userData || {};
+    if (u.echain) {
+      const links = [];
+      o.traverse(c => { if (c.userData && c.userData.type === 'seg' && Number.isInteger(c.userData.link)) links[c.userData.link] = c; });
+      chains.push({ ...u.echain, links, last: null });
+    }
+    if (u.chainhose) {
+      const mesh = o.children.find(c => c.isMesh); if (!mesh) return;
+      const tube = dynTube(21, 10, u.chainhose.r);
+      mesh.geometry.dispose(); mesh.geometry = tube.geo; mesh.frustumCulled = false;
+      chainHoses.push({ ...u.chainhose, tube, last: null, pts: Array.from({ length: 21 }, () => new THREE.Vector3()) });
+    }
+  });
+  const slideOf = (id) => { const d = defs.get(id); return d ? amount(d) : 0; };
+  function solveChains() {
+    for (const c of chains) {
+      const d = slideOf(c.joint); if (c.last !== null && Math.abs(d - c.last) < 1e-6) continue; c.last = d;
+      const arc = Math.PI * c.R, xc = c.xc + d / 2, Llow = c.xfe - xc, yu = c.yl + 2 * c.R;
+      for (let i = 0; i < c.links.length; i++) {
+        const lk = c.links[i]; if (!lk) continue;
+        let s = (i + 0.5) * c.L / c.n, x, y, a;
+        if (s < Llow) { x = c.xfe - s; y = c.yl; a = Math.PI; }
+        else if ((s -= Llow) < arc) { const ph = s / c.R; x = xc - c.R * Math.sin(ph); y = c.yl + c.R - c.R * Math.cos(ph); a = Math.PI - ph; }
+        else { s -= arc; x = xc + s; y = yu; a = 0; }
+        lk.position.set(x, y, c.z); lk.rotation.set(0, 0, a);
+      }
+    }
+    for (const h of chainHoses) {
+      const d = slideOf(h.joint); if (h.last !== null && Math.abs(d - h.last) < 1e-6) continue; h.last = d;
+      const R = (h.yt - h.yb) / 2, yc = (h.yt + h.yb) / 2, xc = h.xc + d / 2, P = h.pts, n = P.length;
+      P[0].set(h.x0, h.yb, h.z); P[1].set((h.x0 + xc) / 2, h.yb, h.z);
+      for (let k = 0; k <= n - 5; k++) { const ph = k / (n - 5) * Math.PI; P[k + 2].set(xc - R * Math.sin(ph), yc - R * Math.cos(ph), h.z); }
+      P[n - 2].set((xc + h.x1 + d) / 2, h.yt, h.z); P[n - 1].set(h.x1 + d, h.yt, h.z);
+      h.tube.write(P);
+    }
+  }
+
   const byDrive = new Map();
   for (const d of defs.values()) if (d.type !== 'aim') { if (!byDrive.has(d.drive)) byDrive.set(d.drive, []); byDrive.get(d.drive).push(d); }
   const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -119,6 +199,7 @@ export function buildRig(root) {
       else if (d.type === 'slide') d.group.position.copy(d.rest).addScaledVector(d.axisW, amount(d));
     }
     root.updateMatrixWorld(true);
+    solveChains();
     for (const d of cyls) {
       const g = d.group, par = g.parent;
       tmpB.copy(d.Bend); d.endGroup.localToWorld(tmpB); par.worldToLocal(tmpB);   // B dans le repère du parent

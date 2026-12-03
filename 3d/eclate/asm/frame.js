@@ -347,7 +347,7 @@ function cbvAsm(n, s) {
 /* 11.3 Stabilisateur 277131 (x 4)                                     */
 /* ------------------------------------------------------------------ */
 // Repère local : axe du vérin en x = z = 0 ; brides contre le châssis en +z (face d'appui à z = 0,065).
-function stabCylGeo() {
+function stabCylGeo(n) {
   const g = [];
   const bp = [[-0.105, 0.289], [0.105, 0.289], [0.105, 0.545], [0.089, 0.561], [-0.089, 0.561], [-0.105, 0.545]];
   const holes = []; for (const x of [-0.08, 0.08]) for (const y of [0.31, 0.386, 0.464, 0.542]) holes.push({ c: [x, y], r: 0.0068 });
@@ -356,7 +356,7 @@ function stabCylGeo() {
   g.push(m(G.cyl(0.046, 0.607 - 0.225, 40), 'red', { p: [0, (0.607 + 0.225) / 2, 0] }));
   g.push(m(G.cyl(0.040, 0.006, 32), 'zinc', { p: [0, 0.222, 0] }));
   // tige et patin mobiles (atelier) : la tige se prolonge, cachée, dans le fût. 100 % = patin au sol.
-  g.push(seg({ seg: 'rod', joint: { id: 'jacks', type: 'slide', axis: [0, -1, 0], scale: (L.stabilizer.footRetractedY - 0.005) / 100 } }, [
+  g.push(seg({ seg: 'rod', joint: { id: `jack${n}`, drive: 'jacks', type: 'slide', axis: [0, -1, 0], scale: (L.stabilizer.footRetractedY - 0.005) / 100 } }, [
     m(G.cyl(0.0255, 0.240, 24), 'chrome', { p: [0, 0.209 + 0.120, 0] }),
     m(G.lathe([[0, L.stabilizer.footRetractedY - 0.005], [0.086, 0.195], [0.089, 0.198], [0.089, 0.205], [0.084, 0.209], [0.036, 0.211], [0.031, 0.214], [0, 0.214]], 48), 'red'),
   ]));
@@ -375,7 +375,7 @@ function stabAsm(n, x, s, note) {
   const plugs = [-0.02, 0.02].map(dz => place(grp([m(G.hex(0.0175, 0.006), 'zinc', { p: [0, 0.004, 0] }), m(G.cyl(0.0075, 0.002, 20), 'zinc', { p: [0, 0.0005, 0] })]), [-0.059, 0.626, dz], [-1, 0, 0]));
   const hw = []; for (const dx of [-0.08, 0.08]) for (const y of [0.31, 0.386, 0.464, 0.542]) hw.push(place(fastener({ d: 0.5 * IN, len: 1.25 * IN, grip: 0.0317, wt: 0.0025, wod: 0.0254 }), [dx, y, 0.046], [0, 0, -1]));
   return asm({ id: `frame-stab-${n}`, sec, item: '11', pn: '277131', fr: 'Stabilisateur', en: 'Stabilizer', qty: '4', page, explode: [0, 0, s * 0.32], note }, [
-    part({ id: `frame-stab-${n}-cyl`, sec, item: '1', pn: '276978', fr: 'Vérin de stabilisateur', en: 'Outrigger cylinder', qty: '1', page, explode: [0, 0, 0], note: 'Pose rentrée : patin à 0,195 m du sol.' }, stabCylGeo()),
+    part({ id: `frame-stab-${n}-cyl`, sec, item: '1', pn: '276978', fr: 'Vérin de stabilisateur', en: 'Outrigger cylinder', qty: '1', page, explode: [0, 0, 0], note: 'Pose rentrée : patin à 0,195 m du sol.' }, stabCylGeo(n)),
     part({ id: `frame-stab-${n}-fit`, sec, item: '4', pn: '202702-6-6', fr: 'Raccords droits', en: 'Straight fittings', qty: '2', page, explode: [0, 0, -0.08] }, fits),
     part({ id: `frame-stab-${n}-plug`, sec, item: '5', pn: 'FF2138-06', fr: 'Bouchons', en: 'Plugs', qty: '2', page, explode: [-0.08, 0, 0] }, plugs),
     part({ id: `frame-stab-${n}-hw`, sec, item: '2, 3', pn: 'W005, B267', fr: 'Visserie', en: 'Hardware', qty: '16', page, explode: [0, 0, -0.14], note: 'Items 2 (8 rondelles 1/2 po) et 3 (8 vis 1/2-13 x 1,25 po) dans la flasque taraudée du châssis.' }, hw),

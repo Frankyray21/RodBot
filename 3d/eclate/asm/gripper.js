@@ -844,7 +844,7 @@ export function build() {
   ];
   return asm({ id: 'gripper', sec: '5', item: '5', pn: '277179', fr: 'Pince V2.0', en: 'Gripper V2.0', qty: '1', page: 10, explode: [0, 0, 0],
     // atelier : poignet (axe Z de l'actionneur 5.9), rotation (axe vertical de l'actionneur 5.4), inclinaison (axe des jambes 5.8)
-    rig: 'arm', joints: [
+    rig: 'tele', joints: [
       { id: 'wrist', type: 'rot', pivot: [0, 0, 0], axis: [0, 0, 1] },
       { id: 'tool', type: 'rot', pivot: [0, 0, 0], axis: [0, 1, 0] },
       { id: 'tilt', type: 'rot', pivot: [0, PIV, 0], axis: [1, 0, 0] },
