@@ -142,6 +142,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (hover: hover) { .carte-sc:hover { border-color: var(--jaune); } }
 .fenetre h4 { margin: 14px 0 6px; font-size: 14.5px; }
 .histo { font-size: 13.5px; color: var(--doux); margin: 4px 0; }
+/* progression : meilleur résultat à droite du titre, scénario à faire ensuite bordé de jaune */
+.progres { margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
+.carte-sc.suivant { border-color: var(--jaune); }
+.sc-etat { float: right; margin-left: 8px; font-style: normal; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.sc-etat.ok { color: var(--vert); }
+.sc-etat.ko { color: var(--doux); }
+#h-effacer { margin-top: 10px; }
+#h-effacer.conf { border-color: var(--rouge); }
 /* qualité de l'image : quatre boutons, sur deux lignes si la fenêtre est étroite */
 .q-choix { display: flex; flex-wrap: wrap; gap: 6px; }
 .q-choix .btn { flex: 1 1 auto; }

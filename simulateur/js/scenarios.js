@@ -5,6 +5,7 @@ import { R } from './remote.js';
 import { HAUT_BAC } from './machine.js';
 import { SERVICES } from './env.js';
 import { STAB_SOL } from './controle.js';
+import { garder } from './progres.js';
 
 export const GRAVITE = {
   f_chute: ['critique', 30], f_personne: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30],
@@ -283,6 +284,8 @@ export const SCENARIOS = [
     ],
   },
 ];
+// scénarios notés, dans l'ordre du menu (progression de l'apprenant, progres.js)
+export const NOTES = SCENARIOS.filter(s => !s.libre).map(s => s.id);
 
 export class Evaluation {
   constructor(ctx, ui) { this.ctx = ctx; this.ui = ui; this.sc = null; this.etapes = []; this.etat = []; this.fautes = []; }
@@ -474,6 +477,8 @@ export class Evaluation {
     if (this.fini || !this.sc) return; this.fini = true;
     clearTimeout(this.tFin);
     const r = this.note();
+    // meilleur résultat du scénario (menu des scénarios), gardé avant l'historique : la reprise de l'historique ne le compte pas deux fois
+    if (!this.sc.libre) garder(this.sc.id, r.score, r.reussi, NOTES);
     try {
       let h = JSON.parse(localStorage.getItem('rodbot-sim-resultats') || '[]');
       if (!Array.isArray(h)) h = [];

@@ -281,6 +281,12 @@ const T = {
   note: ['Note', 'Score'], reussi: ['Réussi', 'Passed'], echoue: ['À reprendre', 'Try again'], temps: ['Temps', 'Time'],
   etapes_ok: ['Étapes réussies', 'Steps done'], fautes: ['Fautes', 'Faults'], aucune_faute: ['Aucune faute.', 'No fault.'],
   historique: ['Derniers résultats', 'Last results'], abandon: ['Abandonner', 'Quit'],
+  progres: ['Scénarios réussis : {n} sur {t}.', 'Scenarios passed: {n} of {t}.'],
+  prochain: ['À faire ensuite : {s}', 'Next: {s}'],
+  tout_reussi: ['Tous réussis. Bravo !', 'All passed. Well done!'],
+  effacer_res: ['🗑️ Effacer mes résultats (nouvel opérateur)', '🗑️ Clear my results (new operator)'],
+  effacer_conf: ['👉 Touchez encore pour effacer', '👉 Tap again to clear'],
+  res_efface: ['Résultats effacés. Le prochain opérateur part de zéro.', 'Results cleared. The next operator starts from zero.'],
   fin_scenario: ['Terminer et voir la note', 'Finish and see score'],
   seuil: ['Pour réussir : toutes les étapes, 70 % ou plus, aucune faute critique.', 'To pass: all steps, 70% or more, no critical fault.'],
   // écran de résultat : pourquoi c'est à reprendre, et quoi refaire

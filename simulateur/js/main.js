@@ -7,7 +7,8 @@ import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
 import { Systeme, LISTE_POINTS } from './controle.js';
 import { creerSons } from './sons.js';
-import { SCENARIOS, Evaluation, GRAVITE } from './scenarios.js';
+import { SCENARIOS, Evaluation, GRAVITE, NOTES } from './scenarios.js';
+import * as progres from './progres.js';
 import { Travailleur } from './travailleur.js';
 import { alleger, suivreCorps } from './allege.js';
 import { Qualite } from './qualite.js';
@@ -654,18 +655,34 @@ ui.resultat = (sc, r, fautes) => {
   ui.fenetre('resultat', true);
 };
 function remplirMenu() {
-  $('menu-liste').innerHTML = SCENARIOS.map((s, i) => `<button class="carte-sc" data-sc="${i}"><b>${t(s.titre)}</b><span>${t(s.desc)}</span></button>`).join('');
-  document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { ui.fenetre('menu', false); lancerScenario(SCENARIOS[+b.dataset.sc]); });
+  const pc = lang() === 'en' ? '%' : ' %', propre = v => String(v == null ? '' : v).replace(/[<>&"]/g, '');
+  // progression (progres.js) : meilleur résultat de chaque scénario noté, et le premier qui reste à réussir
+  const m = progres.lire(NOTES), b = progres.bilan(m, NOTES);
+  const etat = s => {
+    const x = !s.libre && m[s.id];
+    return x ? `<em class="sc-etat ${x.reussi ? 'ok' : 'ko'}">${x.reussi ? '✅' : '🛑'} ${x.score}${pc}</em>` : '';
+  };
+  const sc = b.suivant && SCENARIOS.find(s => s.id === b.suivant);
+  const tete = `<p class="progres">📊 ${t('progres').replace('{n}', b.reussis).replace('{t}', b.total)}<br>${sc ? '👉 ' + t('prochain').replace('{s}', t(sc.titre)) : '✅ ' + t('tout_reussi')}</p>`;
+  $('menu-liste').innerHTML = tete + SCENARIOS.map((s, i) => `<button class="carte-sc${s.id === b.suivant ? ' suivant' : ''}" data-sc="${i}"><b>${etat(s)}${t(s.titre)}</b><span>${t(s.desc)}</span></button>`).join('');
+  document.querySelectorAll('[data-sc]').forEach(el => el.onclick = () => { ui.fenetre('menu', false); lancerScenario(SCENARIOS[+el.dataset.sc]); });
   // historique : une valeur abîmée dans le stockage ne doit pas bloquer le menu
   let h = [];
   try { h = JSON.parse(localStorage.getItem('rodbot-sim-resultats') || '[]'); } catch (e) {}
   if (!Array.isArray(h)) h = [];
   h = h.filter(x => x && typeof x === 'object' && x.id);
-  const pc = lang() === 'en' ? '%' : ' %', propre = v => String(v == null ? '' : v).replace(/[<>&"]/g, '');
-  $('menu-histo').innerHTML = h.length ? `<h4>${t('historique')}</h4>` + h.slice(0, 8).map(x => {
+  const rien = !h.length && !Object.keys(m).length;
+  $('menu-histo').innerHTML = (h.length ? `<h4>${t('historique')}</h4>` + h.slice(0, 8).map(x => {
     const s = SCENARIOS.find(y => y.id === x.id);
     return `<div class="histo">${x.reussi ? '✅' : '🛑'} ${s ? t(s.titre) : propre(x.id)} · ${Number(x.score) || 0}${pc} · ${fmt(Number(x.temps) || 0)} · <small>${propre(x.date)}</small></div>`;
-  }).join('') : '';
+  }).join('') : '') + (rien ? '' : `<button class="btn petit" id="h-effacer">${t('effacer_res')}</button>`);
+  // tablette partagée : effacer en deux touchers, sans fenêtre de confirmation du navigateur
+  const ef = $('h-effacer');
+  if (ef) ef.onclick = () => {
+    if (ef.dataset.conf) { progres.effacer(); ui.toast(t('res_efface')); remplirMenu(); const l = document.querySelector('#menu-liste .carte-sc'); if (l) l.focus(); return; }
+    ef.dataset.conf = '1'; ef.textContent = t('effacer_conf'); ef.classList.add('conf');
+    setTimeout(() => { if (ef.isConnected && ef.dataset.conf) { delete ef.dataset.conf; ef.textContent = t('effacer_res'); ef.classList.remove('conf'); } }, 5000);
+  };
   remplirQualite();
 }
 // Qualité de l'image (qualite.js) : automatique selon l'appareil, ou choisie. Le choix est gardé sur l'appareil.

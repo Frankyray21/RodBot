@@ -1,0 +1,62 @@
+// Progression de l'apprenant : le meilleur résultat de chaque scénario, gardé sur l'appareil.
+// Le menu des scénarios montre ce qui est réussi, ce qui reste, et le scénario à faire ensuite.
+// Sur une tablette partagée, « Effacer mes résultats » repart de zéro pour le prochain opérateur.
+// La première lecture reprend l'historique déjà gardé (rodbot-sim-resultats) : rien de ce qui a été joué n'est perdu.
+// Module sans dépendance : les tests le chargent tel quel, avec un stockage simulé.
+export const CLE = 'rodbot-sim-meilleurs';
+export const HISTO = 'rodbot-sim-resultats';
+
+// Stockage local, ou un stockage vide si le navigateur le refuse (navigation privée, appareil verrouillé).
+const VIDE = { getItem: () => null, setItem() {}, removeItem() {} };
+function stockage() { try { return window.localStorage || VIDE; } catch (e) { return VIDE; } }
+const lireJSON = (s, k) => { try { return JSON.parse(s.getItem(k) || 'null'); } catch (e) { return null; } };
+
+/** Ajoute un résultat au tableau m (modifié et rendu) : meilleure note, réussi une fois au moins, nombre d'essais. */
+export function noter(m, id, score, reussi) {
+  const a = m[id] || { score: 0, reussi: false, essais: 0 };
+  const n = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
+  m[id] = { score: Math.max(a.score, n), reussi: a.reussi || !!reussi, essais: a.essais + 1 };
+  return m;
+}
+
+/** Meilleurs résultats des scénarios connus (ids). Une valeur abîmée dans le stockage ne bloque rien. */
+export function lire(ids, s = stockage()) {
+  const brut = lireJSON(s, CLE), m = {};
+  if (brut && typeof brut === 'object' && !Array.isArray(brut)) {
+    for (const id of ids) {
+      const x = brut[id];
+      if (!x || typeof x !== 'object') continue;
+      m[id] = {
+        score: Math.max(0, Math.min(100, Math.round(Number(x.score) || 0))),
+        reussi: !!x.reussi,
+        essais: Math.max(1, Math.round(Number(x.essais) || 1)),
+      };
+    }
+    return m;
+  }
+  // première fois : on part de l'historique (le plus ancien d'abord)
+  const h = lireJSON(s, HISTO);
+  if (Array.isArray(h)) {
+    for (const x of h.slice().reverse()) if (x && typeof x === 'object' && ids.includes(x.id)) noter(m, x.id, x.score, x.reussi);
+  }
+  return m;
+}
+
+/** Garde un résultat. À appeler avant d'ajouter ce résultat à l'historique (sinon la reprise le compterait deux fois). */
+export function garder(id, score, reussi, ids, s = stockage()) {
+  if (!ids.includes(id)) return null;
+  const m = noter(lire(ids, s), id, score, reussi);
+  try { s.setItem(CLE, JSON.stringify(m)); } catch (e) {}
+  return m;
+}
+
+/** Efface la progression et l'historique (nouvel opérateur sur le même appareil). */
+export function effacer(s = stockage()) {
+  try { s.removeItem(CLE); s.removeItem(HISTO); } catch (e) {}
+}
+
+/** Nombre de scénarios réussis, sur combien, et le premier qui reste à réussir (dans l'ordre du menu). */
+export function bilan(m, ids) {
+  const reussis = ids.filter(id => m[id] && m[id].reussi).length;
+  return { reussis, total: ids.length, suivant: ids.find(id => !(m[id] && m[id].reussi)) || null };
+}

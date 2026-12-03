@@ -19,14 +19,14 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.146.0 (version d'essai)
+## Simulateur opérateur v1.147.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
 Dix scénarios notés suivent le manuel : mise en marche, livraison d'une tige en DIRECT puis en LINÉAIRE, réglage des points et TRAJECTOIRE, déplacement sur chenilles, personne dans la zone du mât, remontée des tiges, changement de la batterie de la télécommande, dépannage, vérifications du début de quart. Les verrouillages du manuel sont reproduits : séquence de démarrage, arrêt de protection, limites des axes, collisions, zone du mât.
 
 - `simulateur/index.html` : page et carte d'importation (la version de tous les modules s'y trouve).
-- `simulateur/js/` : `remote.js` (télécommande), `controle.js` (logique et verrouillages), `machine.js` (cinématique, collisions, tiges), `scenarios.js` (étapes, fautes, note), `env.js` (galerie et foreuse), `travailleur.js` (travailleur du projet DD), `i18n.js` (textes FR et EN), `main.js` (boucle, caméras).
+- `simulateur/js/` : `remote.js` (télécommande), `controle.js` (logique et verrouillages), `machine.js` (cinématique, collisions, tiges), `scenarios.js` (étapes, fautes, note), `progres.js` (meilleur résultat de chaque scénario), `env.js` (galerie et foreuse), `travailleur.js` (travailleur du projet DD), `i18n.js` (textes FR et EN), `main.js` (boucle, caméras).
 - La machine est construite par code à partir du modèle de l'atelier 3D (`3d/eclate/model.js`, manuel de pièces PM10654) : flèche télescopique, pince à deux mâchoires, électroaimant, stabilisateurs. `simulateur/assets/` : travailleur. `simulateur/vendor/` : three.js servi depuis le dépôt.
 - Hors ligne : le code est dans la coquille précachée (`CORE` de `sw.js`). Les modèles et les textures sont gardés à leur premier chargement.
 - Essai automatique : `window.SIM.avancer(secondes)` fait avancer le temps simulé sans attendre l'affichage.
@@ -52,6 +52,8 @@ Depuis la version 1.144.0, le scénario 7 apprend la remontée des tiges. La for
 Depuis la version 1.145.0, la batterie de la télécommande se vide pendant le travail (autonomie supposée de 10 h : le manuel ne la donne pas). Son niveau est en haut à gauche de l'écran de la télécommande et en bas de l'IHM. Sous 10 %, un message avertit. À plat en À DISTANCE, c'est un arrêt d'urgence du RodBot et de la foreuse (10.1). Le bouton 🔋 sous la télécommande prend la batterie chargée du coffret (10.2). Le scénario 8 apprend la procédure 10.1 : LOCAL, télécommande éteinte par son arrêt d'urgence, batterie changée, télécommande rallumée et appairée, voyant Radio vert au panneau, retour À DISTANCE et réarmement. La foreuse ne s'arrête pas. Batterie retirée en À DISTANCE, ou télécommande éteinte avant de passer en LOCAL : faute majeure. Le scénario 9 tire une panne du guide de dépannage (section 12), jamais deux fois de suite la même : télécommande éteinte au passage À DISTANCE, arrêt d'urgence du châssis ou des leviers, arrêt d'urgence de la télécommande, interrupteur d'inclinaison, batterie à plat, clé absente, circuit de sécurité ouvert, mode tortue. Le symptôme est donné au départ. La cause et la page du guide sont données au résultat.
 
 Depuis la version 1.146.0, le scénario 10 apprend les vérifications du début de quart (manuel 13.2). L'opérateur teste les quatre arrêts d'urgence (2.4) : télécommande (en À DISTANCE), panneau, châssis et leviers. Chaque essai compte s'il arrête un RodBot réarmé ; entre deux essais, il faut déverrouiller et réarmer. Ensuite, sans tige, il bouge chaque articulation dans les deux sens, puis ferme et rouvre le grappin. Une fois sur deux, un arrêt d'urgence est défectueux : il s'enfonce sans rien couper. Il faut alors cesser d'utiliser le RodBot (2.3) et appuyer sur « Signaler un problème » (13.2). Utiliser le RodBot après avoir constaté le défaut est une faute critique. Le défaut et les pages du manuel sont donnés au résultat.
+
+Depuis la version 1.147.0, le menu des scénarios montre la progression de l'apprenant (`progres.js`) : le meilleur résultat de chaque scénario (✅ réussi ou 🛑 à reprendre), le nombre de scénarios réussis et le scénario à faire ensuite, bordé de jaune. Les résultats restent sur l'appareil. Sur une tablette partagée, « Effacer mes résultats » (deux touchers) remet tout à zéro pour le prochain opérateur.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 

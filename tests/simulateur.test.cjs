@@ -100,6 +100,37 @@ test('vérifications du début de quart : chaque arrêt d’urgence a son essai,
   assert.ok(/remiseAZero\(\) \{[\s\S]*?this\.auDefaut = null;/.test(ctl), 'défaut réparé au scénario suivant');
 });
 
+test('progression de l’apprenant : meilleur résultat par scénario, reprise de l’historique, effacement', async () => {
+  const P = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/progres.js')).href);
+  const mem = {};
+  const s = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
+  const ids = ['s1', 's2', 's3'];
+  // historique d'avant la 1.147.0 (le plus récent d'abord) : repris, sauf les scénarios inconnus
+  mem[P.HISTO] = JSON.stringify([{ id: 's2', score: 40, reussi: false }, { id: 's1', score: 90, reussi: true }, { id: 'zz', score: 100, reussi: true }, 'abîmé']);
+  assert.deepEqual(P.lire(ids, s), { s1: { score: 90, reussi: true, essais: 1 }, s2: { score: 40, reussi: false, essais: 1 } });
+  // la meilleure note reste ; une réussite reste acquise ; chaque essai compte une fois
+  P.garder('s2', 85, true, ids, s);
+  P.garder('s2', 60, false, ids, s);
+  assert.equal(P.garder('libre', 100, true, ids, s), null, 'le mode libre n’est pas noté');
+  const m = P.lire(ids, s);
+  assert.deepEqual(m.s2, { score: 85, reussi: true, essais: 3 });
+  assert.deepEqual(P.bilan(m, ids), { reussis: 2, total: 3, suivant: 's3' });
+  assert.deepEqual(P.bilan(P.noter({ ...m }, 's3', 100, true), ids).suivant, null, 'tout réussi');
+  // une valeur abîmée dans le stockage ne bloque pas le menu
+  mem[P.CLE] = '{abîmé';
+  assert.doesNotThrow(() => P.lire(ids, s));
+  mem[P.CLE] = JSON.stringify({ s1: { score: 'x', reussi: 1, essais: -4 }, s9: { score: 100 } });
+  assert.deepEqual(P.lire(ids, s), { s1: { score: 0, reussi: true, essais: 1 } });
+  // nouvel opérateur : tout repart de zéro
+  P.effacer(s);
+  assert.deepEqual(P.lire(ids, s), {});
+  assert.ok(!(P.HISTO in mem) && !(P.CLE in mem));
+  // le scénario noté au résultat, et la liste des scénarios notés vient du menu
+  const sc = lire('simulateur/js/scenarios.js');
+  assert.ok(/if \(!this\.sc\.libre\) garder\(this\.sc\.id, r\.score, r\.reussi, NOTES\);[\s\S]*?localStorage\.setItem\('rodbot-sim-resultats'/.test(sc), 'meilleur résultat gardé avant l’historique');
+  assert.ok(/export const NOTES = SCENARIOS\.filter\(s => !s\.libre\)/.test(sc), 'scénarios notés');
+});
+
 test('chaque état de la foreuse a son pas, au forage comme à la remontée', () => {
   const src = lire('simulateur/js/env.js');
   const pas = new Set([...src.matchAll(/case '([a-z_]+)'/g)].map(m => m[1]));
