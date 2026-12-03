@@ -122,10 +122,12 @@ async function demarrer() {
     while (reste > PAS + 1e-9) { logique(PAS); reste -= PAS; }
     boucle(reste, els);
   };
-  renderer.setAnimationLoop(image);
+  relancer = () => { renderer.setAnimationLoop(arrets.size ? null : image); prec = performance.now(); };
+  relancer();
   // essais automatiques : arrêter l'affichage pour avancer la logique seule
-  window.SIM.pause = oui => { renderer.setAnimationLoop(oui ? null : image); if (!oui) prec = performance.now(); };
+  window.SIM.pause = oui => { if (oui) arrets.add('essai'); else arrets.delete('essai'); relancer(); };
   window.SIM.image = () => boucle(0, els);
+  if (!travailleur) ui.toast(avis('personnage'));   // scénario 6 : voir lancerScenario()
 }
 
 // Hors ligne (sous terre) : le service worker de l'app précache le code du simulateur.
@@ -151,6 +153,40 @@ function horsLigne() {
   precache();
   window.addEventListener('online', precache);
 }
+
+// ---------- pannes et interruptions ----------
+// Textes de ce bloc, en FR et en EN (js/i18n.js appartient au module des textes).
+const AVIS = {
+  contexte: ['⚠️ Affichage interrompu par l’appareil. Reprise automatique…', '⚠️ Display interrupted by the device. Resuming…'],
+  personnage: ['⚠️ Le personnage n’a pas pu être chargé. Le scénario 6 ne sera pas noté.', '⚠️ The worker could not be loaded. Scenario 6 will not be scored.'],
+};
+const avis = k => AVIS[k][lang() === 'en' ? 1 : 0];
+// La boucle tourne s'il n'y a aucune raison de l'arrêter : essai automatique, page cachée, contexte WebGL perdu.
+// relancer() est posée par demarrer() quand la boucle existe.
+const arrets = new Set();
+let relancer = () => {};
+// Contexte WebGL perdu (mémoire graphique pleine, pilote relancé) : la logique s'arrête avec l'image, on le dit.
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();   // sans cela, le navigateur ne rend jamais le contexte
+  arrets.add('contexte'); relancer();
+  ui.toast(avis('contexte'));
+});
+// Contexte rendu : three.js renvoie géométries et textures. L'éclairage d'ambiance est une image calculée
+// sur le processeur graphique : elle est perdue, on la refait (sinon la scène reste sombre).
+canvas.addEventListener('webglcontextrestored', () => {
+  const p = new THREE.PMREMGenerator(renderer);
+  scene.environment = p.fromScene(new RoomEnvironment(), 0.04).texture;   // l'ancienne appartenait au contexte perdu
+  p.dispose();
+  renderer.shadowMap.needsUpdate = true;
+  arrets.delete('contexte'); relancer();
+});
+// Page cachée (autre application, écran éteint) : boucle et son arrêtés. Au retour, l'horloge repart
+// de zéro (relancer) : pas de saut de la machine.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) arrets.add('cachee'); else arrets.delete('cachee');
+  if (audio) (document.hidden ? audio.ctx.suspend() : audio.ctx.resume()).catch(() => {});
+  relancer();
+});
 
 // ---------- personne près de la machine (manuel 11.6 et 11.6.4.4) ----------
 // Exposée : dans la zone du mât (3,4 m du pivot) ou à moins de 1,5 m du châssis.

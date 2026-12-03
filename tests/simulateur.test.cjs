@@ -155,3 +155,14 @@ test('la simulation suit le temps réel quand l’affichage est lent (jusqu’à
   pas.length = 0; maintenant += 60000; image();
   assert.ok(pas.reduce((s, [, dt]) => s + dt, 0) <= 0.25 + 1e-9);
 });
+
+test('affichage interrompu et page cachée : la boucle s’arrête, le message le dit, tout reprend', () => {
+  const main = lire('simulateur/js/main.js');
+  const bloc = main.slice(main.indexOf('// ---------- pannes et interruptions'), main.indexOf('// ---------- personne près de la machine'));
+  assert.ok(/addEventListener\('webglcontextlost', e => \{\n  e\.preventDefault\(\);/.test(bloc), 'perte du contexte : preventDefault, sinon il ne revient jamais');
+  assert.ok(/arrets\.add\('contexte'\); relancer\(\);/.test(bloc), 'la logique s’arrête avec l’image');
+  assert.ok(/addEventListener\('webglcontextrestored'[\s\S]*?scene\.environment = p\.fromScene\(new RoomEnvironment\(\)/.test(bloc), 'éclairage d’ambiance refait au retour du contexte');
+  assert.ok(/addEventListener\('visibilitychange'[\s\S]*?audio\.ctx\.suspend\(\)/.test(bloc), 'page cachée : son coupé');
+  // Les essais automatiques gardent la même commande.
+  assert.ok(main.includes("window.SIM.pause = oui => { if (oui) arrets.add('essai'); else arrets.delete('essai'); relancer(); };"));
+});
