@@ -12,6 +12,8 @@ export const GRAVITE = {
   f_pose: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
   // batterie de la télécommande (10.1) : le RodBot et la foreuse s'arrêtent
   f_batt_au: ['majeure', 10], f_batt_vide: ['majeure', 10], f_batt_ordre: ['majeure', 10],
+  // vérifications du début de quart (13.2) : un RodBot qui ne marche pas bien ne doit pas être utilisé (2.3)
+  f_v_defaut: ['critique', 30],
 };
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
@@ -101,6 +103,66 @@ function choisirPanne(c) {
 }
 const panne = c => PANNES[c.f.panne] || null;
 const auTravail = c => c.sys.actif && (c.sys.mode === 'DIRECT' || c.sys.mode === 'LINEAIRE');
+
+// Vérifications du début de quart (13.2) : les quatre arrêts d'urgence (2.4, hebdomadaire) et le RodBot testé sans tige
+// (quotidien). Une fois sur deux, un arrêt d'urgence est défectueux : il s'enfonce sans rien couper. Le RodBot ne doit
+// alors plus être utilisé (2.3) ; on le signale tout de suite (13.2). Pages [manuel FR, manuel EN].
+export const ARRETS = ['tele', 'panneau', 'chassis', 'leviers'];
+export const PAGES_VERIF = { defaut: [12, 11], ok: [72, 67] };   // 2.3 (ne pas utiliser) ; tableau des inspections de 13.2
+// Mouvements à vérifier dans les deux sens, sans tige : course minimale de chaque articulation (degrés, mètres pour le télescope)
+export const MOUVEMENTS = { slew: 5, epaule: 3, tele: 0.05, poignet: 5, rot: 10, incl: 5 };
+const NOM_MOUV = { slew: 'lev_slew', epaule: 'lev_epaule', tele: 'lev_tele', poignet: 'lev_poignet', rot: 'lev_rot', incl: 'lev_incl', mach: 'lev_mach' };
+const GRACE_DEFAUT = 2;   // s : après un arrêt d'urgence resté sans effet, le temps de lâcher les manettes
+const INDICE_DEFAUT = 4;  // s : puis une question, une seule fois, si le défaut n'est pas signalé
+let dernierDefaut = null;
+// null (aucun défaut) ou l'arrêt d'urgence défectueux, jamais deux fois de suite le même. Essais : SIM.defaut('chassis') ou SIM.defaut('aucun').
+function choisirDefaut(c) {
+  const voulu = c.defautVoulu; c.defautVoulu = undefined;
+  let d = voulu === 'aucun' ? null : ARRETS.includes(voulu) ? voulu : undefined;
+  if (d === undefined) {
+    const choix = ARRETS.filter(x => x !== dernierDefaut);
+    d = Math.random() < 0.5 ? null : choix[Math.floor(Math.random() * choix.length)];
+  }
+  if (d) dernierDefaut = d;
+  return d;
+}
+// Mouvements faits (articulations dans les deux sens, grappin fermé puis rouvert) et ceux qui restent
+const mouvFait = (c, k) => k === 'mach' ? !!c.f.machOk : !!c.f.mv && !!c.f.mv[k] && c.f.mv[k].plus >= MOUVEMENTS[k] && c.f.mv[k].moins >= MOUVEMENTS[k];
+const mouvReste = c => [...Object.keys(MOUVEMENTS), 'mach'].filter(k => !mouvFait(c, k));
+const auOk = (c, q) => !!c.f.auOk && !!c.f.auOk[q];
+// défaut trouvé et signalé : l'essai de ce bouton est fait, le reste est sans objet (RodBot hors service)
+const signale = c => !!c.f.signale;
+const arretTeste = q => c => auOk(c, q) || (signale(c) && c.f.defaut === q);
+function suivreVerif(c, ev) {
+  const f = c.f, rb = c.rb, sys = c.sys;
+  // course de chaque articulation, sans tige, dans chaque sens (les petits écarts de calcul ne comptent pas)
+  const prec = f.jPrec; f.jPrec = { ...rb.j };
+  if (prec && !rb.tigeTenue) {
+    const mv = f.mv || (f.mv = {});
+    for (const k in MOUVEMENTS) {
+      const d = rb.j[k] - prec[k]; if (Math.abs(d) < 1e-4) continue;
+      const m = mv[k] || (mv[k] = { plus: 0, moins: 0 });
+      if (d > 0) m.plus += d; else m.moins -= d;
+    }
+  }
+  if (!rb.tigeTenue) { if (rb.mach < 0.05) f.machFerme = true; else if (f.machFerme && rb.mach > 0.95) f.machOk = true; }
+  if (f.tTrouve == null || f.signale) return;
+  const dt = sys.temps - f.tTrouve;
+  // défaut constaté : le RodBot ne doit plus bouger (2.3)
+  if (!f.fauteDefaut && dt > GRACE_DEFAUT && (rb.enMouvement || sys.roule)) { f.fauteDefaut = true; ev.faute('f_v_defaut'); }
+  if (!f.indice && !f.fauteDefaut && dt > INDICE_DEFAUT) { f.indice = true; ev.ui.toast(t('t_v_regarder')); }
+}
+// Appui sur un arrêt d'urgence (controle.js) : il compte s'il arrête un RodBot réarmé. Sans effet : c'est le défaut.
+function appuiVerif(nom, d, c, ev) {
+  if (nom !== 'au_appui') return;
+  const f = c.f;
+  if (f.signale) return;
+  if (!d.arme) { ev.ui.toast(t(d.quel === 'tele' && !c.sys.distance ? 't_v_local' : 't_v_deja')); return; }
+  if (!d.effet) { if (f.tTrouve == null) f.tTrouve = c.sys.temps; return; }
+  if (auOk(c, d.quel)) return;
+  f.auOk[d.quel] = true;
+  ev.ui.toast(t(d.quel === 'tele' ? 't_v_ok_tele' : 't_v_ok').replace('{a}', t('au_' + d.quel)));
+}
 
 export const SCENARIOS = [
   { id: 'libre', titre: 's_libre', desc: 's_libre_d', libre: true, init: c => { c.sys.pretDirect(); } },
@@ -192,11 +254,32 @@ export const SCENARIOS = [
     init: c => { c.sys.pretDirect(); R.vitesse = 'haut'; c.f.panne = choisirPanne(c); PANNES[c.f.panne].poser(c); },
     avis: c => panne(c) && panne(c).sy,
     symptome: c => panne(c) && panne(c).sy,
-    bilan: c => panne(c) && { cause: c.f.panne, p: panne(c).p },   // texte : pn_<cause> (i18n.js)
+    bilan: c => panne(c) && { cle: 'pn_' + c.f.panne, page: 'pn_page', p: panne(c).p },   // la cause, puis la page du guide
     etapes: [
       { k: 'st_d_cause', ok: c => !!panne(c) && panne(c).ok(c) },
       { k: 'st_d_marche', ok: auTravail },
       { k: 'st_d_bouger', ok: c => auTravail(c) && c.rb.enMouvement },
+    ],
+  },
+  {
+    // Vérifications du début de quart (13.2) : les essais se font dans n'importe quel ordre, RodBot réarmé à chaque fois.
+    // Un défaut trouvé et signalé arrête la vérification : le RodBot reste hors service (2.3).
+    id: 's10', titre: 's10', desc: 's10_d',
+    init: c => { c.sys.pretDirect(); c.f.defaut = choisirDefaut(c); c.sys.auDefaut = c.f.defaut; c.f.auOk = {}; },
+    avis: c => c.rb.tigeTenue ? 't_v_tige' : null,
+    suivre: suivreVerif, surEvt: appuiVerif, arreter: signale,
+    // bouton « Signaler un problème » : accepté si un arrêt d'urgence est resté sans effet
+    signaler: c => { if (c.f.tTrouve == null) return false; c.f.signale = true; return true; },
+    bilan: c => c.f.defaut ? { cle: 'dv_' + c.f.defaut, page: 'dv_page', p: PAGES_VERIF.defaut } : { cle: 'dv_aucun', page: 'dv_page_ok', p: PAGES_VERIF.ok },
+    etapes: [
+      { k: 'st_v_vide', ok: c => !c.rb.tigeTenue },
+      { k: 'st_v_au_tele', ok: arretTeste('tele') },
+      { k: 'st_v_au_panneau', ok: arretTeste('panneau') },
+      { k: 'st_v_au_chassis', ok: arretTeste('chassis') },
+      { k: 'st_v_au_leviers', ok: arretTeste('leviers') },
+      { k: 'st_v_mouv', ok: c => mouvReste(c).length === 0, compte: c => { const r = mouvReste(c); return [7 - r.length, 7, r.map(k => NOM_MOUV[k])]; } },
+      // un RodBot au défaut signalé n'est jamais « prêt pour le quart »
+      { k: 'st_v_pret', ok: c => !signale(c) && c.sys.actif && !R.au && !c.sys.auPanneau && !c.sys.auChassis && !c.sys.auLeviers },
     ],
   },
 ];
@@ -206,6 +289,8 @@ export class Evaluation {
   demarrer(sc) {
     clearTimeout(this.tFin);   // la fin différée du scénario précédent ne doit pas clore celui-ci
     this.sc = sc; this.debut = performance.now(); this.fautes = []; this.fini = false;
+    // étapes sans objet : la vérification s'est arrêtée sur un défaut signalé (scénario 10)
+    this.sansObjet = new Set(); this.arrete = false; this.sigCompte = '';
     // une tige déjà dans le grappin au lancement compte comme saisie
     this.ctx.f = { saisieBac: !!(this.ctx.rb && this.ctx.rb.tigeTenue) };
     sc.init(this.ctx);
@@ -245,6 +330,8 @@ export class Evaluation {
     if (nom === 'batterie') f.battNeuve = true;
     // arrêt d'urgence qui est une faute dans ce scénario (scénario 8 : télécommande éteinte en À DISTANCE)
     if (nom === 'au' && this.sc.surAU && !this.sc.libre) { const k = this.sc.surAU(d); if (k) this.faute(k); }
+    // événements propres au scénario (scénario 10 : appui sur un arrêt d'urgence)
+    if (this.sc.surEvt && !this.sc.libre && !this.fini) this.sc.surEvt(nom, d, this.ctx, this);
     if (nom === 'inclin') f.inclin = true;
     if (nom === 'inclin_fin' && f.inclin) f.inclinFin = true;
     if (nom === 'config') f.config = true;
@@ -337,6 +424,18 @@ export class Evaluation {
   }
   pas() {
     if (!this.sc || this.fini || this.sc.libre) return;
+    if (this.sc.suivre) this.sc.suivre(this.ctx, this);
+    // arrêt sur un défaut signalé : les étapes déjà faites gardent leur coche, les autres sont sans objet
+    if (this.sc.arreter && !this.arrete && this.sc.arreter(this.ctx)) {
+      this.arrete = true;
+      this.etapes.forEach((e, i) => { if (!this.etat[i]) { if (e.ok(this.ctx)) this.etat[i] = true; else this.sansObjet.add(i); } });
+      this.ui.majEtapes(this);
+      this.tFin = setTimeout(() => this.terminer(), 1200);
+    }
+    if (this.arrete) return;
+    // étape avec un compte (mouvements du scénario 10) : la liste se met à jour quand il change
+    const sig = this.etapes.map(e => e.compte ? e.compte(this.ctx).flat().join() : '').join('|');
+    if (sig !== this.sigCompte) { this.sigCompte = sig; this.ui.majEtapes(this); }
     if (this.mauvaisMode()) {
       const geste = Math.abs(R.js1.x) + Math.abs(R.js1.y) + Math.abs(R.js3.x) + Math.abs(R.js3.y) + Math.abs(R.js2);
       // le mât bouge dans l'autre mode : avec une tige de la livraison, elle ne compte plus ; sans tige, un rappel
@@ -349,17 +448,27 @@ export class Evaluation {
       if (i === et.length - 1) this.tFin = setTimeout(() => this.terminer(), 1200);
     }
   }
+  // Défaut signalé (scénario 10) : le scénario s'arrête. Rend vrai si le signalement est accepté.
+  signaler() {
+    if (!this.sc || this.fini || !this.sc.signaler) return false;
+    if (this.arrete) return true;
+    const ok = this.sc.signaler(this.ctx);
+    this.ui.toast(t(ok ? 't_v_signale' : 't_v_rien'));
+    return ok;
+  }
   note() {
-    const n = this.etat.length || 1, faites = this.etat.filter(Boolean).length;
+    // une étape sans objet (défaut signalé) compte comme faite : arrêter le RodBot était la bonne décision
+    const so = this.sansObjet || new Set(), fait = i => !!this.etat[i] || so.has(i);
+    const n = this.etat.length || 1, faites = this.etat.filter((x, i) => fait(i)).length;
     const pen = this.fautes.reduce((s, f) => s + f.pts, 0);
     const score = Math.max(0, Math.round(100 * faites / n - pen));
     const critique = this.fautes.some(f => f.grav === 'critique');
     // étapes non faites (numéro et texte) : l'écran de résultat les liste sous « À refaire »
-    const manque = this.etapes.map((e, i) => ({ i, k: e.k })).filter(m => !this.etat[m.i]);
+    const manque = this.etapes.map((e, i) => ({ i, k: e.k })).filter(m => !fait(m.i));
     // dépannage : la cause et la page du guide, montrées au résultat
     const bilan = this.sc && this.sc.bilan ? this.sc.bilan(this.ctx) || null : null;
     // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique
-    return { score, faites, n, critique, manque, bilan, reussi: score >= 70 && !critique && faites === n, temps: (performance.now() - this.debut) / 1000 };
+    return { score, faites, n, sautees: so.size, critique, manque, bilan, reussi: score >= 70 && !critique && faites === n, temps: (performance.now() - this.debut) / 1000 };
   }
   terminer() {
     if (this.fini || !this.sc) return; this.fini = true;

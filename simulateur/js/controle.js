@@ -36,6 +36,8 @@ export class Systeme {
     this.hmiPret = false; this.tHmi = 0;
     this.distance = true;        // interrupteur « commande par l'opérateur » (4.1)
     this.auPanneau = false; this.auChassis = false; this.auLeviers = false;   // arrêts d'urgence câblés (2.4) ; celui de la télécommande : R.au
+    // arrêt d'urgence défectueux (scénario 10) : 'tele', 'panneau', 'chassis' ou 'leviers'. Il s'enfonce, mais ne coupe rien.
+    this.auDefaut = null;
     this.teleOn = false; this.appaire = false; this.securite = false;
     this.demarrage = 0;          // séquence après le réarmement (11.2 étape 6)
     this.arret = null;           // 'AU' | 'INCLIN' | 'PROTECTION'
@@ -70,6 +72,7 @@ export class Systeme {
     this.destBac = 'PLATEAU1'; this.destForeuse = 'FOREUSE'; this.finReglage();
     this.traj = null; this.attendNeutre = false; this.tOuvre = 0; this.refusStabs = false;
     this.foreuseArretee = false; this.auPanneau = false; this.auChassis = false; this.auLeviers = false;
+    this.auDefaut = null;   // un arrêt d'urgence signalé défectueux est réparé par l'entretien avant le scénario suivant
     R.cle = true; R.incline = false;
     // une batterie faible est remplacée par celle du chargeur, dans le coffret de la télécommande (10.2)
     if (this.batterie < BATT_FAIBLE) { this.batterie = 1; this.battAverti = false; }
@@ -77,8 +80,11 @@ export class Systeme {
   // Fin du réglage des points : le curseur de PTS AUTO revient sur la destination active, côté bac
   finReglage() { this.config = false; this.sel = Math.max(0, LISTE_POINTS.indexOf(this.destBac)); }
   get radioOk() { return this.distance && this.teleOn && this.appaire; }
-  get auCable() { return this.auPanneau || this.auChassis || this.auLeviers; }
-  get auActif() { return this.auCable || (this.distance && R.au); }
+  // un arrêt d'urgence défectueux, même enfoncé, laisse le circuit de sécurité fermé
+  get auCable() { const d = this.auDefaut; return (this.auPanneau && d !== 'panneau') || (this.auChassis && d !== 'chassis') || (this.auLeviers && d !== 'leviers'); }
+  get auActif() { return this.auCable || (this.distance && R.au && this.auDefaut !== 'tele'); }
+  // RodBot sous tension et réarmé : un arrêt d'urgence doit l'arrêter (essai du scénario 10, manuel 13.2)
+  get arme() { return this.hmiPret && this.securite && !this.arret && !this.auActif; }
   // Commandes de la télécommande traitées ?
   get actif() { return this.hmiPret && this.radioOk && this.securite && this.demarrage <= 0 && !this.arret && !this.auActif; }
   get hydrauliqueLocal() { return this.hmiPret && !this.distance && this.securite && !this.auCable && this.arret !== 'PROTECTION'; }
@@ -112,7 +118,14 @@ export class Systeme {
           if (!this.teleOn) { this.teleOn = true; this.bus.evt('tele_on'); }
           else if (!this.appaire) { this.appaire = true; this.bus.evt('appaire'); if (!this.distance) this.toast('t_local'); }
           break;
-        case 'au': this.arretUrgence('tele'); break;
+        case 'au': {
+          // essai (scénario 10) : il compte en À DISTANCE, RodBot réarmé. En LOCAL, ce bouton éteint seulement la télécommande (6.3).
+          // R.au est déjà enfoncé ici : l'état d'avant l'appui se lit sans lui.
+          const arme = this.hmiPret && this.securite && !this.arret && !this.auCable && this.distance, effet = this.auDefaut !== 'tele';
+          if (effet) this.arretUrgence('tele');
+          this.bus.evt('au_appui', { quel: 'tele', arme, effet });
+          break;
+        }
         case 'au_reset': this.bus.evt('au_reset'); break;
         case 'cle':
           // 6.2 : retirer la clé coupe le lien radio. En À DISTANCE, la machine le traite comme un arrêt d'urgence (10.1).
@@ -184,8 +197,13 @@ export class Systeme {
   // Boutons d'arrêt d'urgence câblés (2.4) : panneau, chassis ou leviers
   auBouton(quel) {
     const k = quel === 'panneau' ? 'auPanneau' : quel === 'leviers' ? 'auLeviers' : 'auChassis';
+    const arme = this.arme;
     this[k] = !this[k];
-    if (this[k]) this.arretUrgence(quel);
+    if (!this[k]) return;
+    // défectueux (scénario 10) : le bouton reste enfoncé, mais le RodBot et la foreuse continuent
+    const effet = this.auDefaut !== quel;
+    if (effet) this.arretUrgence(quel);
+    this.bus.evt('au_appui', { quel, arme, effet });
   }
   // Leviers manuels (11.4) : en À DISTANCE = arrêt de protection
   levier(k, s) {

@@ -594,14 +594,39 @@ ui.mission = (sc, ev, garder) => {
   // dépannage : le symptôme, en gras sous la consigne
   if (!sc.libre && ev.symptome) { const b = document.createElement('b'); b.className = 'm-symptome'; b.textContent = t(ev.symptome); $('m-desc').append(b); }
   $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li value="${i + 1}" data-i="${i}">${t(e.k)}</li>`).join('');
-  $('m-act').innerHTML = sc.libre ? '' : `<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
+  // vérifications du début de quart : « Signaler un problème » reste visible, même la consigne repliée
+  const signal = !sc.libre && !!sc.signaler;
+  $('m-act').innerHTML = sc.libre ? '' : `${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
+  $('mission').classList.toggle('a-signal', signal);
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
-  if (!garder) { ui.plier(ui.compact.matches); $('m-dernier').textContent = ''; }
+  const s = $('m-signaler'); if (s) s.onclick = () => ev.signaler();
+  if (!garder) { ui.plier(ui.compact.matches); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
   ui.majEtapes(ev); ui.majFautes(ev);
 };
 ui.majEtapes = ev => {
-  const i0 = ev.etat.indexOf(false);
-  ev.etat.forEach((ok, i) => { const li = document.querySelector(`#m-etapes li[data-i="${i}"]`); if (li) { li.classList.toggle('fait', ok); li.classList.toggle('courant', i === i0); } });
+  const i0 = ev.etat.indexOf(false), so = ev.sansObjet || new Set();
+  ev.etat.forEach((ok, i) => {
+    const li = document.querySelector(`#m-etapes li[data-i="${i}"]`), e = ev.etapes[i]; if (!li) return;
+    // étape avec un compte : « (5/7 · reste : J6 Inclinaison, Grappin) ». Les noms quand il en reste 3 ou moins.
+    if (e.compte) {
+      const [n, tot, reste] = e.compte(ev.ctx);
+      li.textContent = `${t(e.k)} (${n}/${tot}${reste.length && reste.length <= 3 ? ' · ' + t('reste') + ' ' + reste.map(t).join(', ') : ''})`;
+    }
+    li.classList.toggle('fait', ok); li.classList.toggle('saute', so.has(i));
+    if (so.has(i)) li.dataset.saute = t('sans_objet'); else delete li.dataset.saute;
+    li.classList.toggle('courant', i === i0 && !so.size);
+  });
+  // étape en cours hors de la vue (consigne longue, compte qui s'allonge) : la consigne défile pour la montrer
+  {
+    const li = i0 >= 0 && !so.size && document.querySelector(`#m-etapes li[data-i="${i0}"]`), box = $('mission');
+    if (li && li.offsetParent) {
+      // les boutons du bas restent collés au bas de la consigne (scénario 10) : l'étape doit finir au-dessus
+      const r = li.getBoundingClientRect(), b = box.getBoundingClientRect();
+      const bas = b.bottom - (box.classList.contains('a-signal') ? $('m-act').offsetHeight : 0) - 8;
+      if (r.bottom > bas) box.scrollTop += Math.min(r.bottom - bas, r.top - b.top - 8);
+      else if (r.top < b.top + 8) box.scrollTop += r.top - b.top - 8;
+    }
+  }
 };
 // « (majeure, 10 points en moins, à 0:42) »
 ui.detail = (f, temps = true) => [t(f.grav), t('pts_moins').replace('{n}', f.pts), temps ? t('moment').replace('{t}', fmt(f.s)) : ''].filter(Boolean).join(', ');
@@ -617,8 +642,8 @@ ui.resultat = (sc, r, fautes) => {
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
     ${raisons.length ? `<ul class="raisons">${raisons.map(k => `<li>👉 ${t(k)}</li>`).join('')}</ul>` : ''}
-    ${r.bilan ? `<p class="res-bilan">ℹ️ ${t('pn_' + r.bilan.cause)} ${t('pn_page').replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
-    <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites} / ${r.n} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
+    ${r.bilan ? `<p class="res-bilan">ℹ️ ${t(r.bilan.cle)} ${t(r.bilan.page).replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
+    <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0)} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
     ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}</li>`).join('')}</ol>` : ''}
     <p class="note">ℹ️ ${t('seuil')}</p>
     <h4>${t('fautes')}</h4>${fautes.length ? fautes.map(f => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small></div>`).join('') : `<p>${t('aucune_faute')}</p>`}
@@ -697,6 +722,12 @@ function remplirAide() {
   <li>Switch back to REMOTE, then press the safety reset.</li></ol>
   <p>🛑 Battery removed with the remote on, in REMOTE: e-stop. The RodBot AND the drill stop.</p>
   <p>👉 Troubleshooting (scenario 9): read the symptom. Look it up in the troubleshooting guide of the manual (section 12). Fix the cause, then get the RodBot working again.</p>
+  <p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset.</p>
+  <ul><li>Remote: test in REMOTE only. Then release its e-stop, COMMENCER (Start) twice, safety reset.</li>
+  <li>Panel and chassis: in the 24 V panel window. Lever e-stop: in the Manual levers window.</li>
+  <li>After each test: release the e-stop (hold 1 s), then safety reset.</li>
+  <li>Then, without a rod: move each joint both ways, close and reopen the gripper.</li></ul>
+  <p>🛑 An e-stop that does not stop the RodBot: stop using it. Press 📋 Report a problem.</p>
   <p>👉 PTS AUTO (path point switch), outside the PATH settings: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>` : `
   <p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>
   <table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
@@ -734,6 +765,12 @@ function remplirAide() {
   <li>Remettez le sélecteur sur À DISTANCE, puis faites le réarmement de sécurité.</li></ol>
   <p>🛑 Batterie retirée télécommande allumée, en À DISTANCE : arrêt d’urgence. Le RodBot ET la foreuse s’arrêtent.</p>
   <p>👉 Dépannage (scénario 9) : lisez le symptôme. Cherchez-le dans le guide de dépannage du manuel (section 12). Corrigez la cause, puis remettez le RodBot au travail.</p>
+  <p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé.</p>
+  <ul><li>Télécommande : essai en À DISTANCE seulement. Ensuite, déverrouillez son arrêt d’urgence, COMMENCER 2 fois, réarmement.</li>
+  <li>Panneau et châssis : fenêtre Panneau 24 V. Leviers : fenêtre Leviers manuels.</li>
+  <li>Après chaque essai : déverrouillez l’arrêt d’urgence (tenir 1 s), puis réarmement de sécurité.</li>
+  <li>Ensuite, sans tige : bougez chaque articulation dans les deux sens, fermez et rouvrez le grappin.</li></ul>
+  <p>🛑 Un arrêt d’urgence n’arrête pas le RodBot : ne l’utilisez plus. Appuyez sur 📋 Signaler un problème.</p>
   <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`;
 }
 
@@ -753,7 +790,8 @@ function lancerScenario(sc) {
 }
 
 // panne : impose la cause du prochain scénario 9 (essais), ex. SIM.panne('cle')
-window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, panne: id => { ctx.panneVoulue = id; }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
+// defaut : impose l'arrêt d'urgence défectueux du prochain scénario 10, ex. SIM.defaut('chassis') ou SIM.defaut('aucun')
+window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, panne: id => { ctx.panneVoulue = id; }, defaut: id => { ctx.defautVoulu = id; },get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
 demarrer().catch(e => {
   console.error(e);
   const detail = (e && e.message) || String(e);

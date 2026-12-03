@@ -80,6 +80,26 @@ test('chaque panne du dépannage a son symptôme, sa cause et sa page du guide (
   for (const k of cles) if (k.startsWith('pn_') && k !== 'pn_page') assert.ok(pannes.some(p => 'pn_' + p[1] === k), 'cause sans panne : ' + k);
 });
 
+test('vérifications du début de quart : chaque arrêt d’urgence a son essai, son nom et son défaut (2.4, 13.2)', () => {
+  const cles = new Set(Object.keys(textes()));
+  const sc = lire('simulateur/js/scenarios.js');
+  const arrets = JSON.parse(sc.match(/export const ARRETS = (\[[^\]]*\]);/)[1].replace(/'/g, '"'));
+  assert.deepEqual(arrets, ['tele', 'panneau', 'chassis', 'leviers'], 'les quatre arrêts d’urgence du manuel (2.4)');
+  for (const q of arrets) for (const k of ['st_v_au_' + q, 'au_' + q, 'dv_' + q]) assert.ok(cles.has(k), k);
+  for (const k of ['dv_aucun', 'dv_page', 'dv_page_ok', 'signaler', 'sans_objet', 'reste']) assert.ok(cles.has(k), k);
+  // pages [FR, EN] : 2.3, ne pas utiliser un RodBot qui ne marche pas bien ; tableau des inspections régulières (13.2)
+  assert.ok(/export const PAGES_VERIF = \{ defaut: \[12, 11\], ok: \[72, 67\] \}/.test(sc), 'pages du manuel');
+  // les mouvements testés sans tige : les six articulations, puis le grappin
+  const mouv = sc.match(/export const MOUVEMENTS = \{([^}]*)\}/)[1];
+  for (const k of ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl']) assert.ok(new RegExp('\\b' + k + ': ').test(mouv), k);
+  // l'arrêt d'urgence défectueux ne coupe rien : ni le circuit câblé, ni la télécommande
+  const ctl = lire('simulateur/js/controle.js');
+  assert.ok(/get auCable\(\) \{[^\n]*d !== 'panneau'[^\n]*d !== 'chassis'[^\n]*d !== 'leviers'/.test(ctl), 'circuit câblé');
+  assert.ok(/get auActif\(\) \{[^\n]*this\.auDefaut !== 'tele'/.test(ctl), 'télécommande');
+  // l'entretien le répare avant le scénario suivant
+  assert.ok(/remiseAZero\(\) \{[\s\S]*?this\.auDefaut = null;/.test(ctl), 'défaut réparé au scénario suivant');
+});
+
 test('chaque état de la foreuse a son pas, au forage comme à la remontée', () => {
   const src = lire('simulateur/js/env.js');
   const pas = new Set([...src.matchAll(/case '([a-z_]+)'/g)].map(m => m[1]));
