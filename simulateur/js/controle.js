@@ -8,6 +8,7 @@ import { JOINTS, VITESSES, LIMITES, POSE_TRANSPORT, BANDE_APPUI } from './machin
 const D2R = Math.PI / 180;
 export const LISTE_POINTS = ['PLATEAU1', 'PLATEAU2', 'ATTENTE', 'FOREUSE', 'POINT1', 'POINT2', 'LIMSUP', 'LIMINF'];
 export const STAB_SOL = 0.98;   // vérin sorti au delà de cette course : le stabilisateur porte au sol
+export const HMI_DEMARRAGE = 30;   // s : « Attendez que l'écran de l'IHM s'allume (environ 30 secondes) » (11.2)
 const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
 const CENTRE_TIGE = 0.05;                 // le planificateur suppose une tige tenue à 5 cm au plus de son centre (11.6.4.3)
 // Pas de vérification d'un trajet, par articulation : aucun obstacle ne passe entre deux poses vérifiées
@@ -181,7 +182,7 @@ export class Systeme {
   // ---------- image par image ----------
   pas(dt, levierCmd) {
     this.temps += dt;
-    if (!this.hmiPret) { this.tHmi += dt; if (this.tHmi > 6) this.hmiPret = true; }
+    if (!this.hmiPret) { this.tHmi += dt; if (this.tHmi >= HMI_DEMARRAGE) this.hmiPret = true; }
     // interrupteur d'inclinaison (6.5) : un état, lu à chaque image. Il ne remplace jamais un arrêt d'urgence ni un arrêt de protection.
     if (R.incline && this.radioOk && this.securite && !this.arret && !this.auActif) { this.arret = 'INCLIN'; this.traj = null; this.bus.evt('inclin'); }
     this.evenements();
@@ -668,7 +669,7 @@ export class Systeme {
     // ligne du bas : l'arrêt en cours, sinon la prochaine chose à faire, sinon OK
     const stop = this.auActif || !!this.arret;
     let alerte = '';
-    if (!this.hmiPret) alerte = t('e_hmi');
+    if (!this.hmiPret) alerte = t('e_hmi').replace('{n}', Math.max(1, Math.ceil(HMI_DEMARRAGE - this.tHmi)));
     else if (this.auActif) alerte = t('e_au');
     else if (this.arret === 'INCLIN') alerte = t('e_inclin');
     else if (this.arret === 'PROTECTION') alerte = t('e_protection');
@@ -679,7 +680,8 @@ export class Systeme {
     const mode = !this.distance ? t('m_LOCAL') : stop ? t('m_DEFAUT') : (!this.appaire || !this.securite) ? t('m_ARRETE')
       : this.demarrage > 0 ? t('m_DEMARRAGE') : this.config ? t('m_CONFIG') : this.traj ? t('m_TRAJ') : t('m_' + this.mode);
     const rb = this.rb;
-    const pince = rb.tigeTenue ? `${t('grappin')} : ${t('tige')} ✓` : `${t('grappin')} : ${rb.mach > 0.5 ? t('ouvert') : t('ferme')}`;
+    const dp = t('deux_points');   // « Grappin : fermé », « Gripper: closed »
+    const pince = rb.tigeTenue ? `${t('grappin')}${dp} ${t('tige')} ✓` : `${t('grappin')}${dp} ${rb.mach > 0.5 ? t('ouvert') : t('ferme')}`;
     const pts = LISTE_POINTS.map((n, i) => {
       const fait = !!this.points[n];
       const dest = fait && (n === this.destBac || n === this.destForeuse);   // destinations actives : surbrillance verte (11.6.5)
@@ -690,11 +692,11 @@ export class Systeme {
     const aide = this.foreuseArretee ? '🛑 ' + t('e_foreuse') : this.config ? t('ea_config') : this.traj ? t('ea_traj') : '';
     // l'écran n'a pas la place pour deux lignes : la consigne remplace les angles des articulations
     const ligne = aide ? `<div class="ec-aide${this.foreuseArretee ? ' stop' : ''}">${aide}</div>`
-      : `<div class="ec-j">J1 ${rb.j.slew.toFixed(0)}° · J2 ${rb.j.epaule.toFixed(0)}° · J3 ${(rb.j.tele * 39.37).toFixed(0)} po · J4 ${rb.j.poignet.toFixed(0)}° · J5 ${rb.j.rot.toFixed(0)}° · J6 ${rb.j.incl.toFixed(0)}°</div>`;
+      : `<div class="ec-j">J1 ${rb.j.slew.toFixed(0)}° · J2 ${rb.j.epaule.toFixed(0)}° · J3 ${(rb.j.tele * 39.37).toFixed(0)} ${t('pouces')} · J4 ${rb.j.poignet.toFixed(0)}° · J5 ${rb.j.rot.toFixed(0)}° · J6 ${rb.j.incl.toFixed(0)}°</div>`;
     // le témoin de marche, en bas à gauche de l'écran, est vert dès que la télécommande est allumée (6.2)
     return `<div class="ec-haut"><span class="bat">▮▮▮▯ ${Math.round(this.batterie * 100)} %</span><b>${mode}</b><span>${R.vitesse === 'haut' ? '🐇' : '🐢'}</span></div>
       <div class="ec-corps"><ul class="ec-pts">${pts}</ul>
-      <div class="ec-etat"><span>${pince}</span><span>${t('aimant')} : ${rb.aimantOn ? t('on') : t('off')}</span></div>
+      <div class="ec-etat"><span>${pince}</span><span>${t('aimant')}${dp} ${rb.aimantOn ? t('on') : t('off')}</span></div>
       ${ligne}</div>
       <div class="ec-bas ${etat}"><i></i>${alerte || 'OK'}</div>`;
   }
@@ -708,7 +710,7 @@ export class Systeme {
   hmi() {
     const radio = this.radioOk ? 'vert' : 'rouge';
     let etat = 'vert', mode, consigne = '', defaut = true;
-    if (!this.hmiPret) { etat = 'jaune'; mode = '…'; }
+    if (!this.hmiPret) { etat = 'jaune'; mode = '…'; defaut = false; consigne = t('e_hmi').replace('{n}', Math.max(1, Math.ceil(HMI_DEMARRAGE - this.tHmi))); }
     else if (this.auActif) { etat = 'rouge'; mode = t('m_DEFAUT'); consigne = t('e_au') + '<br>👉 ' + t('t_au_tire'); }
     else if (this.arret === 'PROTECTION') { etat = 'rouge'; mode = t('m_DEFAUT'); consigne = t('e_protection') + '<br>👉 ' + t('t_protection_fin'); }
     else if (this.arret === 'INCLIN') { etat = 'rouge'; mode = t('m_DEFAUT'); consigne = t('e_inclin'); }

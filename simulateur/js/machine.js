@@ -657,7 +657,7 @@ export class RodBot {
       const r = r0 + marge;
       if (p.y < r + 0.004) return 'f_sol';
       if (p.z < G.z0 + 0.22 + marge || p.z > G.z1 - 0.22 - marge || p.x < G.x0 + 0.25 + marge || p.x > G.x1 - 0.25 - marge) return 'f_mur';
-      if (p.y > G.h - 0.2 - marge) return 'f_mur';
+      if (p.y > G.h - 0.2 - marge) return 'f_toit';
       if (p.y + r > BAS_SERVICES) for (const s of SERVICES) if (distSeg(p, s.a, s.b) < s.r + r) return 'f_services';
       if (this.foreuse && this.foreuse.touche(p, r, quoi)) return 'f_foreuse';
       const op = this.obstaclePoste;   // poste de l'opérateur : télécommande (boîte) et trépied (cône)
