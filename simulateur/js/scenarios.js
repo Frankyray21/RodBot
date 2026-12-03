@@ -9,7 +9,7 @@ import { STAB_SOL } from './controle.js';
 export const GRAVITE = {
   f_chute: ['critique', 30], f_personne: ['critique', 30], f_reaction: ['critique', 30],
   f_services: ['majeure', 15], f_foreuse: ['majeure', 10], f_machine: ['majeure', 10], f_sol: ['majeure', 10], f_mur: ['majeure', 10],
-  f_pose: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_hors_centre: ['mineure', 5],
+  f_pose: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5],
 };
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
@@ -20,13 +20,22 @@ const tigeLevee = c => {
 };
 // Une tige déjà livrée a forcément été levée
 const lever = { k: 'st_lever', ok: c => tigeLevee(c) || !!c.f.livree };
+// Livraison d'une tige à la foreuse : l'aimant la sort du bac, les mâchoires la serrent, la tête de rotation la prend dans le mât.
+// Une étape déjà dépassée (tige tenue, tige livrée) compte comme faite.
+const tenue = c => !!c.rb.tigeTenue && !!c.f.saisieBac;
+const FIN_LIVRAISON = [
+  { k: 'st_presenter', ok: c => !!c.f.prise || !!c.f.livree },
+  { k: 'st_lacher', ok: c => !!c.f.livree },
+  { k: 'st_degager', ok: c => !!c.f.descente },
+];
 const livraison = (mode) => [
   { k: mode === 'DIRECT' ? 'st_direct' : 'st_lineaire', ok: c => c.sys.actif && c.sys.mode === mode },
-  { k: 'st_ouvrir', ok: c => c.rb.mach > 0.95 || !!c.rb.tigeTenue },
-  { k: 'st_saisir', ok: c => !!c.rb.tigeTenue && c.f.saisieBac },
+  { k: 'st_aimant', ok: c => c.rb.aimantOn || tenue(c) || !!c.f.livree },
+  { k: 'st_ouvrir', ok: c => c.rb.mach > 0.95 || tenue(c) || !!c.f.livree },
+  { k: 'st_saisir', ok: c => tenue(c) || !!c.f.livree },
+  { k: 'st_serrer', ok: c => (tenue(c) && c.rb.tenuePar === 'pince') || !!c.f.prise || !!c.f.livree },
   lever,
-  { k: 'st_poser', ok: c => c.f.livree },
-  { k: 'st_degager', ok: c => c.f.descente },
+  ...FIN_LIVRAISON,
 ];
 
 // Poste de travail du RodBot : devant la foreuse, là où il se trouve au chargement, stabilisateurs au sol.
@@ -88,13 +97,12 @@ export const SCENARIOS = [
     id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: c => { c.sys.pretDirect(); },
     etapes: [
       { k: 'st_lineaire', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
-      { k: 'st_saisir', ok: c => !!c.rb.tigeTenue && c.f.saisieBac },
+      { k: 'st_saisir', ok: c => tenue(c) || !!c.f.livree },
       lever,
       { k: 'st_arret_personne', ok: c => c.f.arretPersonne },
       { k: 'st_attendre_sortie', ok: c => c.f.personneSortie },
       { k: 'st_redemarrer', ok: c => c.f.arretPersonne && (!c.f.auPersonne || (c.f.rearmeApres && c.sys.actif)) },
-      { k: 'st_poser', ok: c => c.f.livree },
-      { k: 'st_degager', ok: c => c.f.descente },
+      ...FIN_LIVRAISON,
     ],
   },
 ];
@@ -114,7 +122,10 @@ export class Evaluation {
   evt(nom, d) {
     const f = this.ctx.f; if (!this.sc) return;
     // chaque saisie ouvre une nouvelle livraison : les drapeaux de la tige précédente ne comptent plus
-    if (nom === 'saisie') { f.saisieBac = true; f.livree = false; f.descente = false; f.trajForeuse = false; }
+    if (nom === 'saisie') { f.saisieBac = true; f.livree = false; f.descente = false; f.trajForeuse = false; f.prise = false; }
+    // la tête de rotation tient la tige présentée ; si la tige bouge, elle la perd
+    if (nom === 'prise') f.prise = true;
+    if (nom === 'perdue' || nom === 'arrachee') f.prise = false;
     // trajet fini côté foreuse (FOREUSE ou ATTENTE) avec la tige dans le grappin
     if (nom === 'traj_fin') f.trajForeuse = d !== 'PLATEAU' && !!this.ctx.rb.tigeTenue;
     if (nom === 'relache' && d === 'foreuse') { f.livree = true; if (f.trajForeuse) f.livrTrajEnCours = true; f.trajForeuse = false; }
@@ -141,10 +152,12 @@ export class Evaluation {
     const f = this.ctx.f, rb = this.ctx.rb, sys = this.ctx.sys, cible = this.ctx.foreuse.cible;
     const tt = rb.tigeTenue, auCentre = !!tt && Math.abs(tt.decalSaisie || 0) <= CENTRE_TIGE;
     if (d === 'FOREUSE') {
-      let ok = false;
-      if (tt) { const c = rb.centreTige(tt.obj), ax = rb.axeTige(tt.obj); ok = Math.abs(ax.x) > 0.97 && Math.hypot(c.x - cible.x, c.z - cible.z) < 0.12 && Math.abs(c.y - cible.y) < 0.15; }
+      // 11.6.4.1.3 : la tige est tenue par son centre et présentée dans le mât de la foreuse, comme pour une livraison
+      const fo = this.ctx.foreuse, e = fo.ecartTenue(rb), pourquoi = e ? fo.raison(e) : null;
+      const ok = !!e && !pourquoi;
       f.ptForeuse = ok && auCentre;
-      if (!ok) this.ui.toast(t('st_pt_foreuse') + ' ✗'); else if (!auCentre) this.ui.toast(t('t_pt_centre'));
+      if (!ok) this.ui.toast(t('st_pt_foreuse') + ' ✗' + (pourquoi ? ' ' + t(pourquoi.k).replace('{v}', pourquoi.v) : ''));
+      else if (!auCentre) this.ui.toast(t('t_pt_centre'));
     }
     if (d === 'PLATEAU2') { f.ptPlateau2 = auCentre; if (!auCentre) this.ui.toast(t('t_pt_centre')); }
     if (d === 'ATTENTE') { const g = rb.pointSerrage(new THREE.Vector3()); const dd = g.distanceTo(cible); f.ptAttente = dd > 0.2 && dd < 1.4; if (!f.ptAttente) this.ui.toast(t('st_pt_attente') + ' ✗'); }

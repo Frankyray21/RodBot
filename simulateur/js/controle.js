@@ -8,6 +8,8 @@ import { JOINTS, VITESSES, LIMITES, POSE_TRANSPORT } from './machine.js';
 const D2R = Math.PI / 180;
 export const LISTE_POINTS = ['PLATEAU1', 'PLATEAU2', 'ATTENTE', 'FOREUSE', 'POINT1', 'POINT2', 'LIMSUP', 'LIMINF'];
 export const STAB_SOL = 0.98;   // vérin sorti au delà de cette course : le stabilisateur porte au sol
+const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
+const CENTRE_TIGE = 0.05;                 // le planificateur suppose une tige tenue à 5 cm au plus de son centre (11.6.4.3)
 
 export class Systeme {
   constructor(rb, foreuse, bus) {
@@ -24,7 +26,7 @@ export class Systeme {
     this.destBac = 'PLATEAU1'; this.destForeuse = 'FOREUSE';   // destinations de la trajectoire (11.6.5)
     this.traj = null;            // trajectoire en cours
     this.attendNeutre = false;   // après un trajet : la manette droite doit revenir au neutre
-    this.tOuvre = 0; this.machPrec = 0;
+    this.tOuvre = 0; this.tContact = -9;
     this.gyro = false; this.klaxonPrec = null; this.ptsPrec = null; this.enrPrec = null;
     this.fautePince = 0; this.dejaDeplace = false; this.foreuseArretee = false;
     this.batterie = 0.86;
@@ -62,9 +64,9 @@ export class Systeme {
   get hydrauliqueLocal() { return this.hmiPret && !this.distance && this.securite && !this.auCable && this.arret !== 'PROTECTION'; }
 
   defautPoints() {
-    // PLATEAU 1 : par défaut au dessus et au centre du bac (11.6.4.1.1)
-    const c = new THREE.Vector3(1.15, 2.0, 0); this.rb.racine.localToWorld(c);
-    const p = this.rb.poseVers(c, 0);
+    // PLATEAU 1 : par défaut au dessus et au centre du bac (11.6.4.1.1), grappin pendant, tourné dans l'axe des tiges
+    const c = new THREE.Vector3(CENTRE_BAC.x, CENTRE_BAC.y, 0); this.rb.racine.localToWorld(c);
+    const p = this.rb.poseVers(c, 0, { rot: 90, incl: 0 });
     if (p) this.points.PLATEAU1 = { j: p };
   }
 
@@ -214,18 +216,22 @@ export class Systeme {
       if (m !== 'STABS') rb.vVerins = [0, 0, 0, 0];
       if (m !== 'DEPLENT') this.refusStabs = false;
       if (m !== 'DIRECT' && m !== 'LINEAIRE') this.attendNeutre = false;
+      // électroaimant (6.7) : l'interrupteur agit dès que les commandes sont traitées. Sinon l'aimant garde son état.
+      if (m !== 'VEILLE') rb.aimantOn = R.aimant === 'haut';
     } else {
       rb.vVerins = [0, 0, 0, 0]; this.traj = null; this.attendNeutre = false; this.refusStabs = false; this.klaxonActif = false;
       // gestes ignorés : on aide l'apprenant à comprendre pourquoi
       if (this.teleOn && !this.distance) this.aideGeste('t_local');
       else if (this.radioOk && this.securite && !this.arret && !this.auActif && this.demarrage > 0) this.aideGeste('e_demarrage');
       if (this.hydrauliqueLocal && levierCmd) Object.assign(cmd, levierCmd.j);
-      if (this.hydrauliqueLocal && levierCmd && levierCmd.mach) { rb.machCible = levierCmd.mach > 0 ? 1 : 0; this.grappin(dt, true); }
+      // levier du grappin (LOCAL) : les mâchoires bougent tant qu'il est tenu. Sans pression, elles restent où elles sont.
+      rb.machCible = this.hydrauliqueLocal && levierCmd && levierCmd.mach ? (levierCmd.mach > 0 ? 1 : 0) : rb.mach;
     }
     this.klaxonPrec = R.klaxon; this.ptsPrec = R.pts; this.enrPrec = R.enr;
     // mouvements
     const faute = rb.pas(dt, cmd, this);
     const roule = rb.rouler(dt, vg, vd);
+    this.evenementsMachine();
     if (roule && !this.dejaDeplace && (Math.abs(vg) + Math.abs(vd)) > 0.02) {
       this.dejaDeplace = true;
       // 11.6.4.4 : en mode ralenti, si la machine se déplace, tous les points sont supprimés sauf PLATEAU 1
@@ -241,7 +247,8 @@ export class Systeme {
 
   enPoseTransport() {
     const j = this.rb.j;
-    return Math.abs(j.slew) < 8 && j.epaule < POSE_TRANSPORT.epaule + 5 && j.tele < 0.03 && this.rb.mach > 0.95;
+    // 11.4.1 : pivot droit, mât en bas, télescope rentré, grappin pendant et ouvert
+    return Math.abs(j.slew) < 8 && j.epaule < POSE_TRANSPORT.epaule + 5 && j.tele < 0.03 && Math.abs(this.rb.assiette) < 12 && this.rb.mach > 0.95;
   }
 
   manuel(m, cmd, f) {
@@ -274,37 +281,38 @@ export class Systeme {
     }
   }
 
-  // Grappin (11.6.1) : fermer = PINCE + levier vers le bas ; ouvrir = PINCE + levier vers le haut tenus 1 s
-  grappin(dt, local) {
+  // Grappin (11.6.1) : fermer = PINCE + levier vers le bas ; ouvrir = PINCE + levier vers le haut tenus 1 s.
+  // La machine fait le reste (machine.js) : l'aimant colle la tige, les mâchoires la serrent, la tige part quand plus rien ne la tient.
+  grappin(dt) {
     const rb = this.rb;
-    if (!local) {
-      if (Math.abs(R.js2) > 0.5 && !R.pince && this.temps - this.fautePince > 4) { this.fautePince = this.temps; this.toast('t_pince_vert'); }
-      if (R.pince && R.js2 < -0.5) rb.machCible = 0;
-      if (R.pince && R.js2 > 0.5) { this.tOuvre += dt; if (this.tOuvre >= 1) rb.machCible = 1; }
-      else { if (this.tOuvre > 0.05 && this.tOuvre < 1 && rb.machCible === 0) this.toast('t_ouvrir_1s'); this.tOuvre = 0; }
-    }
-    // saisie à la fermeture
-    if (rb.mach < 0.02 && this.machPrec >= 0.02 && !rb.tigeTenue) {
-      const c = rb.chercherTige();
-      if (c) { rb.prendre(c.tige, 'pince'); this.toast('t_saisie'); this.bus.evt('saisie', c); }
-    }
-    // électroaimant 12 V (6.7) : tient une tige touchée par les sabots, grappin ouvert
-    const aimant = R.aimant === 'haut' && (this.actif || local);
-    if (aimant && !rb.tigeTenue && rb.mach > 0.5) {
-      const c = rb.chercherTige(0.11);
-      if (c) { rb.prendre(c.tige, 'aimant'); this.toast('t_saisie_aimant'); this.bus.evt('saisie', c); }
-    }
-    // relâcher
-    if (rb.tigeTenue) {
-      const tenue = (rb.tenuePar === 'pince' && rb.mach < 0.3) || aimant;
-      if (rb.tenuePar === 'aimant' && rb.mach < 0.02) rb.tenuePar = 'pince';
-      if (!tenue) {
-        const ou = rb.relacher(this.foreuse);
-        if (ou === 'foreuse') this.toast('t_livree'); else if (ou === 'bac') this.toast('t_rangee'); else this.bus.faute('f_chute');
-        this.bus.evt('relache', ou);
+    if (Math.abs(R.js2) > 0.5 && !R.pince && this.temps - this.fautePince > 4) { this.fautePince = this.temps; this.toast('t_pince_vert'); }
+    if (R.pince && R.js2 < -0.5) rb.machCible = 0;
+    if (R.pince && R.js2 > 0.5) { this.tOuvre += dt; if (this.tOuvre >= 1) rb.machCible = 1; }
+    else { if (this.tOuvre > 0.05 && this.tOuvre < 1 && rb.machCible === 0) this.toast('t_ouvrir_1s'); this.tOuvre = 0; }
+  }
+  // Ce que la machine a fait pendant le pas : saisie, serrage, relâche, chute, mâchoires bloquées, appui, collision du châssis
+  evenementsMachine() {
+    for (const e of this.rb.evts.splice(0)) {
+      switch (e.t) {
+        case 'saisie':
+          this.toast(e.par === 'aimant' ? 't_saisie_aimant' : 't_saisie');
+          if (Math.abs(e.decal) > CENTRE_TIGE) this.toast('t_hors_centre');
+          this.bus.evt('saisie', e); break;
+        case 'serree': this.toast('t_serree'); this.bus.evt('serree', e); break;
+        case 'relache':
+          if (e.ou === 'foreuse') this.toast('t_livree'); else if (e.ou === 'bac') this.toast('t_rangee');
+          this.bus.evt('relache', e.ou); break;
+        case 'pose':
+          // tige lâchée : échappée, sauf si elle tombe de moins de 15 cm à sa place dans le bac
+          if (e.ou === 'bac' && e.chute < 0.15) this.toast('t_rangee'); else this.bus.faute('f_chute');
+          this.bus.evt('pose', e); break;
+        case 'bloque': this.toast('t_mach_bloquee'); break;
+        case 'contact':
+          if (this.temps - this.tContact > 4) { this.tContact = this.temps; this.toast('t_' + e.quoi.replace('c_', 'contact_')); }
+          break;
+        case 'faute': this.bus.faute(e.code); break;
       }
     }
-    this.machPrec = rb.mach;
   }
 
   // Réglage des points (11.6.4.1)
@@ -352,6 +360,8 @@ export class Systeme {
       const plan = this.planifier(dir);
       if (plan.refus) { this.refuserTrajet(plan.refus); return; }
       this.traj = { dir, chemin: plan.pts, i: 0 }; this.toast('t_traj_go'); this.bus.evt('traj_debut', dir);
+      // 11.6.4.3 : le planificateur suppose une tige tenue à 5 cm au plus de son centre
+      const tt = this.rb.tigeTenue; if (tt && Math.abs(tt.decalSaisie || 0) > CENTRE_TIGE) this.bus.faute('f_hors_centre');
     }
     const tr = this.traj;
     if (dir !== tr.dir) { // manette relâchée : le mât s'arrête ; il faut reprendre avec le bouton jaune
@@ -360,7 +370,8 @@ export class Systeme {
     const cible = tr.chemin[tr.i];
     let T = 0; const d = {};
     for (const k of JOINTS) { d[k] = cible[k] - this.rb.j[k]; T = Math.max(T, Math.abs(d[k]) / (VITESSES[k] * f * 0.8)); }
-    if (T < 0.02) {
+    // points de passage : à peu près ; point d'arrivée : au plus juste (la foreuse prend la tige à 4 cm et 4° près)
+    if (T < (tr.i < tr.chemin.length - 1 ? 0.02 : 0.004)) {
       tr.i++;
       if (tr.i >= tr.chemin.length) {
         // arrivé : la manette encore tenue ne devient pas une commande manuelle
@@ -394,10 +405,11 @@ export class Systeme {
         const q = {}; for (const kk of JOINTS) q[kk] = prec[kk] + (p[kk] - prec[kk]) * s / 16;
         this.rb.j = q; this.rb.appliquer();
         const y = this.rb.pointSerrage(new THREE.Vector3()).y;
-        const fin = versForeuse && p === pts[pts.length - 1] && s > 12;   // approche finale du berceau
+        const fin = versForeuse && p === pts[pts.length - 1] && s > 12;   // approche finale du mât de la foreuse
+        const col = this.rb.collision();                                   // un appui léger sur les tiges (c_...) n'est pas une collision
         if (!fin && y < ymin - 0.03) refus = 't_traj_inf';
         else if (!fin && y > ymax + 0.03) refus = 't_traj_sup';
-        else if (this.rb.collision(this)) refus = 't_traj_col';
+        else if (col && !col.startsWith('c_')) refus = 't_traj_col';
       }
       prec = p;
     }
@@ -437,7 +449,7 @@ export class Systeme {
     // le témoin de marche, en bas à gauche de l'écran, est vert dès que la télécommande est allumée (6.2)
     return `<div class="ec-haut"><span class="bat">▮▮▮▯ ${Math.round(this.batterie * 100)} %</span><b>${mode}</b><span>${R.vitesse === 'haut' ? '🐇' : '🐢'}</span></div>
       <div class="ec-corps"><ul class="ec-pts">${pts}</ul>
-      <div class="ec-etat"><span>${pince}</span><span>${t('aimant')} : ${R.aimant === 'haut' ? t('on') : t('off')}</span></div>
+      <div class="ec-etat"><span>${pince}</span><span>${t('aimant')} : ${rb.aimantOn ? t('on') : t('off')}</span></div>
       ${ligne}</div>
       <div class="ec-bas ${etat}"><i></i>${alerte || 'OK'}</div>`;
   }

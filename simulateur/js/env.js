@@ -277,6 +277,14 @@ export function construireForeuse(scene) {
       const bas = s - L / 2 - F.sHaut, haut = F.sParc - 0.08 - (s + L / 2);
       return { s, lat, latHaut, angle, bas, haut, sens, ok: sens > 0 && latHaut <= F.tolLat && angle <= F.tolAngle && bas >= 0.015 && haut >= 0 };
     },
+    /** Pourquoi la tête ne prend pas une tige présentée avec l'écart e : { k, v } pour le message, ou null si elle est bien placée. */
+    raison(e) {
+      return e.sens < 0 ? { k: 'a_envers' }
+        : e.angle > F.tolAngle ? { k: 'a_angle', v: Math.ceil(e.angle) }
+        : e.latHaut > F.tolLat ? { k: 'a_lat', v: Math.ceil(e.latHaut * 100) }
+        : e.bas < 0.015 ? { k: 'a_bas', v: Math.max(1, Math.round((0.05 - e.bas) * 100)) }
+        : e.haut < 0 ? { k: 'a_haut', v: Math.max(1, Math.round((0.03 - e.haut) * 100)) } : null;
+    },
     /** Écart de la tige que le RodBot tient, ou null. */
     ecartTenue(rb) { const t = rb.tigeTenue; return t ? this.ecart(rb.centreTige(t.obj, _b), rb.axeTige(t.obj, _c)) : null; },
     /** Distance d'un point à l'axe du train de tiges. */
@@ -328,10 +336,8 @@ export function construireForeuse(scene) {
             this.tImmobile += dt;
             if (this.tImmobile > 1.5 && this.temps - this.tAide > 6) {
               this.tAide = this.temps;
-              this.aide = rb.tenuePar !== 'pince' ? { k: 'a_machoires' } : e.sens < 0 ? { k: 'a_envers' }
-                : e.angle > F.tolAngle ? { k: 'a_angle', v: Math.round(e.angle) }
-                : e.latHaut > F.tolLat ? { k: 'a_lat', v: Math.round(e.latHaut * 100) }
-                : e.bas < 0.015 ? { k: 'a_bas', v: Math.max(1, Math.round((0.05 - e.bas) * 100)) } : { k: 'a_haut', v: Math.max(1, Math.round((0.03 - e.haut) * 100)) };
+              // une tige mal placée d'abord : fermer le grappin ne sert à rien tant qu'elle n'est pas dans l'axe
+              this.aide = this.raison(e) || { k: 'a_machoires' };
               ev = 'aide';
             }
           } else this.tImmobile = 0;

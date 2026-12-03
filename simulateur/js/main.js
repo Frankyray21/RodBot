@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader, OrbitControls, RoomEnvironment, MeshoptDecoder, SkeletonUtils } from 'three-addons';
 import { t, lang, setLang, appliquer } from './i18n.js';
 import { construireGalerie, construireForeuse, FOREUSE } from './env.js';
-import { RodBot, JOINTS, VITESSES } from './machine.js';
+import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande } from './remote.js';
 import { Systeme, LISTE_POINTS } from './controle.js';
 import { SCENARIOS, Evaluation, GRAVITE } from './scenarios.js';
@@ -41,10 +41,9 @@ camera.add(frontale); frontale.position.set(0, 0.05, 0); frontale.target.positio
 scene.add(camera);
 
 // ---------- chargement ----------
-const mgr = new THREE.LoadingManager();
-mgr.onProgress = (u, a, b) => { $('ch-prog').value = a / b; };
-const loader = new GLTFLoader(mgr); loader.setMeshoptDecoder(MeshoptDecoder);
-const charge = url => new Promise((ok, ko) => loader.load(url, ok, ev => { if (ev.total) $('ch-prog').value = ev.loaded / ev.total; }, ko));
+// La barre de progression suit la construction du modèle (le plus long) ; le personnage se charge en même temps.
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const charge = url => new Promise((ok, ko) => loader.load(url, ok, undefined, ko));
 
 let rb, sys, evalu, travailleur = null, intrus = null;
 const ctx = { f: {}, foreuse };
@@ -55,25 +54,50 @@ const bus = {
   faute: code => { if (evalu) evalu.faute(code); },
 };
 
-// feux de la machine (manuel 6.6, livre de pièces : feux de travail du grappin)
-let ambre = null, ambreLum, feuxGrappin, feuxAv, feuxAr;
+// Feux de la machine (manuel 6.6 ; livre de pièces : phares encastrés du châssis, lumières du grappin, gyrophare).
+// Les pièces du modèle partagent leurs matières : chaque groupe de verres reçoit la sienne pour s'allumer seul.
+const FEUX = {};
+const FEUX_SECOURS = { av: [-1.4, 0.62, 0], ar: [1.4, 0.62, 0], grappin: [0, -0.05, 0], ambre: [-1.4, 1.42, -0.5] };   // si une pièce change de nom
 function feux() {
-  rb.racine.traverse(o => {
-    if (o.isMesh && o.material && /Gyrophare/.test(o.material.name)) { o.material = o.material.clone(); ambre = o.material; }
+  const groupes = { av: [], ar: [], grappin: [], ambre: [] };
+  const centre = o => { o.geometry.computeBoundingBox(); return o.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(o.matrixWorld); };
+  rb.racine.updateMatrixWorld(true);
+  rb.caisse.traverse(o => {
+    if (!o.isMesh || !o.material || !o.material.userData) return;
+    const cle = o.material.userData.key, id = (o.userData.owner && o.userData.owner.userData.id) || '';
+    if (cle === 'ledWhite' && id.startsWith('frame-light-')) groupes[rb.caisse.worldToLocal(centre(o)).x < 0 ? 'av' : 'ar'].push(o);   // l'avant du RodBot est vers -X
+    else if (cle === 'ledWhite' && id.startsWith('grip-light')) groupes.grappin.push(o);
+    else if (cle === 'amber' && id.startsWith('ped-beacon')) groupes.ambre.push(o);
   });
-  ambreLum = new THREE.PointLight(0xffa21a, 0, 5, 2); ambreLum.position.set(-1.09, 1.75, -0.33); rb.racine.add(ambreLum);
-  const spot = (c, i) => { const s = new THREE.SpotLight(c, i, 9, 0.7, 0.5, 1.5); return s; };
-  feuxGrappin = spot(0xffffff, 0); feuxGrappin.position.set(-0.73, -0.05, 0); rb.n.incl.add(feuxGrappin); feuxGrappin.target.position.set(-0.73, -2, 0); rb.n.incl.add(feuxGrappin.target);
-  feuxAv = spot(0xfff2dd, 0); feuxAv.position.set(-1.5, 1.2, 0); rb.racine.add(feuxAv); feuxAv.target.position.set(-5, 0, 0); rb.racine.add(feuxAv.target);
-  feuxAr = spot(0xfff2dd, 0); feuxAr.position.set(1.5, 1.2, 0); rb.racine.add(feuxAr); feuxAr.target.position.set(5, 0, 0); rb.racine.add(feuxAr.target);
+  for (const [k, liste] of Object.entries(groupes)) {
+    const parent = k === 'grappin' ? rb.n.incl : rb.caisse, pos = new THREE.Vector3();
+    let verre = null;
+    for (const o of liste) { verre = verre || o.material.clone(); o.material = verre; pos.add(parent.worldToLocal(centre(o))); }
+    if (liste.length) pos.divideScalar(liste.length); else pos.fromArray(FEUX_SECOURS[k]);
+    let lampe;
+    if (k === 'ambre') lampe = new THREE.PointLight(0xffa21a, 0, 5, 2);
+    else {
+      lampe = new THREE.SpotLight(k === 'grappin' ? 0xffffff : 0xfff2dd, 0, 9, 0.7, 0.5, 1.5);
+      lampe.target.position.copy(pos).add(k === 'grappin' ? new THREE.Vector3(0, -2, 0) : new THREE.Vector3(k === 'av' ? -4 : 4, -0.55, 0));
+      parent.add(lampe.target);
+    }
+    lampe.position.copy(pos); parent.add(lampe);
+    FEUX[k] = { verre, lampe };
+  }
+}
+function allumer(k, lumiere, verre = lumiere ? 6 : 0.03) { const f = FEUX[k]; f.lampe.intensity = lumiere; if (f.verre) f.verre.emissiveIntensity = verre; }
+
+// Poste de l'opérateur : trépied et télécommande hors de la zone du mât (manuel 11.6.4.4), l'opérateur derrière.
+function placerPoste() {
+  const cap = v => Math.atan2(-v.z, v.x), p = rb.poste;
+  p.position.set(POSTE.x, 0, POSTE.z); p.rotation.y = cap(OP.dir) - cap(FACE_POSTE); p.updateMatrixWorld(true);
 }
 
 async function demarrer() {
-  const [g, w] = await Promise.all([charge('assets/rodbot-v7-sim.glb'), charge('assets/travailleur.glb').catch(() => null)]);
-  rb = new RodBot(g, scene);
-  // Poste de l'opérateur : la télécommande sur son trépied reste hors de la zone du mât (manuel 11.6.4.4)
-  const poste = rb.racine.getObjectByName('PROP_REMOTE_STATION');
-  if (poste) { scene.attach(poste); poste.position.set(POSTE.x, 0, POSTE.z); poste.rotation.set(0, Math.atan2(-OP.dir.x, -OP.dir.z), 0); poste.updateMatrixWorld(true); }
+  // Le modèle est construit par code d'après le livre de pièces : quelques secondes.
+  const [machine, w] = await Promise.all([RodBot.creer(scene, p => { $('ch-prog').value = p; }), charge('assets/travailleur.glb').catch(() => null)]);
+  rb = machine; rb.foreuse = foreuse;
+  placerPoste();
   feux();
   sys = new Systeme(rb, foreuse, bus);
   Object.assign(ctx, { rb, sys });
@@ -122,7 +146,7 @@ function horsLigne() {
 // ---------- personne près de la machine (manuel 11.6 et 11.6.4.4) ----------
 // Exposée : dans la zone du mât (3,4 m du pivot) ou à moins de 1,5 m du châssis.
 const ZONE_MAT = 3.4, PRES_CHASSIS = 1.5, DELAI_REACTION = 2;
-const GABARIT = { x0: -1.9, x1: 1.5, z: 0.86 };   // emprise du châssis au sol, repère de la machine (à recaler si le modèle change)
+const GABARIT = { x0: -1.56, x1: 1.56, z: 0.80 };   // emprise du châssis au sol, repère de la machine (chenilles et stabilisateurs)
 function exposition(p) {
   const piv = rb.axePivot(new THREE.Vector3());
   const l = rb.racine.worldToLocal(new THREE.Vector3(p.x, 0, p.z));
@@ -180,7 +204,18 @@ function boucle(dt, els) {
   majCamera(dt);
   controls.update();
   redim();
+  rb.afficher();   // vérins, chaînes porte-câbles et boyaux : une fois par image
   renderer.render(scene, camera);
+}
+// Ce que la foreuse fait de la tige présentée : messages à l'opérateur et étapes du scénario
+function evenementForeuse(ev) {
+  if (ev === 'aide') { const a = foreuse.aide; ui.toast('👉 ' + t(a.k).replace('{v}', a.v)); return; }
+  if (ev === 'approche') ui.toast(t('t_tete_vient'));
+  else if (ev === 'prise') ui.toast(t('t_tete_tient'));
+  else if (ev === 'perdue') ui.toast(t('t_tete_perdue'));
+  else if (ev === 'arrachee') bus.faute('f_arrache');
+  else if (ev === 'descente') ui.toast(t('t_foreuse_prend'));
+  bus.evt(ev);
 }
 function logique(dt) {
   const gp = lireEntrees();
@@ -188,8 +223,8 @@ function logique(dt) {
   const lev = leviersCmd();
   sys.pas(dt, lev);
   const ev = rb.majTiges(dt, foreuse, !sys.foreuseArretee);
-  if (ev === 'descente') { ui.toast(t('t_foreuse_prend')); bus.evt('descente'); }
-  if (ev === 'trou') { bus.evt('trou'); }
+  sys.evenementsMachine();   // tige tombée ou posée pendant ce pas
+  if (ev) evenementForeuse(ev);
   majIntrus(dt);
   // personne exposée : aucune commande du mât si elle est dans sa zone, aucun roulage si elle est près du châssis.
   // Scénario 6 : l'opérateur a 2 s pour réagir à son entrée.
@@ -201,13 +236,12 @@ function logique(dt) {
   if (travailleur) travailleur.maj(dt);
   evalu.pas();
   // feux
-  const a = sys.voyantAmbre();
-  if (ambre) { ambre.emissive = ambre.emissive || new THREE.Color(); ambre.emissive.setRGB(1, 0.55, 0.05); ambre.emissiveIntensity = a * 4; }
-  ambreLum.intensity = a * 2.5 + (sys.gyro ? (Math.sin(sys.temps * 9) > 0 ? 3 : 0) : 0);
+  const a = sys.voyantAmbre(), eclat = sys.gyro && Math.sin(sys.temps * 9) > 0 ? 1 : 0;
+  allumer('ambre', a * 2.5 + eclat * 3, 0.03 + a * 4 + eclat * 4);
   const sousTension = sys.hmiPret && sys.radioOk;   // feux commandés par radio : sans lien avec la télécommande, ils s'éteignent
-  feuxGrappin.intensity = sousTension && R.mat === 'bas' ? 26 : 0;
-  feuxAv.intensity = sousTension && (R.trav === 'haut' || R.mat === 'haut') ? 30 : 0;
-  feuxAr.intensity = sousTension && R.trav === 'bas' ? 30 : 0;
+  allumer('grappin', sousTension && R.mat === 'bas' ? 26 : 0);
+  allumer('av', sousTension && (R.trav === 'haut' || R.mat === 'haut') ? 30 : 0);
+  allumer('ar', sousTension && R.trav === 'bas' ? 30 : 0);
   // sons
   son(rb.enMouvement || sys.roule, sys.klaxonActif);
   // affichages
@@ -246,11 +280,13 @@ function etiquettesManettes() {
 
 // ---------- caméras ----------
 let modeVue = 'op';
-// Poste de l'opérateur : trépied juste hors de la zone du mât (3,4 m du pivot), l'opérateur derrière
-const POSTE = new THREE.Vector3(-3.2, 0, 2.4);
+// Poste de l'opérateur : du côté opposé à la foreuse, hors de la zone du mât (3,4 m du pivot). Il voit le bac et le mât de la foreuse.
+// Le trépied de la télécommande est devant lui, juste hors de la zone.
+const OP = { pos: new THREE.Vector3(-3.25, 1.66, 3.45), dir: new THREE.Vector3() };
+OP.dir.set(-0.45 - OP.pos.x, 0, -0.9 - OP.pos.z).normalize();
+const POSTE = OP.pos.clone().addScaledVector(OP.dir, 0.55).setY(0);
+const FACE_POSTE = new THREE.Vector3(0.87, 0, -0.494);   // sens du regard de l'opérateur derrière la télécommande, dans le modèle au repos
 const REPOS = { x: 4.6, z: 2.3 };   // place du travailleur hors de la zone
-const OP = { pos: new THREE.Vector3(), dir: new THREE.Vector3(-0.5 - POSTE.x, 0, -0.9 - POSTE.z).normalize() };
-OP.pos.copy(POSTE).addScaledVector(OP.dir, -0.6).setY(1.66);
 function vue(m) {
   modeVue = m;
   $('btn-vue').textContent = t(m === 'op' ? 'vue_op' : m === 'libre' ? 'vue_orbite' : 'vue_grappin');
@@ -262,7 +298,7 @@ function vue(m) {
   controls.rotateSpeed = op ? -0.3 : 0.9;
   camera.fov = 55; camera.updateProjectionMatrix();
   if (op) { camera.position.copy(OP.pos); controls.target.copy(OP.pos).addScaledVector(OP.dir, 0.02).add(new THREE.Vector3(0, -0.0016, 0)); }
-  if (m === 'libre') { camera.position.set(4.2, 3.4, 5.2); controls.target.set(0, 1.2, -0.5); }
+  if (m === 'libre') { camera.position.set(3.3, 2.9, 3.7); controls.target.set(-0.7, 1.1, -0.7); }
   controls.update();
 }
 canvas.addEventListener('wheel', e => {
@@ -345,11 +381,11 @@ function initUI() {
 }
 let zoneVis = null;
 function zoneBalayage() {
-  // portée 1,9 m (rentré) à 3,0 m (sorti), ±165° : rouge = rentré, orange = sorti, bord rayé
+  // tige tenue dans le sens de la flèche : son bout balaie 2,3 m (télescope rentré) à 3,2 m (sorti). Rouge = rentré, orange = sorti, bord blanc.
   const g = new THREE.Group(); const piv = rb.racine.worldToLocal(rb.axePivot(new THREE.Vector3()));
-  const a0 = -165 * Math.PI / 180, a1 = 165 * Math.PI / 180;
-  const anneau = (r0, r1, col, op) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 96, 1, a0 + Math.PI / 2 * 0, a1 - a0), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.rotation.z = 0; return m; };
-  g.add(anneau(0.45, 1.9, 0xd42a1f, 0.28)); g.add(anneau(1.9, 3.05, 0xf08c00, 0.24)); g.add(anneau(3.05, 3.4, 0xffffff, 0.35));
+  const a0 = LIMITES.slew[0] * Math.PI / 180, a1 = LIMITES.slew[1] * Math.PI / 180;
+  const anneau = (r0, r1, col, op) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 96, 1, a0, a1 - a0), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; return m; };
+  g.add(anneau(0.45, 2.3, 0xd42a1f, 0.28)); g.add(anneau(2.3, 3.2, 0xf08c00, 0.24)); g.add(anneau(3.2, ZONE_MAT, 0xffffff, 0.35));
   g.position.set(piv.x, 0.02, piv.z);
   return g;
 }
@@ -415,6 +451,8 @@ function remplirAide() {
   <li>Left joystick left or right: front left stabilizer, up or down.</li>
   <li>Right joystick forward or back: both rear stabilizers, up or down.</li>
   <li>Lever JS2 up or down: all 4 stabilizers, up or down.</li></ul>
+  <p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>
+  <p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>
   <p>👉 PTS AUTO, outside point setup: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STANDBY PT. The chosen points are green on the screen.</p>` : `
   <p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>
   <table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
@@ -435,6 +473,8 @@ function remplirAide() {
   <li>Manette gauche à gauche ou à droite : stabilisateur avant gauche, monter ou descendre.</li>
   <li>Manette droite avant ou arrière : les 2 stabilisateurs arrière, monter ou descendre.</li>
   <li>Levier JS2 haut ou bas : les 4 stabilisateurs, monter ou descendre.</li></ul>
+  <p>👉 Prendre une tige : aimant SOUS TENSION, grappin ouvert. Tournez le grappin dans l’axe de la tige et posez-le dessus. Levez-la de 10 cm, puis fermez le grappin.</p>
+  <p>👉 Donner la tige à la foreuse : présentez-la dans le mât de la foreuse, bout femelle en haut. Attendez que la tête de rotation la tienne. Ouvrez ensuite le grappin et coupez l’aimant.</p>
   <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`;
 }
 
@@ -452,5 +492,5 @@ function lancerScenario(sc) {
   env.zonePoste.visible = evalu.etapes.some(e => e.poste);
 }
 
-window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, vue };
+window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue };
 demarrer().catch(e => { console.error(e); $('chargement').innerHTML = '<div class="ch-boite">Erreur : ' + e.message + '</div>'; });
