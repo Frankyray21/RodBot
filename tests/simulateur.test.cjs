@@ -67,3 +67,62 @@ test('tout le code du simulateur est précaché pour le terrain', () => {
   // les fichiers lourds (modèles, textures) ne bloquent pas l'installation : ils sont gardés au premier chargement
   assert.ok(!/simulateur\/assets/.test(core), 'aucun fichier lourd dans la coquille');
 });
+
+// ---------- Robustesse : hors ligne, pannes visibles, vitesse de la simulation ----------
+const sw = lire('sw.js');
+const listeSw = nom => [...sw.match(new RegExp('const ' + nom + ' = \\[([\\s\\S]*?)\\];'))[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]);
+
+test('chaque fichier demandé par le simulateur est servi hors ligne (coquille ou contenu téléchargé)', () => {
+  const carte = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  // Résolution comme le navigateur : clé exacte de la carte, préfixe « …/ », ou adresse relative au module
+  // (elle-même remplacée si la carte la cite, ex. ./js/i18n.js -> ?v=).
+  const resoudre = (spec, depuis) => {
+    let cible = null;
+    if (carte[spec]) cible = path.posix.join('simulateur', carte[spec]);
+    else {
+      const k = Object.keys(carte).find(c => c.endsWith('/') && spec.startsWith(c));
+      if (k) cible = path.posix.join('simulateur', carte[k] + spec.slice(k.length));
+    }
+    if (!cible && spec.startsWith('.')) {
+      cible = path.posix.join(path.posix.dirname(depuis), spec);
+      const k = Object.keys(carte).find(c => c.startsWith('.') && path.posix.join('simulateur', c) === cible);
+      if (k) cible = path.posix.join('simulateur', carte[k]);
+    }
+    assert.ok(cible, depuis + ' : spécificateur inconnu ' + spec);
+    return cible.split('?')[0];
+  };
+  const ensembles = lire('3d/eclate/asm/index.js').match(/\[([^\]]+)\]/)[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
+  const vus = new Set(), pile = ['simulateur/js/main.js'];
+  while (pile.length) {
+    const f = pile.pop();
+    if (vus.has(f)) continue;
+    vus.add(f);
+    assert.ok(fs.existsSync(path.join(racine, f)), f + ' est demandé mais absent du dépôt');
+    const src = lire(f);
+    const specs = [...src.matchAll(/(?:^|[;\s}])(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?["']([^"']+)["']/g),
+                   ...src.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)].map(m => m[1]);
+    // model.js charge chaque ensemble par import(`./asm/${…}.js`)
+    if (/import\(`\.\/asm\/\$\{/.test(src)) specs.push(...ensembles.map(e => './asm/' + e + '.js'));
+    for (const s of specs) pile.push(resoudre(s, f));
+  }
+  const core = new Set(listeSw('CORE'));
+  for (const f of vus) assert.ok(core.has(f), f + ' : module du simulateur absent de CORE (sw.js)');
+  for (const f of ['3d/eclate/model.js', '3d/eclate/kit.js', '3d/eclate/asm/crane.js', '3d/vendor/three/addons/utils/BufferGeometryUtils.js']) {
+    assert.ok(vus.has(f), f + ' : le relevé des imports doit le trouver');
+  }
+  // Fichiers lourds cités par le code : présents, et téléchargés avec le contenu (« Prêt pour le terrain »).
+  const lourds = new Set();
+  for (const f of [...vus].filter(f => f.startsWith('simulateur/js/'))) {
+    for (const m of lire(f).matchAll(/'((?:assets\/)?tex\/[^']+\.jpg|assets\/[^']+\.(?:glb|jpg|png|webp|hdr))'/g)) {
+      lourds.add('simulateur/' + (m[1].startsWith('assets/') ? m[1] : 'assets/' + m[1]));
+    }
+  }
+  assert.ok(lourds.size >= 7, 'personnage et textures de la galerie');
+  const contenu = new Set(listeSw('SIMULATEUR'));
+  assert.ok(sw.includes('.concat(SIMULATEUR)'), 'liste du simulateur ajoutée au contenu téléchargé');
+  for (const f of lourds) {
+    assert.ok(fs.existsSync(path.join(racine, f)), f + ' absent du dépôt');
+    assert.ok(contenu.has(f), f + ' : à télécharger avec le contenu (SIMULATEUR dans sw.js)');
+    assert.ok(!core.has(f), f + ' : jamais dans CORE');
+  }
+});

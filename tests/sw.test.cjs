@@ -308,7 +308,7 @@ test('storage failure does not discard a successful network response', async () 
 test('3d entry and viewer scripts work offline immediately after core installation', async () => {
   const h = harness();
   await h.lifecycle('install');
-  for (const path of ['3d/', '3d/index.html?embedded=1']) {
+  for (const path of ['3d/', '3d/index.html?embedded=1', '3d/index.html?exercise=panel&lang=fr', '3d/index.html?lang=en']) {
     assert.equal(await (await h.request(path, { mode: 'navigate' })).text(), 'core:./3d/index.html');
   }
   assert.equal(await (await h.request('3d/js/viewer-v6.js?v=1.70.0')).text(), 'core:./3d/js/viewer-v6.js');
@@ -459,7 +459,8 @@ test('le simulateur opérateur démarre hors ligne dès l\'installation, en fran
     if (file.endsWith('index.html')) continue;
     assert.equal(await (await h.request(`${file}?v=9.9.9`)).text(), `core:./${file}`);
   }
-  for (const page of ['simulateur/', 'simulateur/?lang=en', 'simulateur/index.html']) {
+  // « simulateur/index.html… » : adresses des liens de l'accueil (dans l'APK, une adresse de dossier sert l'accueil).
+  for (const page of ['simulateur/', 'simulateur/?lang=en', 'simulateur/index.html', 'simulateur/index.html?lang=en']) {
     assert.equal(await (await h.request(page, { mode: 'navigate' })).text(), 'core:./simulateur/index.html');
   }
   // un module absent ne reçoit jamais la page à la place du script
