@@ -6,6 +6,7 @@ import { construireGalerie, construireForeuse, FOREUSE } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande } from './remote.js';
 import { Systeme, LISTE_POINTS } from './controle.js';
+import { creerSons } from './sons.js';
 import { SCENARIOS, Evaluation, GRAVITE } from './scenarios.js';
 import { Travailleur } from './travailleur.js';
 
@@ -50,7 +51,7 @@ const ctx = { f: {}, foreuse };
 const ui = {};
 const bus = {
   toast: (m, c) => ui.toast(m, c),
-  evt: (n, d) => { if (evalu) evalu.evt(n, d); if (n === 'au' && intrus) intrus.au = true; },
+  evt: (n, d) => { if (evalu) evalu.evt(n, d); if (n === 'au' && intrus) intrus.au = true; sons.evt(n, d); },
   faute: code => { if (evalu) evalu.faute(code); },
 };
 
@@ -243,7 +244,7 @@ function logique(dt) {
   allumer('av', sousTension && (R.trav === 'haut' || R.mat === 'haut') ? 30 : 0);
   allumer('ar', sousTension && R.trav === 'bas' ? 30 : 0);
   // sons
-  son(rb.enMouvement || sys.roule, sys.klaxonActif);
+  sons.maj(etatSons(), dt);
   // affichages
   if ((ui.tAff = (ui.tAff || 0) + dt) > 0.12) {
     ui.tAff = 0;
@@ -323,24 +324,27 @@ function redim() {
   if (w !== lw || h !== lh) { lw = w; lh = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 }
 
-// ---------- sons (synthèse : moteur hydraulique, klaxon) ----------
-let audio = null;
-function son(hydro, klaxon) {
-  if (!audio) return;
-  const t0 = audio.ctx.currentTime;
-  audio.hydro.gain.setTargetAtTime(hydro ? 0.06 : 0.0, t0, 0.15);
-  audio.klax.gain.setTargetAtTime(klaxon ? 0.12 : 0, t0, 0.02);
+// ---------- sons (sons.js : ambiance synthétisée, aucun fichier son) ----------
+const sons = creerSons(); sons.auPremierGeste(); sons.bouton($('btn-son'));
+queueMicrotask(() => { if (window.SIM) window.SIM.sons = sons; });   // essais et console : SIM.sons.volume(0.5), SIM.sons.muet(true), SIM.sons.pause(true)
+// Ce que les sons lisent de la simulation à chaque pas de logique. Un seul objet, réutilisé.
+const ES = { hyd: false, groupe: true, v: {}, mach: 1, tenue: false, verins: null, chenilles: null, klaxon: false, foreuse: { etat: '', s: 0 },
+  ecoute: { x: 0, y: 0, z: 0, dx: 1, dz: 0 },
+  // sources : châssis du RodBot, pince, tête de la foreuse, groupe de puissance de la foreuse (sous son capot)
+  pos: { machine: [0, 0, 0], pince: [0, 0, 0], foreuse: [0, 0, 0], groupe: [FOREUSE.chassis.x1 - 0.95, 1.2, (FOREUSE.chassis.z0 + FOREUSE.chassis.z1) / 2] } };
+const _son = new THREE.Vector3();
+function etatSons() {
+  const e = ES, m = camera.matrixWorld.elements, p = e.pos;
+  e.hyd = sys.actif || sys.hydrauliqueLocal; e.groupe = !sys.foreuseArretee;
+  for (const k in VITESSES) e.v[k] = rb.v[k] / VITESSES[k];
+  e.mach = rb.mach; e.tenue = !!rb.tigeTenue; e.verins = rb.verins; e.chenilles = rb.chenilles; e.klaxon = !!sys.klaxonActif;
+  e.foreuse.etat = foreuse.etat; e.foreuse.s = foreuse.sTete;
+  e.ecoute.x = m[12]; e.ecoute.y = m[13]; e.ecoute.z = m[14]; e.ecoute.dx = m[0]; e.ecoute.dz = m[2];
+  rb.racine.position.toArray(p.machine); p.machine[1] += 0.8;
+  rb.pointSerrage(_son).toArray(p.pince);
+  _son.copy(foreuse.origine).addScaledVector(foreuse.u, foreuse.sTete).toArray(p.foreuse);
+  return e;
 }
-function initAudio() {
-  if (audio) return;
-  try {
-    const c = new AudioContext();
-    const mk = (f, type) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; const g = c.createGain(); g.gain.value = 0; o.connect(g).connect(c.destination); o.start(); return g; };
-    const h = mk(58, 'sawtooth'); const filt = c.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 300;
-    audio = { ctx: c, hydro: h, klax: mk(410, 'square') };
-  } catch (e) {}
-}
-addEventListener('pointerdown', initAudio, { once: true }); addEventListener('keydown', initAudio, { once: true });
 
 // ---------- leviers manuels (commande LOCAL) ----------
 const LEVIERS = [['slew', 'J1 Pivotement / Slew'], ['epaule', 'J2 Levage / Boom'], ['tele', 'J3 Télescope'], ['poignet', 'J4 Poignet / Wrist'], ['rot', 'J5 Rotation'], ['incl', 'J6 Inclinaison / Tilt'], ['mach', 'Grappin / Gripper']];
