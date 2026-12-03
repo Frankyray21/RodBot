@@ -65,6 +65,7 @@ const CORE = [
   './simulateur/index.html', './simulateur/sim.css',
   './simulateur/js/main.js', './simulateur/js/i18n.js', './simulateur/js/env.js', './simulateur/js/machine.js',
   './simulateur/js/remote.js', './simulateur/js/controle.js', './simulateur/js/scenarios.js', './simulateur/js/travailleur.js',
+  './simulateur/js/allege.js',
   './simulateur/vendor/three.module.min.js', './simulateur/vendor/three-addons.min.js'
 ];
 

@@ -8,6 +8,7 @@ import { R, initTelecommande, lireEntrees, dessinerTelecommande } from './remote
 import { Systeme, LISTE_POINTS } from './controle.js';
 import { SCENARIOS, Evaluation, GRAVITE } from './scenarios.js';
 import { Travailleur } from './travailleur.js';
+import { alleger, suivreCorps } from './allege.js';
 
 // La version vient de l'adresse du script (index.html) : un seul endroit à incrémenter.
 // La version vient de la balise de la page. L'adresse du module ne suffit pas : hors ligne, le service worker
@@ -99,6 +100,7 @@ async function demarrer() {
   rb = machine; rb.foreuse = foreuse;
   placerPoste();
   feux();
+  window.SIM.allege = await alleger(rb, { progres: p => { $('ch-prog').value = 0.875 + 0.125 * p; } });   // après feux() : les verres des feux gardent leur matière
   sys = new Systeme(rb, foreuse, bus);
   Object.assign(ctx, { rb, sys });
   sys.defautPoints();
@@ -205,6 +207,7 @@ function boucle(dt, els) {
   controls.update();
   redim();
   rb.afficher();   // vérins, chaînes porte-câbles et boyaux : une fois par image
+  suivreCorps();   // petits corps versés dans le mesh de leur porteur (allege.js) : leurs sommets suivent
   renderer.render(scene, camera);
 }
 // Ce que la foreuse fait de la tige présentée : messages à l'opérateur et étapes du scénario
@@ -492,5 +495,5 @@ function lancerScenario(sc) {
   env.zonePoste.visible = evalu.etapes.some(e => e.poste);
 }
 
-window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue };
+window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer };
 demarrer().catch(e => { console.error(e); $('chargement').innerHTML = '<div class="ch-boite">Erreur : ' + e.message + '</div>'; });
