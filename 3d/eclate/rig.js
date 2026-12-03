@@ -23,6 +23,14 @@
 import * as THREE from 'three';
 
 const DEG = Math.PI / 180;
+/* Courses des canaux principaux (degrés, mètres, ou pour cent), comptées depuis la pose de repos du modèle
+ * (flèche à l'horizontale, pince pendante, tige tenue en travers). Sources : pivotement 330° entre butées
+ * (manuel opérateur 11.4.2) ; télescope 36 po (manuel de pièces) ; levage d'après un vérin de 8,5 po de course.
+ * Poignet, rotation et inclinaison : estimations, à confirmer sur la machine. */
+export const COURSES = {
+  turret: [-165, 165], arm: [-33, 71], tele: [0, 0.914], wrist: [-105, 60], tool: [-100, 100], tilt: [-20, 20],
+  grip: [0, 100], jacks: [0, 100],
+};
 const isNode = (o) => o.userData && (o.userData.type === 'asm' || o.userData.type === 'part' || o.userData.type === 'seg');
 const v3 = (a, d = [0, 0, 0]) => new THREE.Vector3(...(a || d));
 
