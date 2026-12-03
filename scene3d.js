@@ -68,7 +68,7 @@
     btn.setAttribute('aria-pressed', String(!pause && pret));
     if (lien) {
       lien.textContent = tr('Explorer la machine en 3D ↗', 'Explore the machine in 3D ↗');
-      lien.setAttribute('href', '3d/?lang=' + (en() ? 'en' : 'fr'));
+      lien.setAttribute('href', '3d/index.html?lang=' + (en() ? 'en' : 'fr'));
     }
     if (etat) etat.textContent = pret ? '' : (demande ? tr('Chargement de la machine…', 'Loading the machine…') : '');
   }

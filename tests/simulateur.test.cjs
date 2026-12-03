@@ -82,3 +82,129 @@ test('le code QR du simulateur ouvre l’adresse publique, et marche hors ligne'
   assert.match(svg, /width="1080" height="1080"/, 'taille attendue du QR (45 modules × 24)');
   assert.ok(html.includes('id="btn-qr"') && html.includes('src="../qr-simulateur-rodbot.svg"'), 'bouton et image dans la page');
 });
+
+// ---------- Robustesse : hors ligne, pannes visibles, vitesse de la simulation ----------
+const sw = lire('sw.js');
+const listeSw = nom => [...sw.match(new RegExp('const ' + nom + ' = \\[([\\s\\S]*?)\\];'))[1].matchAll(/'\.\/([^']+)'/g)].map(m => m[1]);
+
+test('chaque fichier demandé par le simulateur est servi hors ligne (coquille ou contenu téléchargé)', () => {
+  const carte = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  // Résolution comme le navigateur : clé exacte de la carte, préfixe « …/ », ou adresse relative au module
+  // (elle-même remplacée si la carte la cite, ex. ./js/i18n.js -> ?v=).
+  const resoudre = (spec, depuis) => {
+    let cible = null;
+    if (carte[spec]) cible = path.posix.join('simulateur', carte[spec]);
+    else {
+      const k = Object.keys(carte).find(c => c.endsWith('/') && spec.startsWith(c));
+      if (k) cible = path.posix.join('simulateur', carte[k] + spec.slice(k.length));
+    }
+    if (!cible && spec.startsWith('.')) {
+      cible = path.posix.join(path.posix.dirname(depuis), spec);
+      const k = Object.keys(carte).find(c => c.startsWith('.') && path.posix.join('simulateur', c) === cible);
+      if (k) cible = path.posix.join('simulateur', carte[k]);
+    }
+    assert.ok(cible, depuis + ' : spécificateur inconnu ' + spec);
+    return cible.split('?')[0];
+  };
+  const ensembles = lire('3d/eclate/asm/index.js').match(/\[([^\]]+)\]/)[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
+  const vus = new Set(), pile = ['simulateur/js/main.js'];
+  while (pile.length) {
+    const f = pile.pop();
+    if (vus.has(f)) continue;
+    vus.add(f);
+    assert.ok(fs.existsSync(path.join(racine, f)), f + ' est demandé mais absent du dépôt');
+    const src = lire(f);
+    const specs = [...src.matchAll(/(?:^|[;\s}])(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?["']([^"']+)["']/g),
+                   ...src.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)].map(m => m[1]);
+    // model.js charge chaque ensemble par import(`./asm/${…}.js`)
+    if (/import\(`\.\/asm\/\$\{/.test(src)) specs.push(...ensembles.map(e => './asm/' + e + '.js'));
+    for (const s of specs) pile.push(resoudre(s, f));
+  }
+  const core = new Set(listeSw('CORE'));
+  for (const f of vus) assert.ok(core.has(f), f + ' : module du simulateur absent de CORE (sw.js)');
+  for (const f of ['3d/eclate/model.js', '3d/eclate/kit.js', '3d/eclate/asm/crane.js', '3d/vendor/three/addons/utils/BufferGeometryUtils.js']) {
+    assert.ok(vus.has(f), f + ' : le relevé des imports doit le trouver');
+  }
+  // Fichiers lourds cités par le code : présents, et téléchargés avec le contenu (« Prêt pour le terrain »).
+  const lourds = new Set();
+  for (const f of [...vus].filter(f => f.startsWith('simulateur/js/'))) {
+    for (const m of lire(f).matchAll(/'((?:assets\/)?tex\/[^']+\.jpg|assets\/[^']+\.(?:glb|jpg|png|webp|hdr))'/g)) {
+      lourds.add('simulateur/' + (m[1].startsWith('assets/') ? m[1] : 'assets/' + m[1]));
+    }
+  }
+  assert.ok(lourds.size >= 7, 'personnage et textures de la galerie');
+  const contenu = new Set(listeSw('SIMULATEUR'));
+  assert.ok(sw.includes('.concat(SIMULATEUR)'), 'liste du simulateur ajoutée au contenu téléchargé');
+  for (const f of lourds) {
+    assert.ok(fs.existsSync(path.join(racine, f)), f + ' absent du dépôt');
+    assert.ok(contenu.has(f), f + ' : à télécharger avec le contenu (SIMULATEUR dans sw.js)');
+    assert.ok(!core.has(f), f + ' : jamais dans CORE');
+  }
+});
+
+test('le démarrage est gardé : message clair, « Réessayer » et retour, en français et en anglais', () => {
+  const bloc = html.match(/<div id="chargement">[\s\S]*?<\/script>/);
+  assert.ok(bloc, 'le voile de chargement est suivi de son script');
+  const script = bloc[0].match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(script, 'script classique (sans type="module") : il tourne même si le module principal ne se charge pas');
+  const T = new Function('return ' + script[1].match(/var T = (\{[\s\S]*?\n\s*\});/)[1])();
+  for (const k of ['chargement', 'ancien', 'webgl', 'fichier', 'demarrage', 'bloque', 'reessayer', 'retour']) {
+    assert.ok(Array.isArray(T[k]) && T[k].length === 2 && T[k][0] && T[k][1] && T[k][0] !== T[k][1], k + ' : FR et EN');
+  }
+  const main = lire('simulateur/js/main.js');
+  const AVIS = new Function('return ' + main.match(/const AVIS = (\{[\s\S]*?\n\});/)[1])();
+  // Phrases courtes pour l'opérateur.
+  for (const [k, v] of [...Object.entries(T), ...Object.entries(AVIS)]) {
+    for (const texte of v) for (const phrase of texte.split(/[.!?…]\s+/)) {
+      assert.ok(phrase.split(/\s+/).filter(Boolean).length <= 15, k + ' : phrase trop longue : ' + phrase);
+    }
+  }
+  assert.ok(/\$\('ch-reessayer'\)\.onclick = function \(\) \{ location\.reload\(\); \}/.test(script[1]), '« Réessayer » recharge la page');
+  assert.ok(/<a class="btn-lien" id="ch-retour" href="\.\.\/index\.html">/.test(bloc[0]), 'retour visible même sous le voile, adresse de fichier (APK)');
+  assert.ok(script[1].includes("addEventListener('error'"), 'fichier introuvable et erreur de démarrage écoutés');
+  // main.js passe par la même garde : erreur de démarrage, affichage interrompu.
+  assert.ok(main.includes("garde.echec('demarrage', detail)"), 'demarrer() en échec : message et Réessayer');
+  assert.ok(main.includes('garde.demarre = true'), 'la garde sait quand le simulateur tourne');
+});
+
+test('la simulation suit le temps réel quand l’affichage est lent (jusqu’à 4 images par seconde)', () => {
+  const main = lire('simulateur/js/main.js');
+  // La fonction image() de demarrer(), exécutée seule : on note les pas de logique et le pas de l'image.
+  const corps = main.match(/  const PAS = [\s\S]*?\n    boucle\(reste, els\);\n  \};\n/);
+  assert.ok(corps, 'fonction image() introuvable dans demarrer()');
+  let maintenant = 0;
+  const pas = [];
+  const image = new Function('performance', 'logique', 'boucle', 'els', 'let prec = performance.now();\n' + corps[0] + '\nreturn image;')(
+    { now: () => maintenant }, dt => pas.push(['logique', dt]), dt => pas.push(['image', dt]), null);
+  const cadence = (ips, n) => {
+    pas.length = 0;
+    for (let i = 0; i < n; i++) { maintenant += 1000 / ips; image(); }
+    const simule = pas.reduce((s, [, dt]) => s + dt, 0);
+    return { simule, reel: n / ips, max: Math.max(...pas.map(([, dt]) => dt)), images: pas.filter(([k]) => k === 'image').length };
+  };
+  for (const ips of [60, 20, 10, 4]) {
+    const r = cadence(ips, ips * 3);
+    assert.ok(Math.abs(r.simule - r.reel) < 1e-6, `${ips} images/s : ${r.simule.toFixed(3)} s simulées pour ${r.reel} s réelles`);
+    assert.ok(r.max <= 0.05 + 1e-9, 'aucun pas de plus de 0,05 s');
+    assert.equal(r.images, ips * 3, 'une seule image dessinée par tour');
+  }
+  // En dessous de 4 images par seconde, le rattrapage reste borné à 0,25 s par image (pas d'emballement).
+  const lent = cadence(1, 3);
+  assert.ok(Math.abs(lent.simule - 0.75) < 1e-6, 'une image par seconde : 0,25 s simulée par image');
+  // Retour d'une page cachée ou d'une longue pause : jamais plus de 0,25 s d'un coup.
+  pas.length = 0; maintenant += 60000; image();
+  assert.ok(pas.reduce((s, [, dt]) => s + dt, 0) <= 0.25 + 1e-9);
+});
+
+test('affichage interrompu et page cachée : la boucle s’arrête, le message le dit, tout reprend', () => {
+  const main = lire('simulateur/js/main.js');
+  const bloc = main.slice(main.indexOf('// ---------- pannes et interruptions'), main.indexOf('// ---------- personne près de la machine'));
+  assert.ok(/addEventListener\('webglcontextlost', e => \{\n  e\.preventDefault\(\);/.test(bloc), 'perte du contexte : preventDefault, sinon il ne revient jamais');
+  assert.ok(/arrets\.add\('contexte'\); relancer\(\);/.test(bloc), 'la logique s’arrête avec l’image');
+  assert.ok(/addEventListener\('webglcontextrestored'[\s\S]*?scene\.environment = p\.fromScene\(new RoomEnvironment\(\)/.test(bloc), 'éclairage d’ambiance refait au retour du contexte');
+  assert.ok(/const sonSelonImage = \(\) => sons\.pause\(arrets\.has\('cachee'\) \|\| arrets\.has\('contexte'\)\)/.test(bloc), 'le son suit l’image');
+  assert.ok(/addEventListener\('visibilitychange'[\s\S]*?sonSelonImage\(\);\n\}\);/.test(bloc), 'page cachée : son coupé');
+  assert.ok(/addEventListener\('webglcontextlost'[^\n]*\n[^\n]*\n[^\n]*sonSelonImage\(\);/.test(bloc), 'affichage interrompu : son coupé');
+  // Les essais automatiques gardent la même commande.
+  assert.ok(main.includes("window.SIM.pause = oui => { if (oui) arrets.add('essai'); else arrets.delete('essai'); relancer(); };"));
+});

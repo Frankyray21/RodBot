@@ -108,7 +108,92 @@
       </div>
     </section>
 
-    <div id="chargement"><div class="ch-boite"><b>RodBot LP</b><span data-t="chargement"></span><progress id="ch-prog" max="1" value="0"></progress></div></div>
+    <div id="chargement"><div class="ch-boite"><b>RodBot LP</b><span data-t="chargement">Chargement de la machine…</span><progress id="ch-prog" max="1" value="0"></progress>
+      <!-- Panne : message clair, « Réessayer » et retour à la formation (le voile couvre la barre du haut). Rempli par le script qui suit. -->
+      <div id="ch-panne" role="alert" hidden><div style="display: grid; gap: 12px; justify-items: center; max-width: min(30em, 86vw); line-height: 1.45; background: #0b0c0e; padding: 10px 14px; border-radius: 10px;">
+        <p id="ch-message" style="margin: 0; font-size: 16px;"></p>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;"><button class="btn" id="ch-reessayer" type="button">Réessayer</button><a class="btn-lien" id="ch-retour" href="../index.html">◀ Retour à la formation</a></div>
+        <small id="ch-detail" style="color: var(--doux); overflow-wrap: anywhere;"></small>
+      </div></div>
+    </div></div>
+    <script>
+    /* Garde du démarrage. Script classique : il tourne même quand le module principal ne se charge pas
+       (fichier manquant, navigateur trop ancien, WebGL absent, chargement bloqué). Il dit ce qui ne va pas,
+       avec « Réessayer » et le retour à la formation. Ses textes sont ici, en FR et en EN : le module des
+       textes (js/i18n.js) peut justement ne pas s'être chargé. main.js s'en sert aussi (window.simGarde). */
+    (function () {
+      var EN = false;
+      try { EN = (new URLSearchParams(location.search).get('lang') || localStorage.getItem('rodbot-sim-lang')) === 'en'; } catch (e) {}
+      var T = {
+        chargement: ['Chargement de la machine…', 'Loading the machine…'],
+        ancien: ['⚠️ Ce navigateur est trop ancien pour le simulateur. Mettez Chrome à jour, puis réessayez.', '⚠️ This browser is too old for the simulator. Update Chrome, then try again.'],
+        webgl: ['⚠️ Cet appareil ne peut pas afficher la 3D (WebGL). Essayez Chrome à jour ou un autre appareil.', '⚠️ This device cannot show 3D (WebGL). Try an updated Chrome or another device.'],
+        fichier: ['⚠️ Un fichier du simulateur n’a pas pu être chargé. 👉 Réessayez en surface, avec le réseau.', '⚠️ A simulator file could not be loaded. 👉 Try again above ground, with network.'],
+        demarrage: ['🛑 Le simulateur n’a pas pu démarrer. Réessayez.', '🛑 The simulator could not start. Try again.'],
+        bloque: ['⚠️ Le chargement est très lent ou bloqué. 👉 Patientez, ou réessayez avec un meilleur réseau.', '⚠️ Loading is very slow or stuck. 👉 Wait, or try again with a better network.'],
+        reessayer: ['Réessayer', 'Try again'],
+        retour: ['◀ Retour à la formation', '◀ Back to training']
+      };
+      var $ = function (id) { return document.getElementById(id); };
+      var tr = function (k) { return T[k][EN ? 1 : 0]; };
+      var voile = $('chargement'), panne = $('ch-panne'), prog = $('ch-prog'), cle = '';
+      var titre = voile.querySelector('.ch-boite > b'), libelle = voile.querySelector('[data-t="chargement"]');
+      var libelles = function () {
+        $('ch-reessayer').textContent = tr('reessayer');
+        $('ch-retour').textContent = tr('retour');
+        $('ch-retour').href = '../index.html' + (EN ? '?lang=en' : '');
+      };
+      var montrer = function (k, message, detail) {
+        cle = k;
+        libelles();
+        $('ch-message').textContent = message;
+        $('ch-detail').textContent = detail ? String(detail).slice(0, 300) : '';
+        // « Chargement… » et la barre seulement si le chargement continue ; message seul pendant l'usage.
+        prog.hidden = libelle.hidden = k !== 'bloque';
+        titre.hidden = k === 'avis';
+        panne.hidden = false;
+        voile.hidden = false;
+      };
+      var garde = window.simGarde = {
+        demarre: false,   // posé par main.js quand le simulateur tourne
+        // panne du démarrage : une seule à la fois, la première (sauf « bloqué », qui cède la place)
+        echec: function (k, detail) { if (panne.hidden || cle === 'bloque') montrer(k, tr(k), detail); },
+        // message de main.js, déjà traduit (affichage interrompu)
+        avis: function (message, en) { if (en !== undefined) EN = !!en; montrer('avis', message, ''); },
+        // retour à la normale : le simulateur, ou la barre de chargement s'il n'a pas fini
+        fin: function () { cle = ''; panne.hidden = true; prog.hidden = libelle.hidden = titre.hidden = false; voile.hidden = garde.demarre; }
+      };
+      $('ch-reessayer').onclick = function () { location.reload(); };
+      libelle.textContent = tr('chargement');
+      libelles();
+      var webgl2 = function () { try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; } };
+      // Le fichier refusé par le serveur (un import manquant est signalé sur la balise du module principal).
+      var fautif = function () {
+        try { var r = performance.getEntriesByType('resource').filter(function (x) { return x.responseStatus >= 400; }).pop(); return r ? r.name : ''; } catch (e) { return ''; }
+      };
+      // Navigateur sans modules ni carte d'importation (Chrome avant 89) : le simulateur ne peut pas démarrer.
+      var s = document.createElement('script');
+      if (!('noModule' in s) || (window.HTMLScriptElement && HTMLScriptElement.supports && !HTMLScriptElement.supports('importmap'))) garde.echec('ancien');
+      // Un fichier de code introuvable (le module principal ou l'un de ses imports) : « error » sur la balise.
+      // Une erreur avant la fin du démarrage (rendu 3D impossible, module mal résolu) : « error » sur la fenêtre.
+      addEventListener('error', function (e) {
+        if (garde.demarre || voile.hidden) return;
+        var el = e.target;
+        if (el && el !== window) { if (el.tagName === 'SCRIPT') garde.echec('fichier', fautif() || el.src); return; }
+        garde.echec(webgl2() ? 'demarrage' : 'webgl', e.message);
+      }, true);
+      // Délai dépassé : ni la barre ni un fichier n'ont bougé pendant 40 s de temps libre.
+      // Le temps compte par tours de minuterie : la construction du modèle, qui occupe le processeur, n'en fait pas partie.
+      var avant = -1, calme = 0;
+      var minuterie = setInterval(function () {
+        if (garde.demarre || voile.hidden) { clearInterval(minuterie); return; }
+        if (!panne.hidden && cle !== 'bloque') return;
+        var n = prog.value * 1e6 + (performance.getEntriesByType ? performance.getEntriesByType('resource').length : 0);
+        if (n !== avant) { avant = n; calme = 0; if (cle === 'bloque') { cle = ''; panne.hidden = true; } return; }
+        if (++calme >= 40) garde.echec('bloque');
+      }, 1000);
+    })();
+    </script>
   </div>
 
   <!-- Télécommande radio (manuel OM 10667, section 6.7) -->

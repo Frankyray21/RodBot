@@ -1,7 +1,8 @@
 /* Service worker : permet l'installation et l'usage HORS-LIGNE (terrain, mine).
    Précache la coquille de l'app PUIS télécharge automatiquement TOUT le contenu
-   (images du manuel FR/EN et PDF) en arrière-plan. Le modèle 3D est du code
-   (précaché) ; son éclairage est conservé après son premier chargement. */
+   (images du manuel FR/EN, PDF, éclairage 3D, personnage et textures du simulateur)
+   en arrière-plan. Le modèle 3D est du code (précaché). Sous terre, un réseau muet
+   ne fait jamais attendre plus de 3 s (voir DELAI_RESEAU). */
 /* Nom du cache de coquille aligné sur APP_VERSION (app.js) : à incrémenter à
    chaque changement. Le changement de nom force le rafraîchissement du code. */
 const CACHE = 'rodbot-formation-v1.138.0';
@@ -105,9 +106,19 @@ const POLICES = [
 /* Le modèle 3D est construit par code depuis la 1.133.0 (3d/eclate, précaché dans CORE) :
    il ne reste que son éclairage à télécharger. L'atelier marche sous terre comme le reste. */
 const MODELE_3D = ['./3d/assets/warehouse-v5.hdr'];
-/* Contenu retiré : l'ancienne réplique GLB (27 Mo), son affiche et son décodeur.
-   Supprimé du cache de contenu des appareils à l'activation. */
-const RETIRES = [/\/3d\/assets\/rodbot-v\d+[^/]*$/, /\/3d\/vendor\/draco\//, /\/3d\/vendor\/model-viewer/];
+/* Simulateur opérateur : la machine est construite par code (3d/eclate, dans CORE). Restent le
+   personnage et les textures de la galerie : lourds, ils ne vont pas dans CORE. Ils sont téléchargés
+   avec le reste du contenu et comptés dans « Prêt pour le terrain » : le simulateur s'ouvre sous terre
+   même si on ne l'a jamais ouvert en surface. */
+const SIMULATEUR = [
+  './simulateur/assets/travailleur.glb',
+  './simulateur/assets/tex/roc_mega_couleur_1k.jpg', './simulateur/assets/tex/roc_mega_normale_1k.jpg',
+  './simulateur/assets/tex/roc_mega_ord_1k.jpg', './simulateur/assets/tex/sol_couleur_1k.jpg',
+  './simulateur/assets/tex/sol_normale_1k.jpg', './simulateur/assets/tex/sol_orm_1k.jpg'
+];
+/* Contenu retiré : l'ancienne réplique GLB (27 Mo), son affiche et son décodeur, et l'ancien
+   modèle GLB du simulateur (6 Mo). Supprimé du cache de contenu des appareils à l'activation. */
+const RETIRES = [/\/3d\/assets\/rodbot-v\d+[^/]*$/, /\/3d\/vendor\/draco\//, /\/3d\/vendor\/model-viewer/, /\/simulateur\/assets\/rodbot-v\d+[^/]*$/];
 
 /* Contenu de formation précaché (généré depuis l'arborescence du dépôt).
    La réplique articulée et son éclairage sont aussi conservés pour le terrain.
@@ -175,7 +186,7 @@ const PRECACHE = [
   './img/ra/p3.jpg', './img/ra/p4.jpg', './img/telecommande-annotee.png', './manual-en.pdf', './manuel-operateur.pdf', './qr-formation-rodbot.png',
   './qr-formation-rodbot.svg', './qr-apk-android.svg', './qr-apk-android.png',
   './qr-simulateur-rodbot.svg', './qr-simulateur-rodbot.png'
-].concat(POLICES).concat(MODELE_3D);
+].concat(POLICES).concat(MODELE_3D).concat(SIMULATEUR);
 
 /* Télécharge tout ce qui manque encore dans le cache de contenu.
    - par lots de 5 pour ne pas saturer la connexion ;
@@ -201,6 +212,17 @@ async function etatContenu() {
   return { type: 'PRECACHE_ETAT', prets, total: PRECACHE.length, enCours: !!precacheEnCours };
 }
 
+/* Réseau présent mais muet (sous terre) : un fichier dont les en-têtes n'arrivent pas en
+   DELAI_FOND est abandonné, pour ce passage seulement. Sans cela, un lot reste bloqué pour
+   toujours et l'avancement ne se termine jamais. Il sera repris au prochain passage. */
+const DELAI_FOND = 30000;
+async function telecharger(url) {
+  const arret = typeof AbortController === 'function' ? new AbortController() : null;
+  const minuterie = setTimeout(() => { if (arret) arret.abort(); }, DELAI_FOND);
+  try { return await fetch(url, arret ? { signal: arret.signal } : undefined); }
+  finally { clearTimeout(minuterie); }
+}
+
 let precacheEnCours = null;
 function precacherTout() {
   if (precacheEnCours) return precacheEnCours;
@@ -220,7 +242,7 @@ function precacherTout() {
     const LOT = 5;
     for (let i = 0; i < manquants.length; i += LOT) {
       const resultats = await Promise.allSettled(manquants.slice(i, i + LOT).map(async (url) => {
-        const r = await fetch(url);
+        const r = await telecharger(url);
         if (r && (r.ok || r.type === 'opaque')) { await c.put(url, r); return true; }
         return false;
       }));
@@ -243,8 +265,12 @@ async function purgerRetires() {
   } catch (e) {}
 }
 
+/* cache: 'reload' : la coquille vient du serveur, jamais d'une copie périmée du cache HTTP du
+   navigateur (deux versions publiées à quelques minutes d'écart). Les fichiers demandés avec
+   ?v=<cette version> sortent ensuite de ce cache sans passer par le réseau : ils doivent être les bons. */
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  const coquille = CORE.map((u) => new Request(new URL(u, self.location.href), { cache: 'reload' }));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(coquille)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -297,15 +323,45 @@ async function reponsePourRange(req, complete) {
   });
 }
 
-// Une panne de stockage ne doit pas transformer une réponse réseau en erreur.
-async function remember(key, response, cacheName = CACHE, allowOpaque = false) {
-  if (response && (response.ok || (allowOpaque && response.type === 'opaque')) && response.status !== 206) {
-    try { await (await caches.open(cacheName)).put(key, response.clone()); } catch (error) {}
-  }
-  return response;
+/* Sous terre, le réseau peut être là sans répondre (borne Wi-Fi sans lien vers la surface,
+   signal faible à l'entrée de la mine) : une requête n'y échoue pas, elle attend. Règles :
+   - code demandé avec ?v=<VERSION> : c'est le fichier que cette coquille a installé, il sort
+     du cache tout de suite, sans réseau ;
+   - pages et autre code : réseau d'abord, mais jamais plus de DELAI_RESEAU d'attente quand une
+     copie existe ; la requête finit alors en arrière-plan et rafraîchit le cache ;
+   - après un tel silence, le réseau est tenu pour muet pendant PAUSE_MUET : le code sort du
+     cache d'abord, et un contenu absent du cache n'attend pas plus de DELAI_CONTENU. */
+const VERSION = CACHE.slice(CACHE.lastIndexOf('-v') + 2);
+const DELAI_RESEAU = 3000;
+const DELAI_CONTENU = 10000;
+const PAUSE_MUET = 30000;
+const DELAI = Symbol('délai');
+let muetJusqua = 0;
+const reseauMuet = () => Date.now() < muetJusqua;
+
+// Attente bornée : rend DELAI si la promesse n'est pas tenue à temps. La minuterie ne traîne pas.
+function borner(promesse, ms) {
+  let minuterie;
+  const attente = new Promise((ok) => { minuterie = setTimeout(() => ok(DELAI), ms); });
+  return Promise.race([promesse, attente]).finally(() => clearTimeout(minuterie));
 }
 
-async function offlineResponse(key, isHome) {
+// Garde le service worker en vie jusqu'à la fin d'une écriture lancée pour cette requête.
+function tenirEnVie(e, promesse) {
+  try { if (e && typeof e.waitUntil === 'function') e.waitUntil(borner(promesse, 60000)); } catch (error) {}
+}
+
+/* Copie une bonne réponse réseau dans le cache, en parallèle : la page reçoit les octets dès leur
+   arrivée, sans attendre la fin de l'écriture (barre de progression vivante au premier chargement).
+   Une panne de stockage ne doit pas transformer une réponse réseau en erreur : jamais de rejet. */
+function garder(key, response, cacheName = CACHE, allowOpaque = false) {
+  if (!response || !(response.ok || (allowOpaque && response.type === 'opaque')) || response.status === 206) return Promise.resolve();
+  let copie;
+  try { copie = response.clone(); } catch (error) { return Promise.resolve(); }
+  return Promise.resolve().then(() => caches.open(cacheName)).then((c) => c.put(key, copie)).catch(() => {});
+}
+
+async function copieLocale(key, isHome) {
   try {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(key);
@@ -315,8 +371,23 @@ async function offlineResponse(key, isHome) {
       if (root) return root;
     }
   } catch (error) {}
-  // Ne jamais fournir du HTML à la place d'un script, style ou fichier absent.
-  return Response.error();
+  return null;
+}
+
+// Ne jamais fournir du HTML à la place d'un script, style ou fichier absent.
+async function offlineResponse(key, isHome) {
+  return (await copieLocale(key, isHome)) || Response.error();
+}
+
+// Page ou code : le réseau d'abord, la copie locale passé DELAI_RESEAU (s'il y en a une).
+function reseauPuisCopie(e, req, key, isHome) {
+  const reseau = fetch(req);
+  tenirEnVie(e, reseau.then((r) => garder(key, r), () => {}));
+  return borner(reseau.catch(() => null), DELAI_RESEAU).then(async (r) => {
+    if (r !== DELAI) return r || offlineResponse(key, isHome);
+    muetJusqua = Date.now() + PAUSE_MUET;
+    return (await copieLocale(key, isHome)) || (await reseau.catch(() => null)) || Response.error();
+  });
 }
 
 /* Requêtes de contenu déjà en vol, par URL. Deux lecteurs 3D peuvent demander
@@ -324,7 +395,7 @@ async function offlineResponse(key, isHome) {
    la tablette télécharge tout en double. */
 const EN_VOL = new Map();
 
-async function assetResponse(req, allowOpaque = false) {
+async function assetResponse(e, req, allowOpaque = false) {
   let cached;
   try {
     const cache = await caches.open(ASSETS);
@@ -336,17 +407,22 @@ async function assetResponse(req, allowOpaque = false) {
     }
   } catch (error) {}
   if (cached) return reponsePourRange(req, cached);
-  // Une seule descente réseau par URL, partagée par tous les demandeurs.
+  // Une seule descente réseau par URL, partagée par tous les demandeurs. L'entrée reste jusqu'à la
+  // fin de l'écriture du cache : un demandeur arrivé entre-temps ne relance pas le téléchargement.
   const cle = req.url;
   let vol = EN_VOL.get(cle);
   if (!vol) {
-    vol = (async () => {
-      try { return await remember(req, await fetch(req), ASSETS, allowOpaque); }
-      catch (error) { return Response.error(); }
-    })().finally(() => EN_VOL.delete(cle));
-    EN_VOL.set(cle, vol);
+    const reseau = fetch(req);
+    const ecriture = reseau.then((r) => garder(req, r, ASSETS, allowOpaque), () => {});
+    const ce = reseau.catch(() => Response.error());
+    vol = ce;
+    EN_VOL.set(cle, ce);
+    ecriture.then(() => { if (EN_VOL.get(cle) === ce) EN_VOL.delete(cle); });
+    tenirEnVie(e, ecriture);
   }
-  const reponse = await vol;
+  // Réseau muet : un contenu absent du cache n'attend pas plus de DELAI_CONTENU (la page continue sans lui).
+  const reponse = reseauMuet() ? await borner(vol, DELAI_CONTENU) : await vol;
+  if (reponse === DELAI) return Response.error();
   // Une réponse ne se lit qu'une fois : chaque demandeur reçoit sa copie.
   return (reponse && typeof reponse.clone === 'function') ? reponse.clone() : reponse;
 }
@@ -362,7 +438,9 @@ self.addEventListener('fetch', (e) => {
 
   // La COQUILLE DE CODE (page, JS, CSS, manifeste) doit toujours rester synchronisée :
   // réseau d'abord. Sinon un ancien app.js en cache casse la nouvelle page (écran blanc).
+  // Exceptions (voir plus haut) : ?v=<cette version>, réseau muet.
   const isShell = req.mode === 'navigate' || /\.(?:js|css|webmanifest)$/.test(url.pathname);
+  const versionne = req.mode !== 'navigate' && url.searchParams.get('v') === VERSION;
   if (isShell) {
     // Seul l'accueil utilise index.html. Les sous-pages gardent leur propre URL.
     const estAccueil = req.mode === 'navigate' &&
@@ -385,13 +463,16 @@ self.addEventListener('fetch', (e) => {
       url.hash = '';
       key = url.href;
     }
-    e.respondWith(
-      fetch(req).then((r) => remember(key, r)).catch(() => offlineResponse(key, estAccueil))
-    );
+    if (versionne || reseauMuet()) {
+      // La copie de cette version, tout de suite ; le réseau seulement si elle manque.
+      e.respondWith(copieLocale(key, estAccueil).then((copie) => copie || reseauPuisCopie(e, req, key, estAccueil)));
+      return;
+    }
+    e.respondWith(reseauPuisCopie(e, req, key, estAccueil));
     return;
   }
 
   // Contenu (images du manuel, PDF, vidéos, modèles 3D) : cache d'abord
   // (lourd et immuable), sinon réseau + mise en cache dans le cache stable
-  e.respondWith(assetResponse(req));
+  e.respondWith(assetResponse(e, req));
 });

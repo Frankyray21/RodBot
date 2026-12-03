@@ -120,11 +120,23 @@ async function demarrer() {
   lancerScenario(SCENARIOS[0]);
   horsLigne();
   let prec = performance.now();
-  const image = () => { const now = performance.now(); const dt = Math.min(0.05, (now - prec) / 1000); prec = now; boucle(dt, els); };
-  renderer.setAnimationLoop(image);
+  // Affichage lent : plusieurs pas de logique par image, pour que le temps simulé suive le temps réel
+  // (vitesses, course des mâchoires, délai de réaction du scénario 6) tant que l'affichage tient 4 images
+  // par seconde. Pas de 0,05 s au plus ; rattrapage borné à 0,25 s par image pour ne pas s'emballer.
+  const PAS = 0.05, RATTRAPAGE = 0.25;
+  const image = () => {
+    const now = performance.now();
+    let reste = Math.min(RATTRAPAGE, Math.max(0, (now - prec) / 1000)); prec = now;
+    while (reste > PAS + 1e-9) { logique(PAS); reste -= PAS; }
+    boucle(reste, els);
+  };
+  relancer = () => { renderer.setAnimationLoop(arrets.size ? null : image); prec = performance.now(); };
+  relancer();
   // essais automatiques : arrêter l'affichage pour avancer la logique seule
-  window.SIM.pause = oui => { renderer.setAnimationLoop(oui ? null : image); if (!oui) prec = performance.now(); };
+  window.SIM.pause = oui => { if (oui) arrets.add('essai'); else arrets.delete('essai'); relancer(); };
   window.SIM.image = () => boucle(0, els);
+  if (!travailleur) ui.toast(avis('personnage'));   // scénario 6 : voir lancerScenario()
+  if (garde) garde.demarre = true;
 }
 
 // Hors ligne (sous terre) : le service worker de l'app précache le code du simulateur.
@@ -150,6 +162,46 @@ function horsLigne() {
   precache();
   window.addEventListener('online', precache);
 }
+
+// ---------- pannes et interruptions ----------
+// Textes de ce bloc, en FR et en EN (js/i18n.js appartient au module des textes).
+const AVIS = {
+  contexte: ['⚠️ Affichage interrompu par l’appareil. Reprise automatique…', '⚠️ Display interrupted by the device. Resuming…'],
+  personnage: ['⚠️ Le personnage n’a pas pu être chargé. Le scénario 6 ne sera pas noté.', '⚠️ The worker could not be loaded. Scenario 6 will not be scored.'],
+  demarrage: ['🛑 Le simulateur n’a pas pu démarrer.', '🛑 The simulator could not start.'],
+  reessayer: ['Réessayer', 'Try again'],
+};
+const avis = k => AVIS[k][lang() === 'en' ? 1 : 0];
+// Garde du démarrage (script classique de index.html) : messages de panne, « Réessayer », retour.
+const garde = window.simGarde || null;
+// La boucle tourne s'il n'y a aucune raison de l'arrêter : essai automatique, page cachée, contexte WebGL perdu.
+// relancer() est posée par demarrer() quand la boucle existe.
+const arrets = new Set();
+let relancer = () => {};
+// Le son suit l'image : sans la boucle, les sons gardent leur dernière consigne (moteur, klaxon).
+const sonSelonImage = () => sons.pause(arrets.has('cachee') || arrets.has('contexte'));   // sons.js : contexte audio endormi, puis repris
+// Contexte WebGL perdu (mémoire graphique pleine, pilote relancé) : la logique s'arrête avec l'image, on le dit.
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();   // sans cela, le navigateur ne rend jamais le contexte
+  arrets.add('contexte'); relancer(); sonSelonImage();
+  if (garde) garde.avis(avis('contexte'), lang() === 'en'); else ui.toast(avis('contexte'));
+});
+// Contexte rendu : three.js renvoie géométries et textures. L'éclairage d'ambiance est une image calculée
+// sur le processeur graphique : elle est perdue, on la refait (sinon la scène reste sombre).
+canvas.addEventListener('webglcontextrestored', () => {
+  const p = new THREE.PMREMGenerator(renderer);
+  scene.environment = p.fromScene(new RoomEnvironment(), 0.04).texture;   // l'ancienne appartenait au contexte perdu
+  p.dispose();
+  renderer.shadowMap.needsUpdate = true;
+  if (garde) garde.fin();
+  arrets.delete('contexte'); relancer(); sonSelonImage();
+});
+// Page cachée (autre application, écran éteint) : boucle et son arrêtés. Au retour, l'horloge repart
+// de zéro (relancer) : pas de saut de la machine.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) arrets.add('cachee'); else arrets.delete('cachee');
+  relancer(); sonSelonImage();
+});
 
 // ---------- personne près de la machine (manuel 11.6 et 11.6.4.4) ----------
 // Exposée : dans la zone du mât (3,4 m du pivot) ou à moins de 1,5 m du châssis.
@@ -506,4 +558,13 @@ function lancerScenario(sc) {
 }
 
 window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue };
-demarrer().catch(e => { console.error(e); $('chargement').innerHTML = '<div class="ch-boite">Erreur : ' + e.message + '</div>'; });
+demarrer().catch(e => {
+  console.error(e);
+  const detail = (e && e.message) || String(e);
+  if (garde) { garde.echec('demarrage', detail); return; }
+  // sans la garde de index.html : message bilingue et bouton pour réessayer
+  const boite = document.createElement('div'), p = document.createElement('p'), b = document.createElement('button');
+  boite.className = 'ch-boite'; p.textContent = avis('demarrage') + ' ' + detail;
+  b.className = 'btn'; b.textContent = avis('reessayer'); b.onclick = () => location.reload();
+  boite.append(p, b); $('chargement').replaceChildren(boite); $('chargement').hidden = false;
+});
