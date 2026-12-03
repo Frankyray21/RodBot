@@ -91,14 +91,13 @@ export class VueTrajectoire {
   }
 
   // ---------- pose du mât selon les codeurs ----------
-  // Un codeur en défaut (scénario 9) : son articulation reste à la dernière lecture (sys.jGele).
+  // Le mât est dessiné là où les codeurs le lisent (sys.jLu) : un point zéro décalé (8.1) le montre ailleurs que le vrai
+  // mât, un codeur en défaut (scénario 9) garde son articulation à la dernière lecture (sys.jGele).
+  // Rend les points du mât et l'orientation de la pince.
   lirePose() {
-    const rb = this.rb, sys = this.sys, k = sys.codeurDefaut, pts = () => [rb.n.turret, rb.n.epaule, rb.n.poignet, rb.n.rot, rb.n.incl, rb.centrePince].map(o => o.getWorldPosition(new THREE.Vector3()));
-    if (!k) return pts();
-    const sauve = rb.j; rb.j = { ...sauve, [k]: sys.jGele }; rb.appliquer();
-    const p = pts();
-    rb.j = sauve; rb.appliquer();
-    return p;
+    const rb = this.rb, sys = this.sys;
+    const lire = () => ({ p: [rb.n.turret, rb.n.epaule, rb.n.poignet, rb.n.rot, rb.n.incl, rb.centrePince].map(o => o.getWorldPosition(new THREE.Vector3())), q: rb.n.incl.getWorldQuaternion(new THREE.Quaternion()) });
+    return sys.avecPoseLue ? sys.avecPoseLue(lire) : lire();
   }
   // Repères des points enregistrés : la pince à chaque point (calculés quand les points ou la machine changent)
   lirePoints() {
@@ -157,9 +156,9 @@ export class VueTrajectoire {
     const b = this.boiteCorps, ctr = b.getCenter(new THREE.Vector3()), dim = b.getSize(new THREE.Vector3());
     this.corps.matrix.copy(rb.caisse.matrixWorld).multiply(new THREE.Matrix4().compose(ctr, new THREE.Quaternion(), dim));
     // mât selon les codeurs
-    const p = this.pose = this.lirePose(), L = [0.4, 0.2, 0.14, 0.12, 0.1];
+    const lu = this.lirePose(), p = this.pose = lu.p, L = [0.4, 0.2, 0.14, 0.12, 0.1];
     for (let i = 0; i < 5; i++) placer(this.pieces[i], p[i], p[i + 1], L[i]);
-    this.machoire.position.copy(p[5]); this.machoire.quaternion.copy(rb.n.incl.getWorldQuaternion(new THREE.Quaternion())); this.machoire.scale.set(0.12, 0.1, 0.5);
+    this.machoire.position.copy(p[5]); this.machoire.quaternion.copy(lu.q); this.machoire.scale.set(0.12, 0.1, 0.5);
     // limites : montrées dès qu'elles sont enregistrées
     this.limSup.visible = !!P.LIMSUP; this.limInf.visible = !!P.LIMINF;
     const T = rb.axePivot(new THREE.Vector3());

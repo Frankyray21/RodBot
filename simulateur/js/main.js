@@ -5,7 +5,7 @@ import { t, lang, setLang, appliquer } from './i18n.js';
 import { construireGalerie, construireForeuse, FOREUSE } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
-import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE } from './controle.js';
+import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE, CODEUR, BUTEES_USINE, BUTEE_MIN, BUTEE_MAX } from './controle.js';
 import { creerSons } from './sons.js';
 import { SCENARIOS, Evaluation, GRAVITE, NOTES } from './scenarios.js';
 import * as progres from './progres.js';
@@ -330,7 +330,7 @@ function logique(dt) {
   if ((ui.tAff = (ui.tAff || 0) + dt) > 0.12) {
     ui.tAff = 0;
     $('ecran').innerHTML = sys.ecran();
-    if (!$('panneau').hidden) { $('hmi').innerHTML = sys.hmi(); majBoutonsIHM(); majAlarmes(); majDiag(); majTraj(); }
+    if (!$('panneau').hidden) { $('hmi').innerHTML = sys.hmi(); majBoutonsIHM(); majAlarmes(); majDiag(); majEtal(); majConnexion(); majTraj(); }
     $('pn-commut').classList.toggle('distance', sys.distance);
     $('pn-arret').classList.toggle('enfonce', sys.auPanneau);
     $('pn-arret-chassis').classList.toggle('enfonce', sys.auChassis);
@@ -456,6 +456,7 @@ function initUI() {
     if (evalu.sc) ui.mission(evalu.sc, evalu, true);
     remplirMenu(); remplirAide(); ui.majLeviers();
     if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes(); else if (ihm.page === 'diag') remplirDiag(); else if (ihm.page === 'traj') remplirTraj();
+    else if (ihm.page === 'etal') remplirEtal(); else if (ihm.page === 'connexion') { const n = $('cx-nom'); if (n) cx.nom = n.value; remplirConnexion(); }
     majBoutonsIHM();
     if (!$('resultat').hidden && ui.dernierResultat) ui.resultat(...ui.dernierResultat);
   };
@@ -472,6 +473,8 @@ function initUI() {
   $('hmi-reglages').onclick = () => pageIHM(ihm.page === 'reglages' ? null : 'reglages');
   $('hmi-alarmes').onclick = () => pageIHM(ihm.page === 'alarmes' ? null : 'alarmes');
   $('hmi-diag').onclick = () => pageIHM(ihm.page === 'diag' ? null : 'diag');   // écrans de diagnostic (7.1.6, section 9)
+  $('hmi-etal').onclick = () => pageIHM(ihm.page === 'etal' ? null : 'etal');   // étalonnage (8.1, 8.2) : connexion requise
+  $('hmi-connexion').onclick = () => pageIHM(ihm.page === 'connexion' ? null : 'connexion');   // connexion (7.1.5)
   $('hmi-traj').onclick = () => pageIHM(ihm.page === 'traj' ? null : 'traj');   // vue TRAJECTOIRE (7.1.8)
   // pavé numérique ouvert : les chiffres tapés au clavier vont au pavé, pas à la télécommande (1 à 5 = modes)
   $('hmi-param').addEventListener('keydown', e => {
@@ -533,7 +536,7 @@ function initUI() {
       }
       const tele = $('tele'); if (tele.classList.contains('ouvert')) { tele.classList.remove('ouvert'); $('b-tiroir').setAttribute('aria-expanded', 'false'); }
     }
-    if (e.key === '?') { remplirAide(); ui.fenetre('aide', true); }
+    if (e.key === '?' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { remplirAide(); ui.fenetre('aide', true); }
   });
   // clic droit sur la vue 3D : pas de menu du navigateur
   $('c3d').addEventListener('contextmenu', e => e.preventDefault());
@@ -722,29 +725,38 @@ function lireValves() {
   return v;
 }
 const garderValves = () => { try { localStorage.setItem(CLE_VALVES, JSON.stringify(sys.valves)); } catch (e) {} };
-// Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4), 'diag' (7.1.6, section 9), 'alarmes' (7.1.7) ou 'traj' (7.1.8).
+// Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4), 'diag' (7.1.6, section 9), 'alarmes' (7.1.7),
+// 'etal' (étalonnage, 8.1 et 8.2), 'connexion' (7.1.5) ou 'traj' (7.1.8). Les boutons suivent la barre latérale du manuel (p. 25).
 // Comme sur l'IHM réelle (7.1), on touche l'icône d'une page pour l'ouvrir, et la même icône pour revenir à l'écran d'accueil.
 const ihm = { page: null };
-const BOUTONS_IHM = [['hmi-reglages', 'reglages'], ['hmi-diag', 'diag'], ['hmi-alarmes', 'alarmes'], ['hmi-traj', 'traj']];
+const BOUTONS_IHM = [['hmi-reglages', 'reglages'], ['hmi-diag', 'diag'], ['hmi-alarmes', 'alarmes'], ['hmi-etal', 'etal'], ['hmi-connexion', 'connexion'], ['hmi-traj', 'traj']];
 function pageIHM(nom) {
   reglage.pave = null; alarme.sel = null; alarme.histo = false;
+  // l'étalonnage demande la connexion (7.1.5) : la page de connexion s'ouvre d'abord, puis l'étalonnage
+  cx.pour = null; cx.erreur = false;
+  if (nom === 'etal' && !sys.connecte) { cx.pour = 'etal'; nom = 'connexion'; }
+  // quitter l'écran d'étalonnage annule la neutralisation des limites de pivotement (8.2)
+  if (nom !== 'etal' && sys.neutralise) { sys.neutraliser(false); ui.toast(t('t_neutre_fin')); }
   ihm.page = nom;
   if (nom === 'reglages') { reglage.page = 0; remplirReglages(); }
   if (nom === 'diag') { diag.page = 0; remplirDiag(); }
   if (nom === 'alarmes') { alarme.page = 0; remplirAlarmes(); }
+  if (nom === 'etal') remplirEtal();
+  if (nom === 'connexion') { cx.nom = ''; remplirConnexion(); }
   if (nom === 'traj') remplirTraj();
   $('hmi-param').hidden = !nom; $('hmi').hidden = !!nom;
   $('hmi-param').closest('.pn-corps').classList.toggle('reglages', !!nom);   // page ouverte : l'IHM prend toute la largeur
   for (const [id, p] of BOUTONS_IHM) $(id).setAttribute('aria-expanded', String(nom === p));
   majBoutonsIHM();
 }
-// Textes des quatre boutons : la page ouverte offre le retour à l'écran d'accueil.
-// Celui des alarmes compte les défauts au tableau et devient rouge s'il y en a.
+// Textes des boutons : la page ouverte offre le retour à l'écran d'accueil.
+// Celui des alarmes compte les défauts au tableau et devient rouge s'il y en a. Celui de l'étalonnage porte un cadenas
+// tant que personne n'est connecté (image p. 25) ; celui de la connexion, une coche quand on l'est.
 function majBoutonsIHM() {
-  const n = sys ? sys.defauts.length : 0;
+  const n = sys ? sys.defauts.length : 0, connecte = !!sys && sys.connecte;
   for (const [id, p] of BOUTONS_IHM) {
     const b = $(id), k = ihm.page === p ? 'reglages_retour' : p;
-    const txt = t(k) + (p === 'alarmes' && k === p && n ? ` (${n})` : '');
+    const txt = t(k) + (p === 'alarmes' && k === p && n ? ` (${n})` : '') + (p === 'etal' && k === p && !connecte ? ' 🔒' : '') + (p === 'connexion' && k === p && connecte ? ' ✓' : '');
     b.dataset.t = k;
     if (b.textContent !== txt) b.textContent = txt;
   }
@@ -761,19 +773,7 @@ function remplirReglages(focus) {
     <ul class="hp-liste">${choix.map(i => `<li${i === n ? ' class="actif"' : ''}>${i} : ${t('courbe_' + i)}</li>`).join('')}</ul>
     <p class="hp-note">ℹ️ ${t('courbe_note')}</p>`;
   } else if (reglage.pave) {
-    // pavé numérique de l'IHM, mêmes touches que l'image du manuel (p. 35) :
-    // la valeur actuelle est choisie, le premier chiffre la remplace ; Entrée enregistre, Annuler revient à la liste.
-    const { k, saisie, erreur } = reglage.pave;
-    const touche = (v, txt, cls = '', aria = '') => `<button class="hp-t${cls}" data-touche="${v}"${aria ? ` aria-label="${aria}"` : ''}>${txt}</button>`;
-    corps = `<div class="hp-pave" role="group" aria-labelledby="hp-pt">
-      <b id="hp-pt">${t(NOM_VALVE[k])}</b>
-      <div class="hp-saisie${reglage.pave.neuf ? ' neuf' : ''}" aria-live="polite">${saisie ? decimale(saisie) : '&nbsp;'}${pc}</div>
-      <small class="hp-bornes">Min ${VALVE_MIN} · Max ${VALVE_MAX}</small>
-      ${erreur ? `<p class="hp-erreur" role="alert">⚠️ ${t('valve_hors')}</p>` : ''}
-      <div class="hp-touches">${['7', '8', '9'].map(d => touche(d, d)).join('')}${touche('retour', '⌫', ' f', t('pave_effacer'))}
-        ${['4', '5', '6'].map(d => touche(d, d)).join('')}${touche('annuler', t('pave_annuler'), ' f')}
-        ${['1', '2', '3'].map(d => touche(d, d)).join('')}${touche('entree', t('pave_entree'), ' f entree')}
-        ${touche('0', '0')}${touche('signe', '+/-', '', t('pave_signe'))}${touche('point', decimale('.'), '', t('pave_point'))}</div></div>`;
+    corps = htmlPave(t(NOM_VALVE[reglage.pave.k]), pc, VALVE_MIN, VALVE_MAX);
   } else {
     corps = `<div class="hp-valves">${VALVES.map(k => `<div class="hp-v"><span>${t(NOM_VALVE[k])}</span><button class="hp-val${sys.valves[k] < VALVE_MAX ? ' limite' : ''}" data-valve="${k}" aria-label="${t(NOM_VALVE[k])} : ${decimale(sys.valves[k])}${pc}. ${t('valve_modifier')}">${decimale(sys.valves[k])}${pc}</button></div>`).join('')}</div>
     <p class="hp-note">ℹ️ ${t('valve_note')}</p>
@@ -788,7 +788,7 @@ function remplirReglages(focus) {
     refaire(`[data-courbe="${sys.courbe}"]`);
   });
   document.querySelectorAll('[data-valve]').forEach(b => b.onclick = () => {
-    reglage.pave = { k: b.dataset.valve, saisie: String(sys.valves[b.dataset.valve]), neuf: true, erreur: false };
+    reglage.pave = { type: 'valve', k: b.dataset.valve, saisie: String(sys.valves[b.dataset.valve]), neuf: true, erreur: false };
     refaire('[data-touche="entree"]');
   });
   const d = $('hp-defaut');
@@ -803,22 +803,45 @@ function valeurValve(s) {
   const n = Number(s);
   return s !== '' && s !== '-' && Number.isFinite(n) && n >= VALVE_MIN && n <= VALVE_MAX ? Math.round(n * 10) / 10 : null;
 }
+// Pavé numérique de l'IHM, mêmes touches que l'image du manuel (p. 35) : la valeur actuelle est choisie, le premier
+// chiffre la remplace ; Entrée enregistre, Annuler revient à l'écran. Il sert aux limites de valve (8.5) et aux limites
+// de pivotement (8.2). reglage.pave : { type: 'valve' | 'butee', k, saisie, neuf, erreur (clé du message) }.
+function htmlPave(titre, unite, min, max) {
+  const { saisie, erreur, neuf } = reglage.pave;
+  const touche = (v, txt, cls = '', aria = '') => `<button class="hp-t${cls}" data-touche="${v}"${aria ? ` aria-label="${aria}"` : ''}>${txt}</button>`;
+  return `<div class="hp-pave" role="group" aria-labelledby="hp-pt">
+    <b id="hp-pt">${titre}</b>
+    <div class="hp-saisie${neuf ? ' neuf' : ''}" aria-live="polite">${saisie ? decimale(saisie) : '&nbsp;'}${unite}</div>
+    <small class="hp-bornes">Min ${min} · Max ${max}</small>
+    ${erreur ? `<p class="hp-erreur" role="alert">⚠️ ${t(erreur)}</p>` : ''}
+    <div class="hp-touches">${['7', '8', '9'].map(d => touche(d, d)).join('')}${touche('retour', '⌫', ' f', t('pave_effacer'))}
+      ${['4', '5', '6'].map(d => touche(d, d)).join('')}${touche('annuler', t('pave_annuler'), ' f')}
+      ${['1', '2', '3'].map(d => touche(d, d)).join('')}${touche('entree', t('pave_entree'), ' f entree')}
+      ${touche('0', '0')}${touche('signe', '+/-', '', t('pave_signe'))}${touche('point', decimale('.'), '', t('pave_point'))}</div></div>`;
+}
 // Une touche du pavé numérique, touchée à l'écran ou tapée au clavier.
 function touchePave(v) {
   const pv = reglage.pave; if (!pv) return;
+  const butee = pv.type === 'butee', refaire = butee ? remplirEtal : remplirReglages, retour = butee ? `[data-butee="${pv.k}"]` : `[data-valve="${pv.k}"]`;
   const base = pv.neuf ? '' : pv.saisie;
   if (/^\d$/.test(v)) pv.saisie = (base + v).slice(0, 6);
   else if (v === 'point') pv.saisie = base.includes('.') ? base : (/\d$/.test(base) ? base : base + '0') + '.';
   else if (v === 'signe') pv.saisie = pv.saisie.startsWith('-') ? pv.saisie.slice(1) : '-' + pv.saisie;
   else if (v === 'retour') pv.saisie = base.slice(0, -1);
-  else if (v === 'annuler') { reglage.pave = null; remplirReglages(`[data-valve="${pv.k}"]`); return; }
+  else if (v === 'annuler') { reglage.pave = null; refaire(retour); return; }
   else if (v === 'entree') {
+    if (butee) {
+      // limite de pivotement (8.2) : de 0 à 330°, le minimum sous le maximum
+      const e = sys.reglerButee(pv.k, pv.saisie === '' || pv.saisie === '-' ? NaN : Number(pv.saisie));
+      if (!e) { reglage.pave = null; refaire(retour); return; }
+      pv.erreur = e; refaire('[data-touche="entree"]'); return;
+    }
     const n = valeurValve(pv.saisie);
-    if (n !== null) { sys.valves[pv.k] = n; garderValves(); reglage.pave = null; remplirReglages(`[data-valve="${pv.k}"]`); return; }
-    pv.erreur = true; remplirReglages('[data-touche="entree"]'); return;
+    if (n !== null) { sys.valves[pv.k] = n; garderValves(); reglage.pave = null; refaire(retour); return; }
+    pv.erreur = 'valve_hors'; refaire('[data-touche="entree"]'); return;
   } else return;
   pv.neuf = false; pv.erreur = false;
-  remplirReglages(`[data-touche="${v}"]`);
+  refaire(`[data-touche="${v}"]`);
 }
 // Écran ALARMES de l'IHM (7.1.7) : trois pages, flèches en haut à droite.
 //  1. Défauts système : Message, État, Heure. On touche la ligne, puis « Effacer le défaut ». « Historique des défauts »
@@ -943,6 +966,102 @@ function majDiag(force) {
   const h = corpsDiag(), c = $('dg-corps');
   if (c && h !== diag.html) { diag.html = h; c.innerHTML = h; }
 }
+// Connexion de l'IHM (7.1.5) : nom d'utilisateur et mot de passe de l'administrateur (annexe A du manuel), tapés au
+// clavier de l'appareil (le clavier virtuel de l'IHM). Elle ouvre l'écran d'étalonnage jusqu'à la déconnexion ou la fin
+// du scénario. cx.pour : page à ouvrir après la connexion ; cx.etat : connecté au dernier affichage.
+const cx = { pour: null, erreur: false, nom: '', etat: false };
+function remplirConnexion(focus) {
+  cx.etat = sys.connecte;
+  let corps;
+  if (sys.connecte) {
+    corps = `<p class="cx-ok" role="status">🔓 ${t('cx_connecte')}</p>
+      <div class="cx-boutons"><button class="btn petit" id="cx-etal">${t('etal')}</button><button class="btn petit" id="cx-sortir">${t('cx_sortir')}</button></div>`;
+  } else {
+    corps = `${cx.pour === 'etal' ? `<p class="cx-requis">🔒 ${t('cx_requis')}</p>` : ''}
+      <form class="cx-form" id="cx-form" autocomplete="off" novalidate>
+        <label for="cx-nom">${t('cx_nom')}</label><input id="cx-nom" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24">
+        <label for="cx-mdp">${t('cx_mdp')}</label><input id="cx-mdp" type="password" autocomplete="new-password" maxlength="24">
+        ${cx.erreur ? `<p class="hp-erreur" role="alert">⚠️ ${t('cx_erreur')}</p>` : ''}
+        <div class="cx-boutons"><button class="btn petit cx-valider" type="submit">${t('cx_ok')}</button><button class="btn petit" type="button" id="cx-annuler">${t('cx_annuler')}</button></div>
+      </form>`;
+  }
+  $('hmi-param').innerHTML = `<div class="hp-tete"><b class="hp-titre" id="hp-t">${t('cx_titre')}</b></div>${corps}<p class="hp-note">ℹ️ ${t('cx_note')}</p>`;
+  const f = $('cx-form');
+  if (f) {
+    $('cx-nom').value = cx.nom;
+    f.onsubmit = e => {
+      e.preventDefault();
+      cx.nom = $('cx-nom').value;
+      if (sys.connexion(cx.nom, $('cx-mdp').value)) {
+        cx.erreur = false; ui.toast(t('t_cx_ok')); majBoutonsIHM();
+        if (cx.pour === 'etal') pageIHM('etal'); else remplirConnexion('#cx-etal');
+        return;
+      }
+      cx.erreur = true; remplirConnexion('#cx-mdp');
+    };
+    $('cx-annuler').onclick = () => pageIHM(null);
+  }
+  const et = $('cx-etal'); if (et) et.onclick = () => pageIHM('etal');
+  const so = $('cx-sortir');
+  if (so) so.onclick = () => { sys.deconnexion(); cx.nom = ''; ui.toast(t('t_cx_sortie')); majBoutonsIHM(); remplirConnexion('#cx-nom'); };
+  if (focus) { const e = document.querySelector('#hmi-param ' + focus); if (e) e.focus(); }
+}
+// Fin du scénario (ou déconnexion) pendant que la page est ouverte : elle suit
+function majConnexion() { if (ihm.page === 'connexion' && cx.etat !== sys.connecte) remplirConnexion(); }
+// Écran d'étalonnage de l'IHM (8.1, 8.2), après la connexion (7.1.5). Comme l'image du manuel (p. 30) :
+//  - la lecture de chaque codeur et son bouton ZÉRO (pas pour le télescope) : la lecture passe à 0 là où est l'articulation ;
+//  - les limites de pivotement, à toucher pour les changer au pavé numérique ;
+//  - NEUTRALISER LES LIMITES D'ARTICULATION (jusqu'à ce qu'on quitte l'écran) et RÉTABLIR LES LIMITES PAR DÉFAUT.
+// Les lectures suivent la machine : seules leurs valeurs sont refaites (les boutons gardent le focus).
+const ETAL = ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl'];
+const etal = { sig: '' };
+const sigEtal = () => [lang(), sys.butees.join(), sys.neutralise, sys.connecte, sys.codeurDefaut].join('|');
+// lecture d'un codeur : « … » pendant le démarrage de l'IHM, « ? » pour un codeur en défaut
+function lectureEtal(k) {
+  if (!sys.hmiPret) return '…';
+  if (k === sys.codeurDefaut) return '?';
+  return sys.lecture(k) + (CODEUR[k].mm ? ' mm' : '°');
+}
+function remplirEtal(focus) {
+  etal.sig = sigEtal();
+  let corps;
+  if (reglage.pave) corps = htmlPave(t(reglage.pave.k === 'min' ? 'et_min' : 'et_max'), '°', BUTEE_MIN, BUTEE_MAX);
+  else {
+    const usine = sys.butees.join() === BUTEES_USINE.join();
+    const lim = (q, v) => `<div class="et-l"><span class="et-n">${t('et_' + q)}</span><button class="hp-val${usine ? '' : ' limite'}" data-butee="${q}" aria-label="${t('et_' + q)} : ${v}°. ${t('valve_modifier')}">${v}°</button></div>`;
+    corps = `<div class="dg-bandeau" id="et-mode">${sys.etatHMI().mode}</div>
+      <div class="et-codeurs" role="group" aria-labelledby="hp-t">${ETAL.map(k => `<div class="et-l"><span class="et-n">${t('et_' + k)}</span><b class="et-v" data-lec="${k}">${lectureEtal(k)}</b>${CODEUR[k].mm ? '<span aria-hidden="true"></span>' : `<button class="btn petit et-zero" data-zero="${k}" aria-label="${t('et_zero_aria').replace('{j}', t('et_' + k))}">${t('et_zero')}</button>`}</div>`).join('')}</div>
+      <b class="et-sous" id="et-lim">${t('et_limites')}</b>
+      <div class="et-limites" role="group" aria-labelledby="et-lim">${lim('min', sys.butees[0])}${lim('max', sys.butees[1])}</div>
+      <div class="et-boutons"><button class="btn petit et-neutre${sys.neutralise ? ' actif' : ''}" id="et-neutre" aria-pressed="${sys.neutralise}">${t('et_neutre')}</button><button class="btn petit" id="et-defaut">${t('et_defaut')}</button></div>
+      <p class="hp-note">ℹ️ ${t('etal_note')}</p>`;
+  }
+  $('hmi-param').innerHTML = `<div class="hp-tete"><b class="hp-titre" id="hp-t">${t('etal_titre')}</b></div>${corps}`;
+  document.querySelectorAll('[data-zero]').forEach(b => b.onclick = () => { if (sys.zeroCodeur(b.dataset.zero)) majEtal(); });
+  document.querySelectorAll('[data-butee]').forEach(b => b.onclick = () => {
+    reglage.pave = { type: 'butee', k: b.dataset.butee, saisie: String(sys.butees[b.dataset.butee === 'min' ? 0 : 1]), neuf: true, erreur: false };
+    remplirEtal('[data-touche="entree"]');
+  });
+  const ne = $('et-neutre');
+  if (ne) ne.onclick = () => { sys.neutraliser(!sys.neutralise); ui.toast(t(sys.neutralise ? 't_neutre_on' : 't_neutre_off')); remplirEtal('#et-neutre'); };
+  const de = $('et-defaut');
+  if (de) de.onclick = () => { sys.buteesUsine(); ui.toast(t('t_butees_usine')); remplirEtal('#et-defaut'); };
+  document.querySelectorAll('#hmi-param [data-touche]').forEach(b => b.onclick = () => touchePave(b.dataset.touche));
+  if (focus) { const f = document.querySelector('#hmi-param ' + focus); if (f) f.focus(); }
+}
+function majEtal() {
+  if (ihm.page !== 'etal') return;
+  // fin du scénario : personne n'est plus connecté, l'écran se referme sur la connexion
+  if (!sys.connecte) { pageIHM('etal'); return; }
+  if (reglage.pave) return;
+  if (sigEtal() !== etal.sig) {
+    const a = document.activeElement, dans = a && $('hmi-param').contains(a);
+    remplirEtal(!dans ? null : a.id ? '#' + a.id : a.dataset.zero ? `[data-zero="${a.dataset.zero}"]` : a.dataset.butee ? `[data-butee="${a.dataset.butee}"]` : null);
+    return;
+  }
+  for (const el of document.querySelectorAll('#hmi-param [data-lec]')) { const v = lectureEtal(el.dataset.lec); if (el.textContent !== v) el.textContent = v; }
+  const m = $('et-mode'); if (m) { const v = sys.etatHMI().mode; if (m.textContent !== v) m.textContent = v; }
+}
 // Vue TRAJECTOIRE de l'IHM (7.1.8) : le mât et les obstacles que voit le logiciel de trajectoire, en quatre vues.
 // On touche une vue pour l'agrandir, puis encore pour revenir aux quatre vues. Les boutons Caméra font de même (clavier).
 const NOMS_POINTS = () => Object.fromEntries(LISTE_POINTS.map(n => [n, t('p_' + n)]));
@@ -1011,6 +1130,7 @@ function remplirAide() {
   <p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
   <p>📊 HMI, Diagnostics: encoders, valves and machine inputs (manual 9). In ARM mode, valves 108 to 112 are red: this is normal.</p>
   <p>🦾 HMI, PATH View: the arm and the obstacles that the path planner sees (manual 7.1.8). Touch a view to enlarge it.</p>
+  <p>🎯 HMI, Calibration (manual 8.1 and 8.2): encoder zero points and slew limits. Log in first with 🔑 Login. The user name and password are in the manual, section 7.1.5.</p>
   <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
   <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
   <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
@@ -1060,6 +1180,7 @@ function remplirAide() {
   <p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
   <p>📊 IHM, Diagnostics : codeurs, valves et entrées de la machine (manuel 9). En mode MÂT, les valves 108 à 112 sont rouges : c’est normal.</p>
   <p>🦾 IHM, Vue TRAJECTOIRE : le mât et les obstacles que voit la trajectoire (manuel 7.1.8). Touchez une vue pour l’agrandir.</p>
+  <p>🎯 IHM, Étalonnage (manuel 8.1 et 8.2) : point zéro des codeurs et limites de pivotement. Connectez-vous d’abord avec 🔑 Connexion. Le nom d’utilisateur et le mot de passe sont dans le manuel, section 7.1.5.</p>
   <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
   <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
   <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>

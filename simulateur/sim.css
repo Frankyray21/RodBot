@@ -261,6 +261,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .vt-cams .btn[aria-pressed="true"] { border-color: var(--jaune); color: var(--jaune); }
 .vt-c { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
 .vt-c.violet { background: #9446e0; } .vt-c.rouge { background: #d42a1e; } .vt-c.vert { background: #2fcf52; }
+/* connexion (7.1.5) : nom d'utilisateur et mot de passe, au clavier de l'appareil */
+.cx-form { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 10px; }
+.cx-form label { color: #fff; font-weight: 600; font-size: 13.5px; }
+.cx-form input { min-width: 0; min-height: 42px; padding: 4px 10px; border-radius: 6px; border: 1px solid #9fb6cc; background: #fff; color: #0a1a26; font-size: 16px; }   /* 16 px : pas de zoom sur iPhone */
+.cx-form input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.cx-form .hp-erreur, .cx-form .cx-boutons { grid-column: 1 / -1; }
+.cx-boutons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.cx-boutons .btn { flex: 1 1 110px; }
+.cx-valider { border-color: var(--bleu); background: #123a5c; color: #fff; }
+.cx-ok { margin: 0 0 8px; color: #8ff0a4; font-weight: 700; }
+.cx-requis { margin: 0 0 8px; color: var(--jaune); font-weight: 600; font-size: 13.5px; }
+/* étalonnage (8.1, 8.2) : lectures des codeurs et boutons ZÉRO, puis limites de pivotement (image de la p. 30) */
+.et-codeurs, .et-limites { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 16px; }
+.et-l { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; align-items: center; gap: 8px; min-height: 46px; border-bottom: 1px solid #ffffff14; }
+.et-limites .et-l { grid-template-columns: minmax(0, 1fr) auto; }
+.et-n { min-width: 0; color: #fff; font-weight: 600; font-size: 13.5px; overflow-wrap: break-word; }
+.et-v { text-align: right; white-space: nowrap; font-size: 15px; font-variant-numeric: tabular-nums; }
+.et-zero { min-height: 38px; padding: 0 6px; font-weight: 700; letter-spacing: .03em; }
+.et-sous { display: block; margin: 12px 0 2px; color: #cfe6ff; }
+.et-boutons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.et-boutons .btn { flex: 1 1 170px; white-space: normal; text-align: center; }
+.et-neutre[aria-pressed="true"] { background: var(--jaune); border-color: var(--jaune); color: #1b1300; font-weight: 700; }
 .pn-cmd { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; justify-items: center; }
 .selecteur { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; gap: 2px 8px; width: 100%; }
 .sel-titre { grid-column: 1 / -1; font-size: 13px; color: var(--doux); }

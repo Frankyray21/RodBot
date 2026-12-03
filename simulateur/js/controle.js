@@ -36,7 +36,17 @@ export const CODEURS = [
   { k: 'slew', zero: LIMITES.slew[1], sens: -1 }, { k: 'epaule', zero: LIMITES.epaule[1], sens: -1 }, { k: 'tele', mm: true },
   { k: 'poignet', zero: LIMITES.poignet[0], sens: 1 }, { k: 'rot', zero: LIMITES.rot[1], sens: -1 }, { k: 'incl', zero: LIMITES.incl[0], sens: 1 },
 ];
-export const lectureCodeur = (c, x) => c.mm ? Math.round(x * 1000) : ((Math.round(c.sens * (x - c.zero)) % 360) + 360) % 360;
+export const CODEUR = Object.fromEntries(CODEURS.map(c => [c.k, c]));
+// Lecture d'un codeur : degrés depuis son point zéro (zero : position vraie où il lit 0), ou mm pour le télescope.
+export const lectureCodeur = (c, x, zero = c.zero) => c.mm ? Math.round(x * 1000) : ((Math.round(c.sens * (x - zero)) % 360) + 360) % 360;
+// Étalonnage (8.1) : point zéro de chaque codeur, en position vraie. Usine : les butées de l'image du manuel (p. 31).
+// Le télescope n'a pas de bouton ZÉRO (image de la p. 30).
+export const zerosUsine = () => Object.fromEntries(CODEURS.filter(c => !c.mm).map(c => [c.k, c.zero]));
+export const ZERO_TOL = 2;   // ° : articulation à sa butée de point zéro (le manuel accepte 1° ou 359° au lieu de 0°)
+// Limites de pivotement (8.2) : butées logicielles lues au codeur J1, de 0 à 330°. Usine : 10° et 320°.
+export const BUTEES_USINE = [10, 320], BUTEE_MIN = 0, BUTEE_MAX = 330;
+// Connexion de l'administrateur (7.1.5 et annexe A du manuel) : elle ouvre l'écran d'étalonnage
+const ADMIN = { nom: 'opt', mdp: 'qwer' };
 // Valves (écran « Valve Diagnostics ») : deux blocs, celui du mât (101 à 107) et celui du mode ralenti et des
 // stabilisateurs (108 à 112, 8.3). Verrouillage (section 9) : hors de son mode, un bloc perd la communication avec
 // le contrôleur et ses valves sont en défaut. C'est normal. Une valve en défaut dans son propre mode signale un problème.
@@ -87,6 +97,9 @@ export class Systeme {
     this.batterie = 0.86; this.battAverti = false;
     this.courbe = 0;             // courbe des manettes choisie à l'IHM (8.4) : réglage de la machine, gardé d'un scénario à l'autre
     this.valves = valvesUsine(); // limite des consignes de valve (8.5), en % : réglage de la machine, lui aussi gardé
+    // Connexion et étalonnage (7.1.5, 8.1, 8.2) : opérateur connecté, point zéro des codeurs, limites de pivotement,
+    // limites neutralisées (seulement tant que l'écran d'étalonnage est affiché)
+    this.connecte = false; this.zeros = zerosUsine(); this.butees = [...BUTEES_USINE]; this.neutralise = false;
     this.defauts = [];           // tableau des défauts de l'écran ALARMES (7.1.7) : { code, etat: 'actif' | 'inactif', h }
     this.historique = [];        // « Historique des défauts » : { code, h, efface }, le plus récent d'abord
     this.cmd = {}; this.vChen = { g: 0, d: 0 };   // dernières consignes : articulations (unités de VITESSES), chenilles (-1 à 1)
@@ -114,6 +127,8 @@ export class Systeme {
     this.foreuseArretee = false; this.auPanneau = false; this.auChassis = false; this.auLeviers = false;
     this.auDefaut = null;   // un arrêt d'urgence signalé défectueux est réparé par l'entretien avant le scénario suivant
     this.codeurDefaut = null;   // de même pour un codeur en défaut
+    // chaque scénario commence sur une machine étalonnée, limites d'usine, personne connecté
+    this.connecte = false; this.zeros = zerosUsine(); this.butees = [...BUTEES_USINE]; this.neutralise = false;
     this.defauts = [];      // tableau des défauts vidé ; l'historique est gardé
     R.cle = true; R.incline = false;
     // une batterie faible est remplacée par celle du chargeur, dans le coffret de la télécommande (10.2)
@@ -130,6 +145,83 @@ export class Systeme {
   // Commandes de la télécommande traitées ? Pas tant qu'un défaut reste au tableau des ALARMES (7.1.7).
   get actif() { return this.hmiPret && this.radioOk && this.securite && this.demarrage <= 0 && !this.arret && !this.auActif && !this.defauts.length; }
   get hydrauliqueLocal() { return this.hmiPret && !this.distance && this.securite && !this.auCable && this.arret !== 'PROTECTION'; }
+
+  // ---------- codeurs, connexion et étalonnage (7.1.5, 8.1, 8.2) ----------
+  // Le contrôleur ne voit le mât que par ses codeurs. Un point zéro mal placé (codeur qui a glissé sur l'arbre, ou ZÉRO
+  // appuyé loin de la butée) décale la lecture : points enregistrés, trajets, vue TRAJECTOIRE et limites de pivotement
+  // sont comptés dans cette lecture, pas dans la position vraie (dépannage, p. 69).
+  // Écart du codeur k : position lue moins position vraie (unités de l'articulation). Nul quand le point zéro est à sa butée.
+  ecartCodeur(k) { const c = CODEUR[k]; return c && !c.mm ? c.zero - this.zeros[k] : 0; }
+  // Lectures exactes : aucun écart, aucun codeur en défaut. Le contrôleur voit alors le mât où il est.
+  get lectureExacte() { return !this.codeurDefaut && JOINTS.every(k => this.ecartCodeur(k) === 0); }
+  // Articulations telles que le contrôleur les lit. Un codeur en défaut reste à sa dernière lecture (jGele).
+  jLu() {
+    const j = this.rb.j, l = {};
+    for (const k of JOINTS) l[k] = (k === this.codeurDefaut ? this.jGele : j[k]) + this.ecartCodeur(k);
+    return l;
+  }
+  // Pose vraie que le mât prend quand le contrôleur l'amène à la pose lue jl (trajet vers un point enregistré)
+  vraiDe(jl) { const v = {}; for (const k of JOINTS) v[k] = jl[k] - this.ecartCodeur(k); return v; }
+  // Lecture affichée par l'IHM (écrans de diagnostic et d'étalonnage) : degrés depuis le point zéro, ou mm
+  lecture(k) { const c = CODEUR[k]; return lectureCodeur(c, this.rb.j[k], c.mm ? 0 : this.zeros[k]); }
+  // Calcul fait sur la pose que le contrôleur lit : c'est le modèle du planificateur de trajectoire (PPU)
+  avecPoseLue(f) {
+    if (this.lectureExacte) return f();
+    const rb = this.rb, vrai = rb.j;
+    rb.j = this.jLu(); rb.appliquer();
+    try { return f(); } finally { rb.j = vrai; rb.appliquer(); }
+  }
+  // Limites de pivotement (8.2) en position vraie, [min, max] ; null quand elles sont neutralisées, ou sans lecture de J1.
+  // Le contrôleur les compare à la lecture de J1 comptée sans retour à 0 (le pivotement fait moins d'un tour).
+  buteesSlew() {
+    if (this.neutralise || this.codeurDefaut === 'slew') return null;
+    const c = CODEUR.slew, z = this.zeros.slew, [a, b] = this.butees;
+    return c.sens > 0 ? [z + a, z + b] : [z - b, z - a];
+  }
+  // Une pose lue (point enregistré) est-elle hors des limites de pivotement ?
+  horsButees(jl) {
+    if (this.neutralise || this.codeurDefaut === 'slew') return false;
+    const c = CODEUR.slew, r = c.sens * (jl.slew - c.zero), [a, b] = this.butees;
+    return r < a - 0.5 || r > b + 0.5;
+  }
+  // Connexion à l'IHM (7.1.5) : nom d'utilisateur et mot de passe de l'annexe A
+  connexion(nom, mdp) {
+    const ok = String(nom).trim().toLowerCase() === ADMIN.nom && String(mdp).trim() === ADMIN.mdp;
+    if (ok) { this.connecte = true; this.bus.evt('connexion'); }
+    return ok;
+  }
+  deconnexion() { this.connecte = false; this.neutralise = false; this.bus.evt('deconnexion'); }
+  // Bouton ZÉRO (8.1) : la lecture de l'articulation passe à 0 là où elle est. Il faut être connecté.
+  // Rend false si rien n'est fait. Un codeur en défaut ne se répare pas ainsi.
+  zeroCodeur(k) {
+    const c = CODEUR[k];
+    if (!this.hmiPret || !this.connecte || !c || c.mm) return false;
+    if (k === this.codeurDefaut) { this.toast('t_zero_defaut'); return false; }
+    this.zeros[k] = this.rb.j[k];
+    const loin = Math.abs(this.rb.j[k] - c.zero) > ZERO_TOL;
+    this.bus.toast((loin ? '⚠️ ' : '') + t('et_' + k) + t(loin ? 't_zero_loin' : 't_zero_ok'));
+    this.bus.evt('zero', { k, loin });
+    return true;
+  }
+  // Limite de pivotement saisie à l'écran d'étalonnage (8.2) : 'min' ou 'max', en degrés.
+  // Rend la clé de l'erreur, ou null si la valeur est gardée.
+  reglerButee(quoi, v) {
+    if (!this.connecte) return 'etal_verrou';
+    if (!Number.isFinite(v) || v < BUTEE_MIN || v > BUTEE_MAX) return 'etal_hors';
+    const n = Math.round(v), b = [...this.butees];
+    b[quoi === 'min' ? 0 : 1] = n;
+    if (b[0] >= b[1]) return 'etal_ordre';
+    this.butees = b; this.bus.evt('butees', [...b]);
+    return null;
+  }
+  buteesUsine() { this.butees = [...BUTEES_USINE]; this.bus.evt('butees', [...this.butees]); }
+  // NEUTRALISER LES LIMITES D'ARTICULATION (8.2) : le pivotement va jusqu'aux butées mécaniques.
+  // L'IHM l'annule quand on quitte l'écran d'étalonnage.
+  neutraliser(on) {
+    if (on && !this.connecte) return;
+    if (this.neutralise === !!on) return;
+    this.neutralise = !!on; this.bus.evt('neutralise', this.neutralise);
+  }
 
   defautPoints() {
     // PLATEAU 1 : par défaut au dessus et au centre du bac (11.6.4.1.1), grappin pendant, tourné dans l'axe des tiges
@@ -383,6 +475,8 @@ export class Systeme {
     this.cmd = cmd; this.vChen.g = vg / V_RALENTI; this.vChen.d = vd / V_RALENTI;
     // mouvements
     const faute = rb.pas(dt, cmd, this);
+    // limite de pivotement atteinte (8.2) : le pivotement s'arrête ; le message dit où elle se règle (au plus toutes les 4 s)
+    if (rb.buteeLog && this.temps - (this.tButeeSlew || -9) > 4) { this.tButeeSlew = this.temps; this.toast('t_butee_slew'); this.bus.evt('butee_slew', rb.buteeLog); }
     const roule = rb.rouler(dt, vg, vd);
     this.evenementsMachine();
     if (roule && !this.dejaDeplace && (Math.abs(vg) + Math.abs(vd)) > 0.02) {
@@ -427,7 +521,8 @@ export class Systeme {
     } else {
       // LINÉAIRE (11.6.3) : JS1 avant = BAS, arrière = HAUT ; JS3 gauche = INTÉRIEUR, droite = EXTÉRIEUR
       const vy = -y1 * 0.22 * f, vr = x3 * 0.22 * f;
-      const k = this.rb.ikVitesse(vr, vy);
+      // le contrôleur calcule le mouvement en ligne droite sur la pose qu'il lit (codeurs)
+      const k = this.avecPoseLue(() => this.rb.ikVitesse(vr, vy));
       let s = 1; // ne pas dépasser les vitesses des articulations
       s = Math.min(s, V.epaule * f / Math.max(1e-6, Math.abs(k.epaule)), V.tele * f / Math.max(1e-6, Math.abs(k.tele)));
       cmd.epaule = k.epaule * s; cmd.tele = k.tele * s;
@@ -497,8 +592,9 @@ export class Systeme {
       if (this.destForeuse === nom) this.destForeuse = 'FOREUSE';
       this.toast('t_point_sup', t('p_' + nom)); this.bus.evt('point_sup', nom); return;
     }
-    if (nom === 'LIMSUP' || nom === 'LIMINF') this.points[nom] = { y: this.rb.pointSerrage(new THREE.Vector3()).y };
-    else this.points[nom] = { j: { ...this.rb.j } };
+    // le contrôleur enregistre la pose qu'il lit (codeurs, 8.1)
+    if (nom === 'LIMSUP' || nom === 'LIMINF') this.points[nom] = { y: this.avecPoseLue(() => this.rb.pointSerrage(new THREE.Vector3()).y) };
+    else this.points[nom] = { j: this.jLu() };
     // le scénario juge le point : s'il ne convient pas, son message (en rouge) remplace « Point enregistré »
     this.pointRefuse = false; this.bus.evt('point', nom);
     if (!this.pointRefuse) this.toast('t_point_enr', t('p_' + nom));
@@ -507,7 +603,8 @@ export class Systeme {
   // Les deux sens (un demi tour d'écart) prennent la tige aussi bien, mais ils la présentent à la foreuse par un bout ou par l'autre.
   orienterPlateau() {
     const p = this.points.PLATEAU1; if (!p || !p.defaut) return;
-    let cap = (this.rb.j.slew + this.rb.j.rot - p.j.slew) % 360; if (cap > 180) cap -= 360; if (cap < -180) cap += 360;
+    const l = this.jLu();
+    let cap = (l.slew + l.rot - p.j.slew) % 360; if (cap > 180) cap -= 360; if (cap < -180) cap += 360;
     if (Math.abs(Math.abs(cap) - 90) < 25) p.j = { ...p.j, rot: Math.sign(cap) * 90 };
   }
   // Hauteurs extrêmes [bas, haut] d'une tige tenue par son centre à un point enregistré (11.6.4.3) ; null si le point n'existe pas
@@ -575,6 +672,8 @@ export class Systeme {
     if (dir !== tr.dir) { // manette relâchée : le mât s'arrête ; il faut reprendre avec le bouton jaune
       this.traj = null; this.verrouNeutre(); return;
     }
+    // le trajet est suivi sur la pose que lisent les codeurs (8.1)
+    const J = this.lectureExacte ? rb.j : this.jLu();
     // Chaque tronçon est suivi en ligne droite d'une pose à l'autre : c'est la ligne que le planificateur a vérifiée.
     for (;;) {
       const b = tr.chemin[tr.i];
@@ -587,7 +686,7 @@ export class Systeme {
         tr.T0 = Math.max(lent / 0.8, somme / 1.3, 0.2);
       }
       // points de passage : à peu près ; point d'arrivée : au plus juste (la foreuse prend la tige à 4 cm et 4° près)
-      let T = 0; for (const k of JOINTS) T = Math.max(T, Math.abs(b[k] - rb.j[k]) / (VITESSES[k] * 0.8));
+      let T = 0; for (const k of JOINTS) T = Math.max(T, Math.abs(b[k] - J[k]) / (VITESSES[k] * 0.8));
       if (T >= (tr.i < tr.chemin.length - 1 ? 0.02 : 0.005)) break;
       tr.i++; tr.de = null;
       if (tr.i >= tr.chemin.length) {
@@ -599,13 +698,13 @@ export class Systeme {
     }
     const a = tr.de, b = tr.chemin[tr.i];
     // retard du mât sur sa consigne, compté en pas de vérification : la consigne attend un mât qui ne suit pas
-    let retard = 0; for (const k of JOINTS) retard = Math.max(retard, Math.abs(a[k] + (b[k] - a[k]) * tr.s - rb.j[k]) / PAS_VERIF[k]);
+    let retard = 0; for (const k of JOINTS) retard = Math.max(retard, Math.abs(a[k] + (b[k] - a[k]) * tr.s - J[k]) / PAS_VERIF[k]);
     // écart du mât à la ligne vérifiée, en mètres aux bouts de la tige : les articulations n'ont pas toutes la même inertie,
     // le mât s'écarte de la ligne en accélérant. La consigne ralentit, puis attend que le mât revienne sur la ligne.
     let num = 0, den = 0;
-    for (const k of JOINTS) { const d = (b[k] - a[k]) * LEVIER[k] ** 2; num += d * (rb.j[k] - a[k]); den += d * (b[k] - a[k]); }
+    for (const k of JOINTS) { const d = (b[k] - a[k]) * LEVIER[k] ** 2; num += d * (J[k] - a[k]); den += d * (b[k] - a[k]); }
     const sp = den > 1e-12 ? Math.max(0, Math.min(1, num / den)) : 0;
-    let ecart = 0; for (const k of JOINTS) ecart += ((a[k] + (b[k] - a[k]) * sp - rb.j[k]) * LEVIER[k]) ** 2;
+    let ecart = 0; for (const k of JOINTS) ecart += ((a[k] + (b[k] - a[k]) * sp - J[k]) * LEVIER[k]) ** 2;
     ecart = Math.sqrt(ecart);
     const serre = !!tr.serres[tr.i], eMax = serre ? MARGE_SUIVI : ECART_MAX;
     tr.ecart = Math.max(tr.ecart || 0, ecart);
@@ -615,7 +714,7 @@ export class Systeme {
     tr.vs += Math.max(-vMax * dt / 0.25, Math.min(vMax * dt / 0.5, vCible - tr.vs));   // départ progressif, arrivée douce
     tr.s = Math.min(1, tr.s + tr.vs * dt);
     for (const k of JOINTS) {
-      const v = (b[k] - a[k]) * tr.vs + 3 * (a[k] + (b[k] - a[k]) * tr.s - rb.j[k]);
+      const v = (b[k] - a[k]) * tr.vs + 3 * (a[k] + (b[k] - a[k]) * tr.s - J[k]);
       cmd[k] = Math.max(-VITESSES[k], Math.min(VITESSES[k], v));
     }
     tr.retard = Math.max(tr.retard || 0, retard);
@@ -628,10 +727,13 @@ export class Systeme {
   verrouNeutre() { this.attendNeutre = true; this.tNeutre = this.temps; }
   // Trajet vers la destination choisie. Rend { pts, fin, attendre } ou { refus: clé du message }.
   // Pendant le calcul, seul le mât bouge : la liste des tiges qui font obstacle est faite une fois (après une pose sans balancement).
+  // Le planificateur part de la pose que les codeurs lui donnent (8.1) : avec un point zéro décalé, il voit le mât ailleurs.
   planifier(dir) {
-    const rb = this.rb;
-    rb.appliquer(); rb.obsFiges = rb.obstacles();
-    try { return this.calculerPlan(dir); } finally { rb.obsFiges = null; }
+    return this.avecPoseLue(() => {
+      const rb = this.rb;
+      rb.appliquer(); rb.obsFiges = rb.obstacles();
+      try { return this.calculerPlan(dir); } finally { rb.obsFiges = null; }
+    });
   }
   calculerPlan(dir) {
     const P = this.points, rb = this.rb;
@@ -666,6 +768,8 @@ export class Systeme {
       } else buts = dir === 'FOREUSE' ? chaine.slice(iSeg + 1) : chaine.slice(0, iSeg + 1).reverse();
     }
     if (!buts.length) return { refus: occupee ? 't_traj_attendre' : 't_traj_deja' };
+    // limites de pivotement (8.2) : un point au-delà ne peut pas être atteint
+    if (buts.some(b => this.horsButees(b))) return { refus: 't_traj_butee' };
     // planificateur du RodBot (11.6.4.3) : chaque tronçon reste entre les deux limites et ne touche rien
     const sauve = { ...rb.j }, lim = { ymin: P.LIMINF.y, ymax: P.LIMSUP.y };
     let prec = { ...sauve }, refus = null; const pts = [];
@@ -795,9 +899,11 @@ export class Systeme {
     return null;
   }
   // Ce dont dépend un plan : pose du mât, destinations, points, foreuse, tige tenue
+  // (pose lue par les codeurs, et limites de pivotement)
   clePlan(dir) {
-    const rb = this.rb, j = JOINTS.map(k => rb.j[k].toFixed(k === 'tele' ? 3 : 1)).join();
-    return [dir, j, this.destBac, this.destForeuse, JSON.stringify(this.points), this.foreuse && this.foreuse.etat, rb.tigeTenue ? rb.tigeTenue.nom : ''].join('|');
+    const rb = this.rb, l = this.jLu(), j = JOINTS.map(k => l[k].toFixed(k === 'tele' ? 3 : 1)).join();
+    return [dir, j, this.destBac, this.destForeuse, JSON.stringify(this.points), this.foreuse && this.foreuse.etat, rb.tigeTenue ? rb.tigeTenue.nom : '',
+      this.butees.join(), this.neutralise].join('|');
   }
   // Vérifie le tronçon a -> b par petits pas : collisions, et plans limites. Rend la clé du refus, ou null.
   // 11.6.4.3 : aucune partie de la tige tenue ne traverse les plans, et la flèche reste sous la LIMITE SUPÉRIEURE.
@@ -848,9 +954,10 @@ export class Systeme {
     }).join('');
     const etat = stop || (defaut && this.demarrage <= 0 && this.securite) ? 'rouge' : alerte ? 'info' : 'vert';
     const aide = this.foreuseArretee ? '🛑 ' + t('e_foreuse') : this.config ? t('ea_config') : this.traj ? t('ea_traj') : '';
-    // l'écran n'a pas la place pour deux lignes : la consigne remplace les angles des articulations
-    const ligne = aide ? `<div class="ec-aide${this.foreuseArretee ? ' stop' : ''}">${aide}</div>`
-      : `<div class="ec-j">J1 ${jv('slew', rb.j.slew.toFixed(0) + '°')} · J2 ${jv('epaule', rb.j.epaule.toFixed(0) + '°')} · J3 ${jv('tele', (rb.j.tele * 39.37).toFixed(0) + ' ' + t('pouces'))} · J4 ${jv('poignet', rb.j.poignet.toFixed(0) + '°')} · J5 ${jv('rot', rb.j.rot.toFixed(0) + '°')} · J6 ${jv('incl', rb.j.incl.toFixed(0) + '°')}</div>`;
+    // l'écran n'a pas la place pour deux lignes : la consigne remplace les angles des articulations.
+    // Ce sont les lectures des codeurs, les mêmes qu'à l'IHM (Diagnostics, Étalonnage) : un point zéro décalé s'y voit aussi.
+    const lu = k => this.lecture(k), deg = k => jv(k, lu(k) + '°'), ligne = aide ? `<div class="ec-aide${this.foreuseArretee ? ' stop' : ''}">${aide}</div>`
+      : `<div class="ec-j">J1 ${deg('slew')} · J2 ${deg('epaule')} · J3 ${jv('tele', (lu('tele') / 25.4).toFixed(0) + ' ' + t('pouces'))} · J4 ${deg('poignet')} · J5 ${deg('rot')} · J6 ${deg('incl')}</div>`;
     // le témoin de marche, en bas à gauche de l'écran, est vert dès que la télécommande est allumée (6.2)
     return `<div class="ec-haut">${this.jaugeBatt()}<b>${mode}</b><span>${R.vitesse === 'haut' ? '🐇' : '🐢'}</span></div>
       <div class="ec-corps"><ul class="ec-pts">${pts}</ul>
@@ -881,7 +988,7 @@ export class Systeme {
   diagCodeurs() {
     return CODEURS.map(c => {
       const d = this.hmiPret && c.k === this.codeurDefaut;
-      return { k: c.k, mm: !!c.mm, led: !this.hmiPret ? 'off' : d ? 'defaut' : 'ok', val: d ? null : lectureCodeur(c, this.rb.j[c.k]) };
+      return { k: c.k, mm: !!c.mm, led: !this.hmiPret ? 'off' : d ? 'defaut' : 'ok', val: d ? null : this.lecture(c.k) };
     });
   }
   // Valves : témoin, position du tiroir (de -100 à 100, part de la course : unité supposée) et état.

@@ -324,13 +324,23 @@ export class RodBot {
     // le débit de la pompe se partage : plusieurs fonctions à fond ralentissent
     let demande = 0; for (const k of JOINTS) demande += Math.abs(cmd[k] || 0) / VITESSES[k];
     const part = hyd ? Math.min(1, 1.6 / Math.max(demande, 1e-6)) : 0;
+    // limites de pivotement (8.2) : le contrôleur arrête le pivotement commandé à distance. Les leviers manuels (LOCAL)
+    // agissent sur les valves sans lui : seules les butées mécaniques les arrêtent.
+    const bs = controle && controle.actif && controle.buteesSlew ? controle.buteesSlew() : null;
+    this.buteeLog = 0;   // -1 ou 1 : pivotement arrêté par une limite logicielle pendant ce pas
     let vRel = 0;
     for (const k of JOINTS) {
       const cible = (cmd[k] || 0) * part, tau = TAU[k][cible === 0 ? 1 : 0];
       this.v[k] += (cible - this.v[k]) * Math.min(1, dt / tau);
       if (Math.abs(this.v[k]) < VITESSES[k] * 2e-3 && cible === 0) this.v[k] = 0;
       let x = this.j[k] + this.v[k] * dt;
-      const [a, b] = LIMITES[k];
+      let [a, b] = LIMITES[k];
+      if (k === 'slew' && bs) {
+        // une limite arrête le pivotement qui s'en éloigne ; un mât déjà au-delà (limite changée) peut y revenir
+        const a2 = Math.max(a, Math.min(bs[0], avant.slew)), b2 = Math.min(b, Math.max(bs[1], avant.slew));
+        if ((x < a2 && a2 > a) || (x > b2 && b2 < b)) this.buteeLog = x < a2 ? -1 : 1;
+        a = a2; b = b2;
+      }
       if (x < a) { x = a; this.v[k] = 0; } else if (x > b) { x = b; this.v[k] = 0; }
       this.j[k] = x; vRel = Math.max(vRel, Math.abs(this.v[k]) / VITESSES[k]);
     }

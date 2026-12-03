@@ -258,12 +258,16 @@ test('panne « codeur » (dépannage, p. 68) : DIRECT marche, ni LINÉAIRE ni TR
   const LIMITES = { slew: C.turret, epaule: C.arm, tele: C.tele, poignet: C.wrist, rot: C.tool, incl: C.tilt };
   const CODEURS = new Function('LIMITES', 'return ' + ctl.match(/export const CODEURS = (\[[\s\S]*?\]);/)[1])(LIMITES);
   const lecture = new Function('return ' + ctl.match(/export const lectureCodeur = ([^\n]*);\n/)[1])();
-  const diagCodeurs = new Function('CODEURS', 'lectureCodeur', ctl.match(/\n  diagCodeurs\(\) \{([\s\S]*?)\n  \}\n/)[1]);
+  const diagCodeurs = new Function('CODEURS', ctl.match(/\n  diagCodeurs\(\) \{([\s\S]*?)\n  \}\n/)[1]);
+  // lecture de l'IHM : depuis le point zéro de chaque codeur (8.1)
+  const cod = Object.fromEntries(CODEURS.map(c => [c.k, c]));
+  const lectureSys = new Function('CODEUR', 'lectureCodeur', 'return function (k) { ' + ctl.match(/\n  lecture\(k\) \{ ([^\n]*) \}\n/)[1] + ' }')(cod, lecture);
+  const zeros = Object.fromEntries(CODEURS.filter(c => !c.mm).map(c => [c.k, c.zero]));
   const j = { slew: 0, epaule: 0, tele: 0.2, poignet: 0, rot: 0, incl: 0 };
-  let d = diagCodeurs.call({ hmiPret: true, codeurDefaut: 'rot', rb: { j } }, CODEURS, lecture);
+  let d = diagCodeurs.call({ hmiPret: true, codeurDefaut: 'rot', rb: { j }, zeros, lecture: lectureSys }, CODEURS);
   assert.deepEqual(d.map(c => c.led), ['ok', 'ok', 'ok', 'ok', 'defaut', 'ok']);
-  assert.equal(d[4].val, null); assert.equal(d[2].val, 200);
-  d = diagCodeurs.call({ hmiPret: false, codeurDefaut: 'rot', rb: { j } }, CODEURS, lecture);
+  assert.equal(d[4].val, null); assert.equal(d[2].val, 200); assert.equal(d[0].val, 165, 'J1 au centre : 165° de sa butée antihoraire');
+  d = diagCodeurs.call({ hmiPret: false, codeurDefaut: 'rot', rb: { j }, zeros, lecture: lectureSys }, CODEURS);
   assert.ok(d.every(c => c.led === 'off'), 'IHM qui démarre : tout éteint');
   assert.match(main, /c\.val === null \? '\?'/, 'lecture inconnue : « ? »');
   // voyant du système de l'IHM (7.1.3) rouge ; écran de la télécommande : « ? » pour l'articulation en défaut
@@ -319,14 +323,96 @@ test('vue TRAJECTOIRE de l’IHM (7.1.8) : quatre vues, une agrandie au toucher,
   assert.equal(toucher.call(v, 100, 100, 800, 500), null, 'la grande vue touchée : retour aux quatre vues');
   // objets vus par le logiciel de trajectoire (p. 29) ; mât du RodBot selon les codeurs, articulation en défaut gelée
   for (const k of ['this.limSup', 'this.limInf', 'this.corps', 'COUL.vert', 'AxesHelper']) assert.ok(vt.includes(k), k);
-  assert.match(vt, /rb\.j = \{ \.\.\.sauve, \[k\]: sys\.jGele \}; rb\.appliquer\(\);/);
+  const ctl = lire('simulateur/js/controle.js');
+  assert.match(vt, /return sys\.avecPoseLue \? sys\.avecPoseLue\(lire\) : lire\(\);/, 'le mât est dessiné sur la pose lue');
+  assert.match(ctl, /l\[k\] = \(k === this\.codeurDefaut \? this\.jGele : j\[k\]\) \+ this\.ecartCodeur\(k\);/, 'codeur en défaut : dernière lecture');
   assert.match(vt, /this\.limSup\.visible = !!P\.LIMSUP; this\.limInf\.visible = !!P\.LIMINF;/, 'limites montrées une fois enregistrées');
   assert.match(vt, /exclus = new Set\(\[rb\.n\.turret, rb\.bac\]\)/, 'la boîte du RodBot ne contient ni le mât ni les tiges du bac');
   // IHM : quatrième bouton, après Alarmes (la Vue TRAJECTOIRE est la dernière icône de la barre du manuel)
   assert.ok(h.indexOf('id="hmi-alarmes"') < h.indexOf('id="hmi-traj"'), 'ordre des boutons');
   assert.match(main, /\['hmi-traj', 'traj'\]\];/);
-  assert.match(main, /majDiag\(\); majTraj\(\); \}/, 'mise à jour avec l’IHM, panneau ouvert seulement');
+  assert.match(main, /majDiag\(\); majEtal\(\); majConnexion\(\); majTraj\(\); \}/, 'mise à jour avec l’IHM, panneau ouvert seulement');
   for (const k of ['traj', 'vt_titre', 'vt_camera', 'vt_cams', 'vt_limites', 'vt_rodbot', 'vt_mat', 'vt_sans_limites', 'vt_note']) assert.ok(cles.has(k), k);
+});
+
+test('connexion et étalonnage de l’IHM (7.1.5, 8.1, 8.2) : identifiants du manuel, point zéro, limites de pivotement', () => {
+  const ctl = lire('simulateur/js/controle.js'), main = lire('simulateur/js/main.js'), mach = lire('simulateur/js/machine.js'), h = lire('simulateur/index.html');
+  const cles = new Set(Object.keys(textes()));
+  const methode = (nom, params = '') => ctl.match(new RegExp('\\n  ' + nom + '\\(' + params + '\\) \\{([\\s\\S]*?)\\n  \\}\\n'))[1];
+  // barre latérale de l'IHM (image p. 25) : Réglages, Diagnostics, Alarmes, Étalonnage, Connexion, Vue TRAJECTOIRE
+  const ordre = ['hmi-reglages', 'hmi-diag', 'hmi-alarmes', 'hmi-etal', 'hmi-connexion', 'hmi-traj'].map(id => h.indexOf('id="' + id + '"'));
+  assert.ok(ordre.every((x, i) => x > 0 && (i === 0 || x > ordre[i - 1])), 'ordre des boutons : ' + ordre);
+  assert.match(main, /const BOUTONS_IHM = \[\['hmi-reglages', 'reglages'\], \['hmi-diag', 'diag'\], \['hmi-alarmes', 'alarmes'\], \['hmi-etal', 'etal'\], \['hmi-connexion', 'connexion'\], \['hmi-traj', 'traj'\]\];/);
+  // identifiants de l'administrateur (7.1.5, annexe A) ; le nom ne tient pas compte des majuscules
+  const ADMIN = new Function('return ' + ctl.match(/const ADMIN = (\{[^}]*\});/)[1])();
+  assert.deepEqual(ADMIN, { nom: 'opt', mdp: 'qwer' });
+  const connexion = new Function('ADMIN', 'return function (nom, mdp) {' + methode('connexion', 'nom, mdp') + '}')(ADMIN);
+  const evts = [], s = { bus: { evt: n => evts.push(n) }, connecte: false };
+  for (const [n, m] of [['opt', 'QWER'], ['admin', 'qwer'], ['', '']]) { assert.equal(connexion.call(s, n, m), false, n + '/' + m); assert.equal(s.connecte, false); }
+  assert.equal(connexion.call(s, ' Opt', 'qwer'), true); assert.equal(s.connecte, true); assert.deepEqual(evts, ['connexion']);
+  // l'étalonnage demande la connexion : la page de connexion s'ouvre d'abord ; quitter l'écran annule la neutralisation (8.2)
+  assert.match(main, /if \(nom === 'etal' && !sys\.connecte\) \{ cx\.pour = 'etal'; nom = 'connexion'; \}/);
+  assert.match(main, /if \(nom !== 'etal' && sys\.neutralise\) \{ sys\.neutraliser\(false\);/);
+  // chaque scénario commence étalonné, limites d'usine, personne connecté
+  assert.match(methode('remiseAZero'), /this\.connecte = false; this\.zeros = zerosUsine\(\); this\.butees = \[\.\.\.BUTEES_USINE\]; this\.neutralise = false;/);
+  // limites de pivotement (8.2) : 10° et 320° d'usine, saisies de 0 à 330°, le minimum sous le maximum
+  assert.match(ctl, /export const BUTEES_USINE = \[10, 320\], BUTEE_MIN = 0, BUTEE_MAX = 330;/);
+  const C = new Function('return ' + lire('3d/eclate/rig.js').match(/export const COURSES = (\{[\s\S]*?\});/)[1])();
+  const LIMITES = { slew: C.turret, epaule: C.arm, tele: C.tele, poignet: C.wrist, rot: C.tool, incl: C.tilt };
+  const CODEURS = new Function('LIMITES', 'return ' + ctl.match(/export const CODEURS = (\[[\s\S]*?\]);/)[1])(LIMITES);
+  const CODEUR = Object.fromEntries(CODEURS.map(c => [c.k, c])), zerosUsine = () => Object.fromEntries(CODEURS.filter(c => !c.mm).map(c => [c.k, c.zero]));
+  const reglerButee = new Function('BUTEE_MIN', 'BUTEE_MAX', 'return function (quoi, v) {' + methode('reglerButee', 'quoi, v') + '}')(0, 330);
+  const b = { connecte: true, butees: [10, 320], bus: { evt() {} } };
+  assert.equal(reglerButee.call(b, 'min', 20.4), null); assert.deepEqual(b.butees, [20, 320]);
+  assert.equal(reglerButee.call(b, 'min', 320), 'etal_ordre'); assert.equal(reglerButee.call(b, 'max', 331), 'etal_hors');
+  assert.equal(reglerButee.call(b, 'max', NaN), 'etal_hors'); assert.equal(reglerButee.call({ ...b, connecte: false }, 'max', 300), 'etal_verrou');
+  assert.deepEqual(b.butees, [20, 320], 'valeurs refusées : rien ne change');
+  // en position vraie : J1 lit 0° à sa butée antihoraire (+165°) ; 10° et 320° = 10° avant chaque butée mécanique
+  const buteesSlew = new Function('CODEUR', 'return function () {' + methode('buteesSlew') + '}')(CODEUR);
+  const e = { neutralise: false, codeurDefaut: null, zeros: zerosUsine(), butees: [10, 320] };
+  assert.deepEqual(buteesSlew.call(e), [-155, 155]);
+  assert.equal(buteesSlew.call({ ...e, neutralise: true }), null, 'neutralisées : jusqu’aux butées mécaniques');
+  assert.equal(buteesSlew.call({ ...e, codeurDefaut: 'slew' }), null, 'sans lecture de J1, pas de limite logicielle');
+  assert.deepEqual(buteesSlew.call({ ...e, zeros: { ...e.zeros, slew: 145 } }), [-175, 135], 'point zéro décalé : limites décalées');
+  const horsButees = new Function('CODEUR', 'return function (jl) {' + methode('horsButees', 'jl') + '}')(CODEUR);
+  assert.equal(horsButees.call(e, { slew: 150 }), false); assert.equal(horsButees.call(e, { slew: 158 }), true);
+  assert.equal(horsButees.call({ ...e, neutralise: true }, { slew: 158 }), false);
+  // lecture des codeurs (8.1) : un point zéro décalé décale la pose lue ; la pose vraie se retrouve
+  const JOINTS = ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl'];
+  const sys = { rb: { j: { slew: 20, epaule: 10, tele: 0.3, poignet: -20, rot: 5, incl: 0 } }, zeros: { ...zerosUsine(), slew: 160 }, codeurDefaut: null };
+  sys.ecartCodeur = k => { const c = CODEUR[k]; return c && !c.mm ? c.zero - sys.zeros[k] : 0; };
+  assert.match(ctl, /ecartCodeur\(k\) \{ const c = CODEUR\[k\]; return c && !c\.mm \? c\.zero - this\.zeros\[k\] : 0; \}/);
+  const jLu = new Function('JOINTS', 'return function () {' + methode('jLu') + '}')(JOINTS);
+  const vraiDe = new Function('JOINTS', 'return function (jl) {' + ctl.match(/\n  vraiDe\(jl\) \{ ([^\n]*) \}\n/)[1] + '}')(JOINTS);
+  const l = jLu.call(sys);
+  assert.equal(l.slew, 25, 'J1 lu 5° plus loin'); assert.equal(l.epaule, 10);
+  assert.deepEqual(vraiDe.call(sys, l), sys.rb.j);
+  // bouton ZÉRO : connecté, IHM prête ; pas pour le télescope ; un codeur en défaut ne se répare pas ainsi
+  const zero = new Function('CODEUR', 'ZERO_TOL', 't', 'return function (k) {' + methode('zeroCodeur', 'k') + '}')(CODEUR, 2, k => k);
+  const z = { hmiPret: true, connecte: true, codeurDefaut: null, rb: { j: { slew: 140, epaule: LIMITES.epaule[1] } }, zeros: zerosUsine(), msgs: [], ev: [] };
+  z.toast = k => z.msgs.push(k); z.bus = { toast: m => z.msgs.push(m), evt: (n, d) => z.ev.push(d) };
+  assert.equal(zero.call({ ...z, connecte: false }, 'slew'), false); assert.equal(zero.call(z, 'tele'), false);
+  assert.equal(zero.call(z, 'epaule'), true); assert.deepEqual(z.ev.pop(), { k: 'epaule', loin: false }, 'à sa butée');
+  assert.equal(zero.call(z, 'slew'), true); assert.equal(z.zeros.slew, 140); assert.deepEqual(z.ev.pop(), { k: 'slew', loin: true }, 'loin de sa butée');
+  assert.equal(zero.call({ ...z, codeurDefaut: 'rot' }, 'rot'), false);
+  // machine : les limites arrêtent le pivotement commandé à distance (pas les leviers manuels) ; un mât au-delà peut revenir
+  assert.match(mach, /const bs = controle && controle\.actif && controle\.buteesSlew \? controle\.buteesSlew\(\) : null;/);
+  assert.match(mach, /const a2 = Math\.max\(a, Math\.min\(bs\[0\], avant\.slew\)\), b2 = Math\.min\(b, Math\.max\(bs\[1\], avant\.slew\)\);/);
+  // le contrôleur travaille sur la pose lue : points, trajets planifiés et suivis, ligne droite ; trajet vers un point hors limites refusé
+  assert.match(methode('enregistrer', 'enr'), /else this\.points\[nom\] = \{ j: this\.jLu\(\) \};/);
+  assert.match(methode('planifier', 'dir'), /return this\.avecPoseLue\(\(\) => \{/);
+  assert.match(ctl, /const J = this\.lectureExacte \? rb\.j : this\.jLu\(\);/);
+  assert.match(ctl, /const k = this\.avecPoseLue\(\(\) => this\.rb\.ikVitesse\(vr, vy\)\);/);
+  assert.match(ctl, /if \(buts\.some\(b => this\.horsButees\(b\)\)\) return \{ refus: 't_traj_butee' \};/);
+  // la télécommande montre les mêmes lectures de codeurs que l'IHM (un point zéro décalé s'y voit aussi)
+  assert.match(ctl, /const lu = k => this\.lecture\(k\), deg = k => jv\(k, lu\(k\) \+ '°'\)/);
+  assert.match(ctl, /J1 \$\{deg\('slew'\)\} · J2 \$\{deg\('epaule'\)\} · J3 \$\{jv\('tele', \(lu\('tele'\) \/ 25\.4\)/);
+  // écran d'étalonnage : six lectures, ZÉRO pour toutes sauf le télescope (image p. 30)
+  assert.match(main, /const ETAL = \['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl'\];/);
+  assert.match(main, /CODEUR\[k\]\.mm \? '<span aria-hidden="true"><\/span>' : `<button class="btn petit et-zero" data-zero="\$\{k\}"/);
+  for (const k of ['etal', 'connexion', 'cx_titre', 'cx_nom', 'cx_mdp', 'cx_ok', 'cx_annuler', 'cx_erreur', 'cx_requis', 'cx_connecte', 'cx_sortir', 'cx_note',
+    'etal_titre', 'et_zero', 'et_zero_aria', 'et_limites', 'et_min', 'et_max', 'et_neutre', 'et_defaut', 'etal_note', 'etal_verrou', 'etal_hors', 'etal_ordre',
+    ...JOINTS.map(k => 'et_' + k), 't_butee_slew', 't_traj_butee', 't_zero_ok', 't_zero_loin', 't_zero_defaut', 't_neutre_on', 't_neutre_off', 't_neutre_fin', 't_butees_usine', 't_cx_ok', 't_cx_sortie']) assert.ok(cles.has(k), k);
 });
 
 test('progression de l’apprenant : meilleur résultat par scénario, reprise de l’historique, effacement', async () => {

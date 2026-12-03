@@ -514,7 +514,8 @@ function loop(now) {
 
 /* ---------------- Démarrage ---------------- */
 applyLang(); resize();
-fetch(`${MANUAL_DIR}p010.jpg`, { method: 'HEAD' }).then(r => { manualOK = r.ok; if (nodes.length) renderCard(); }).catch(() => { manualOK = false; });
+/* Sous terre, sans réseau : pas de sonde (les pages du manuel ne sont pas en cache). */
+if (navigator.onLine !== false) fetch(`${MANUAL_DIR}p010.jpg`, { method: 'HEAD' }).then(r => { manualOK = r.ok; if (nodes.length) renderCard(); }).catch(() => { manualOK = false; });
 const pmrem = new THREE.PMREMGenerator(renderer);
 /* Éclairage : HDR de l'entrepôt (CC0) ; sinon sa copie encodée en base64 (.txt) ; sinon un atelier généré. */
 async function loadEnv() {
