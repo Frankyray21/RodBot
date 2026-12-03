@@ -27,132 +27,149 @@
   <div id="vue">
     <canvas id="c3d"></canvas>
 
-    <!-- Barre du haut -->
+    <!-- Barre du haut, toujours sur une ligne. Sur un écran étroit, les outils se rangent sous le bouton Menu. -->
     <header id="barre">
-      <a class="btn-lien" id="lien-retour" href="../">◀ <span data-t="retour"></span></a>
-      <div class="titre"><b>RodBot LP</b> · <span data-t="simulateur"></span> <span class="version" id="version"></span> <span class="essai" data-t="essai"></span></div>
-      <div class="outils">
-        <button class="btn" id="btn-vue" data-t="vue_op"></button>
-        <button class="btn" id="btn-panneau" data-t="panneau"></button>
-        <button class="btn" id="btn-leviers" data-t="leviers"></button>
-        <button class="btn" id="btn-zone" data-t="zone"></button>
-        <button class="btn" id="btn-aide" data-t="aide"></button>
-        <button class="btn" id="btn-menu" data-t="scenarios"></button>
+      <a class="btn-lien" id="lien-retour" href="../"><span aria-hidden="true">◀</span> <span data-t="retour"></span></a>
+      <div class="titre"><b>RodBot LP</b><span class="t-long"> · <span data-t="simulateur"></span></span> <span class="version" id="version"></span> <span class="essai" data-t="essai"></span></div>
+      <button class="btn" id="btn-vue" data-t="vue_op"></button>
+      <button class="btn" id="btn-outils" aria-expanded="false" aria-controls="outils"><span aria-hidden="true">☰</span> <span data-t="menu"></span></button>
+      <div class="outils" id="outils">
+        <button class="btn" id="btn-panneau" data-t="panneau" aria-expanded="false" aria-controls="panneau"></button>
+        <button class="btn" id="btn-leviers" data-t="leviers" aria-expanded="false" aria-controls="leviers"></button>
+        <button class="btn" id="btn-zone" data-t="zone" aria-pressed="false"></button>
+        <button class="btn" id="btn-aide" data-t="aide" aria-expanded="false" aria-controls="aide"></button>
+        <button class="btn" id="btn-menu" data-t="scenarios" aria-expanded="false" aria-controls="menu"></button>
         <button class="btn" id="btn-langue">EN</button>
       </div>
     </header>
 
-    <!-- Consigne et évaluation du scénario -->
+    <!-- Consigne et évaluation du scénario. Repliée, elle montre seulement l'étape en cours. -->
     <aside id="mission" hidden>
-      <div class="m-tete"><b id="m-titre"></b><span id="m-temps">0:00</span></div>
-      <p id="m-desc"></p>
-      <ol id="m-etapes"></ol>
-      <div id="m-fautes"></div>
+      <div class="m-tete"><button class="m-plier" id="m-plier" aria-expanded="true" aria-controls="m-corps" data-ta="al_mission"><i aria-hidden="true"></i><b id="m-titre"></b></button><span id="m-temps">0:00</span></div>
+      <div id="m-corps">
+        <p id="m-desc"></p>
+        <ol id="m-etapes"></ol>
+        <div class="m-act" id="m-act"></div>
+      </div>
+      <div id="m-fautes" role="status"></div>
+      <p id="m-dernier" aria-hidden="true"></p>
     </aside>
 
-    <!-- Messages courts (fautes, verrouillages) -->
-    <div id="toasts"></div>
+    <!-- Messages courts (fautes, verrouillages) : au-dessus des fenêtres, jamais sur l'arrêt d'urgence -->
+    <div id="toasts" role="status" aria-live="polite"></div>
 
-    <!-- Panneau électrique 24 V -->
-    <section id="panneau" class="fenetre" hidden>
-      <div class="f-tete"><b data-t="panneau_titre"></b><button class="fermer" data-ferme="panneau">✕</button></div>
-      <div class="pn-corps">
-        <div class="hmi" id="hmi"></div>
-        <div class="pn-cmd">
-          <div class="selecteur" id="sel-local">
-            <span data-t="cmd_operateur"></span>
-            <button id="pn-commut" class="commut"><i></i></button>
-            <div class="sel-lbl"><span>LOCAL</span><span data-t="distance"></span></div>
-          </div>
-          <button id="pn-reset" class="rearm"><span data-t="rearm"></span></button>
-          <button id="pn-arret" class="champi petit"><span data-t="au_panneau"></span></button>
-          <button id="pn-arret-chassis" class="champi petit"><span data-t="au_chassis"></span></button>
+    <!-- Fenêtres. Les grandes (scénarios, résultat, commandes) au centre ; le panneau et les leviers côte à côte, à droite. -->
+    <div id="fenetres">
+      <section id="menu" class="fenetre large" role="dialog" aria-labelledby="menu-t" tabindex="-1" hidden>
+        <div class="f-tete"><b id="menu-t" data-t="scenarios_titre"></b><button class="fermer" data-ferme="menu" data-ta="fermer_f"><span aria-hidden="true">✕</span></button></div>
+        <div id="menu-liste"></div>
+        <div id="menu-histo"></div>
+      </section>
+      <section id="resultat" class="fenetre large" role="dialog" aria-labelledby="res-t" tabindex="-1" hidden></section>
+      <section id="aide" class="fenetre large" role="dialog" aria-labelledby="aide-t" tabindex="-1" hidden>
+        <div class="f-tete"><b id="aide-t" data-t="aide_titre"></b><button class="fermer" data-ferme="aide" data-ta="fermer_f"><span aria-hidden="true">✕</span></button></div>
+        <div id="aide-corps"></div>
+      </section>
+
+      <!-- Leviers manuels (commande LOCAL) -->
+      <section id="leviers" class="fenetre outil" role="dialog" aria-labelledby="leviers-t" tabindex="-1" hidden>
+        <div class="f-tete"><b id="leviers-t" data-t="leviers_titre"></b><button class="fermer" data-ferme="leviers" data-ta="fermer_f"><span aria-hidden="true">✕</span></button></div>
+        <!-- Quatrième arrêt d'urgence du manuel (2.4) : à l'arrière, près des leviers hydrauliques. En haut : toujours visible. -->
+        <div class="lev-haut">
+          <p class="note" data-t="leviers_note"></p>
+          <button id="lev-arret" class="champi" aria-pressed="false"><span data-t="au_leviers"></span></button>
         </div>
-      </div>
-    </section>
+        <div id="lev-liste"></div>
+      </section>
 
-    <!-- Leviers manuels (commande LOCAL) -->
-    <section id="leviers" class="fenetre" hidden>
-      <div class="f-tete"><b data-t="leviers_titre"></b><button class="fermer" data-ferme="leviers">✕</button></div>
-      <!-- Quatrième arrêt d'urgence du manuel (2.4) : à l'arrière, près des leviers hydrauliques. En haut : toujours visible. -->
-      <div class="lev-haut">
-        <p class="note" data-t="leviers_note"></p>
-        <button id="lev-arret" class="champi"><span data-t="au_leviers"></span></button>
-      </div>
-      <div id="lev-liste"></div>
-    </section>
-
-    <!-- Menu des scénarios et résultats -->
-    <section id="menu" class="fenetre large" hidden>
-      <div class="f-tete"><b data-t="scenarios_titre"></b><button class="fermer" data-ferme="menu">✕</button></div>
-      <div id="menu-liste"></div>
-      <div id="menu-histo"></div>
-    </section>
-    <section id="resultat" class="fenetre large" hidden></section>
-    <section id="aide" class="fenetre large" hidden>
-      <div class="f-tete"><b data-t="aide_titre"></b><button class="fermer" data-ferme="aide">✕</button></div>
-      <div id="aide-corps"></div>
-    </section>
+      <!-- Panneau électrique 24 V : l'IHM à gauche, les quatre commandes à droite -->
+      <section id="panneau" class="fenetre outil" role="dialog" aria-labelledby="panneau-t" tabindex="-1" hidden>
+        <div class="f-tete"><b id="panneau-t" data-t="panneau_titre"></b><button class="fermer" data-ferme="panneau" data-ta="fermer_f"><span aria-hidden="true">✕</span></button></div>
+        <div class="pn-corps">
+          <div class="hmi" id="hmi"></div>
+          <div class="pn-cmd">
+            <div class="selecteur" id="sel-local">
+              <span class="sel-titre" data-t="cmd_operateur"></span>
+              <span class="sel-g">LOCAL</span><button id="pn-commut" class="commut" data-ta="al_commut" aria-pressed="false"><i aria-hidden="true"></i></button><span class="sel-d" data-t="distance"></span>
+            </div>
+            <button id="pn-reset" class="rearm"><span data-t="rearm"></span></button>
+            <button id="pn-arret" class="champi petit" aria-pressed="false"><span data-t="au_panneau"></span></button>
+            <button id="pn-arret-chassis" class="champi petit" aria-pressed="false"><span data-t="au_chassis"></span></button>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <div id="chargement"><div class="ch-boite"><b>RodBot LP</b><span data-t="chargement"></span><progress id="ch-prog" max="1" value="0"></progress></div></div>
   </div>
 
-  <!-- Télécommande radio (manuel OM 10667, section 6.7) -->
-  <div id="tele">
+  <!-- Télécommande radio (manuel OM 10667, section 6.7). Les inscriptions sont celles de la vraie télécommande,
+       gravées en français, comme sur la photo des deux manuels ; le nom anglais est dans l'étiquette d'accessibilité.
+       Sur petit écran : manettes, palette, TRAJ, arrêt d'urgence, PINCE et écran court restent visibles ;
+       la clé, les boutons de mode et les interrupteurs vont dans le tiroir « Télécommande ». -->
+  <div id="tele" data-mode="VEILLE">
     <div class="tele-corps">
       <div class="cote gauche">
-        <button class="lat" data-mode="DEPLENT" data-t="dep_lente"></button>
-        <button class="lat" data-mode="STABS">STABS</button>
-        <button class="lat vert" id="b-commencer" data-t="commencer"></button>
+        <button class="lat" data-mode="DEPLENT" data-ta="al_deplente" aria-pressed="false">DÉP. LENTE</button>
+        <button class="lat" data-mode="STABS" data-ta="al_stabs" aria-pressed="false">STABS</button>
+        <button class="lat vert" id="b-commencer" data-ta="al_commencer">COMMENCER</button>
       </div>
-
-      <div class="deck">
-        <div class="rang haut">
-          <div class="cle" id="b-cle" title=""><i></i><span data-t="cle"></span></div>
-          <div class="manette" id="js1">
-            <div class="zone">
-              <span class="et h" data-t="js1_h"></span><span class="et bas" data-t="js1_b"></span><span class="et g" data-t="js1_g"></span><span class="et d" data-t="js1_d"></span>
-              <div class="socle"><div class="pommeau"><b>INCL<br>PINCE</b></div></div>
-            </div>
-            <div class="torsion"><button data-tw="js1" data-s="-1">↺ G</button><button data-tw="js1" data-s="1">D ↻</button></div>
-          </div>
-          <div class="interr" id="t-pts"><span>⬆ PTS AUTO</span><button class="levier3"><i></i></button><span>⬇</span></div>
-          <div class="centre">
-            <div class="ecran" id="ecran"></div>
-            <div class="palette" id="js2"><div class="pal-pom"></div><span class="ph" data-t="ouvrir"></span><span class="pb" data-t="fermer"></span></div>
-          </div>
-          <div class="interr" id="t-enr"><span>ENR</span><button class="levier3"><i></i></button><span data-t="supprimer"></span></div>
-          <div class="manette" id="js3">
-            <div class="zone">
-              <span class="et h" data-t="js3_h"></span><span class="et bas" data-t="js3_b"></span><span class="et g" data-t="js3_g"></span><span class="et d" data-t="js3_d"></span>
-              <div class="socle"><div class="pommeau"><b>ROTATION<br>PINCE</b></div></div>
-            </div>
-            <div class="torsion"><button data-tw="js3" data-s="-1">↺ B</button><button data-tw="js3" data-s="1">H ↻</button></div>
-          </div>
+      <button class="cle" id="b-cle" data-ta="al_cle" aria-pressed="true"><i aria-hidden="true"></i><span data-t="cle"></span></button>
+      <div class="manette" id="js1">
+        <div class="zone">
+          <span class="et h" data-t="js1_h"></span><span class="et bas" data-t="js1_b"></span><span class="et g" data-t="js1_g"></span><span class="et d" data-t="js1_d"></span>
+          <div class="socle" data-ta="al_js1" role="img"><div class="pommeau"><b>INCL<br>PINCE</b></div></div>
         </div>
-        <div class="rang bas">
-          <div class="bascule" id="t-aimant" data-haut="SOUS TENSION" data-bas="ARRÊT AIMANT"><button><i></i></button></div>
-          <div class="bascule" id="t-vitesse" data-haut="🐇" data-bas="🐢"><button><i></i></button></div>
-          <div class="bascule mom" id="t-klaxon" data-haut="KLAXON" data-bas="GYROPHARE"><button><i></i></button></div>
-          <button class="rond jaune" id="b-traj"><span>TRAJ</span></button>
-          <div class="au-zone"><button class="champi" id="b-au" title="Arrêt d'urgence"><span>GSS</span></button><i class="voyant" id="voyant-tele"></i></div>
-          <button class="rond vertc" id="b-pince"><span data-t="pince"></span></button>
-          <div class="bascule" id="t-aux" data-haut="AUX 1" data-bas="AUX 2"><button><i></i></button></div>
-          <div class="bascule" id="t-trav" data-haut="TRAVAIL AV" data-bas="TRAVAIL AR"><button><i></i></button></div>
-          <div class="bascule" id="t-mat" data-haut="DÉP. LENTE" data-bas="MÂT"><button><i></i></button></div>
-        </div>
+        <div class="torsion"><button data-tw="js1" data-s="-1" data-ta="al_tw_g" tabindex="-1"><b>↺ G</b><small data-t="tw1_g"></small></button><button data-tw="js1" data-s="1" data-ta="al_tw_d" tabindex="-1"><b>D ↻</b><small data-t="tw1_d"></small></button></div>
       </div>
-
+      <div class="bascule mom" id="t-pts" role="group" data-ta="al_pts">
+        <button class="b-h" data-ta="al_pts_h" tabindex="-1"><span>⬆ PTS AUTO</span></button><i class="levier" aria-hidden="true"></i><button class="b-b" data-ta="al_pts_b" tabindex="-1"><span>⬇</span></button>
+      </div>
+      <div class="ecran" id="ecran" role="group" data-ta="al_ecran"></div>
+      <button class="tiroir" id="b-tiroir" aria-expanded="false" aria-controls="tele"><i aria-hidden="true"></i><span data-t="tiroir"></span><b id="tiroir-mode"></b></button>
+      <div class="palette" id="js2" role="img" data-ta="al_js2"><div class="pal-pom"></div><span class="ph" data-t="ouvrir"></span><span class="pb" data-t="fermer"></span></div>
+      <div class="bascule mom" id="t-enr" role="group" data-ta="al_enr_sup">
+        <button class="b-h" data-ta="al_enr" tabindex="-1"><span>ENR</span></button><i class="levier" aria-hidden="true"></i><button class="b-b" data-ta="al_sup" tabindex="-1"><span>SUPPRIMER</span></button>
+      </div>
+      <div class="manette" id="js3">
+        <div class="zone">
+          <span class="et h" data-t="js3_h"></span><span class="et bas" data-t="js3_b"></span><span class="et g" data-t="js3_g"></span><span class="et d" data-t="js3_d"></span>
+          <div class="socle" data-ta="al_js3" role="img"><div class="pommeau"><b>ROTATION<br>PINCE</b></div></div>
+        </div>
+        <div class="torsion"><button data-tw="js3" data-s="-1" data-ta="al_tw_g" tabindex="-1"><b>↺ B</b><small data-t="tw3_g"></small></button><button data-tw="js3" data-s="1" data-ta="al_tw_d" tabindex="-1"><b>H ↻</b><small data-t="tw3_d"></small></button></div>
+      </div>
+      <div class="bascule" id="t-aimant" role="group" data-ta="aimant">
+        <button class="b-h" data-ta="al_aimant_h" aria-pressed="false"><span>SOUS TENSION</span></button><i class="levier" aria-hidden="true"></i><button class="b-b" data-ta="al_aimant_b" aria-pressed="false"><span>ARRÊT AIMANT</span></button>
+      </div>
+      <div class="bascule" id="t-vitesse" role="group" data-ta="al_vitesse">
+        <button class="b-h" data-ta="al_lievre" aria-pressed="false"><span class="pic">🐇</span></button><i class="levier" aria-hidden="true"></i><button class="b-b" data-ta="al_tortue" aria-pressed="false"><span class="pic">🐢</span></button>
+      </div>
+      <div class="bascule mom" id="t-klaxon" role="group" data-ta="al_klaxon_gyro">
+        <button class="b-h" data-ta="al_klaxon" tabindex="-1"><span>KLAXON</span></button><i class="levier" aria-hidden="true"></i><button class="b-b" data-ta="al_gyro" tabindex="-1"><span>GYROPHARE</span></button>
+      </div>
+      <button class="rond jaune" id="b-traj" data-ta="al_traj" tabindex="-1"><span>TRAJ</span></button>
+      <div class="au-zone"><button class="champi" id="b-au" data-ta="al_au" aria-pressed="false"><span>GSS</span></button><i class="voyant" id="voyant-tele" aria-hidden="true"></i></div>
+      <button class="rond vertc" id="b-pince" data-ta="al_pince" tabindex="-1"><span>PINCE</span></button>
+      <div class="bascule" id="t-aux" role="group" data-ta="al_aux">
+        <button class="b-h" data-ta="al_aux1" aria-pressed="false"><span>AUX 1</span></button><i class="levier" aria-hidden="true"></i><button class="b-b" data-ta="al_aux2" aria-pressed="false"><span>AUX 2</span></button>
+      </div>
+      <div class="bascule" id="t-trav" role="group" data-ta="al_trav">
+        <button class="b-h" data-ta="al_trav_av" aria-pressed="false"><span>TRAVAIL AV</span></button><i class="levier" aria-hidden="true"></i><button class="b-b" data-ta="al_trav_ar" aria-pressed="false"><span>TRAVAIL AR</span></button>
+      </div>
+      <div class="bascule" id="t-mat" role="group" data-ta="al_feux">
+        <button class="b-h" data-ta="al_feux_dep" aria-pressed="false"><span>DÉP. LENTE</span></button><i class="levier" aria-hidden="true"></i><button class="b-b" data-ta="al_feux_mat" aria-pressed="false"><span>MÂT</span></button>
+      </div>
       <div class="cote droite">
-        <button class="lat" data-mode="VEILLE" data-t="attente"></button>
-        <button class="lat bleu" data-mode="DIRECT">DIRECT</button>
-        <button class="lat orange" data-mode="LINEAIRE" data-t="lineaire"></button>
+        <button class="lat" data-mode="VEILLE" data-ta="al_attente" aria-pressed="false">ATTENTE</button>
+        <button class="lat bleu" data-mode="DIRECT" data-ta="al_direct" aria-pressed="false">DIRECT</button>
+        <button class="lat orange" data-mode="LINEAIRE" data-ta="al_lineaire" aria-pressed="false">LINÉAIRE</button>
       </div>
     </div>
     <div class="tele-pied">
-      <button class="btn petit" id="b-incliner" data-t="incliner"></button>
+      <button class="btn" id="b-incliner" data-t="incliner" aria-pressed="false"></button>
       <span id="manette-jeu" class="petit-txt"></span>
-      <span class="petit-txt" data-t="clavier"></span>
+      <span id="manette-info" class="petit-txt" role="status"></span>
+      <span class="petit-txt clav" data-t="clavier"></span>
     </div>
   </div>
 </div>
