@@ -126,3 +126,32 @@ test('chaque fichier demandé par le simulateur est servi hors ligne (coquille o
     assert.ok(!core.has(f), f + ' : jamais dans CORE');
   }
 });
+
+test('la simulation suit le temps réel quand l’affichage est lent (jusqu’à 4 images par seconde)', () => {
+  const main = lire('simulateur/js/main.js');
+  // La fonction image() de demarrer(), exécutée seule : on note les pas de logique et le pas de l'image.
+  const corps = main.match(/  const PAS = [\s\S]*?\n    boucle\(reste, els\);\n  \};\n/);
+  assert.ok(corps, 'fonction image() introuvable dans demarrer()');
+  let maintenant = 0;
+  const pas = [];
+  const image = new Function('performance', 'logique', 'boucle', 'els', 'let prec = performance.now();\n' + corps[0] + '\nreturn image;')(
+    { now: () => maintenant }, dt => pas.push(['logique', dt]), dt => pas.push(['image', dt]), null);
+  const cadence = (ips, n) => {
+    pas.length = 0;
+    for (let i = 0; i < n; i++) { maintenant += 1000 / ips; image(); }
+    const simule = pas.reduce((s, [, dt]) => s + dt, 0);
+    return { simule, reel: n / ips, max: Math.max(...pas.map(([, dt]) => dt)), images: pas.filter(([k]) => k === 'image').length };
+  };
+  for (const ips of [60, 20, 10, 4]) {
+    const r = cadence(ips, ips * 3);
+    assert.ok(Math.abs(r.simule - r.reel) < 1e-6, `${ips} images/s : ${r.simule.toFixed(3)} s simulées pour ${r.reel} s réelles`);
+    assert.ok(r.max <= 0.05 + 1e-9, 'aucun pas de plus de 0,05 s');
+    assert.equal(r.images, ips * 3, 'une seule image dessinée par tour');
+  }
+  // En dessous de 4 images par seconde, le rattrapage reste borné à 0,25 s par image (pas d'emballement).
+  const lent = cadence(1, 3);
+  assert.ok(Math.abs(lent.simule - 0.75) < 1e-6, 'une image par seconde : 0,25 s simulée par image');
+  // Retour d'une page cachée ou d'une longue pause : jamais plus de 0,25 s d'un coup.
+  pas.length = 0; maintenant += 60000; image();
+  assert.ok(pas.reduce((s, [, dt]) => s + dt, 0) <= 0.25 + 1e-9);
+});

@@ -112,7 +112,16 @@ async function demarrer() {
   lancerScenario(SCENARIOS[0]);
   horsLigne();
   let prec = performance.now();
-  const image = () => { const now = performance.now(); const dt = Math.min(0.05, (now - prec) / 1000); prec = now; boucle(dt, els); };
+  // Affichage lent : plusieurs pas de logique par image, pour que le temps simulé suive le temps réel
+  // (vitesses, course des mâchoires, délai de réaction du scénario 6) tant que l'affichage tient 4 images
+  // par seconde. Pas de 0,05 s au plus ; rattrapage borné à 0,25 s par image pour ne pas s'emballer.
+  const PAS = 0.05, RATTRAPAGE = 0.25;
+  const image = () => {
+    const now = performance.now();
+    let reste = Math.min(RATTRAPAGE, Math.max(0, (now - prec) / 1000)); prec = now;
+    while (reste > PAS + 1e-9) { logique(PAS); reste -= PAS; }
+    boucle(reste, els);
+  };
   renderer.setAnimationLoop(image);
   // essais automatiques : arrêter l'affichage pour avancer la logique seule
   window.SIM.pause = oui => { renderer.setAnimationLoop(oui ? null : image); if (!oui) prec = performance.now(); };
