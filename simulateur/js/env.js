@@ -31,13 +31,15 @@ export const FOREUSE = {
 // Repère du mât (« Mat ») : x le long de la galerie (côté porteur), y le long du train de tiges, z vers le RodBot.
 // Boîtes des pièces de la Cubex dans ce repère (m). Tête : origine au bout du saver sub.
 const CUBEX = {
-  url: 'cubex5200-v2.glb',
+  url: 'cubex5200-v3.glb',
   mat: { x0: 0.284, x1: 0.826, y0: 0, y1: 3.37, z: 0.423 },                // poutre, glissières, vérin d'avance, pied
   tables: { x0: -0.215, x1: 0.502, y0: 0.05, y1: 0.45, z: 0.358 },          // tables fermées
   ouverture: 0.42,                                                          // rad : tables ouvertes (24°) : mât roulé de 28°, la moitié côté sol ne doit pas entrer dans le sol
   tete: { x0: -0.226, x1: 0.263, y0: 0, y1: 0.86, z: 0.25 },                // tête (F18) et saver sub
   chariot: { x0: 0.15, x1: 0.655, y0: -0.066, y1: 0.884, z: 0.304 },        // plaque du chariot (F16), sur la poutre
-  charnieres: [[0.46, 0.42, 0.2], [0.46, 0.42, -0.2]],                      // tables G (côté RodBot) et D
+  charnieres: [[0.46, 0.42, 0.2], [0.46, 0.42, -0.2]],
+  // Console IP67 sur son tabouret (manuel, vue générale) : posée entre la Cubex et le mur, câblée au porteur
+  console: { pos: [1.7, 0, -4.1], prise: [0.266, 0.428, -0.242], porteur: [2.535, 1.12, -3.401] },                      // tables G (côté RodBot) et D
 };
 const D2R = Math.PI / 180;
 const F_U = new THREE.Vector3(0, Math.sin(FOREUSE.angle * D2R), -Math.cos(FOREUSE.angle * D2R));   // le long du mât, vers le haut
@@ -281,6 +283,18 @@ function tasDeblais() {
   return g;
 }
 
+/** Câble de la console : de sa prise, il descend au sol, longe le porteur et remonte à la prise du porteur. */
+function cableConsole(cons) {
+  const C = CUBEX.console, a = new THREE.Vector3().fromArray(C.prise).add(cons.position), b = new THREE.Vector3().fromArray(C.porteur);
+  const pts = [a, new THREE.Vector3(a.x + 0.02, 0.12, a.z + 0.06), new THREE.Vector3(a.x + 0.1, 0.012, a.z + 0.2),
+    new THREE.Vector3((a.x + b.x) / 2 + 0.1, 0.012, -3.86), new THREE.Vector3(b.x - 0.08, 0.02, -3.8),
+    new THREE.Vector3(b.x - 0.02, 0.5, -3.78), new THREE.Vector3(b.x, b.y - 0.12, -3.74), b];
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 60, 0.008, 6, false),
+    new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.7 }));
+  m.castShadow = true; m.receiveShadow = true; m.name = 'CableConsole';
+  cons.parent.add(m);
+}
+
 export function construireForeuse(scene, solMat) {
   const F = FOREUSE, L = ROD_DIM.L, C = F.chassis, K = CUBEX;
   const groupe = new THREE.Group(); groupe.name = 'Foreuse'; scene.add(groupe);
@@ -437,6 +451,9 @@ export function construireForeuse(scene, solMat) {
         gltf.scene.traverse(o => { if (o.isMesh) salir(o.material); });   // seulement les pièces de la Cubex (pas les tiges du RodBot)
         const verser = (src, dest) => { if (!src) throw new Error('Cubex : ' + dest.name + ' absent'); for (const c of [...src.children]) dest.add(c); };
         verser(n('Cubex'), groupe); verser(n('TeteRotation'), tete); verser(n('Broche'), broche);
+        const cons = new THREE.Group(); cons.name = 'Console'; cons.position.fromArray(K.console.pos); groupe.add(cons);
+        verser(n('Console'), cons);
+        cableConsole(cons);
         verser(n('Table_G'), tables[0]); verser(n('Table_D'), tables[1]);
         tables.forEach((g, i) => g.position.fromArray(K.charnieres[i]));
         for (const g of [groupe]) g.traverse(o => {

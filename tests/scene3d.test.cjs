@@ -142,5 +142,5 @@ test("l'ancien moteur 3D a bien disparu", () => {
   // Seuls le personnage et la foreuse (Cubex 5200, modèle du livre de pièces) du simulateur restent des fichiers GLB
   // (téléchargés avec le contenu, voir sw.test.cjs). Le RodBot est du code.
   const glb = [...sw.matchAll(/'([^']+\.glb)'/g)].map(m => m[1]);
-  assert.deepEqual(glb, ['./simulateur/assets/travailleur.glb', './simulateur/assets/cubex5200-v2.glb'], 'plus aucun modèle GLB de la machine à télécharger : le modèle est du code');
+  assert.deepEqual(glb, ['./simulateur/assets/travailleur.glb', './simulateur/assets/cubex5200-v3.glb'], 'plus aucun modèle GLB de la machine à télécharger : le modèle est du code');
 });
