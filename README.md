@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.134.0 (version d'essai)
+## Simulateur opérateur v1.135.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -32,6 +32,12 @@ Six scénarios notés suivent le manuel : mise en marche, livraison d'une tige e
 - Essai automatique : `window.SIM.avancer(secondes)` fait avancer le temps simulé sans attendre l'affichage.
 
 Version d'essai : la machine du simulateur est encore l'ancien modèle. Les proportions de son mât ne sont pas celles du manuel, la tige se livre donc à plat sur un berceau. La prochaine version reprend le modèle neuf de l'atelier 3D (manuel de pièces PM10654).
+
+## Pince v1.135.0
+
+Les mâchoires sont refaites d'après les images du manuel de l'opérateur (p. 31, 52 et 54). Fermées, les griffes entourent la tige de 5 po sous son équateur, avec un patin vert au bout. Ouvertes, elles passent par-dessus les tiges voisines du bac plein : l'aimant peut se poser sur une tige serrée entre deux autres. La barre en T du vérin mène les deux mâchoires par un axe dans une lumière (`JAW` dans `3d/eclate/asm/gripper.js`). Les formes sont estimées et signalées dans les fiches.
+
+`rig.js` accepte une table de correspondance (`map`) pour une cinématique non linéaire, et `setJoint(id, valeur)` pilote une seule articulation.
 
 ## Atelier 3D v1.133.0
 

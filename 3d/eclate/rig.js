@@ -3,6 +3,8 @@
  *   joint / joints : { id, type: 'rot' | 'slide', pivot, axis, scale, drive, parent }
  *     pivot et axis dans le repère local du nœud qui les porte.
  *     rot : angle = valeur x scale (degrés). slide : déplacement = valeur x scale (mètres).
+ *     map : [[valeur, quantité], ...] : table lue par interpolation à la place de la valeur
+ *     (cinématique non linéaire, par exemple un axe dans une lumière), puis multipliée par scale.
  *     drive : canal qui pilote l'articulation (par défaut son id). Plusieurs articulations
  *     peuvent partager un canal (les deux mâchoires, les quatre stabilisateurs).
  *     parent : articulation porteuse (par défaut celle dont le nœud fait partie).
@@ -36,7 +38,7 @@ export function buildRig(root) {
         const pivotW = o.localToWorld(v3(j.pivot));
         const axisW = v3(j.axis, [0, 1, 0]).transformDirection(o.matrixWorld);
         const prev = defs.get(j.id);
-        const d = prev || { id: j.id, type: j.type || 'rot', pivotW, axisW, scale: j.scale ?? 1, drive: j.drive || j.id, parent: j.parent || parent || null, value: 0 };
+        const d = prev || { id: j.id, type: j.type || 'rot', pivotW, axisW, scale: j.scale ?? 1, map: j.map || null, drive: j.drive || j.id, parent: j.parent || parent || null, value: 0 };
         if (!prev) defs.set(j.id, d);
         parent = j.id;
       }
@@ -95,10 +97,26 @@ export function buildRig(root) {
     for (const d of list) d.value = value;
     return true;
   }
+  // quantité d'une articulation : sa valeur (ou sa table) multipliée par l'échelle
+  const amount = (d) => {
+    let v = d.value;
+    if (d.map) {
+      const t = d.map; let i = 1;
+      while (i < t.length - 1 && v > t[i][0]) i++;
+      const [x0, y0] = t[i - 1], [x1, y1] = t[i];
+      v = y0 + (y1 - y0) * Math.min(1, Math.max(0, (v - x0) / (x1 - x0 || 1)));
+    }
+    return v * d.scale;
+  };
+  // pilote une seule articulation par son id (les canaux partagés restent pilotés par set)
+  function setJoint(id, value) {
+    const d = defs.get(id); if (!d || d.type === 'aim') return false;
+    d.value = value; return true;
+  }
   function update() {
     for (const d of defs.values()) {
-      if (d.type === 'rot') d.group.quaternion.setFromAxisAngle(d.axisW, d.value * d.scale * DEG);
-      else if (d.type === 'slide') d.group.position.copy(d.rest).addScaledVector(d.axisW, d.value * d.scale);
+      if (d.type === 'rot') d.group.quaternion.setFromAxisAngle(d.axisW, amount(d) * DEG);
+      else if (d.type === 'slide') d.group.position.copy(d.rest).addScaledVector(d.axisW, amount(d));
     }
     root.updateMatrixWorld(true);
     for (const d of cyls) {
@@ -111,7 +129,8 @@ export function buildRig(root) {
     root.updateMatrixWorld(true);
   }
   return {
-    set, update,
+    set, setJoint, update,
+    group: (id) => defs.get(id)?.group || null,
     drives: () => [...byDrive.keys()],
     has: (drive) => byDrive.has(drive),
     get: (drive) => byDrive.get(drive)?.[0]?.value ?? 0,

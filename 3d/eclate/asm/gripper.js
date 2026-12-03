@@ -493,7 +493,22 @@ function buildTiltEncoder() {
 const FR = { hx: 0.2575, hz: 0.135, y0: 0.013, y1: 0.029, yb: -0.045, t: 0.012 };
 const CYX = 0.170;    // vérins de pince à x = ±0,17
 const JP = { z: 0.077, y: -0.118, off: 0.028, t: 0.025 };  // pivots des mâchoires
-const TB = { y: -0.058 };                                  // barre en T des tiges
+const TB = { y: -0.050 };                                  // barre en T des tiges (mâchoires fermées)
+/* Tige de forage de 5 po posée sur les sabots de l'aimant : son centre dans le repère C. */
+const ROD_C = { y: -0.233, R: 0.0635 };
+/* Mâchoires : un axe dans une lumière. La barre en T du vérin descend de JAW.course ; la lumière
+ * de chaque mâchoire suit l'axe et la mâchoire tourne de JAW.open degrés autour de son pivot.
+ * Fermée (tige du vérin rentrée) : les griffes entourent la tige de forage sous son équateur.
+ * Ouverte : chaque griffe passe par-dessus la tige voisine du bac, son bout dans le creux suivant.
+ * Formes estimées d'après le manuel de l'opérateur (p. 31, 52 et 54), à valider sur la machine. */
+const JAW = (() => {
+  const a0 = Math.atan2(TB.y - JP.y, JP.z);   // angle du bras de la lumière, mâchoire fermée
+  const open = 62, course = JP.z * (Math.tan(a0) + Math.tan(open * DEG - a0));
+  // valeur 0..100 (tige de vérin à vitesse constante) -> angle de la mâchoire en degrés
+  const map = Array.from({ length: 11 }, (_, i) => [i * 10, +((a0 - Math.atan2(TB.y - course * i / 10 - JP.y, JP.z)) / DEG).toFixed(3)]);
+  return { a0, open, course, map };
+})();
+const pc = (deg, rho) => [rho * Math.cos(deg * DEG), ROD_C.y + rho * Math.sin(deg * DEG)];   // autour de la tige
 
 function buildFrame() {
   const holes = [];
@@ -510,35 +525,64 @@ function buildFrame() {
     note: "Plaque supérieure et jupes. Les jambes du bras d'inclinaison s'articulent sur les jupes longues (boulons épaulés 10)." }, ch);
 }
 
-/* mâchoire 277368 : contour en (z, y) ; s = +1 mâchoire du côté +Z, s = -1 côté -Z (miroir explicite) */
+/* mâchoire 277368 : contour en (z, y), mâchoire fermée ; s = +1 côté +Z, s = -1 côté -Z (miroir explicite) */
+function jawArm() {
+  const d = [-Math.cos(JAW.a0), Math.sin(JAW.a0)], n = [d[1], -d[0]];   // bras de la lumière et sa normale (vers le haut)
+  const at = (t, k = 0) => [JP.z + d[0] * t + n[0] * k, JP.y + d[1] * t + n[1] * k];
+  return { d, n, at, L0: JP.z, L1: JP.z / Math.cos(JAW.a0) };
+}
 function jawShape(s) {
-  const pts = [[-0.016, -0.078], [-0.026, -0.058], [-0.016, -0.038], [0.006, -0.034], [0.058, -0.080], [0.088, -0.098], [0.130, -0.098], [0.140, -0.108],
-    [0.146, -0.150], [0.140, -0.168], [0.128, -0.166], [0.112, -0.141], [0.100, -0.132], ...arcPts(JP.z, JP.y, 0.022, -20, -160, 7), [0.040, -0.104]];
-  const rr = pts.map((_, i) => (i <= 3 ? 0.007 : (i >= 13 && i <= 20 ? 0 : 0.004)));
+  const { n, at, L1 } = jawArm(), hw = 0.0165, hub = 0.024;
+  const cap = at(L1), capA = Math.atan2(n[1], n[0]) / DEG;
+  const hubAt = (deg) => [JP.z + hub * Math.cos(deg * DEG), JP.y + hub * Math.sin(deg * DEG)];
+  const pts = [
+    // intérieur de la griffe, du bout vers le moyeu : appui sous l'équateur, dégagé au-dessus
+    pc(-28, 0.0672), pc(-19, 0.0672), pc(-10, 0.0672), pc(0, 0.0672), pc(10, 0.0692), pc(20, 0.0722), pc(30, 0.0752), pc(38, 0.0780),
+    hubAt(210),
+    // bras de la lumière : dessous, bout arrondi autour de l'axe, dessus
+    at(0.030, -hw), ...arcPts(cap[0], cap[1], hw, capA + 180, capA, 8), at(0.030, hw),
+    // moyeu du pivot, puis dos de la griffe jusqu'au bout
+    hubAt(90), hubAt(45), hubAt(0), hubAt(-30),
+    [0.102, -0.150], pc(34, 0.112), pc(22, 0.098), pc(10, 0.091), pc(0, 0.0885), pc(-10, 0.086), pc(-20, 0.0825), pc(-28, 0.079),
+  ];
+  const rr = pts.map((_, i) => (i === 0 || i === pts.length - 1 ? 0.004 : (i === 8 || i === 9 || i === 19 ? 0.008 : 0)));
   return rshape(pts.map(([z, y]) => [s * z, y]), rr);
 }
-function jawHoles(s) { return [{ c: [s * JP.z, JP.y], r: 0.0127 }, { slot: [-0.006 * s, -0.0566, 0.006 * s, -0.0594], r: 0.0115 }]; }
+function jawHoles(s) {
+  const { at, L0, L1 } = jawArm(), a = at(L1), b = at(L0);
+  return [{ c: [s * JP.z, JP.y], r: 0.0127 }, { slot: [s * a[0], a[1], s * b[0], b[1]], r: 0.0115 }];
+}
+/* patin vert au bout de chaque griffe (appui sur la tige de forage) */
+function jawPad(s) {
+  const A = [-27, -21, -15, -9, -4];
+  const pts = [...A.map(a => pc(a, 0.0640)), ...A.slice().reverse().map(a => pc(a, 0.0680))];
+  return rshape(pts.map(([z, y]) => [s * z, y]), 0.0006);
+}
 function buildJawAssembly(s, idx) {
   // s = +1 : mâchoires du côté +Z (dehors, x = ±(0,17 + 0,028)) ; s = -1 : côté -Z (dedans, x = ±0,142)
   const parts = [];
   [-1, 1].forEach((e, k) => {
     const x = e * (CYX + (s > 0 ? JP.off : -JP.off));
     const j = m(G.plate(jawShape(s), JP.t, { holes: jawHoles(s) }), 'red', { p: [x, 0, 0], r: [0, -90, 0] });
+    const pad = m(G.plate(jawPad(s), JP.t + 0.002, {}), 'green', { p: [x, 0, 0], r: [0, -90, 0] });
     parts.push(part({ id: `grip-jaw${idx}-${k + 1}`, sec: '5.6.2.1', item: '2', pn: '277368', fr: 'Mâchoire usinée', en: 'Grapple jaw, machined', qty: '2', page: 26, spare: true,
-      explode: [e * 0.03, -0.03, s * 0.10] }, [j]));
+      explode: [e * 0.03, -0.03, s * 0.10], approx: true,
+      note: "Forme estimée d'après le manuel de l'opérateur (p. 31, 52 et 54) : la griffe entoure la tige de 5 po, patin vert au bout." }, [j, pad]));
     const bush = lathe([[0.0095, -JP.t / 2], [0.0127, -JP.t / 2], [0.0127, JP.t / 2 - 0.0016], [0.0160, JP.t / 2 - 0.0016], [0.0160, JP.t / 2], [0.0095, JP.t / 2], [0.0095, -JP.t / 2]], 'bronze', [0, 0, 0], 'y', 28);
     const bg = grp([bush], { p: [x, JP.y, s * JP.z], r: [0, 0, -90] });
     parts.push(part({ id: `grip-jaw${idx}-bush-${k + 1}`, sec: '5.6.2.1', item: '4', pn: '276909', fr: 'Bague bronze 3/4 x 1 po', en: 'Bushing, 3/4 x 1 in bronze', qty: '2', page: 26, spare: true,
       explode: [e * (s > 0 ? 0.10 : -0.10), -0.03, s * 0.10] }, [bg]));
   });
   const xo = CYX + (s > 0 ? JP.off : -JP.off);
-  const bar = part({ id: `grip-jaw${idx}-bar`, sec: '5.6.2.1', item: '3', pn: '277373', fr: 'Barre percée usinée', en: 'Bar, drilled and machined', qty: '1', page: 26, explode: [0, 0.03, s * 0.10] },
-    [box(2 * xo + 0.034, 0.018, 0.030, 'red', [0, -0.089, s * 0.113], 0.003)]);
+  // barre percée au dos des griffes, près du bout : elle relie les deux mâchoires du même côté
+  const BA = -12, B = pc(BA, 0.0935), ur = [Math.cos(BA * DEG), Math.sin(BA * DEG)], ut = [-ur[1], ur[0]];
+  const bar = part({ id: `grip-jaw${idx}-bar`, sec: '5.6.2.1', item: '3', pn: '277373', fr: 'Barre percée usinée', en: 'Bar, drilled and machined', qty: '1', page: 26, explode: [0, 0.03, s * 0.10], approx: true },
+    [box(2 * xo + 0.034, 0.018, 0.030, 'red', [0, B[1], s * B[0]], 0.003, [s * (BA - 90), 0, 0])]);
   const hw = [];
-  for (const e of [-1, 1]) for (const z of [0.106, 0.121]) hw.push(boltAt([e * xo, -0.080, s * z], [0, 1, 0], { d: 0.375 * IN, L: 1 * IN, washer: true }));
+  for (const e of [-1, 1]) for (const k of [-0.008, 0.008]) hw.push(boltAt([e * xo, B[1] + ur[1] * 0.009 + ut[1] * k, s * (B[0] + ur[0] * 0.009 + ut[0] * k)], [0, ur[1], s * ur[0]], { d: 0.375 * IN, L: 1 * IN, washer: true }));
   const vis = part({ id: `grip-jaw${idx}-hw`, sec: '5.6.2.1', item: '5', pn: 'B142', fr: 'Vis de la barre', en: 'Bar screws', qty: '4', page: 26, explode: [0, 0.07, s * 0.10], note: 'Repères 1 (224166 x4) et 5 (B142 x4).' }, hw);
   return asm({ id: `grip-jaw${idx}`, sec: '5.6.2.1', item: '3', pn: '277374', fr: `Mâchoires pour tuyau 5 po (${s > 0 ? 'côté +' : 'côté -'})`, en: 'Jaw assembly for 5 in pipe', qty: '2', page: 26,
-    explode: [0, -0.04, s * 0.06], joint: { id: `jaw${idx}`, type: 'rot', pivot: [0, JP.y, s * JP.z], axis: [1, 0, 0], drive: 'grip', scale: -s * 0.3 } }, [...parts, bar, vis]);
+    explode: [0, -0.04, s * 0.06], joint: { id: `jaw${idx}`, type: 'rot', pivot: [0, JP.y, s * JP.z], axis: [1, 0, 0], drive: 'grip', scale: -s, map: JAW.map } }, [...parts, bar, vis]);
 }
 function buildJawMounts() {
   const out = [];
@@ -618,7 +662,7 @@ function buildRod(cid, e, item) {
   kids.push(part({ id: `${cid}-rod-hw`, sec: '5.6.3.2', item: '8', pn: 'B139', fr: 'Visserie de la tige', en: 'Rod hardware', qty: '-', page: 29, explode: [0, -0.07, 0],
     note: 'Repères 1 (117753), 2 (224166 x2), 6 (277504 vis de pression), 8 (B139 x2), 9 (B271).' }, hw));
   return asm({ id: `${cid}-rod`, sec: '5.6.3.2', item, pn: '277556', fr: 'Tige de vérin avec barre en T', en: 'Rod assembly', qty: '1', page: 29, explode: [0, -0.12, 0],
-    joint: { id: `${cid}-rod`, type: 'slide', axis: [0, 1, 0], drive: 'grip', scale: 0.0003 } }, kids);
+    joint: { id: `${cid}-rod`, type: 'slide', axis: [0, 1, 0], drive: 'grip', scale: -JAW.course / 100 } }, kids);
 }
 function buildGrappleCylinder(e) {
   const no = e < 0 ? 1 : 2, cid = `grip-cyl${no}`;
