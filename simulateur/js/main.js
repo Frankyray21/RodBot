@@ -9,6 +9,7 @@ import { Systeme, LISTE_POINTS } from './controle.js';
 import { SCENARIOS, Evaluation, GRAVITE } from './scenarios.js';
 import { Travailleur } from './travailleur.js';
 import { alleger, suivreCorps } from './allege.js';
+import { Qualite } from './qualite.js';
 
 // La version vient de l'adresse du script (index.html) : un seul endroit à incrémenter.
 // La version vient de la balise de la page. L'adresse du module ne suffit pas : hors ligne, le service worker
@@ -20,9 +21,10 @@ appliquer();
 $('version').textContent = 'v' + VERSION;
 
 // ---------- rendu ----------
+// Niveau de qualité (qualite.js) : choix gardé par l'utilisateur, sinon d'après l'appareil. Il fixe l'anticrénelage.
+const qualite = new Qualite();
 const canvas = $('c3d');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: qualite.aa, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -35,6 +37,9 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 0.8; controls.maxDistance = 14;
 const env = construireGalerie(scene, 'assets/');
 const foreuse = construireForeuse(scene);
+// rapport de pixels selon le niveau ; carte d'ombre redessinée seulement quand une pièce qui porte ombre bouge ;
+// lampes secondaires (galerie aux deux bouts, casque du travailleur) éteintes au niveau bas
+qualite.brancher(renderer, scene, { secondaires: () => [env.lampes[0], env.lampes[2], travailleur && travailleur.lampe] });
 
 // Lampe frontale de l'opérateur (suit la caméra)
 const frontale = new THREE.SpotLight(0xfff6e8, 14, 14, 0.42, 0.6, 1.4);
@@ -208,6 +213,7 @@ function boucle(dt, els) {
   redim();
   rb.afficher();   // vérins, chaînes porte-câbles et boyaux : une fois par image
   suivreCorps();   // petits corps versés dans le mesh de leur porteur (allege.js) : leurs sommets suivent
+  qualite.avantRendu(dt);   // niveau de qualité, ombres redessinées si une pièce a bougé, temps d'image (descente automatique)
   renderer.render(scene, camera);
 }
 // Ce que la foreuse fait de la tige présentée : messages à l'opérateur et étapes du scénario
@@ -495,5 +501,5 @@ function lancerScenario(sc) {
   env.zonePoste.visible = evalu.etapes.some(e => e.poste);
 }
 
-window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer };
+window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
 demarrer().catch(e => { console.error(e); $('chargement').innerHTML = '<div class="ch-boite">Erreur : ' + e.message + '</div>'; });
