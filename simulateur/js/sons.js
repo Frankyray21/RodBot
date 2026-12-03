@@ -235,9 +235,9 @@ export function creerSons(options = {}) {
   // Une panne du son ne doit jamais arrêter la simulation : on la signale une fois, puis le son se tait (bouton caché).
   const sur = f => (...a) => { if (enPanne) return undefined; try { return f(...a); } catch (e) { enPanne = true; try { console.warn('Son coupé :', e); if (boutonEl) boutonEl.hidden = true; arreter(); } catch (e2) {} return undefined; } };
 
-  // Consigne d'un paramètre : fondu exponentiel, et rien n'est envoyé si la valeur ne change pas.
+  // Consigne d'un paramètre : fondu exponentiel, et rien n'est envoyé si la valeur ne change pas (sauf le retour à zéro).
   const P = p => ({ p, v: p.value });
-  const vers = (q, v, t, tau, eps = 0.002) => { if (abs(v - q.v) <= eps) return; q.v = v; q.p.setTargetAtTime(v, t, tau); };
+  const vers = (q, v, t, tau, eps = 0.002) => { if (abs(v - q.v) <= eps && (v !== 0 || q.v === 0)) return; q.v = v; q.p.setTargetAtTime(v, t, tau); };
 
   // ---------- graphe ----------
   function construire() {
@@ -499,6 +499,7 @@ export function creerSons(options = {}) {
       fondu(0.08);
     } else if (!veut && !endormi) {
       endormi = true; tEndormi = performance.now(); fondu(0.03);
+      vers(G.gK, 0, ctx.currentTime, 0.01, 0);    // un klaxon tenu ne repart pas au réveil : maj relira la commande
       setTimeout(suspendre, 220);
     } else if (!veut && ctx.state === 'running' && performance.now() - tEndormi > 220) suspendre();   // contexte né d'un geste pendant que le son est coupé ou la simulation arrêtée
   }
@@ -565,8 +566,9 @@ export function creerSons(options = {}) {
     muet: sur(b => { if (b !== undefined) { muet = !!b; garder(); majBouton(); if (G && !endormi) fondu(0.03); regler(); } return muet; }),
     /** Pause voulue (page en arrière-plan, affichage interrompu) : le son se tait jusqu'à pause(false). */
     pause: sur(b => { enPause = !!b; regler(); }),
-    /** Pour les essais : état du contexte, sons courts en cours et joués. */
-    etat: () => ({ pret: !!G, contexte: ctx ? ctx.state : 'absent', endormi, muet, volume, voix: voix.length, joues: nJoues, panne: enPanne }),
+    /** Pour les essais : état du contexte, sons courts en cours et joués, quelques consignes (klaxon, pompe, souffle de la flèche). */
+    etat: () => ({ pret: !!G, contexte: ctx ? ctx.state : 'absent', endormi, muet, volume, voix: voix.length, joues: nJoues, panne: enPanne,
+      consignes: G ? { klaxon: +G.gK.v.toFixed(3), pompe: +G.gPompe.v.toFixed(3), fleche: +G.gFleche.v.toFixed(3) } : null }),
   };
   return api;
 }
