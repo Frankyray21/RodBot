@@ -223,7 +223,7 @@ export class Qualite {
     this.choix = choix; garderChoix(choix);
     if (descente !== undefined) this.descenteAuto = !!descente;
     this.niveau = choix === 'auto' ? this.detecte.niveau : choix;
-    if (this.renderer) this.appliquer();
+    if (this.renderer && this.applique !== null) this.appliquer();   // avant la première image, c'est elle qui l'appliquera (machine construite)
     return this.etat();
   }
   etat() {
