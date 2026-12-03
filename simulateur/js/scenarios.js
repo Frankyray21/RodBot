@@ -7,7 +7,7 @@ import { SERVICES } from './env.js';
 import { STAB_SOL } from './controle.js';
 
 export const GRAVITE = {
-  f_chute: ['critique', 30], f_personne: ['critique', 30], f_reaction: ['critique', 30],
+  f_chute: ['critique', 30], f_personne: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30],
   f_services: ['majeure', 15], f_foreuse: ['majeure', 10], f_machine: ['majeure', 10], f_sol: ['majeure', 10], f_mur: ['majeure', 10],
   f_pose: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
 };
@@ -210,10 +210,12 @@ export class Evaluation {
   // dire : la limite qui vient d'être enregistrée. Son message est donné ; une limite qu'un autre point rend fausse est signalée aussi.
   controleLimites(dire) {
     const f = this.ctx.f, sys = this.ctx.sys, sup = sys.points.LIMSUP, inf = sys.points.LIMINF;
-    const e = ['PLATEAU1', 'ATTENTE', 'FOREUSE'].map(n => sys.etenduePoint(n)).filter(Boolean);
+    const noms = ['PLATEAU1', 'ATTENTE', 'FOREUSE'], e = noms.map(n => sys.etenduePoint(n)).filter(Boolean);
     if (!sup) f.ptSup = false;
     else {
-      const k = e.some(([, haut]) => sup.y < haut + MARGE_SUP) ? 't_sup_basse' : sup.y > SOUS_CONDUITES ? 't_sup_haute' : null;
+      // 11.6.4.3 : la tige tenue et le RodBot lui-même (flèche, pince) restent sous la LIMITE SUPÉRIEURE aux points réglés
+      const mat = noms.map(n => sys.hautMatPoint(n)).filter(h => h != null);
+      const k = (e.some(([, haut]) => sup.y < haut + MARGE_SUP) || mat.some(h => sup.y < h + MARGE_SUP)) ? 't_sup_basse' : sup.y > SOUS_CONDUITES ? 't_sup_haute' : null;
       if (k && dire === 'LIMSUP') { this.ctx.sys.pointRefuse = true; this.ui.toast('⚠️ ' + t(k), 'faute'); }
       else if (k && f.ptSup) this.ui.toast(t(k));
       f.ptSup = !k;

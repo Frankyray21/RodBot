@@ -91,6 +91,13 @@ function allumer(k, lumiere, verre = lumiere ? 6 : 0.03) { const f = FEUX[k]; f.
 function placerPoste() {
   const cap = v => Math.atan2(-v.z, v.x), p = rb.poste;
   p.position.set(POSTE.x, 0, POSTE.z); p.rotation.y = cap(OP.dir) - cap(FACE_POSTE); p.updateMatrixWorld(true);
+  // le poste est un obstacle : la tige ou le mât qui l'atteindrait toucherait l'opérateur.
+  // La télécommande : sa boîte. Le trépied : un cône (pieds écartés au sol, tête sous la télécommande).
+  const tel = p.children.find(o => o.userData && o.userData.id === 'radioRemote'), tri = p.children.find(o => o.userData && o.userData.id === 'rcTripod');
+  if (tel && tri) {
+    const bt = new THREE.Box3().setFromObject(tri), c = bt.getCenter(new THREE.Vector3());
+    rb.obstaclePoste = { boite: new THREE.Box3().setFromObject(tel), cx: c.x, cz: c.z, yHaut: bt.max.y, rBase: Math.max(bt.max.x - bt.min.x, bt.max.z - bt.min.z) / 2 };
+  }
 }
 
 async function demarrer() {
@@ -281,8 +288,8 @@ function etiquettesManettes() {
 // ---------- caméras ----------
 let modeVue = 'op';
 // Poste de l'opérateur : du côté opposé à la foreuse, hors de la zone du mât (3,4 m du pivot). Il voit le bac et le mât de la foreuse.
-// Le trépied de la télécommande est devant lui, juste hors de la zone.
-const OP = { pos: new THREE.Vector3(-3.25, 1.66, 3.45), dir: new THREE.Vector3() };
+// Le trépied de la télécommande est devant lui, hors de portée de la tige tenue (11.6.4.4) : l'avant de la télécommande est à 3,65 m du pivot.
+const OP = { pos: new THREE.Vector3(-3.41, 1.66, 3.70), dir: new THREE.Vector3() };
 OP.dir.set(-0.45 - OP.pos.x, 0, -0.9 - OP.pos.z).normalize();
 const POSTE = OP.pos.clone().addScaledVector(OP.dir, 0.55).setY(0);
 const FACE_POSTE = new THREE.Vector3(0.87, 0, -0.494);   // sens du regard de l'opérateur derrière la télécommande, dans le modèle au repos

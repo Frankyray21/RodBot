@@ -74,6 +74,8 @@ const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui
 const VY = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _g = new THREE.Vector3(), _h = new THREE.Vector3();
+const _hm1 = new THREE.Vector3(), _hm2 = new THREE.Vector3(), _hm3 = new THREE.Vector3(), _hmq = new THREE.Quaternion();
+const CADRE_PINCE = [[0.42, 0.11], [0.2, 0.11], [0.02, 0.1]];   // sphères du cadre de la pince (repère d'inclinaison) : hauteur, rayon
 const lerp = (a, b, k) => a + (b - a) * k;
 
 /** Dessus d'un flanc du bac à l'abscisse x : haut aux bouts, bas au milieu. */
@@ -109,7 +111,11 @@ export class RodBot {
     for (const o of root.children.slice()) {
       const id = (o.userData && o.userData.id) || '';
       const pres = o.name.startsWith('joint:') && Math.hypot(o.getWorldPosition(_v).x - ps[0], _v.z - ps[2]) < 0.6;
-      if (id === 'rcTripod' || id === 'radioRemote' || pres) this.poste.attach(o);
+      if (id === 'rcTripod' || id === 'radioRemote' || pres) {
+        this.poste.attach(o);
+        // une glissière (bouton) est replacée à sa position de repos à chaque pose : cette position est maintenant dans le poste
+        if (pres && this.rig.rebase) this.rig.rebase(o.name.slice(6));
+      }
     }
     // Géométrie du bras, mesurée au repos (repère de la tourelle, plan vertical de la flèche)
     this.Sp = this.n.epaule.position.clone();
@@ -222,6 +228,18 @@ export class RodBot {
     const c = t ? this.centreTige(t.obj, new THREE.Vector3()) : g, ax = t ? this.axeTige(t.obj, new THREE.Vector3()) : this.axePince(new THREE.Vector3());
     const d = Math.abs(ax.y) * L_TIGE / 2 + R_TIGE * Math.sqrt(Math.max(0, 1 - ax.y * ax.y));
     return [Math.min(g.y, c.y - d), Math.max(g.y, c.y + d)];
+  }
+  /** Haut (monde) de la flèche et du cadre de la pince : mêmes sphères que pointsControle(), sans les griffes ni la tige.
+   *  11.6.4.3 : la LIMITE SUPÉRIEURE retient « le RodBot, muni de sa tige », pas seulement la tige. */
+  hautMat() {
+    const sh = this.n.epaule.getWorldPosition(_hm1), wr = this.n.poignet.getWorldPosition(_hm2);
+    const dy = _hm3.set(0, 1, 0).applyQuaternion(this.n.epaule.getWorldQuaternion(_hmq)).y * 0.11;
+    // sphères de la flèche de k = 0,45 à 1 entre l'épaule et le poignet : le plus haut est à un bout
+    let h = Math.max(sh.y + (wr.y - sh.y) * 0.45, wr.y) + dy + 0.13;
+    h = Math.max(h, wr.y + 0.15);
+    const mi = this.n.incl.matrixWorld;
+    for (const [y, r] of CADRE_PINCE) h = Math.max(h, _hm3.set(0, y, 0).applyMatrix4(mi).y + r);
+    return h;
   }
   /** Assiette de la pince dans le plan de la flèche (degrés) : 0 = pendante, positive = relevée vers l'extérieur. */
   get assiette() { return this.j.epaule + this.j.poignet; }
@@ -547,7 +565,7 @@ export class RodBot {
     for (let k = 0.45; k <= 1.001; k += 0.11) pts.push({ p: sh.clone().lerp(wr, k).add(haut), r: 0.13, quoi: 'mat' });
     pts.push({ p: wr, r: 0.15, quoi: 'pince' });
     const P = (x, y, z, r, quoi = 'pince') => pts.push({ p: new THREE.Vector3(x, y, z).applyMatrix4(mi), r, quoi });
-    P(0, 0.42, 0, 0.11); P(0, 0.2, 0, 0.11); P(0, 0.02, 0, 0.1);
+    for (const [y, r] of CADRE_PINCE) P(0, y, 0, r);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(sx * 0.11, -0.01, sz * 0.235, 0.035);
     for (const s of [0, 1]) {
       const mj = this.machoires[s].matrixWorld, d = DEMI_MACHOIRE[s];
@@ -561,8 +579,19 @@ export class RodBot {
     }
     return pts;
   }
-  /** Retourne un code de faute (f_...), un code de contact doux (c_...) ou null. this.exces = profondeur du contact doux. */
-  collision() {
+  /** Repères du planificateur de trajectoire (monde) : centre de serrage, coin du cadre de la pince, bouts de la tige tenue.
+   *  Aucun point du mât ne bouge plus vite que le plus rapide d'entre eux. */
+  reperes() {
+    const pts = [this.pointSerrage(new THREE.Vector3()), new THREE.Vector3(0.11, -0.01, 0.235).applyMatrix4(this.n.incl.matrixWorld)];
+    if (this.tigeTenue) {
+      const o = this.tigeTenue.obj, c = this.centreTige(o, new THREE.Vector3()), ax = this.axeTige(o, new THREE.Vector3());
+      pts.push(c.clone().addScaledVector(ax, L_TIGE / 2), c.clone().addScaledVector(ax, -L_TIGE / 2));
+    }
+    return pts;
+  }
+  /** Retourne un code de faute (f_...), un code de contact doux (c_...) ou null. this.exces = profondeur du contact doux.
+   *  marge : air gardé autour des obstacles durs (planificateur de trajectoire) ; les contacts doux ne changent pas. */
+  collision(marge = 0) {
     const inv = _m.copy(this.caisse.matrixWorld).invert(), G = GALERIE, tenue = this.tigeTenue;
     // contact dur avec le RodBot lui-même : on retient la pièce touchée, pour le dire à l'opérateur
     const dur = piece => { this.pieceTouchee = piece; return 'f_machine'; };
@@ -570,19 +599,22 @@ export class RodBot {
     let doux = null, exces = 0; const nrm = this.nContact;
     // on garde l'appui le plus profond et son sens (de l'obstacle vers la pince)
     const appui = (code, e, n) => { if (e <= exces) return; exces = e; doux = code; if (n) nrm.copy(n); else nrm.set(0, 1, 0); };
-    for (const { p, r, quoi } of this.pointsControle()) {
+    for (const { p, r: r0, quoi } of this.pointsControle()) {
+      const r = r0 + marge;
       if (p.y < r + 0.004) return 'f_sol';
-      if (p.z < G.z0 + 0.22 || p.z > G.z1 - 0.22 || p.x < G.x0 + 0.25 || p.x > G.x1 - 0.25) return 'f_mur';
-      if (p.y > G.h - 0.2) return 'f_mur';
+      if (p.z < G.z0 + 0.22 + marge || p.z > G.z1 - 0.22 - marge || p.x < G.x0 + 0.25 + marge || p.x > G.x1 - 0.25 - marge) return 'f_mur';
+      if (p.y > G.h - 0.2 - marge) return 'f_mur';
       for (const s of SERVICES) if (distSeg(p, s.a, s.b) < s.r + r) return 'f_services';
       if (this.foreuse && this.foreuse.touche(p, r, quoi)) return 'f_foreuse';
+      const op = this.obstaclePoste;   // poste de l'opérateur : télécommande (boîte) et trépied (cône)
+      if (op && (op.boite.distanceToPoint(p) < r || (p.y < op.yHaut + r && Math.hypot(p.x - op.cx, p.z - op.cz) < op.rBase * Math.max(0, 1 - p.y / op.yHaut) + 0.04 + r))) return 'f_poste';
       const l = _c.copy(p).applyMatrix4(inv);
       // bac : bouts, flancs, fond
       if (l.x > T.x0 - 0.02 - r && l.x < T.x1 + 0.02 + r && Math.abs(l.z) < T.zo + r) {
         if ((Math.abs(l.x - T.x0) < 0.01 + r || Math.abs(l.x - T.x1) < 0.01 + r) && l.y < HAUT_BAC + r) return dur('bac');
         if (Math.abs(Math.abs(l.z) - (T.zo - 0.0025)) < 0.005 + r && l.y < hautFlanc(l.x) + r) return dur('bac');
         if (l.x > T.x0 && l.x < T.x1 && Math.abs(l.z) < T.zo) {
-          if (quoi === 'tige') { const e = T.bedY + R_TIGE - TOL - l.y; if (e > 0) appui('c_bac', e); }   // une tige se pose sur les fourreaux du bac
+          if (quoi === 'tige') { const e = T.bedY + R_TIGE - TOL - l.y; if (e > 0 && !marge) appui('c_bac', e); }   // une tige se pose sur les fourreaux du bac
           else if (l.y < T.floorTop + r) return dur('bac');
         }
       }
@@ -595,20 +627,21 @@ export class RodBot {
       if (quoi === 'tige' || quoi === 'griffe') continue;
       for (const o of obs) {
         const e = r + R_TIGE - TOL - distSeg(p, o.a, o.b);
-        if (e > 0) { if (quoi === 'mat') return o.roule ? dur('tiges') : 'f_foreuse'; appui('c_tiges', e, _g.copy(p).sub(_w)); }
+        if (e > 0) { if (quoi === 'mat') return o.roule ? dur('tiges') : 'f_foreuse'; if (e > marge) appui('c_tiges', e - marge, _g.copy(p).sub(_w)); }
       }
     }
     // tige tenue : un segment. Entre deux sphères, une paroi mince du bac ou une conduite passerait sans être vue.
     if (tenue) {
       const c = this.centreTige(tenue.obj, _sa), ax = this.axeTige(tenue.obj, _sb);
       const a = _sc.copy(c).addScaledVector(ax, -L_TIGE / 2), b = _sd.copy(c).addScaledVector(ax, L_TIGE / 2);
-      for (const s of SERVICES) if (distSegSeg(a, b, s.a, s.b) < s.r + R_TIGE) return 'f_services';
+      for (const s of SERVICES) if (distSegSeg(a, b, s.a, s.b) < s.r + R_TIGE + marge) return 'f_services';
       a.applyMatrix4(inv); b.applyMatrix4(inv);
       // point où la tige coupe le plan axe = v (repère de la machine), ou null
       const coupe = (axe, v) => { const d = b[axe] - a[axe]; if (Math.abs(d) < 1e-9) return null; const k = (v - a[axe]) / d; return k < 0 || k > 1 ? null : _se.copy(a).lerp(b, k); };
-      for (const x of [T.x0, T.x1]) { const q = coupe('x', x); if (q && Math.abs(q.z) < T.zo + R_TIGE && q.y < HAUT_BAC + R_TIGE) return dur('bac'); }
-      for (const z of [-(T.zo - 0.0025), T.zo - 0.0025]) { const q = coupe('z', z); if (q && q.x > T.x0 && q.x < T.x1 && q.y < hautFlanc(q.x) + R_TIGE) return dur('bac'); }
+      for (const x of [T.x0, T.x1]) { const q = coupe('x', x); if (q && Math.abs(q.z) < T.zo + R_TIGE + marge && q.y < HAUT_BAC + R_TIGE + marge) return dur('bac'); }
+      for (const z of [-(T.zo - 0.0025), T.zo - 0.0025]) { const q = coupe('z', z); if (q && q.x > T.x0 - marge && q.x < T.x1 + marge && q.y < hautFlanc(q.x) + R_TIGE + marge) return dur('bac'); }
     }
+    if (marge) { this.exces = 0; return null; }
     // pince contre les tiges : mâchoires, sabots, cadre
     const cp = this.contactPince(obs);
     if (cp) appui(cp, this.exces, this.nPince);
@@ -653,6 +686,8 @@ export class RodBot {
     return best;
   }
   prendre(t, par, c = null) {
+    // nouvelle prise (la tige reposait) : la faute « loin du centre » peut de nouveau être donnée, une fois
+    if (t.etat !== 'main') t.fauteCentre = false;
     if (t.etat === 'bac' && t.cas >= 0) { this.cases[t.cas].occupee = null; t.cas = -1; }
     const deBac = t.etat === 'bac';
     t.etat = 'main'; this.tigeTenue = t; this.tenuePar = par; t.chute = null;

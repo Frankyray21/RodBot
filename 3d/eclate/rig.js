@@ -199,6 +199,12 @@ export function buildRig(root) {
     }
     return v * d.scale;
   };
+  // une articulation rattachée à un autre parent (poste de l'opérateur du simulateur) : sa position de repos est relue dans ce parent.
+  // À appeler au repos, avant toute pose, quand les deux repères ont la même orientation.
+  function rebase(id) {
+    const d = defs.get(id); if (!d || !d.group) return false;
+    d.rest = d.group.position.clone(); return true;
+  }
   // pilote une seule articulation par son id (les canaux partagés restent pilotés par set)
   function setJoint(id, value) {
     const d = defs.get(id); if (!d || d.type === 'aim') return false;
@@ -225,7 +231,7 @@ export function buildRig(root) {
     root.updateMatrixWorld(true);
   }
   return {
-    set, setJoint, pose, update,
+    set, setJoint, rebase, pose, update,
     group: (id) => defs.get(id)?.group || null,
     drives: () => [...byDrive.keys()],
     has: (drive) => byDrive.has(drive),
