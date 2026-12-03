@@ -5,7 +5,7 @@
    ne fait jamais attendre plus de 3 s (voir DELAI_RESEAU). */
 /* Nom du cache de coquille aligné sur APP_VERSION (app.js) : à incrémenter à
    chaque changement. Le changement de nom force le rafraîchissement du code. */
-const CACHE = 'rodbot-formation-v1.141.0';
+const CACHE = 'rodbot-formation-v1.142.0';
 /* Cache de CONTENU (images, PDF, vidéos, modèles 3D) : nom STABLE, il survit
    aux mises à jour du code. Les fichiers sont immuables : pas de re-téléchargement
    de ~150 Mo à chaque version. Incrémenter seulement si le contenu doit repartir à zéro. */
@@ -67,6 +67,8 @@ const CORE = [
   './simulateur/js/sons.js',
   './simulateur/js/main.js', './simulateur/js/i18n.js', './simulateur/js/env.js', './simulateur/js/machine.js',
   './simulateur/js/remote.js', './simulateur/js/controle.js', './simulateur/js/scenarios.js', './simulateur/js/travailleur.js',
+  './simulateur/js/allege.js',
+  './simulateur/js/qualite.js',
   './simulateur/vendor/three.module.min.js', './simulateur/vendor/three-addons.min.js'
 ];
 

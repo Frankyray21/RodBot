@@ -28,8 +28,19 @@ const F_U = new THREE.Vector3(0, Math.sin(FOREUSE.angle * D2R), -Math.cos(FOREUS
 const F_N = new THREE.Vector3(0, Math.cos(FOREUSE.angle * D2R), Math.sin(FOREUSE.angle * D2R));    // face d'avance, vers le RodBot
 const F_O = new THREE.Vector3(FOREUSE.x, 0, FOREUSE.z);
 
+// Chaque image n'est chargée et envoyée au processeur graphique qu'une fois (cache par adresse). Une texture qui la reprend
+// (autre répétition, autre usage) partage sa source : chacune garde sa répétition. L'anisotropie est bornée par qualite.js.
+const IMAGES = new Map();
 function tex(loader, url, srgb, rep) {
-  const t = loader.load(url);
+  let e = IMAGES.get(url), t;
+  if (!e) {
+    e = { copies: [] };
+    t = e.tex = loader.load(url, () => { for (const c of e.copies) c.needsUpdate = true; e.copies = null; });
+    IMAGES.set(url, e);
+  } else {
+    t = new THREE.Texture(); t.source = e.tex.source;
+    if (e.copies) e.copies.push(t); else t.needsUpdate = true;   // image déjà chargée
+  }
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;

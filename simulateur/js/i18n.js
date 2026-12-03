@@ -33,6 +33,16 @@ const T = {
   qr_aide: ['📱 Ouvrez l’appareil photo et visez le code. Le simulateur s’ouvre.', '📱 Open the camera and point at the code. The simulator opens.'],
   qr_reseau: ['⚠️ Ouvrez-le une fois avec du réseau, avant de descendre.', '⚠️ Open it once with network, before going underground.'],
   qr_alt: ['Code QR du simulateur', 'Simulator QR code'],
+  // qualité de l'image (qualite.js), au bas de la fenêtre des scénarios
+  q_titre: ['Qualité de l’image', 'Picture quality'],
+  q_auto: ['Auto', 'Auto'], q_haute: ['Haute', 'High'], q_moyenne: ['Moyenne', 'Medium'], q_basse: ['Basse', 'Low'],
+  q_aide_auto: ['Réglée selon l’appareil. Elle baisse seule si l’image est lente.', 'Set for your device. It lowers itself if the picture is slow.'],
+  q_aide_haute: ['Pour un ordinateur.', 'For a computer.'],
+  q_aide_moyenne: ['Pour une tablette.', 'For a tablet.'],
+  q_aide_basse: ['Pour un téléphone ou un appareil lent.', 'For a phone or a slow device.'],
+  q_actuel: ['Niveau actuel : {n}.', 'Current level: {n}.'],
+  q_note: ['Certains réglages changent au prochain chargement.', 'Some settings change at the next load.'],
+  q_lente: ['ℹ️ Image lente : qualité baissée.', 'ℹ️ Slow picture: quality lowered.'],
   chargement: ['Chargement de la machine…', 'Loading the machine…'],
   // inscriptions gravées sur la télécommande (en français sur la vraie, dans les deux manuels) et leur nom dans le manuel anglais
   dep_lente: ['DÉP. LENTE', 'CRAWL'],

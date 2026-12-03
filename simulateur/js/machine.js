@@ -214,6 +214,7 @@ export class RodBot {
     this.caisse.position.y = h - a * xm;
     this.caisse.rotation.set(-Math.atan(b) - th * Math.sin(psi), 0, Math.atan(a) - th * Math.cos(psi));
     const rc = this.racine; rc.updateMatrix(); rc.matrixWorld.copy(rc.matrix);
+    this.poseSouple = souple;
     if (complet) { r.update(); return; }
     r.pose();
     this.n.incl.updateWorldMatrix(true, false);
@@ -223,7 +224,13 @@ export class RodBot {
   afficher() {
     const j = this.j, o = this.osc, p = this.racine.position;
     const s = [j.slew + this.flex, j.epaule, j.tele, j.poignet, j.rot, j.incl, this.mach, ...this.verins, p.x, p.z, this.racine.rotation.y, o.t, o.fe, o.fs].map(x => x.toFixed(5)).join();
-    if (s === this.signature) return;
+    if (s === this.signature) {
+      // Rien n'a bougé, mais la logique (pas) a reposé la machine sans balancement : on remet la pose affichée,
+      // sinon le châssis perd son inclinaison d'équilibre au repos. Vérins, chaînes et boyaux ont été calculés
+      // pour cette même pose : pas besoin de tout recalculer.
+      if (!this.poseSouple) this.appliquer(true);
+      return;
+    }
     this.signature = s; this.appliquer(true, true);
   }
   pointSerrage(out = new THREE.Vector3()) { return this.centrePince.getWorldPosition(out); }

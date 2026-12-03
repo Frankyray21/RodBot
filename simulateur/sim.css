@@ -133,6 +133,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (hover: hover) { .carte-sc:hover { border-color: var(--jaune); } }
 .fenetre h4 { margin: 14px 0 6px; font-size: 14.5px; }
 .histo { font-size: 13.5px; color: var(--doux); margin: 4px 0; }
+/* qualité de l'image : quatre boutons, sur deux lignes si la fenêtre est étroite */
+.q-choix { display: flex; flex-wrap: wrap; gap: 6px; }
+.q-choix .btn { flex: 1 1 auto; }
+#menu-qualite .note { margin: 8px 0 0; }
 /* Code QR : fond blanc et marge, pour que l'appareil photo le lise sur l'écran. Une grande fenêtre, au centre. */
 #qr .qr-corps { display: flex; align-items: center; gap: 14px; }
 #qr .qr-img { flex: none; display: block; width: min(250px, 42vw); height: auto; background: #fff; border-radius: 10px; padding: 6px; }

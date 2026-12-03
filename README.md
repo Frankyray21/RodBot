@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.141.0 (version d'essai)
+## Simulateur opérateur v1.142.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -42,6 +42,8 @@ Depuis la version 1.139.0, la TRAJECTOIRE est vérifiée de près, sur la ligne 
 Depuis la version 1.140.0, le calcul de la trajectoire est deux fois plus rapide (contacts de la pince mesurés seulement près des tiges, poses déjà vérifiées gardées), avec exactement les mêmes trajets. Les tailles annoncées sont à jour : environ 112 Mo pour tout le contenu hors ligne, 111 Mo pour l'application Android, 4 Mo pour la première ouverture de la 3D.
 
 Depuis la version 1.141.0, la télécommande à l'écran a trois dispositions : complète sous la vue sur tablette et ordinateur, comme la vraie sur grand écran, et posée sur la vue sur téléphone (les commandes rares dans un tiroir). Les boutons agissent dès le toucher, avec plusieurs doigts à la fois. L'arrêt d'urgence s'enfonce au premier toucher et se déverrouille quand on le tient 1 seconde (on le tourne). Les fenêtres se rangent côte à côte sans cacher la barre. Le résultat dit pourquoi un scénario est échoué et quelles étapes refaire. Les textes anglais suivent le manuel anglais (ARM, STAGING, NO GO plane, PATH settings) ; les inscriptions gravées restent en français, comme sur la vraie télécommande. Le bouton du son est dans la barre du haut.
+
+Depuis la version 1.142.0, l'image est plus légère sur tablette et téléphone. Les pièces de la machine sont regroupées par corps rigide et par matière (`allege.js`) : 5 fois moins d'appels de dessin, la même image. Le niveau de qualité (`qualite.js`) se règle selon l'appareil : haute sur ordinateur, moyenne sur tablette, basse sur téléphone, et il baisse seul si l'image est lente. On peut le choisir au bas de la fenêtre des scénarios. L'ombre n'est redessinée que si quelque chose bouge. Chaque texture de la galerie n'est chargée qu'une fois. Au repos, le châssis garde son inclinaison d'équilibre.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 
