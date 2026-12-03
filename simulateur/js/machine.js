@@ -66,7 +66,10 @@ const SERRE = 0.3;              // ouverture sous laquelle les mâchoires tienne
 const DUREE_MACH = 1.0;         // course complète des mâchoires (s)
 const JEU_MACH = 0.005;         // en s'ouvrant ou en se fermant, une mâchoire tasse un peu plus les tiges voisines que la pince qui descend
 export const BANDE_APPUI = JEU_MACH + 0.001;   // appui léger (celui que les mâchoires peuvent créer) : la flèche reste libre de bouger
-const ASSISE = 0.035;           // une tige relâchée à moins de 3,5 cm de sa place s'y pose ; plus haut, elle tombe
+const N_SPHERES_TIGE = 15;      // sphères de contrôle le long de la tige tenue : elles se touchent (12 cm d'écart, 12,7 cm de diamètre)
+const ASSISE = 0.035;
+const POINTS_APPUI = [-0.45, -0.22, 0, 0.22, 0.45];   // points (part de la longueur) où l'on cherche ce qui porte une tige qui tombe
+const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui glisse du côté du vide           // une tige relâchée à moins de 3,5 cm de sa place s'y pose ; plus haut, elle tombe
 
 const VY = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
@@ -321,7 +324,7 @@ export class RodBot {
         if (ok < 1) for (const k of JOINTS) this.v[k] = 0;
       }
       if (c.startsWith('c_')) { if (ok < 1 && !partiel && demande > 0.02 && this.contact !== c) { this.contact = c; this.evts.push({ t: 'contact', quoi: c }); } }
-      else { faute = c; if (vRel <= 0.02 && !bouge) this.coince = true; }   // touché sans bouger : on laisse se dégager
+      else { faute = c; this.pieceFaute = c === 'f_machine' ? this.pieceTouchee : null; if (vRel <= 0.02 && !bouge) this.coince = true; }   // touché sans bouger : on laisse se dégager
       bouge = bouge && (ok > 0 || partiel);
     } else if (!c) {
       this.coince = false; if (this.contact && vRel > 0.02) this.contact = null;
@@ -554,13 +557,15 @@ export class RodBot {
       const o = this.tigeTenue.obj, c = this.centreTige(o, new THREE.Vector3()), ax = this.axeTige(o, new THREE.Vector3());
       // les bouts de la tige sont plats : la dernière sphère s'arrête au bout
       const bout = 0.5 - R_TIGE / L_TIGE;
-      for (const s of [-bout, -0.33, -0.17, 0, 0.17, 0.33, bout]) pts.push({ p: c.clone().addScaledVector(ax, s * L_TIGE), r: R_TIGE, quoi: 'tige' });
+      for (let i = 0; i < N_SPHERES_TIGE; i++) pts.push({ p: c.clone().addScaledVector(ax, (-bout + 2 * bout * i / (N_SPHERES_TIGE - 1)) * L_TIGE), r: R_TIGE, quoi: 'tige' });
     }
     return pts;
   }
   /** Retourne un code de faute (f_...), un code de contact doux (c_...) ou null. this.exces = profondeur du contact doux. */
   collision() {
     const inv = _m.copy(this.caisse.matrixWorld).invert(), G = GALERIE, tenue = this.tigeTenue;
+    // contact dur avec le RodBot lui-même : on retient la pièce touchée, pour le dire à l'opérateur
+    const dur = piece => { this.pieceTouchee = piece; return 'f_machine'; };
     const obs = this.obstacles();
     let doux = null, exces = 0; const nrm = this.nContact;
     // on garde l'appui le plus profond et son sens (de l'obstacle vers la pince)
@@ -574,24 +579,35 @@ export class RodBot {
       const l = _c.copy(p).applyMatrix4(inv);
       // bac : bouts, flancs, fond
       if (l.x > T.x0 - 0.02 - r && l.x < T.x1 + 0.02 + r && Math.abs(l.z) < T.zo + r) {
-        if ((Math.abs(l.x - T.x0) < 0.01 + r || Math.abs(l.x - T.x1) < 0.01 + r) && l.y < HAUT_BAC + r) return 'f_machine';
-        if (Math.abs(Math.abs(l.z) - (T.zo - 0.0025)) < 0.005 + r && l.y < hautFlanc(l.x) + r) return 'f_machine';
+        if ((Math.abs(l.x - T.x0) < 0.01 + r || Math.abs(l.x - T.x1) < 0.01 + r) && l.y < HAUT_BAC + r) return dur('bac');
+        if (Math.abs(Math.abs(l.z) - (T.zo - 0.0025)) < 0.005 + r && l.y < hautFlanc(l.x) + r) return dur('bac');
         if (l.x > T.x0 && l.x < T.x1 && Math.abs(l.z) < T.zo) {
           if (quoi === 'tige') { const e = T.bedY + R_TIGE - TOL - l.y; if (e > 0) appui('c_bac', e); }   // une tige se pose sur les fourreaux du bac
-          else if (l.y < T.floorTop + r) return 'f_machine';
+          else if (l.y < T.floorTop + r) return dur('bac');
         }
       }
       if (quoi !== 'mat') {
-        if (Math.abs(l.x) < 1.5 + r && Math.abs(l.z) < 0.76 + r && l.y < 0.66 + r) return 'f_machine';                    // châssis, chenilles
-        if (l.x > -1.49 - r && l.x < -0.74 + r && Math.abs(l.z) < 0.75 + r && l.y < 1.42 + r) return 'f_machine';           // socle
-        if (Math.hypot(l.x - COTES.slew.x, l.z) < 0.27 + r && l.y < 2.02) return 'f_machine';                              // tourelle
+        if (Math.abs(l.x) < 1.5 + r && Math.abs(l.z) < 0.76 + r && l.y < 0.66 + r) return dur('chassis');                  // châssis, chenilles
+        if (l.x > -1.49 - r && l.x < -0.74 + r && Math.abs(l.z) < 0.75 + r && l.y < 1.42 + r) return dur('socle');         // socle
+        if (Math.hypot(l.x - COTES.slew.x, l.z) < 0.27 + r && l.y < 2.02) return dur('tourelle');                         // tourelle
       }
       // tiges : la flèche ne doit pas les toucher ; le haut de la pince s'y appuie en douceur (mâchoires et tige tenue : plus bas)
       if (quoi === 'tige' || quoi === 'griffe') continue;
       for (const o of obs) {
         const e = r + R_TIGE - TOL - distSeg(p, o.a, o.b);
-        if (e > 0) { if (quoi === 'mat') return o.roule ? 'f_machine' : 'f_foreuse'; appui('c_tiges', e, _g.copy(p).sub(_w)); }
+        if (e > 0) { if (quoi === 'mat') return o.roule ? dur('tiges') : 'f_foreuse'; appui('c_tiges', e, _g.copy(p).sub(_w)); }
       }
+    }
+    // tige tenue : un segment. Entre deux sphères, une paroi mince du bac ou une conduite passerait sans être vue.
+    if (tenue) {
+      const c = this.centreTige(tenue.obj, _sa), ax = this.axeTige(tenue.obj, _sb);
+      const a = _sc.copy(c).addScaledVector(ax, -L_TIGE / 2), b = _sd.copy(c).addScaledVector(ax, L_TIGE / 2);
+      for (const s of SERVICES) if (distSegSeg(a, b, s.a, s.b) < s.r + R_TIGE) return 'f_services';
+      a.applyMatrix4(inv); b.applyMatrix4(inv);
+      // point où la tige coupe le plan axe = v (repère de la machine), ou null
+      const coupe = (axe, v) => { const d = b[axe] - a[axe]; if (Math.abs(d) < 1e-9) return null; const k = (v - a[axe]) / d; return k < 0 || k > 1 ? null : _se.copy(a).lerp(b, k); };
+      for (const x of [T.x0, T.x1]) { const q = coupe('x', x); if (q && Math.abs(q.z) < T.zo + R_TIGE && q.y < HAUT_BAC + R_TIGE) return dur('bac'); }
+      for (const z of [-(T.zo - 0.0025), T.zo - 0.0025]) { const q = coupe('z', z); if (q && q.x > T.x0 && q.x < T.x1 && q.y < hautFlanc(q.x) + R_TIGE) return dur('bac'); }
     }
     // pince contre les tiges : mâchoires, sabots, cadre
     const cp = this.contactPince(obs);
@@ -705,11 +721,20 @@ export class RodBot {
       if (plat.lengthSq() < 1e-4) plat.set(1, 0, 0); plat.normalize();
       o.quaternion.premultiply(_q.setFromUnitVectors(ax, _w.copy(ax).lerp(plat, Math.min(1, dt * 7)).normalize()));
       let h = 0, machine = false;
-      for (const s of [-0.45, -0.22, 0, 0.22, 0.45]) { const a = this.appui(_d.copy(o.position).addScaledVector(plat, s * L_TIGE)); if (a.h > h) { h = a.h; machine = a.machine; } }
+      const hs = POINTS_APPUI.map(s => this.appui(_d.copy(o.position).addScaledVector(plat, s * L_TIGE)));
+      hs.forEach(a => { if (a.h > h) { h = a.h; machine = a.machine; } });
+      // Portée d'un seul côté de son milieu (bord du socle, du châssis, de la foreuse) : elle bascule.
+      // Elle glisse du côté du vide jusqu'à ce que plus rien ne la porte, puis elle tombe sur ce qui est dessous.
+      const porte = POINTS_APPUI.filter((s, i) => hs[i].h > h - R_TIGE), stable = porte.some(s => s <= 0) && porte.some(s => s >= 0);
+      if (!stable && o.position.y <= h + R_TIGE + 0.02) {
+        o.position.addScaledVector(plat, (porte[0] > 0 ? -1 : 1) * GLISSE * dt);
+        o.position.y = h + R_TIGE; ch.v = 0;
+        continue;
+      }
       ch.v += 9.81 * dt; o.position.y -= ch.v * dt;
       if (o.position.y <= h + R_TIGE) {
         o.position.y = h + R_TIGE; ch.v = 0;
-        if (Math.abs(ax.y) < 0.03) {
+        if (Math.abs(ax.y) < 0.03 && stable) {
           o.quaternion.premultiply(_q.setFromUnitVectors(ax, plat));
           const chute = Math.max(0, ch.y0 - o.position.y), pl = this.placeLibre(t, 0.09);
           t.chute = null;
@@ -730,6 +755,7 @@ function distSeg(p, a, b) {
   return _w.copy(a).addScaledVector(_v, t).distanceTo(p);
 }
 const _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _r = new THREE.Vector3();
+const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sc = new THREE.Vector3(), _sd = new THREE.Vector3(), _se = new THREE.Vector3();
 /** Distance entre deux segments [p1,q1] et [p2,q2]. Au retour, _r va du point le plus proche du second au point le plus proche du premier. */
 function distSegSeg(p1, q1, p2, q2) {
   _d1.copy(q1).sub(p1); _d2.copy(q2).sub(p2); _r.copy(p1).sub(p2);

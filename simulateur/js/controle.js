@@ -245,7 +245,11 @@ export class Systeme {
     }
     if (!roule) this.dejaDeplace = false;
     this.roule = roule;
-    if (faute) this.bus.faute(faute);
+    if (faute) {
+      this.bus.faute(faute);
+      // la pièce du RodBot touchée, et le geste qui l'évite (au plus toutes les 4 s)
+      if (faute === 'f_machine' && rb.pieceFaute && this.temps - (this.tPiece || -9) > 4) { this.tPiece = this.temps; this.toast('t_touche_' + rb.pieceFaute); }
+    }
     return faute;
   }
 
@@ -308,8 +312,10 @@ export class Systeme {
           if (e.ou === 'foreuse') this.toast('t_livree'); else if (e.ou === 'bac') this.toast('t_rangee');
           this.bus.evt('relache', e.ou); break;
         case 'pose':
-          // tige lâchée : échappée, sauf si elle tombe de moins de 15 cm à sa place dans le bac
-          if (e.ou === 'bac' && e.chute < 0.15) this.toast('t_rangee'); else this.bus.faute('f_chute');
+          // tige lâchée : échappée si elle tombe de 15 cm ou plus. Posée en douceur : rangée dans le bac, sinon posée hors du bac.
+          if (e.chute >= 0.15) this.bus.faute('f_chute');
+          else if (e.ou === 'bac') this.toast('t_rangee');
+          else { this.toast('t_posee'); this.bus.faute('f_tige_posee'); }
           this.bus.evt('pose', e); break;
         case 'bloque': this.toast('t_mach_bloquee'); break;
         case 'contact':

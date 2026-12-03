@@ -9,7 +9,7 @@ import { STAB_SOL } from './controle.js';
 export const GRAVITE = {
   f_chute: ['critique', 30], f_personne: ['critique', 30], f_reaction: ['critique', 30],
   f_services: ['majeure', 15], f_foreuse: ['majeure', 10], f_machine: ['majeure', 10], f_sol: ['majeure', 10], f_mur: ['majeure', 10],
-  f_pose: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5],
+  f_pose: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
 };
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
