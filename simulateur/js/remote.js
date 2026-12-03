@@ -1,5 +1,7 @@
 // Télécommande radio : écran tactile, clavier et manette de jeu USB.
 // Produit un état unique R lu à chaque image par la logique du système.
+import { t } from './i18n.js';
+
 export const R = {
   js1: { x: 0, y: 0, tw: 0 }, js3: { x: 0, y: 0, tw: 0 }, js2: 0,
   pince: false, traj: false,
@@ -14,108 +16,229 @@ const clav = new Set();
 let manette = null;
 
 function evt(e) { R.evts.push(e); }
+// Messages courts (toasts) : branchés par l'interface
+let annonce = () => {};
+export function brancherMessages(f) { annonce = f; }
+
+// Tout ce qui est tenu à l'écran revient au neutre si le doigt est perdu (appel, autre application, fenêtre quittée)
+const remises = [];
+const ZONE_MORTE = 0.15;   // manettes à l'écran : plus large qu'à la manette de jeu (0,12)
+const morteDoigt = v => (Math.abs(v) < ZONE_MORTE ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - ZONE_MORTE) / (1 - ZONE_MORTE)));
+// Souris : seulement le bouton gauche (le clic droit ne commande rien). Toucher et stylet : tous les contacts.
+const principal = e => e.pointerType !== 'mouse' || e.button === 0;
+const capter = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch (_) {} };
+
+// Bouton qui agit dès l'appui : il répond même quand un autre doigt tient une manette (le navigateur
+// ne produit alors aucun « click »). Au clavier (Espace ou Entrée sur le bouton), le click arrive sans pointeur.
+export function appui(el, f) {
+  el.addEventListener('pointerdown', e => { if (!principal(e)) return; e.preventDefault(); f(e); });
+  el.addEventListener('click', e => { if (e.detail === 0) f(e); });
+}
+
+// Arrêt d'urgence à champignon (2.4, 6.3) : un appui l'enclenche tout de suite. Un second appui ne le relâche pas :
+// pour le déverrouiller, on tient le champignon 1 s (sur la vraie télécommande, on le tourne).
+// Au clavier ou par programme (click sans pointeur) : enfoncer, ou déverrouiller s'il l'est déjà.
+export const AU_TENIR = 1000;
+export function champignon(el, { enfonce, enfoncer, deverrouiller }) {
+  let id = null, minut = null;
+  const finir = dire => {
+    if (minut) { clearTimeout(minut); minut = null; if (dire) annonce(t('t_au_tourner')); }
+    id = null; el.classList.remove('tourne');
+  };
+  el.addEventListener('pointerdown', e => {
+    if (!principal(e)) return;
+    e.preventDefault();
+    if (!enfonce()) { enfoncer(); return; }
+    if (id !== null) return;
+    id = e.pointerId; capter(el, e); el.classList.add('tourne');
+    minut = setTimeout(() => { minut = null; deverrouiller(); finir(false); }, AU_TENIR);
+  });
+  el.addEventListener('pointerup', e => { if (e.pointerId === id) finir(true); });
+  const annuler = e => { if (id !== null && (!e || e.pointerId === id)) finir(false); };
+  el.addEventListener('pointercancel', annuler); el.addEventListener('lostpointercapture', annuler);
+  el.addEventListener('click', e => { if (e.detail === 0) { if (enfonce()) deverrouiller(); else enfoncer(); } });
+  remises.push(() => annuler());
+}
+const au = {
+  enfonce: () => R.au,
+  enfoncer: () => { if (!R.au) { R.au = true; evt({ t: 'au' }); } },
+  deverrouiller: () => { if (R.au) { R.au = false; evt({ t: 'au_reset' }); } },
+};
 
 // ---------- manettes à l'écran ----------
+// Manette flottante : le point où le doigt se pose est le neutre. Zone morte sur chaque axe : un seul axe se commande facilement.
 function manetteEcran(id) {
-  const el = document.getElementById(id); const socle = el.querySelector('.socle'), pom = el.querySelector('.pommeau');
-  let actif = null;
-  const maj = (ev) => {
-    const r = socle.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2, ray = r.width * 0.42;
-    let x = (ev.clientX - cx) / ray, y = -(ev.clientY - cy) / ray; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-    ecran[id].x = x; ecran[id].y = y;
+  const el = document.getElementById(id), zone = el.querySelector('.zone'), socle = el.querySelector('.socle'), pom = el.querySelector('.pommeau');
+  let actif = null, ox = 0, oy = 0;
+  const maj = ev => {
+    const ray = Math.max(28, socle.getBoundingClientRect().width * 0.42);
+    let x = (ev.clientX - ox) / ray, y = -(ev.clientY - oy) / ray; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    ecran[id].x = morteDoigt(x); ecran[id].y = morteDoigt(y);
   };
-  socle.addEventListener('pointerdown', e => { actif = e.pointerId; socle.setPointerCapture(e.pointerId); maj(e); e.preventDefault(); });
-  socle.addEventListener('pointermove', e => { if (e.pointerId === actif) maj(e); });
-  const fin = e => { if (e.pointerId === actif) { actif = null; ecran[id].x = 0; ecran[id].y = 0; } };
-  socle.addEventListener('pointerup', fin); socle.addEventListener('pointercancel', fin);
+  const fin = e => { if (actif === null || (e && e.pointerId !== actif)) return; actif = null; ecran[id].x = 0; ecran[id].y = 0; el.classList.remove('tenu'); };
+  zone.addEventListener('pointerdown', e => {
+    if (!principal(e) || actif !== null) return;
+    e.preventDefault(); actif = e.pointerId; capter(zone, e);
+    ox = e.clientX; oy = e.clientY; ecran[id].x = 0; ecran[id].y = 0; el.classList.add('tenu');
+  });
+  zone.addEventListener('pointermove', e => { if (e.pointerId === actif) maj(e); });
+  zone.addEventListener('pointerup', fin); zone.addEventListener('pointercancel', fin); zone.addEventListener('lostpointercapture', fin);
+  remises.push(() => fin());
   el.querySelectorAll('[data-tw]').forEach(b => tenir(b, v => { ecran[id].tw = v ? +b.dataset.s : 0; }));
   return pom;
 }
+// Bouton tenu (PINCE, TRAJ, torsion, positions momentanées) : actif tant que le doigt reste posé
 function tenir(el, f) {
-  const on = e => { e.preventDefault(); el.setPointerCapture && el.setPointerCapture(e.pointerId); el.classList.add('appuye'); f(true); };
-  const off = () => { el.classList.remove('appuye'); f(false); };
-  el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
-  el.addEventListener('contextmenu', e => e.preventDefault());
-}
-// Bascule : clic moitié haute / moitié basse. Maintenue (3 positions) ou momentanée.
-function bascule(id, cle, momentanee, troisPos) {
-  const el = document.getElementById(id); const b = el.querySelector('button');
-  if (el.dataset.haut && !el.querySelector('.lbl-h')) { el.insertAdjacentHTML('afterbegin', `<span class="lbl-h">${el.dataset.haut || ''}</span>`); el.insertAdjacentHTML('beforeend', `<span class="lbl-b">${el.dataset.bas || ''}</span>`); }
-  const pos = e => { const r = b.getBoundingClientRect(); return (e.clientY < r.top + r.height / 2) ? 'haut' : 'bas'; };
-  b.addEventListener('pointerdown', e => {
-    e.preventDefault(); const p = pos(e);
-    if (momentanee) { b.setPointerCapture(e.pointerId); ecran[cle] = p; }
-    else if (troisPos) R[cle] = (R[cle] === p) ? null : p;
-    else R[cle] = p;
+  let id = null;
+  const off = e => { if (id === null || (e && e.pointerId !== id)) return; id = null; el.classList.remove('appuye'); f(false); };
+  el.addEventListener('pointerdown', e => {
+    if (!principal(e) || id !== null) return;
+    e.preventDefault(); id = e.pointerId; capter(el, e); el.classList.add('appuye'); f(true);
   });
-  if (momentanee) { const off = () => { ecran[cle] = null; }; b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); }
+  el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  remises.push(() => off());
+}
+// Interrupteur à bascule : deux zones, haut et bas, d'au moins 44 px chacune.
+// maintenu : 2 positions ; trois : un second appui du même côté le ramène au centre ; momentane : revient au centre au relâché.
+function bascule(id, cle, type) {
+  const el = document.getElementById(id);
+  for (const [sel, p] of [['.b-h', 'haut'], ['.b-b', 'bas']]) {
+    const b = el.querySelector(sel);
+    if (type === 'momentane') tenir(b, v => { if (v) ecran[cle] = p; else if (ecran[cle] === p) ecran[cle] = null; });
+    else appui(b, () => { R[cle] = type === 'trois' && R[cle] === p ? null : p; });
+  }
   return el;
 }
 
+const MODES_TOUCHES = { Digit1: 'VEILLE', Digit2: 'DIRECT', Digit3: 'LINEAIRE', Digit4: 'DEPLENT', Digit5: 'STABS' };
+// touches lues par la télécommande : leur action par défaut (défilement, recherche rapide...) est bloquée
+const TOUCHES = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyI', 'KeyK', 'KeyJ', 'KeyL', 'KeyU', 'KeyO', 'KeyR', 'KeyF',
+  'Space', 'KeyT', 'KeyH', 'KeyG', 'KeyX', 'KeyM', 'KeyV', 'Enter', 'NumpadEnter', 'PageUp', 'PageDown', 'Home', 'End', ...Object.keys(MODES_TOUCHES)]);
+const tenusClav = {};   // touches tenues : minuteries (réglage des points, déverrouillage de l'arrêt d'urgence)
+const champ = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+// élément qui s'active lui-même avec Espace ou Entrée (atteint avec Tab)
+const activable = el => !!el && el !== document.body && !!el.matches && el.matches('button, a[href], summary, [role="button"]');
+
 export function initTelecommande() {
   const p1 = manetteEcran('js1'), p3 = manetteEcran('js3');
-  // palette JS2 (une seule direction)
-  const js2 = document.getElementById('js2'), pal = js2.querySelector('.pal-pom'); let a2 = null;
-  const m2 = e => { const r = js2.getBoundingClientRect(); ecran.js2 = Math.max(-1, Math.min(1, -(e.clientY - (r.top + r.height / 2)) / (r.height * 0.38))); };
-  js2.addEventListener('pointerdown', e => { a2 = e.pointerId; js2.setPointerCapture(e.pointerId); m2(e); e.preventDefault(); });
+  // palette JS2 (une seule direction), flottante elle aussi
+  const js2 = document.getElementById('js2'), pal = js2.querySelector('.pal-pom'); let a2 = null, o2 = 0;
+  const m2 = e => { const r = js2.getBoundingClientRect(); ecran.js2 = morteDoigt(Math.max(-1, Math.min(1, -(e.clientY - o2) / Math.max(28, r.height * 0.5)))); };
+  const f2 = e => { if (a2 === null || (e && e.pointerId !== a2)) return; a2 = null; ecran.js2 = 0; js2.classList.remove('tenu'); };
+  js2.addEventListener('pointerdown', e => { if (!principal(e) || a2 !== null) return; e.preventDefault(); a2 = e.pointerId; capter(js2, e); o2 = e.clientY; ecran.js2 = 0; js2.classList.add('tenu'); });
   js2.addEventListener('pointermove', e => { if (e.pointerId === a2) m2(e); });
-  const f2 = e => { if (e.pointerId === a2) { a2 = null; ecran.js2 = 0; } };
-  js2.addEventListener('pointerup', f2); js2.addEventListener('pointercancel', f2);
+  js2.addEventListener('pointerup', f2); js2.addEventListener('pointercancel', f2); js2.addEventListener('lostpointercapture', f2);
+  remises.push(() => f2());
   tenir(document.getElementById('b-pince'), v => { ecran.pince = v; });
   tenir(document.getElementById('b-traj'), v => { ecran.traj = v; });
-  bascule('t-aimant', 'aimant'); bascule('t-vitesse', 'vitesse'); bascule('t-klaxon', 'klaxon', true);
-  bascule('t-aux', 'aux'); bascule('t-trav', 'trav', false, true); bascule('t-mat', 'mat', false, true);
-  bascule('t-pts', 'pts', true); bascule('t-enr', 'enr', true);
-  document.getElementById('b-commencer').addEventListener('click', () => evt({ t: 'commencer' }));
-  document.getElementById('b-au').addEventListener('click', () => { if (!R.au) { R.au = true; evt({ t: 'au' }); } else { R.au = false; evt({ t: 'au_reset' }); } });
-  document.getElementById('b-cle').addEventListener('click', () => { R.cle = !R.cle; evt({ t: 'cle' }); });
-  document.getElementById('b-incliner').addEventListener('click', () => { R.incline = !R.incline; evt({ t: 'incline' }); });
-  // boutons de mode : appui court = choisir ; tenu 3 s (DIRECT, LINÉAIRE) = réglage des points
-  document.querySelectorAll('[data-mode]').forEach(b => {
-    let minuterie = null, consomme = false;
+  const bascules = {};
+  for (const [id, cle, type] of [['t-aimant', 'aimant', 'maintenu'], ['t-vitesse', 'vitesse', 'maintenu'], ['t-klaxon', 'klaxon', 'momentane'],
+    ['t-aux', 'aux', 'maintenu'], ['t-trav', 'trav', 'trois'], ['t-mat', 'mat', 'trois'], ['t-pts', 'pts', 'momentane'], ['t-enr', 'enr', 'momentane']]) {
+    const el = bascule(id, cle, type);
+    bascules[id] = { el, cle, h: el.querySelector('.b-h'), b: el.querySelector('.b-b'), maintenu: type !== 'momentane' };
+  }
+  appui(document.getElementById('b-commencer'), () => evt({ t: 'commencer' }));
+  champignon(document.getElementById('b-au'), au);
+  appui(document.getElementById('b-cle'), () => { R.cle = !R.cle; evt({ t: 'cle' }); });
+  appui(document.getElementById('b-incliner'), () => { R.incline = !R.incline; evt({ t: 'incline' }); });
+  // tiroir « Télécommande » (petit écran) : un geste l'ouvre, un geste le referme
+  const tele = document.getElementById('tele'), tiroir = document.getElementById('b-tiroir');
+  appui(tiroir, () => { const o = !tele.classList.contains('ouvert'); tele.classList.toggle('ouvert', o); tiroir.setAttribute('aria-expanded', String(o)); });
+  // boutons de mode : appui court = choisir (au relâché, sur le bouton) ; tenu 3 s (DIRECT, LINÉAIRE) = réglage des points
+  document.querySelectorAll('.lat[data-mode]').forEach(b => {
+    const m = b.dataset.mode, reglage = m === 'DIRECT' || m === 'LINEAIRE';
+    let id = null, minut = null, consomme = false;
+    const finir = choisir => {
+      clearTimeout(minut); minut = null; b.classList.remove('appuye');
+      if (choisir && !consomme) evt({ t: 'mode', mode: m });
+      id = null; if (R.modeTenu === m) R.modeTenu = null;
+    };
     b.addEventListener('pointerdown', e => {
-      e.preventDefault(); b.classList.add('appuye'); consomme = false; R.modeTenu = b.dataset.mode; R.modeTenuDepuis = performance.now();
-      if (b.dataset.mode === 'DIRECT' || b.dataset.mode === 'LINEAIRE') minuterie = setTimeout(() => { consomme = true; evt({ t: 'config', mode: b.dataset.mode }); }, 3000);
+      if (!principal(e) || id !== null) return;
+      e.preventDefault(); id = e.pointerId; capter(b, e); b.classList.add('appuye'); consomme = false;
+      R.modeTenu = m; R.modeTenuDepuis = performance.now();
+      if (reglage) minut = setTimeout(() => { minut = null; consomme = true; evt({ t: 'config', mode: m }); }, 3000);
     });
-    const fin = () => { b.classList.remove('appuye'); clearTimeout(minuterie); if (R.modeTenu && !consomme) evt({ t: 'mode', mode: b.dataset.mode }); R.modeTenu = null; };
-    b.addEventListener('pointerup', fin); b.addEventListener('pointerleave', () => { if (R.modeTenu === b.dataset.mode) { b.classList.remove('appuye'); clearTimeout(minuterie); R.modeTenu = null; } });
+    b.addEventListener('pointerup', e => {
+      if (e.pointerId !== id) return;
+      // le doigt a glissé hors du bouton : rien n'est choisi
+      const r = b.getBoundingClientRect(), marge = 12;
+      finir(e.clientX >= r.left - marge && e.clientX <= r.right + marge && e.clientY >= r.top - marge && e.clientY <= r.bottom + marge);
+    });
+    const annuler = e => { if (id !== null && (!e || e.pointerId === id)) finir(false); };
+    b.addEventListener('pointercancel', annuler); b.addEventListener('lostpointercapture', annuler);
+    b.addEventListener('click', e => { if (e.detail === 0) evt({ t: 'mode', mode: m }); });
+    remises.push(() => annuler());
   });
-  // Après un clic ou un toucher, le bouton ne garde pas le focus : sinon Espace ou Entrée le recliquerait (ex. l'arrêt d'urgence).
+  // ni menu ni sélection au toucher long sur la télécommande
+  tele.addEventListener('contextmenu', e => e.preventDefault());
+  // Après un clic ou un toucher, un bouton ne garde pas le focus : Espace ou Entrée reviennent à la télécommande.
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button, a'); if (b && e.detail > 0) b.blur(); }, true);
-  // clavier
-  const modesTouches = { Digit1: 'VEILLE', Digit2: 'DIRECT', Digit3: 'LINEAIRE', Digit4: 'DEPLENT', Digit5: 'STABS' };
-  const tenusClav = {};
+
+  // ---------- clavier ----------
+  const lacherAU = () => { if (tenusClav.X) { clearTimeout(tenusClav.X); tenusClav.X = null; return true; } return false; };
   addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT') return;
-    // Espace et Entrée pilotent la télécommande. Un bouton de menu atteint avec Tab garde son comportement normal.
+    // raccourcis du navigateur (Ctrl+R, Cmd+F, Alt+Tab...) : jamais lus comme des commandes
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (champ(e.target) || !TOUCHES.has(e.code)) return;
+    // Espace et Entrée sur un bouton atteint avec Tab, ou dans une fenêtre ouverte : comportement normal de la page
     const f = document.activeElement;
-    if (f && f !== document.body && (e.code === 'Space' || e.code === 'Enter')) {
-      if (!f.closest('#tele')) return;
-      e.preventDefault(); f.blur();
-    }
+    if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') && (activable(f) || (f && f.closest && f.closest('.fenetre')))) return;
+    // Maj + touche M = « ? » sur un clavier AZERTY : c'est l'aide, pas l'aimant
+    if (e.code === 'KeyM' && e.shiftKey) return;
+    e.preventDefault();
     if (e.repeat) return;
     clav.add(e.code);
-    if (e.code === 'Enter') evt({ t: 'commencer' });
-    if (e.code === 'KeyX') document.getElementById('b-au').click();
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') evt({ t: 'commencer' });
+    if (e.code === 'KeyX') {
+      if (!R.au) au.enfoncer();
+      else if (!tenusClav.X) tenusClav.X = setTimeout(() => { tenusClav.X = null; au.deverrouiller(); }, AU_TENIR);
+    }
     if (e.code === 'KeyM') R.aimant = R.aimant === 'haut' ? 'bas' : 'haut';
     if (e.code === 'KeyV') R.vitesse = R.vitesse === 'haut' ? 'bas' : 'haut';
     if (e.code === 'KeyG') evt({ t: 'gyro' });
-    if (modesTouches[e.code]) { const m = modesTouches[e.code]; tenusClav[e.code] = performance.now(); R.modeTenu = m; R.modeTenuDepuis = performance.now();
-      if (m === 'DIRECT' || m === 'LINEAIRE') tenusClav[e.code + 't'] = setTimeout(() => { tenusClav[e.code + 'c'] = true; evt({ t: 'config', mode: m }); }, 3000); }
-    if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyI', 'KeyK', 'KeyJ', 'KeyL', 'Space', 'KeyT', 'KeyR', 'KeyF'].includes(e.code)) e.preventDefault();
+    const m = MODES_TOUCHES[e.code];
+    if (m) {
+      const k = { consomme: false, minut: null };
+      tenusClav[e.code] = k; R.modeTenu = m; R.modeTenuDepuis = performance.now();
+      if (m === 'DIRECT' || m === 'LINEAIRE') k.minut = setTimeout(() => { k.minut = null; k.consomme = true; evt({ t: 'config', mode: m }); }, 3000);
+    }
   });
   addEventListener('keyup', e => {
     clav.delete(e.code);
-    if (modesTouches[e.code]) { clearTimeout(tenusClav[e.code + 't']); if (!tenusClav[e.code + 'c']) evt({ t: 'mode', mode: modesTouches[e.code] }); tenusClav[e.code + 'c'] = false; R.modeTenu = null; }
+    if (e.code === 'KeyX' && lacherAU()) annonce(t('t_au_tourner'));
+    const k = tenusClav[e.code], m = MODES_TOUCHES[e.code];
+    // seulement si l'appui a été accepté (pas avec Ctrl, Cmd ou Alt)
+    if (m && k) { clearTimeout(k.minut); delete tenusClav[e.code]; if (!k.consomme) evt({ t: 'mode', mode: m }); if (R.modeTenu === m) R.modeTenu = null; }
   });
-  addEventListener('blur', () => clav.clear());
-  addEventListener('gamepadconnected', e => { manette = e.gamepad.index; evt({ t: 'manette' }); });
-  addEventListener('gamepaddisconnected', () => { manette = null; });
-  return { p1, p3, pal };
+  // Fenêtre quittée ou application en arrière-plan : plus aucune commande tenue
+  const toutLacher = () => {
+    clav.clear(); lacherAU();
+    for (const c of Object.keys(MODES_TOUCHES)) { const k = tenusClav[c]; if (k) { clearTimeout(k.minut); delete tenusClav[c]; } }
+    R.modeTenu = null; gpAu = null;
+    remises.forEach(f => f());
+  };
+  addEventListener('blur', toutLacher);
+  addEventListener('pagehide', toutLacher);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) toutLacher(); });
+
+  // ---------- manette de jeu ----------
+  // Seulement une manette « standard » : sur une autre, les axes et les boutons ne sont pas à la même place.
+  addEventListener('gamepadconnected', e => {
+    if (e.gamepad.mapping === 'standard') { manette = e.gamepad.index; evt({ t: 'manette' }); }
+    else annonce('🎮 ' + t('t_manette_inconnue'));
+  });
+  addEventListener('gamepaddisconnected', e => { if (manette === e.gamepad.index) manette = null; gpPrec = {}; gpAu = null; });
+
+  const pomTiroir = document.getElementById('tiroir-mode'), info = document.getElementById('manette-info');
+  return { p1, p3, pal, bascules, info, tiroirMode: pomTiroir, au: document.getElementById('b-au'), cle: document.getElementById('b-cle'),
+    pince: document.getElementById('b-pince'), traj: document.getElementById('b-traj'), voyant: document.getElementById('voyant-tele'),
+    tele, incliner: document.getElementById('b-incliner'), modes: [...document.querySelectorAll('.lat[data-mode]')] };
 }
 
 const morte = v => (Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88);
-let gpPrec = {};
+let gpPrec = {}, gpAu = null, gpInconnue = false;
 // Combine écran, clavier et manette de jeu
 export function lireEntrees() {
   const k = c => clav.has(c) ? 1 : 0;
@@ -128,8 +251,15 @@ export function lireEntrees() {
   if (k('KeyH')) s.klaxon = 'haut';
   if (k('PageUp')) s.pts = 'haut'; if (k('PageDown')) s.pts = 'bas';
   if (k('Home')) s.enr = 'haut'; if (k('End')) s.enr = 'bas';
-  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
-  const gp = manette != null ? gps[manette] : [...gps].find(g => g);
+  const gps = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const gp = gps.find(g => g.index === manette && g.mapping === 'standard') || gps.find(g => g.mapping === 'standard') || null;
+  // manette branchée mais non reconnue : elle est ignorée, et on le dit
+  const inconnue = !gp && gps.length > 0;
+  if (inconnue !== gpInconnue) {
+    gpInconnue = inconnue;
+    const el = document.getElementById('manette-info');
+    if (el) { el.dataset.t = inconnue ? 't_manette_inconnue' : 'rien'; el.textContent = t(el.dataset.t); }
+  }
   if (gp) {
     const a = gp.axes, b = i => gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5);
     s.js1.x = fus(s.js1.x, morte(a[0] || 0)); s.js1.y = fus(s.js1.y, -morte(a[1] || 0));
@@ -140,7 +270,12 @@ export function lireEntrees() {
     s.pince = s.pince || b(0); s.traj = s.traj || b(3);
     if (b(2)) s.klaxon = 'haut';
     const front = (i, f) => { const v = b(i); if (v && !gpPrec[i]) f(); gpPrec[i] = v; };
-    front(1, () => document.getElementById('b-au').click());
+    // bouton B = arrêt d'urgence : un appui l'enclenche ; tenu 1 s, il le déverrouille
+    const bAu = b(1);
+    if (bAu && !gpPrec[1]) { if (!R.au) au.enfoncer(); else gpAu = performance.now(); }
+    if (bAu && gpAu !== null && performance.now() - gpAu >= AU_TENIR) { gpAu = null; au.deverrouiller(); }
+    if (!bAu && gpAu !== null) { gpAu = null; annonce(t('t_au_tourner')); }
+    gpPrec[1] = bAu;
     front(9, () => evt({ t: 'commencer' }));
     front(8, () => evt({ t: 'mode', mode: 'VEILLE' }));
     front(14, () => evt({ t: 'mode', mode: 'DIRECT' }));
@@ -152,19 +287,29 @@ export function lireEntrees() {
   return gp ? gp.id : null;
 }
 
-// Affichage : position des pommeaux, bascules, voyants
+// ---------- affichage : position des pommeaux, bascules, voyants ----------
+// Les attributs ne sont écrits que s'ils changent (appelé à chaque image).
+const ecrire = (el, att, v) => { if (el.getAttribute(att) !== v) el.setAttribute(att, v); };
+const NOMS_MODES = { VEILLE: 'ATTENTE', DIRECT: 'DIRECT', LINEAIRE: 'LINÉAIRE', DEPLENT: 'DÉP. LENTE', STABS: 'STABS' };
 export function dessinerTelecommande(els, etat) {
   const dep = (pom, j) => { pom.style.transform = `translate(${j.x * 34}%, ${-j.y * 34}%) rotate(${j.tw * 22}deg)`; };
   dep(els.p1, R.js1); dep(els.p3, R.js3);
   els.pal.style.transform = `translateY(${-R.js2 * 26}%)`;
-  const pos = (id, v) => { const el = document.getElementById(id); el.dataset.pos = v || 'centre'; };
-  pos('t-aimant', R.aimant); pos('t-vitesse', R.vitesse); pos('t-klaxon', R.klaxon); pos('t-aux', R.aux); pos('t-trav', R.trav); pos('t-mat', R.mat);
-  pos('t-pts', R.pts); pos('t-enr', R.enr);
-  document.getElementById('b-pince').classList.toggle('appuye', R.pince);
-  document.getElementById('b-traj').classList.toggle('appuye', R.traj);
-  document.getElementById('b-au').classList.toggle('enfonce', R.au);
-  document.getElementById('b-cle').classList.toggle('absente', !R.cle);
-  document.getElementById('voyant-tele').className = 'voyant ' + (etat.voyant || '');
-  document.querySelectorAll('.lat[data-mode]').forEach(b => b.classList.toggle('actif', etat.mode === b.dataset.mode && etat.actif));
-  document.getElementById('tele').classList.toggle('inclinee', R.incline);
+  for (const id in els.bascules) {
+    const o = els.bascules[id], v = R[o.cle];
+    ecrire(o.el, 'data-pos', v || 'centre');
+    if (o.maintenu) { ecrire(o.h, 'aria-pressed', String(v === 'haut')); ecrire(o.b, 'aria-pressed', String(v === 'bas')); }
+    else { o.h.classList.toggle('appuye', v === 'haut'); o.b.classList.toggle('appuye', v === 'bas'); }
+  }
+  els.pince.classList.toggle('appuye', R.pince);
+  els.traj.classList.toggle('appuye', R.traj);
+  els.au.classList.toggle('enfonce', R.au); ecrire(els.au, 'aria-pressed', String(R.au));
+  els.cle.classList.toggle('absente', !R.cle); ecrire(els.cle, 'aria-pressed', String(R.cle));
+  const voy = 'voyant ' + (etat.voyant || ''); if (els.voyant.className !== voy) els.voyant.className = voy;
+  for (const b of els.modes) { const on = etat.actif && etat.mode === b.dataset.mode; b.classList.toggle('actif', on); ecrire(b, 'aria-pressed', String(on)); }
+  // tiroir fermé : le mode choisi reste visible sur la poignée
+  const nom = etat.actif && NOMS_MODES[etat.mode] || '';
+  if (els.tiroirMode.textContent !== nom) { els.tiroirMode.textContent = nom; els.tiroirMode.dataset.mode = etat.actif ? etat.mode : ''; }
+  els.tele.classList.toggle('inclinee', R.incline);
+  ecrire(els.incliner, 'aria-pressed', String(R.incline));
 }
