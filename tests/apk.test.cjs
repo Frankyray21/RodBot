@@ -158,3 +158,33 @@ test("la bannière disparaît quand elle n'a plus lieu d'être", () => {
   assert.ok(APP.includes('installer:this.installApp'),
     'le bouton lance la vraie invite d\'installation du navigateur');
 });
+
+test("dans l'application, aucun lien interne ne vise un dossier (simulateur, atelier 3D)", () => {
+  // Serveur local de Capacitor (html5mode, vrai par défaut) : une adresse dont le dernier segment
+  // n'a pas de point reçoit l'index.html de la RACINE. « simulateur/ » ouvrait donc l'accueil,
+  // sans styles ni scripts, et le simulateur restait inaccessible dans l'APK.
+  const servi = (adresse) => {
+    const p = new URL(adresse).pathname;
+    const dernier = p.split('/').filter(Boolean).pop() || '';
+    return p === '/' || dernier.includes('.');
+  };
+  const pages = ['index.html', '3d/index.html', '3d/eclate.html', '3d/atelier.html', '3d/replique.html', 'simulateur/index.html'];
+  let n = 0;
+  for (const page of pages) {
+    for (const [, href] of lire(page).matchAll(/\shref="([^"]*)"/g)) {
+      if (!href || /^(?:[a-z][a-z0-9+.-]*:|#|\{\{)/i.test(href)) continue;
+      n++;
+      const adresse = new URL(href.replace(/&amp;/g, '&'), 'https://localhost/' + page).href;
+      assert.ok(servi(adresse), `${page} : « ${href} » vise un dossier ; écrire le fichier (…/index.html)`);
+    }
+  }
+  // Liens écrits par le code de l'accueil.
+  for (const [, href] of lire('scene3d.js').matchAll(/setAttribute\('href', '([^']*)'/g)) {
+    n++;
+    assert.ok(servi(new URL(href, 'https://localhost/index.html').href), 'scene3d.js : ' + href);
+  }
+  assert.ok(n >= 30, 'les liens des pages sont bien lus (' + n + ')');
+  // Les quatre entrées du simulateur (haut de page et carte 3D, FR et EN) visent le fichier.
+  assert.equal(HTML.split('href="simulateur/index.html"').length - 1, 2);
+  assert.equal(HTML.split('href="simulateur/index.html?lang=en"').length - 1, 2);
+});
