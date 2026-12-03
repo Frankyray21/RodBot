@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.159.0 (version d'essai)
+## Simulateur opérateur v1.160.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -78,6 +78,8 @@ Depuis la version 1.157.0, la foreuse est une vraie Cubex 5200 (modèle 3D du ma
 Depuis la version 1.158.0, la Cubex a l'usure d'une foreuse en service sous terre : boue grise séchée sur les chenilles et le bas du porteur, éclaboussures plus haut, poussière de roc sur les dessus, peinture délavée et crasse en taches. Tout est calculé dans le shader (aucune texture à charger).
 
 Depuis la version 1.159.0, le trou de la Cubex a un vrai tas de déblais (poudre de roc pâle, bosselée, texture du sol de la galerie) à la place du disque lisse, et les phares de travail de la Cubex sont allumés.
+
+Depuis la version 1.160.0, les quatre boyaux de la tête de rotation de la Cubex (modèle « tête → platine ») suivent le chariot le long du mât : ils partent du dessus du moteur de rotation et redescendent à la platine, avec une boucle qui pend sous leur poids.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 

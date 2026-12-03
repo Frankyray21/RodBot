@@ -291,6 +291,31 @@ export function construireForeuse(scene, solMat) {
   const collet = new THREE.Mesh(new THREE.CircleGeometry(0.16, 28), new THREE.MeshBasicMaterial({ color: 0x050505 }));
   collet.rotation.x = -Math.PI / 2; collet.scale.y = 1.25; collet.position.set(F.x, 0.093, F.z); groupe.add(collet);
 
+  // --- boyaux de la tête de rotation (modèle pieces-3d « tête → platine ») : du dessus du moteur de rotation, ils
+  // montent le long du mât puis redescendent à la platine du mât ; ils suivent le chariot et pendent sous leur poids.
+  const BOY = { r: 0.011, long: 2.1, tete: [[0.226, 0.2125], [0.226, 0.1875], [0.226, 0.1375], [0.226, 0.1125]],
+    platine: [[0.61, 1.59], [0.57, 1.59], [0.61, 1.63], [0.57, 1.63]], zPlatine: 0.192, hTete: 0.86 };
+  const matBoy = new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.62, metalness: 0 });
+  const boyaux = BOY.tete.map(() => { const b = new THREE.Mesh(new THREE.BufferGeometry(), matBoy); b.castShadow = true; mt.add(b); return b; });
+  const BAS = new THREE.Vector3(0, -Math.cos((90 - F.angle) * D2R), -Math.sin((90 - F.angle) * D2R));   // gravité dans le repère du mât
+  const p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3(), p3 = new THREE.Vector3();
+  let boyauxA = null;
+  function majBoyaux() {
+    const cle = tete.position.x.toFixed(3) + tete.position.y.toFixed(3) + tete.position.z.toFixed(3);
+    if (cle === boyauxA) return;
+    boyauxA = cle;
+    boyaux.forEach((b, i) => {
+      p0.set(tete.position.x + BOY.tete[i][0], tete.position.y + BOY.hTete, tete.position.z + BOY.tete[i][1]);
+      p3.set(BOY.platine[i][0], BOY.platine[i][1], BOY.zPlatine);
+      const dist = p0.distanceTo(p3), mou = Math.max(0.05, BOY.long - dist);   // longueur en trop : la boucle pend
+      p1.copy(p0).add(new THREE.Vector3(0, 0.25 + mou * 0.25, 0.04 * i)).addScaledVector(BAS, mou * 0.35);
+      p2.copy(p3).add(new THREE.Vector3(0, 0, 0.22 + mou * 0.12)).addScaledVector(BAS, mou * 0.45);
+      b.geometry.dispose();
+      b.geometry = new THREE.TubeGeometry(new THREE.CubicBezierCurve3(p0, p1, p2, p3), 24, BOY.r, 6, false);
+    });
+  }
+  majBoyaux();
+
   // --- train de tiges : la tige du haut, tenue par les tables, a son bout femelle juste au-dessus d'elles ---
   const amorce = buildRodAlone(); mt.add(amorce); amorce.position.set(0, F.sHaut - L / 2, 0); amorce.rotation.set(0, 0, Math.PI / 2); ombre(amorce);
 
@@ -428,7 +453,7 @@ export function construireForeuse(scene, solMat) {
     maj(dt, rb, actif) {
       if (!actif) return null;
       this.temps += dt;
-      this.majTables(dt);
+      this.majTables(dt); majBoyaux();
       let ev = null;
       const t = rb.tigeTenue, e = t ? this.ecartTenue(rb) : null;
       switch (this.etat) {
