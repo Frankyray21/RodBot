@@ -139,5 +139,7 @@ test("l'ancien moteur 3D a bien disparu", () => {
   }
   const sw = fs.readFileSync(path.join(racine, 'sw.js'), 'utf8');
   assert.ok(!sw.includes('cdn.jsdelivr.net'), "plus aucune origine CDN de code : le moteur 3D est local");
-  assert.ok(!/\.glb'/.test(sw), 'plus aucun modèle GLB à télécharger : le modèle est du code');
+  // Seul le personnage du simulateur reste un fichier GLB (téléchargé avec le contenu, voir sw.test.cjs).
+  const glb = [...sw.matchAll(/'([^']+\.glb)'/g)].map(m => m[1]);
+  assert.deepEqual(glb, ['./simulateur/assets/travailleur.glb'], 'plus aucun modèle GLB de la machine à télécharger : le modèle est du code');
 });

@@ -28,10 +28,24 @@ function harness() {
   const network = new Map();
   const deleted = [];
   const precached = [];
+  const modesInstallation = [];
   const networkCalls = [];
   let claimed = false;
   let skipped = false;
   let storageFails = false;
+  // Réseau muet (sous terre) : la requête part et n'obtient jamais de réponse, sauf liberer().
+  let muet = null;
+  let enAttente = [];
+  // Écriture du cache retenue jusqu'à liberer l'écriture (premier chargement d'un gros fichier).
+  let ecritureRetenue = null;
+  // Horloge du service worker (minuteries et Date.now), avancée à la main par les essais.
+  let maintenant = Date.UTC(2026, 11, 3);
+  const minuteries = new Map();
+  let numero = 0;
+  const fauxSetTimeout = (fn, ms = 0, ...a) => { numero += 1; minuteries.set(numero, { quand: maintenant + ms, fn, a }); return numero; };
+  const fauxClearTimeout = (id) => { minuteries.delete(id); };
+  class FausseDate extends Date { static now() { return maintenant; } }
+  const vider = async () => { for (let i = 0; i < 6; i++) await new Promise((ok) => setImmediate(ok)); };
   const keyOf = (key) => new URL(typeof key === 'string' ? key : key.url, BASE).href;
   const getStore = (name) => {
     if (!stores.has(name)) stores.set(name, new Map());
@@ -51,13 +65,19 @@ function harness() {
           }
           return response?.clone();
         },
-        async put(key, response) { store.set(keyOf(key), response.clone()); },
+        async put(key, response) {
+          const copie = response.clone();
+          if (ecritureRetenue) await ecritureRetenue.promesse;
+          store.set(keyOf(key), copie);
+        },
         async keys() { return [...store.keys()].map((url) => ({ url })); },
         async delete(key) { return store.delete(keyOf(key)); },
         async addAll(keys) {
           for (const key of keys) {
             precached.push(keyOf(key));
-            store.set(keyOf(key), new Response(`core:${key}`));
+            if (typeof key !== 'string') modesInstallation.push(key.cache);
+            const nom = typeof key === 'string' ? key : './' + keyOf(key).slice(BASE.length);
+            store.set(keyOf(key), new Response(`core:${nom}`));
           }
         }
       };
@@ -75,23 +95,59 @@ function harness() {
     addEventListener(name, handler) { handlers[name] = handler; }
   };
   vm.runInNewContext(source, {
-    self, caches, URL, Response,
-    fetch: async (request) => {
+    self, caches, URL, Response, Request, AbortController,
+    Date: FausseDate, setTimeout: fauxSetTimeout, clearTimeout: fauxClearTimeout,
+    fetch: (request, options) => {
       const key = keyOf(request);
       networkCalls.push(key);
+      if (muet === true || (muet && muet.has(key))) {
+        return new Promise((ok, ko) => {
+          enAttente.push({ key, ok });
+          const signal = options && options.signal;
+          if (signal) signal.addEventListener('abort', () => ko(new Error('Aborted')));
+        });
+      }
       const response = network.get(key);
-      if (!response) throw new Error('Offline');
-      return response.clone();
+      if (!response) return Promise.reject(new Error('Offline'));
+      return Promise.resolve(response.clone());
     }
   }, { filename: 'sw.js' });
   return {
-    stores, network, deleted, precached, networkCalls, messages,
+    stores, network, deleted, precached, networkCalls, messages, modesInstallation,
     get claimed() { return claimed; },
     get skipped() { return skipped; },
+    get enAttente() { return enAttente.map((r) => r.key); },
     failStorage() { storageFails = true; },
     seed(cache, path, body, options) {
       getStore(cache).set(keyOf(path), new Response(body, options));
     },
+    // true : tout le réseau est muet ; une liste d'adresses : seulement elles ; null : réseau normal.
+    rendreMuet(quoi) { muet = quoi === true || quoi === null ? quoi : new Set(quoi.map(keyOf)); },
+    // Le réseau répond enfin aux requêtes restées en attente pour cette adresse.
+    liberer(path, response) {
+      const key = keyOf(path);
+      for (const r of enAttente.filter((x) => x.key === key)) r.ok(response.clone());
+      enAttente = enAttente.filter((x) => x.key !== key);
+    },
+    retenirEcritures() { let ok; ecritureRetenue = { promesse: new Promise((r) => { ok = r; }) }; ecritureRetenue.ok = ok; },
+    libererEcritures() { const r = ecritureRetenue; ecritureRetenue = null; if (r) r.ok(); },
+    // Fait passer le temps du service worker : chaque minuterie échue est lancée dans l'ordre.
+    async avancer(ms) {
+      const fin = maintenant + ms;
+      await vider();
+      for (;;) {
+        let suivante = null;
+        for (const [id, m] of minuteries) if (m.quand <= fin && (!suivante || m.quand < suivante[1].quand)) suivante = [id, m];
+        if (!suivante) break;
+        minuteries.delete(suivante[0]);
+        maintenant = suivante[1].quand;
+        suivante[1].fn(...suivante[1].a);
+        await vider();
+      }
+      maintenant = fin;
+      await vider();
+    },
+    vider,
     async lifecycle(name) {
       const promises = [];
       handlers[name]({ waitUntil(value) { promises.push(value); } });
@@ -102,13 +158,18 @@ function harness() {
       handlers.message({ data, source, waitUntil(value) { promises.push(value); } });
       await Promise.all(promises);
     },
-    async request(path, { mode = 'cors', method = 'GET', headers = {} } = {}) {
+    // fond : attendre aussi le travail laissé en arrière-plan (écriture du cache). Faux pour un réseau muet.
+    async request(path, { mode = 'cors', method = 'GET', headers = {}, fond = true } = {}) {
       let promise;
+      const travaux = [];
       handlers.fetch({
         request: { url: keyOf(path), mode, method, headers: new Headers(headers) },
-        respondWith(value) { promise = value; }
+        respondWith(value) { promise = value; },
+        waitUntil(value) { travaux.push(value); }
       });
-      return promise ? await promise : undefined;
+      const reponse = promise ? await promise : undefined;
+      if (fond) await Promise.all(travaux);
+      return reponse;
     }
   };
 }
@@ -381,7 +442,7 @@ test('le téléchargement par défaut ne contient plus que l\'éclairage du mod�
   const declaredFiles = [...declared.matchAll(/'([^']+)'/g)].map(match => match[1]);
   assert.deepEqual(declaredFiles, ['./' + ECLAIRAGE], 'aucun modèle GLB dans le téléchargement actif');
   assert.ok(require('node:fs').existsSync(join(__dirname, '..', ECLAIRAGE)), 'éclairage présent dans le dépôt');
-  assert.ok(source.includes('.concat(POLICES).concat(MODELE_3D);'), 'et ajouté à la liste téléchargée par défaut');
+  assert.ok(/\.concat\(POLICES\)\.concat\(MODELE_3D\)[.;]/.test(source), 'et ajouté à la liste téléchargée par défaut');
   assert.ok(!/OPTIONNEL|listeContenu|toutDemande/.test(source), 'plus de contenu optionnel ni de demande séparée');
 });
 
@@ -413,4 +474,176 @@ test('les modèles et textures du simulateur sont gardés à leur premier charge
   h.network.clear();
   assert.equal(await (await h.request('simulateur/assets/travailleur.glb')).text(), 'travailleur');
   assert.ok(h.stores.get(ASSETS).has(BASE + 'simulateur/assets/travailleur.glb'), 'gardé dans le cache de contenu stable');
+});
+
+/* ---------- Sous terre : réseau muet, démarrage rapide, contenu du simulateur ---------- */
+const VERSION = CURRENT.slice(CURRENT.lastIndexOf('-v') + 2);
+
+test('la coquille est installée depuis le serveur, jamais depuis le cache HTTP du navigateur', async () => {
+  // Les fichiers ?v= de cette version sortent ensuite du cache sans réseau : ils doivent être les bons.
+  const h = harness();
+  await h.lifecycle('install');
+  assert.ok(h.modesInstallation.length > 50, 'toute la coquille');
+  assert.ok(h.modesInstallation.every((m) => m === 'reload'), 'cache: reload pour chaque fichier');
+});
+
+test('les fichiers ?v= de cette version sortent du cache sans attendre le réseau', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  for (const f of ['app.js', 'styles.css', 'simulateur/js/main.js', 'simulateur/js/machine.js', 'simulateur/sim.css']) {
+    h.network.set(BASE + f + '?v=' + VERSION, new Response('réseau'));
+    assert.equal(await (await h.request(f + '?v=' + VERSION)).text(), 'core:./' + f);
+  }
+  assert.equal(h.networkCalls.length, 0, 'aucune requête réseau');
+  // Une autre version (page plus récente que ce service worker) passe par le réseau d'abord.
+  h.network.set(BASE + 'app.js?v=9.9.9', new Response('nouvelle version'));
+  assert.equal(await (await h.request('app.js?v=9.9.9')).text(), 'nouvelle version');
+  // Fichier de cette version absent de la coquille : le réseau, et il est gardé.
+  h.network.set(BASE + 'absent.js?v=' + VERSION, new Response('absent'));
+  assert.equal(await (await h.request('absent.js?v=' + VERSION)).text(), 'absent');
+  h.network.clear();
+  assert.equal(await (await h.request('absent.js?v=' + VERSION)).text(), 'absent');
+});
+
+test('réseau muet : la page sort du cache après 3 s, puis le code sans attendre ; le réseau la rafraîchit ensuite', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  h.rendreMuet(true);
+  let servie = null;
+  h.request('simulateur/index.html?lang=en', { mode: 'navigate', fond: false }).then((r) => { servie = r; });
+  await h.avancer(2900);
+  assert.equal(servie, null, 'le réseau a sa chance pendant 3 s');
+  await h.avancer(200);
+  assert.ok(servie, 'passé 3 s, la copie locale');
+  assert.equal(await servie.text(), 'core:./simulateur/index.html');
+  // Le réseau est tenu pour muet : le code non versionné (modèle de la machine) sort du cache tout de suite.
+  for (const f of ['3d/eclate/model.js', '3d/eclate/asm/crane.js', '3d/vendor/three/addons/utils/BufferGeometryUtils.js', 'simulateur/vendor/three.module.min.js?v=187']) {
+    let r = null;
+    h.request(f, { fond: false }).then((x) => { r = x; });
+    await h.vider();
+    assert.ok(r, f + ' sans attente');
+    assert.equal(await r.text(), 'core:./' + f.split('?')[0]);
+  }
+  // La page demandée au réseau arrive enfin : elle remplace la copie pour la prochaine fois.
+  h.liberer('simulateur/index.html?lang=en', new Response('page fraîche'));
+  await h.vider();
+  assert.equal(await h.stores.get(CURRENT).get(BASE + 'simulateur/index.html').clone().text(), 'page fraîche');
+  // Trente secondes plus tard, le réseau a de nouveau sa chance.
+  await h.avancer(30000);
+  h.rendreMuet(null);
+  h.network.set(BASE + '3d/eclate/model.js', new Response('modèle du réseau'));
+  assert.equal(await (await h.request('3d/eclate/model.js')).text(), 'modèle du réseau');
+});
+
+test('réseau lent mais vivant : une réponse en moins de 3 s passe avant la copie locale', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  h.rendreMuet(['3d/index.html?lang=fr']);
+  let servie = null;
+  h.request('3d/index.html?lang=fr', { mode: 'navigate', fond: false }).then((r) => { servie = r; });
+  await h.avancer(2500);
+  h.liberer('3d/index.html?lang=fr', new Response('atelier du réseau'));
+  await h.vider();
+  assert.equal(await servie.text(), 'atelier du réseau');
+  // Aucun silence constaté : le code non versionné passe toujours par le réseau d'abord.
+  h.network.set(BASE + '3d/eclate/model.js', new Response('modèle du réseau'));
+  assert.equal(await (await h.request('3d/eclate/model.js')).text(), 'modèle du réseau');
+});
+
+test('réseau muet : un contenu absent du cache n\'attend pas plus de 10 s ; un contenu gardé sort tout de suite', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  h.seed(ASSETS, 'simulateur/assets/tex/sol_orm_1k.jpg', 'texture');
+  h.rendreMuet(true);
+  const page = h.request('simulateur/index.html', { mode: 'navigate', fond: false });
+  await h.avancer(3000);
+  await page;
+  let tex = null;
+  h.request('simulateur/assets/tex/sol_orm_1k.jpg', { fond: false }).then((r) => { tex = r; });
+  await h.vider();
+  assert.equal(await tex.text(), 'texture');
+  let glb = null;
+  h.request('simulateur/assets/travailleur.glb', { fond: false }).then((r) => { glb = r; });
+  await h.avancer(9000);
+  assert.equal(glb, null);
+  await h.avancer(1500);
+  assert.equal(glb.type, 'error', 'le simulateur démarre sans le personnage plutôt que d\'attendre toujours');
+  // Le téléchargement continue : s'il aboutit, le fichier est gardé pour la prochaine fois.
+  h.liberer('simulateur/assets/travailleur.glb', new Response('personnage'));
+  await h.vider();
+  assert.ok(h.stores.get(ASSETS).has(BASE + 'simulateur/assets/travailleur.glb'));
+});
+
+test('premier chargement : la page reçoit le fichier sans attendre la fin de l\'écriture du cache', async () => {
+  const h = harness();
+  const glb = 'simulateur/assets/travailleur.glb';
+  h.network.set(BASE + glb, new Response('personnage'));
+  h.retenirEcritures();
+  let r1 = null;
+  h.request(glb, { fond: false }).then((r) => { r1 = r; });
+  await h.vider();
+  assert.ok(r1, 'réponse rendue pendant l\'écriture du cache');
+  assert.equal(await r1.text(), 'personnage');
+  assert.equal(h.stores.get(ASSETS).has(BASE + glb), false, 'écriture pas encore finie');
+  // Un deuxième demandeur pendant l'écriture partage le même téléchargement.
+  assert.equal(await (await h.request(glb, { fond: false })).text(), 'personnage');
+  h.libererEcritures();
+  await h.vider();
+  assert.ok(h.stores.get(ASSETS).has(BASE + glb), 'gardé une fois l\'écriture finie');
+  assert.equal(await (await h.request(glb)).text(), 'personnage');
+  assert.equal(h.networkCalls.filter((u) => u === BASE + glb).length, 1, 'un seul téléchargement');
+});
+
+test('téléchargement de fond : un fichier muet est abandonné après 30 s et l\'avancement se termine', async () => {
+  const h = harness();
+  h.network.set(BASE + 'manual-en.pdf', new Response('EN manual'));
+  h.rendreMuet(['manuel-operateur.pdf']);
+  let fini = false;
+  h.message({ type: 'PRECACHE' }).then(() => { fini = true; });
+  await h.avancer(29000);
+  assert.equal(fini, false, 'le lot attend encore le fichier muet');
+  await h.avancer(2000);
+  assert.equal(fini, true, 'abandonné après 30 s : le téléchargement se termine');
+  const dernier = h.messages.filter((m) => m.type === 'PRECACHE_ETAT').pop();
+  assert.equal(dernier.enCours, false);
+  assert.equal(dernier.prets, 1, 'seul le manuel anglais est arrivé');
+  // Repris au passage suivant, quand le réseau répond.
+  h.rendreMuet(null);
+  h.network.set(BASE + 'manuel-operateur.pdf', new Response('FR manual'));
+  await h.message({ type: 'PRECACHE' });
+  assert.equal(h.messages.filter((m) => m.type === 'PRECACHE_ETAT').pop().prets, 2);
+});
+
+test('le personnage et les textures du simulateur sont téléchargés avec le contenu (« Prêt pour le terrain »)', async () => {
+  const racine = join(__dirname, '..');
+  const lourds = [];
+  const lister = (d) => {
+    for (const n of fs.readdirSync(join(racine, d))) {
+      const f = d + '/' + n;
+      if (fs.statSync(join(racine, f)).isDirectory()) lister(f); else lourds.push(f);
+    }
+  };
+  lister('simulateur/assets');
+  assert.ok(lourds.length >= 7, 'personnage et six textures');
+  const h = harness();
+  for (const f of lourds) h.network.set(BASE + f, new Response('lourd:' + f));
+  await h.lifecycle('activate');
+  for (const f of lourds) assert.ok(h.stores.get(ASSETS).has(BASE + f), f + ' téléchargé avec le contenu de formation');
+  const recu = [];
+  await h.message({ type: 'ETAT' }, { postMessage(m) { recu.push(m); } });
+  assert.equal(recu[0].prets, lourds.length, 'comptés dans « Prêt pour le terrain »');
+  // Jamais dans la coquille : ils ne bloquent pas l'installation.
+  await h.lifecycle('install');
+  for (const f of lourds) assert.ok(!h.precached.includes(BASE + f), f + ' hors de la coquille');
+});
+
+test('l\'ancien modèle GLB du simulateur quitte le dépôt et les appareils', async () => {
+  assert.ok(!fs.existsSync(join(__dirname, '..', 'simulateur/assets/rodbot-v7-sim.glb')), 'plus chargé : retiré du dépôt');
+  assert.ok(!source.includes('rodbot-v7-sim'), 'plus cité par le service worker');
+  const h = harness();
+  h.seed(ASSETS, 'simulateur/assets/rodbot-v7-sim.glb', 'ancien modèle');
+  h.seed(ASSETS, 'simulateur/assets/travailleur.glb', 'personnage');
+  await h.lifecycle('activate');
+  assert.equal(h.stores.get(ASSETS).has(BASE + 'simulateur/assets/rodbot-v7-sim.glb'), false, 'retiré du cache de l\'appareil');
+  assert.equal(h.stores.get(ASSETS).has(BASE + 'simulateur/assets/travailleur.glb'), true, 'le personnage reste');
 });
