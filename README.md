@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.135.0 (version d'essai)
+## Simulateur opérateur v1.136.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -27,11 +27,13 @@ Six scénarios notés suivent le manuel : mise en marche, livraison d'une tige e
 
 - `simulateur/index.html` : page et carte d'importation (la version de tous les modules s'y trouve).
 - `simulateur/js/` : `remote.js` (télécommande), `controle.js` (logique et verrouillages), `machine.js` (cinématique, collisions, tiges), `scenarios.js` (étapes, fautes, note), `env.js` (galerie et foreuse), `travailleur.js` (travailleur du projet DD), `i18n.js` (textes FR et EN), `main.js` (boucle, caméras).
-- `simulateur/assets/` : modèle du RodBot et travailleur. `simulateur/vendor/` : three.js servi depuis le dépôt.
+- La machine est construite par code à partir du modèle de l'atelier 3D (`3d/eclate/model.js`, manuel de pièces PM10654) : flèche télescopique, pince à deux mâchoires, électroaimant, stabilisateurs. `simulateur/assets/` : travailleur. `simulateur/vendor/` : three.js servi depuis le dépôt.
 - Hors ligne : le code est dans la coquille précachée (`CORE` de `sw.js`). Les modèles et les textures sont gardés à leur premier chargement.
 - Essai automatique : `window.SIM.avancer(secondes)` fait avancer le temps simulé sans attendre l'affichage.
 
-Version d'essai : la machine du simulateur est encore l'ancien modèle. Les proportions de son mât ne sont pas celles du manuel, la tige se livre donc à plat sur un berceau. La prochaine version reprend le modèle neuf de l'atelier 3D (manuel de pièces PM10654).
+Depuis la version 1.136.0, la tige se livre comme sur le terrain : l'aimant la prend dans le bac, les mâchoires la serrent, le grappin la présente dans le mât incliné de la foreuse, bout femelle en haut, et la tête de rotation vient la visser. La TRAJECTOIRE suit le manuel (11.6.4 et 11.6.5) : aucune partie de la tige ne traverse les LIMITES SUPÉRIEURE et INFÉRIEURE, la tige sort du bac à la verticale, et le trajet s'arrête au point d'ATTENTE quand la foreuse travaille encore.
+
+Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 
 ## Pince v1.135.0
 
