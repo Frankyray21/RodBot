@@ -18,11 +18,11 @@ const tigeLevee = c => {
   const rb = c.rb; if (!rb.tigeTenue) return false;
   return rb.centreTige(rb.tigeTenue.obj).y > rb.racine.localToWorld(new THREE.Vector3(0, HAUT_BAC, 0)).y + DEGAGEMENT_BAC;
 };
-// Une tige déjà livrée a forcément été levée
-const lever = { k: 'st_lever', ok: c => tigeLevee(c) || !!c.f.livree };
+// Une tige déjà livrée a forcément été levée. Scénarios 2 et 3 : une tige bougée dans l'autre mode ne compte pas (f.horsMode).
+const lever = { k: 'st_lever', ok: c => (tigeLevee(c) && !c.f.horsMode) || !!c.f.livree };
 // Livraison d'une tige à la foreuse : l'aimant la sort du bac, les mâchoires la serrent, la tête de rotation la prend dans le mât.
 // Une étape déjà dépassée (tige tenue, tige livrée) compte comme faite.
-const tenue = c => !!c.rb.tigeTenue && !!c.f.saisieBac;
+const tenue = c => !!c.rb.tigeTenue && !!c.f.saisieBac && !c.f.horsMode;
 const FIN_LIVRAISON = [
   { k: 'st_presenter', ok: c => !!c.f.prise || !!c.f.livree },
   { k: 'st_lacher', ok: c => !!c.f.livree },
@@ -41,11 +41,18 @@ const livraison = (mode) => [
 // Poste de travail du RodBot : devant la foreuse, là où il se trouve au chargement, stabilisateurs au sol.
 // Tolérances : la foreuse reste à portée du mât.
 const POSTE_TRAVAIL = { x: 0, z: 0, tolX: 0.30, tolZ: 0.25, tolCap: 8 };
-export function auPoste(c) {
+// sansStabs : la place seulement (machine arrêtée), les stabilisateurs peuvent être encore levés
+export function auPoste(c, sansStabs = false) {
   const rb = c.rb, r = rb.racine, P = POSTE_TRAVAIL;
   const cap = Math.atan2(Math.sin(r.rotation.y), Math.cos(r.rotation.y)) * 180 / Math.PI;
   return Math.abs(r.position.x - P.x) <= P.tolX && Math.abs(r.position.z - P.z) <= P.tolZ && Math.abs(cap) <= P.tolCap
-    && Math.abs(rb.chenilles.g) + Math.abs(rb.chenilles.d) < 0.02 && rb.verins.every(v => v > STAB_SOL);
+    && arretee(c) && (sansStabs || rb.verins.every(v => v > STAB_SOL));
+}
+const arretee = c => Math.abs(c.rb.chenilles.g) + Math.abs(c.rb.chenilles.d) < 0.02;
+// Zone jaune du déplacement (scénario 5), dans l'un ou l'autre sens
+export function dansZone(c) {
+  const p = c.rb.racine.position;
+  return Math.abs(p.x + 5.3) < 0.7 && Math.abs(p.z + 0.5) < 0.5 && Math.abs(Math.sin(c.rb.racine.rotation.y)) < 0.2;
 }
 // Étape ajoutée en tête des scénarios de travail quand la machine n'est pas à son poste (aucune téléportation)
 const ETAPE_POSTE = { k: 'st_poste', poste: true, ok: auPoste };
@@ -72,8 +79,8 @@ export const SCENARIOS = [
       { k: 'st_direct', ok: c => c.sys.actif && c.sys.mode === 'DIRECT' },
     ],
   },
-  { id: 's2', titre: 's2', desc: 's2_d', poste: true, init: c => c.sys.pretDirect(), etapes: livraison('DIRECT') },
-  { id: 's3', titre: 's3', desc: 's3_d', poste: true, init: c => c.sys.pretDirect(), etapes: livraison('LINEAIRE') },
+  { id: 's2', titre: 's2', desc: 's2_d', poste: true, mode: 'DIRECT', init: c => c.sys.pretDirect(), etapes: livraison('DIRECT') },
+  { id: 's3', titre: 's3', desc: 's3_d', poste: true, mode: 'LINEAIRE', init: c => c.sys.pretDirect(), etapes: livraison('LINEAIRE') },
   {
     id: 's4', titre: 's4', desc: 's4_d', poste: true, init: c => { c.sys.pretDirect(); },
     etapes: [
@@ -82,22 +89,24 @@ export const SCENARIOS = [
       { k: 'st_pt_attente', ok: c => c.f.ptAttente },
       { k: 'st_pt_sup', ok: c => c.f.ptSup },
       { k: 'st_pt_inf', ok: c => c.f.ptInf },
+      // la trajectoire ne part pas tant que le réglage est ouvert : bouton DIRECT ou LINÉAIRE pour le fermer
+      { k: 'st_fermer_reglage', ok: c => c.sys.actif && !c.sys.config && (c.sys.mode === 'DIRECT' || c.sys.mode === 'LINEAIRE') },
       { k: 'st_traj_2', ok: c => (c.f.livTraj || 0) >= 2 },
     ],
   },
   {
-    id: 's5', titre: 's5', desc: 's5_d', zone: true, init: c => { c.sys.pretDirect(); },
+    id: 's5', titre: 's5', desc: 's5_d', zone: true, init: c => { c.sys.pretDirect(); c.f.versPoste = dansZone(c); },
     etapes: [
       { k: 'st_pose_transport', ok: c => c.sys.enPoseTransport() },
       { k: 'st_stabs_haut', ok: c => c.rb.verins.every(v => v < 0.02) },
-      { k: 'st_deplacer', ok: c => { const p = c.rb.racine.position; return Math.abs(p.x + 5.3) < 0.7 && Math.abs(p.z + 0.5) < 0.5 && Math.abs(Math.sin(c.rb.racine.rotation.y)) < 0.2 && Math.abs(c.rb.chenilles.g) + Math.abs(c.rb.chenilles.d) < 0.02; } },
+      { k: 'st_deplacer', kPoste: 'st_deplacer_poste', ok: c => arretee(c) && (c.f.versPoste ? auPoste(c, true) : dansZone(c)) },
       { k: 'st_stabs_bas', ok: c => c.rb.verins.every(v => v > STAB_SOL) },
     ],
   },
   {
     id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: c => { c.sys.pretDirect(); },
     etapes: [
-      { k: 'st_lineaire', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
+      { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
       { k: 'st_saisir', ok: c => tenue(c) || !!c.f.livree },
       lever,
       { k: 'st_arret_personne', ok: c => c.f.arretPersonne },
@@ -116,20 +125,26 @@ export class Evaluation {
     // une tige déjà dans le grappin au lancement compte comme saisie
     this.ctx.f = { saisieBac: !!(this.ctx.rb && this.ctx.rb.tigeTenue) };
     sc.init(this.ctx);
-    this.etapes = sc.libre ? [] : [...(sc.poste && !auPoste(this.ctx) ? [ETAPE_POSTE] : []), ...sc.etapes];
+    this.etapes = sc.libre ? [] : [...(sc.poste && !auPoste(this.ctx) ? [ETAPE_POSTE] : []), ...sc.etapes]
+      .map(e => e.kPoste && this.ctx.f.versPoste ? { ...e, k: e.kPoste } : e);
+    this.tHorsMode = -9;
     this.etat = this.etapes.map(() => false);
     this.ui.mission(sc, this);
   }
   evt(nom, d) {
     const f = this.ctx.f; if (!this.sc) return;
     // chaque saisie ouvre une nouvelle livraison : les drapeaux de la tige précédente ne comptent plus
-    if (nom === 'saisie') { f.saisieBac = true; f.livree = false; f.descente = false; f.trajForeuse = false; f.prise = false; }
+    if (nom === 'saisie') {
+      f.saisieBac = true; f.livree = false; f.descente = false; f.trajForeuse = false; f.prise = false; f.horsMode = false;
+      // scénarios 2 et 3 : une tige prise dans l'autre mode ne compte pas
+      if (this.mauvaisMode()) this.signalerHorsMode(true);
+    }
     // la tête de rotation tient la tige présentée ; si la tige bouge, elle la perd
-    if (nom === 'prise') f.prise = true;
+    if (nom === 'prise' && !f.horsMode) f.prise = true;
     if (nom === 'perdue' || nom === 'arrachee') f.prise = false;
     // trajet fini côté foreuse (FOREUSE ou ATTENTE) avec la tige dans le grappin
     if (nom === 'traj_fin') f.trajForeuse = d !== 'PLATEAU' && !!this.ctx.rb.tigeTenue;
-    if (nom === 'relache' && d === 'foreuse') { f.livree = true; if (f.trajForeuse) f.livrTrajEnCours = true; f.trajForeuse = false; }
+    if (nom === 'relache' && d === 'foreuse' && !f.horsMode) { f.livree = true; if (f.trajForeuse) f.livrTrajEnCours = true; f.trajForeuse = false; }
     // la foreuse prend la tige : compte seulement pour la tige qui vient d'être livrée
     if ((nom === 'descente' || nom === 'trou') && f.livree) f.descente = true;
     if (nom === 'trou') { if (f.livrTrajEnCours) f.livTraj = (f.livTraj || 0) + 1; f.livrTrajEnCours = false; }
@@ -154,13 +169,42 @@ export class Evaluation {
     if (d === 'FOREUSE') {
       // 11.6.4.1.3 : la tige est tenue par son centre et présentée dans le mât de la foreuse, comme pour une livraison
       const fo = this.ctx.foreuse, e = fo.ecartTenue(rb), pourquoi = e ? fo.raison(e) : null;
-      const ok = !!e && !pourquoi;
-      f.ptForeuse = ok && auCentre;
-      if (!ok) this.ui.toast(t('st_pt_foreuse') + ' ✗' + (pourquoi ? ' ' + t(pourquoi.k).replace('{v}', pourquoi.v) : ''));
-      else if (!auCentre) this.ui.toast(t('t_pt_centre'));
+      f.ptForeuse = !!e && !pourquoi && auCentre;
+      // tige loin du mât de la foreuse : le plus utile est de dire où la présenter, pas l'écart d'angle
+      const presentee = !!e && e.lat < 0.7 && e.s > 0.5 && e.s < 3.6;
+      if (!presentee) this.refuserPoint(d, 't_ptr_tige');
+      else if (pourquoi) this.refuserPoint(d, pourquoi.k, pourquoi.v);
+      else if (!auCentre) this.refuserPoint(d, 't_pt_centre');
     }
-    if (d === 'PLATEAU2') { f.ptPlateau2 = auCentre; if (!auCentre) this.ui.toast(t('t_pt_centre')); }
-    if (d === 'ATTENTE') { const g = rb.pointSerrage(new THREE.Vector3()); const dd = g.distanceTo(cible); f.ptAttente = dd > 0.2 && dd < 1.4; if (!f.ptAttente) this.ui.toast(t('st_pt_attente') + ' ✗'); }
+    if (d === 'PLATEAU2') { f.ptPlateau2 = auCentre; if (!auCentre) this.refuserPoint(d, tt ? 't_pt_centre' : 't_ptr_tige_centre'); }
+    if (d === 'ATTENTE') {
+      // près de la foreuse, à l'extérieur de son mât : la tige y attend avant le dernier mouvement en ligne droite (11.6.4.1.2)
+      const dd = rb.pointSerrage(new THREE.Vector3()).distanceTo(cible);
+      f.ptAttente = dd > 0.2 && dd < 1.4;
+      if (dd >= 1.4) this.refuserPoint(d, 't_ptr_loin');
+      else if (dd <= 0.2) this.refuserPoint(d, 't_ptr_pres');
+    }
+  }
+  // Point refusé : la machine le garde, mais il ne convient pas. Un seul message, en rouge, qui dit pourquoi.
+  // Il remplace « Point enregistré » (sys.pointRefuse, lu par la télécommande juste après).
+  refuserPoint(nom, k, v) {
+    this.ctx.sys.pointRefuse = true;
+    let raison = t(k).replace('{v}', v ?? '');
+    if (/^[A-ZÀ-Ý][a-zà-ÿ’']/.test(raison)) raison = raison[0].toLowerCase() + raison.slice(1);   // après les deux points
+    this.ui.toast('⚠️ ' + t('t_ptr').replace('{p}', t('p_' + nom)) + ' ' + raison, 'faute');
+  }
+  // Scénarios 2 et 3 : le mât est commandé dans l'autre mode (DIRECT au lieu de LINÉAIRE, ou l'inverse)
+  mauvaisMode() {
+    const m = this.sc && this.sc.mode, s = this.ctx.sys;
+    return !!m && s.actif && s.mode !== m && (s.mode === 'DIRECT' || s.mode === 'LINEAIRE');
+  }
+  // tige : une tige est tenue. Elle ne compte plus pour la livraison : il faut la reposer et la reprendre dans le bon mode.
+  signalerHorsMode(tige) {
+    const f = this.ctx.f, now = performance.now();
+    if (tige) { if (f.horsMode) return; f.horsMode = true; f.prise = false; }
+    else if (now - this.tHorsMode < 6000) return;
+    this.tHorsMode = now;
+    this.ui.toast('⚠️ ' + t('t_hors_mode_' + this.sc.mode) + (tige ? ' ' + t('t_tige_hors_mode') : ''), 'faute');
   }
   // Les deux limites dépendent des autres points (11.6.4.3) : aucune partie d'une tige tenue par son centre ne doit les traverser.
   // dire : la limite qui vient d'être enregistrée. Son message est donné ; une limite qu'un autre point rend fausse est signalée aussi.
@@ -170,13 +214,15 @@ export class Evaluation {
     if (!sup) f.ptSup = false;
     else {
       const k = e.some(([, haut]) => sup.y < haut + MARGE_SUP) ? 't_sup_basse' : sup.y > SOUS_CONDUITES ? 't_sup_haute' : null;
-      if (k && (dire === 'LIMSUP' || f.ptSup)) this.ui.toast(t(k));
+      if (k && dire === 'LIMSUP') { this.ctx.sys.pointRefuse = true; this.ui.toast('⚠️ ' + t(k), 'faute'); }
+      else if (k && f.ptSup) this.ui.toast(t(k));
       f.ptSup = !k;
     }
     if (!inf) f.ptInf = false;
     else {
       const k = inf.y < MIN_INF ? 't_inf_basse' : e.some(([bas]) => inf.y > bas - MARGE_INF) ? 't_inf_haute' : null;
-      if (k && (dire === 'LIMINF' || f.ptInf)) this.ui.toast(t(k));
+      if (k && dire === 'LIMINF') { this.ctx.sys.pointRefuse = true; this.ui.toast('⚠️ ' + t(k), 'faute'); }
+      else if (k && f.ptInf) this.ui.toast(t(k));
       f.ptInf = !k;
     }
   }
@@ -192,6 +238,11 @@ export class Evaluation {
   }
   pas() {
     if (!this.sc || this.fini || this.sc.libre) return;
+    if (this.mauvaisMode()) {
+      const geste = Math.abs(R.js1.x) + Math.abs(R.js1.y) + Math.abs(R.js3.x) + Math.abs(R.js3.y) + Math.abs(R.js2);
+      // le mât bouge dans l'autre mode : avec une tige de la livraison, elle ne compte plus ; sans tige, un rappel
+      if (geste > 0.3) this.signalerHorsMode(!!this.ctx.rb.tigeTenue && !!this.ctx.f.saisieBac);
+    }
     const et = this.etapes;
     const i = this.etat.indexOf(false);
     if (i >= 0 && et[i].ok(this.ctx)) {

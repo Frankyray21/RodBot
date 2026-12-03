@@ -197,7 +197,9 @@ export class Systeme {
         // après un trajet (fini, arrêté ou refusé), la manette droite doit revenir au neutre avant toute autre commande du mât
         if (this.attendNeutre && Math.abs(R.js3.x) < 0.15 && Math.abs(R.js3.y) < 0.15 && !R.js3.tw) this.attendNeutre = false;
         if (this.attendNeutre) { if (this.temps - this.tNeutre > 2) this.aideGeste('t_neutre'); }   // ni commande manuelle ni nouveau trajet
-        else if (this.traj || (R.traj && Math.abs(R.js3.x) > 0.5 && !this.config)) this.trajectoire(dt, cmd, f);
+        // réglage des points ouvert : TRAJ ne lance aucun trajet et le mât reste immobile. Un message dit comment fermer le réglage.
+        else if (R.traj && this.config) this.aideGeste('t_traj_reglage');
+        else if (this.traj || (R.traj && Math.abs(R.js3.x) > 0.5)) this.trajectoire(dt, cmd, f);
         else this.manuel(m, cmd, f);
         this.grappin(dt);
       } else if (m === 'DEPLENT') {
@@ -338,7 +340,9 @@ export class Systeme {
     }
     if (nom === 'LIMSUP' || nom === 'LIMINF') this.points[nom] = { y: this.rb.pointSerrage(new THREE.Vector3()).y };
     else this.points[nom] = { j: { ...this.rb.j } };
-    this.toast('t_point_enr', t('p_' + nom)); this.bus.evt('point', nom);
+    // le scénario juge le point : s'il ne convient pas, son message (en rouge) remplace « Point enregistré »
+    this.pointRefuse = false; this.bus.evt('point', nom);
+    if (!this.pointRefuse) this.toast('t_point_enr', t('p_' + nom));
   }
   // PLATEAU 1 par défaut (11.6.4.1.1) : le grappin y garde le sens que l'opérateur lui a donné pour prendre une tige dans le bac.
   // Les deux sens (un demi tour d'écart) prennent la tige aussi bien, mais ils la présentent à la foreuse par un bout ou par l'autre.

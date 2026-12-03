@@ -486,10 +486,11 @@ function lancerScenario(sc) {
   if (sc.intrus && !travailleur) sc = { ...sc, libre: true, desc: 's6_sans_personne' };
   if (sc.intrus && travailleur) intrus = { etat: 'attend', t: 0 };
   ctx.intrus = intrus;
-  env.zoneJaune.visible = !!sc.zone;
   evalu.demarrer(sc);
-  // repère au sol du poste de travail : montré quand le scénario commence par le retour devant la foreuse
-  env.zonePoste.visible = evalu.etapes.some(e => e.poste);
+  // repères au sol : la zone jaune du déplacement, ou le poste de travail quand le scénario y ramène la machine
+  // (retour devant la foreuse, ou scénario 5 relancé alors que la machine est déjà dans la zone jaune)
+  env.zoneJaune.visible = !!sc.zone && !ctx.f.versPoste;
+  env.zonePoste.visible = evalu.etapes.some(e => e.poste) || !!ctx.f.versPoste;
 }
 
 window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue };
