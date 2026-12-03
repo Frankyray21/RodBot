@@ -6,7 +6,7 @@
  *  - Photo de la télécommande réelle (3d/assets/photos/manette.jpg).
  * Ensembles de 1er niveau rendus : tub, rods, decalLP, decals, rcTripod, radioRemote, tether, cableKit.
  */
-import { THREE, G, m, grp, aim, between, asm, part, bolt, coupler, estopButton, decal, mat, IN } from '../kit.js';
+import { THREE, G, m, grp, aim, between, asm, part, bolt, coupler, estopButton, decal, mat, finalize, IN } from '../kit.js';
 import { L } from '../layout.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -224,8 +224,10 @@ function rodMeshes(xc, y, z, flip, bare) {
   if (!bare) out.push(m(g.cap, 'blue', { p, r }));
   return out;
 }
+/* Rangement des tiges dans le bac : rangées en quinconce, la première posée sur les fourreaux. */
+const RODS = { xc: 0.32, y1: TB.bottom + TB.ph + ROD.R + 0.0005, dy: Math.sqrt(0.129 * 0.129 - (ROD.pitch / 2) ** 2) };
 function buildRods() {
-  const xc = 0.32, y1 = TB.bottom + TB.ph + ROD.R + 0.0005, y2 = y1 + Math.sqrt(0.129 * 0.129 - (ROD.pitch / 2) ** 2);
+  const xc = RODS.xc, y1 = RODS.y1, y2 = y1 + RODS.dy;
   const row1 = [], row2 = [];
   const dx = [0.02, -0.025, 0.01, -0.015, 0.03, -0.02, 0, 0.025, -0.01];
   for (let k = -4; k <= 4; k++) row1.push(...rodMeshes(xc + dx[k + 4], y1, k * ROD.pitch, k % 2 !== 0, k === -1 || k === 2 || k === 4));
@@ -234,6 +236,36 @@ function buildRods() {
     part({ id: 'acc-rods-row1', fr: 'Tiges, rangée du bas (9)', en: 'Rods, bottom row (9)', qty: '9', note: 'Hors nomenclature.', explode: [0, 0, 0] }, row1),
     part({ id: 'acc-rods-row2', fr: 'Tiges, rangée du haut (4)', en: 'Rods, top row (4)', qty: '4', note: 'Hors nomenclature. Le milieu reste libre sous la pince.', explode: [0, 0.32, 0] }, row2),
   ]);
+}
+
+/* Simulateur : les tiges sont des objets séparés, que la pince prend une à une. */
+export const ROD_DIM = { R: ROD.R, L: ROD.L, pitch: ROD.pitch };
+/** Bac : cotes utiles aux contacts (repère de la machine). */
+export const TUB_DIM = { x0: TB.x0, x1: TB.x1, zo: TB.zo, yt: TB.yt, yLow: TB.yLow, floorTop: TB.floorTop, bedY: TB.bottom + TB.ph,
+  pockets: TB.pockets, pw: TB.pw, low: [-0.196, 0.858], high: [-0.358, 1.028] };
+/** Places du bac : rangées de 9, 8, 7 et 6 tiges. Les 13 premières tiges du modèle occupent la rangée du bas et 4 places de la 2e. */
+export function rodSlots() {
+  const out = [];
+  for (let row = 0; row < 4; row++) {
+    const n = 9 - row;
+    for (let i = 0; i < n; i++) {
+      const k = i - (n - 1) / 2;
+      out.push({ row, k, x: RODS.xc, y: RODS.y1 + row * RODS.dy, z: k * ROD.pitch, full: row === 0 || (row === 1 && Math.abs(k) > 2) });
+    }
+  }
+  return out;
+}
+let ROD_ONE = null;
+/** Une tige seule : centrée à l'origine, couchée le long de X, bout mâle vers -X (vers le socle quand elle est dans le bac).
+ *  Sans protecteurs de filets : ils sont retirés avant la mise en service. Les copies partagent les maillages. */
+export function buildRodAlone() {
+  if (!ROD_ONE) {
+    const g = rodGeos(), p = [ROD.L / 2, 0, 0], r = [0, 0, 90];
+    ROD_ONE = part({ id: 'sim-rod', fr: 'Tige de forage 5 po x 6 pi', en: 'Drill rod 5 in x 6 ft', explode: [0, 0, 0] }, [m(g.body, rodSteel(), { p, r }), m(g.pin, 'machined', { p, r })]);
+    finalize(ROD_ONE);
+    ROD_ONE.traverse(o => { if (o.isMesh) delete o.userData.owner; });
+  }
+  return ROD_ONE.clone();
 }
 
 /* ------------------------------------------------------------------ */

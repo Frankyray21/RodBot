@@ -26,9 +26,10 @@ const DEG = Math.PI / 180;
 /* Courses des canaux principaux (degrés, mètres, ou pour cent), comptées depuis la pose de repos du modèle
  * (flèche à l'horizontale, pince pendante, tige tenue en travers). Sources : pivotement 330° entre butées
  * (manuel opérateur 11.4.2) ; télescope 36 po (manuel de pièces) ; levage d'après un vérin de 8,5 po de course.
- * Poignet, rotation et inclinaison : estimations, à confirmer sur la machine. */
+ * Poignet, rotation et inclinaison : estimations, à confirmer sur la machine. Le poignet monte assez pour tenir la tige
+ * parallèle à un mât incliné à 62°, flèche à l'horizontale (manuel opérateur p. 59). */
 export const COURSES = {
-  turret: [-165, 165], arm: [-33, 71], tele: [0, 0.914], wrist: [-105, 60], tool: [-100, 100], tilt: [-20, 20],
+  turret: [-165, 165], arm: [-33, 71], tele: [0, 0.914], wrist: [-105, 75], tool: [-100, 100], tilt: [-20, 20],
   grip: [0, 100], jacks: [0, 100],
 };
 const isNode = (o) => o.userData && (o.userData.type === 'asm' || o.userData.type === 'part' || o.userData.type === 'seg');
@@ -201,11 +202,15 @@ export function buildRig(root) {
     const d = defs.get(id); if (!d || d.type === 'aim') return false;
     d.value = value; return true;
   }
-  function update() {
+  // pose les articulations seulement : ni vérins, ni chaînes, ni matrices du monde (calculs rapides du simulateur)
+  function pose() {
     for (const d of defs.values()) {
       if (d.type === 'rot') d.group.quaternion.setFromAxisAngle(d.axisW, amount(d) * DEG);
       else if (d.type === 'slide') d.group.position.copy(d.rest).addScaledVector(d.axisW, amount(d));
     }
+  }
+  function update() {
+    pose();
     root.updateMatrixWorld(true);
     solveChains();
     for (const d of cyls) {
@@ -218,7 +223,7 @@ export function buildRig(root) {
     root.updateMatrixWorld(true);
   }
   return {
-    set, setJoint, update,
+    set, setJoint, pose, update,
     group: (id) => defs.get(id)?.group || null,
     drives: () => [...byDrive.keys()],
     has: (drive) => byDrive.has(drive),
