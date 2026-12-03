@@ -185,8 +185,8 @@ progress { width: 240px; }
 /* ================= télécommande ================= */
 #tele {
   /* tailles : tablette en paysage et portable (vue 3D d'au moins 45 % de la hauteur à 1024 x 768) */
-  --cible: 44px; --lat-w: 80px; --bas-w: 66px; --fs-et: 11px; --fs-bas: 10.5px; --socle: 100px;
-  --fs-cote: 10.5px; --et-w: 58px;   /* étiquettes gauche et droite des manettes : police, place gardée de chaque côté du socle */
+  --cible: 44px; --lat-w: 80px; --bas-w: 66px; --fs-et: 11px; --fs-bas: 11px; --fs-ins: 11px; --socle: 100px;
+  --fs-cote: 11px; --et-w: 60px;   /* étiquettes gauche et droite des manettes : police, place gardée de chaque côté du socle */
   --rond: 54px; --au: 66px; --pal-w: 84px; --pal-h: 48px; --ecran-h: 190px; --ecran-w: clamp(290px, 28vw, 330px); --gap: 6px;
   position: relative; z-index: 3; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 4px 8px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
@@ -257,12 +257,12 @@ progress { width: 240px; }
 #js3 .pommeau { background: radial-gradient(circle at 40% 35%, #3a3a3a, #161616 70%); }
 .pommeau b { font-size: 9.5px; color: #222; line-height: 1.1; }
 /* zone étroite : le socle rapetisse, l'inscription du pommeau n'y tient plus (elle est aussi sur les boutons de torsion) */
-@container zone (max-width: 199px) { .pommeau b { display: none; } }
+@container zone (max-width: 209px) { .pommeau b { display: none; } }
 #js3 .pommeau b { color: #ddd; }
 .torsion { display: flex; gap: 6px; justify-content: center; }
 .torsion button { flex: 1 1 0; max-width: 112px; min-width: 0; min-height: var(--cible); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 4px; background: #2a2d31; border: 1px solid #4d5258; border-radius: 8px; line-height: 1.05; touch-action: none; }
 .torsion b { font-size: 13px; }
-.torsion small { font-size: 10.5px; color: #d2d6db; white-space: nowrap; }
+.torsion small { font-size: var(--fs-ins); color: #d2d6db; white-space: nowrap; }
 .torsion small:empty { display: none; }
 .torsion button.appuye { background: var(--orange); color: #000; }
 .torsion button.appuye small { color: #111; }
@@ -271,13 +271,13 @@ progress { width: 240px; }
 .bascule { position: relative; display: grid; grid-template-rows: 1fr 1fr; width: var(--bas-w); height: calc(var(--cible) * 2); }
 .bascule > button {
   position: relative; display: flex; justify-content: center; min-width: 0; margin: 0; padding: 1px 0;
-  background: transparent; border: 1px solid transparent; color: #c9cdd2; font-size: var(--fs-bas); line-height: 1.05; text-align: center; touch-action: none;
+  background: transparent; border: 0; color: #c9cdd2; font-size: var(--fs-bas); line-height: 1.05; letter-spacing: -0.02em; text-align: center; touch-action: none;
 }
 .bascule > .b-h { align-items: flex-start; border-radius: 8px 8px 0 0; }
 .bascule > .b-b { align-items: flex-end; border-radius: 0 0 8px 8px; }
 .bascule > button.appuye { background: #ffffff1f; }
-.bascule > button[aria-pressed="true"] { color: #fff; font-weight: 700; }
-@media (hover: hover) { .bascule > button:hover { background: #ffffff12; border-color: #ffffff1c; } }
+.bascule > button[aria-pressed="true"] { color: #fff; -webkit-text-stroke: 0.4px currentColor; }   /* plus gras sans élargir le texte */
+@media (hover: hover) { .bascule > button:hover { background: #ffffff12; box-shadow: inset 0 0 0 1px #ffffff1c; } }
 .bascule .pic { font-size: 15px; line-height: 1; }
 .levier { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: radial-gradient(#bfc3c7, #6b7075); border: 3px solid #2a2c2f; pointer-events: none; }
 .levier::after { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 18px; margin: -9px 0 0 -4px; border-radius: 4px; background: linear-gradient(#f2f2f2, #9a9a9a); transition: transform .1s; }
@@ -285,13 +285,13 @@ progress { width: 240px; }
 [data-pos="bas"] > .levier::after { transform: translateY(7px); }
 
 /* boutons ronds, arrêt d'urgence, voyant */
-.rond { width: var(--rond); height: var(--rond); flex: 0 0 auto; border-radius: 50%; border: 4px solid #111; font-size: 10.5px; font-weight: 800; color: #111; box-shadow: 0 4px 0 #000; touch-action: none; padding: 0; }
+.rond { width: var(--rond); height: var(--rond); flex: 0 0 auto; border-radius: 50%; border: 4px solid #111; font-size: var(--fs-ins); font-weight: 800; color: #111; box-shadow: 0 4px 0 #000; touch-action: none; padding: 0; }
 .rond.jaune { background: radial-gradient(circle at 40% 35%, #fff27a, #e3c400); outline: 3px solid #c6a800; }
 .rond.vertc { background: radial-gradient(circle at 40% 35%, #d8ff8a, #8ccf2f); outline: 3px solid #2c8a3a; }
 .rond:focus-visible { outline: 3px solid var(--focus); }
 .rond.appuye { transform: translateY(3px); box-shadow: 0 1px 0 #000; filter: brightness(1.15); }
 .au-zone { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-#b-au { width: var(--au); height: var(--au); font-size: 10.5px; }
+#b-au { width: var(--au); height: var(--au); font-size: var(--fs-ins); }
 .voyant { width: 16px; height: 9px; border-radius: 4px; background: #333; display: block; }
 .voyant.vert { background: var(--vert); box-shadow: 0 0 8px var(--vert); }
 .voyant.rouge { background: var(--rouge); box-shadow: 0 0 8px var(--rouge); animation: clig 1s steps(2) infinite; }
@@ -301,7 +301,7 @@ progress { width: 240px; }
 .palette { position: relative; width: var(--pal-w); height: var(--pal-h); border-radius: 10px; background: #2c8a3a; border: 2px solid #1a5022; touch-action: none; cursor: ns-resize; display: grid; place-items: center; }
 .palette.tenu { box-shadow: 0 0 0 3px #ffffff38; }
 .pal-pom { width: 44px; height: 22px; border-radius: 7px; background: repeating-linear-gradient(#2b2b2b 0 3px, #111 3px 6px); box-shadow: 0 3px 6px #000a; pointer-events: none; }
-.palette span { position: absolute; font-size: 10px; font-weight: 800; color: #fff; line-height: 1.1; white-space: nowrap; pointer-events: none; }
+.palette span { position: absolute; font-size: var(--fs-ins); font-weight: 800; color: #fff; line-height: 1.1; white-space: nowrap; pointer-events: none; }
 .palette .ph { top: 1px; } .palette .pb { bottom: 1px; }
 
 /* écran de la télécommande : 12 px au moins, 13 px pour les consignes ; les lignes passent à la ligne au lieu d'être coupées */
@@ -350,7 +350,7 @@ progress { width: 240px; }
 }
 /* ----- grand écran : même disposition, plus grande ----- */
 @media (min-width: 1400px) and (min-height: 1000px) {
-  #tele { --lat-w: 92px; --bas-w: 74px; --fs-et: 12px; --fs-bas: 11.5px; --socle: 120px; --fs-cote: 11px; --et-w: 62px; --rond: 60px; --au: 76px; --pal-w: 92px; --pal-h: 60px; --ecran-h: 200px; --ecran-w: 340px; --gap: 8px; }
+  #tele { --lat-w: 92px; --bas-w: 74px; --fs-et: 12px; --fs-bas: 11.5px; --fs-ins: 11.5px; --socle: 120px; --fs-cote: 11.5px; --et-w: 64px; --rond: 60px; --au: 76px; --pal-w: 92px; --pal-h: 60px; --ecran-h: 200px; --ecran-w: 340px; --gap: 8px; }
   .tele-corps { padding: 6px 10px; }
   .lat { font-size: 12px; }
   .pommeau b { font-size: 10px; }
@@ -377,7 +377,7 @@ progress { width: 240px; }
 /* ----- disposition compacte : téléphone, petit écran ----- */
 @media (max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px) {
   #tele {
-    --socle: 80px; --fs-cote: 10px; --et-w: 54px; --rond: 54px; --au: 62px; --pal-w: 66px; --pal-h: 62px; --fs-et: 10.5px; --gap: 6px;
+    --socle: 80px; --fs-cote: 10px; --et-w: 54px; --fs-bas: 10.5px; --fs-ins: 10.5px; --rond: 54px; --au: 62px; --pal-w: 66px; --pal-h: 62px; --fs-et: 10.5px; --gap: 6px;
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; max-height: calc(100% - var(--haut)); gap: 6px;
     padding: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
     padding-left: max(6px, env(safe-area-inset-left, 0px)); padding-right: max(6px, env(safe-area-inset-right, 0px));
