@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.147.0 (version d'essai)
+## Simulateur opérateur v1.148.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -54,6 +54,8 @@ Depuis la version 1.145.0, la batterie de la télécommande se vide pendant le t
 Depuis la version 1.146.0, le scénario 10 apprend les vérifications du début de quart (manuel 13.2). L'opérateur teste les quatre arrêts d'urgence (2.4) : télécommande (en À DISTANCE), panneau, châssis et leviers. Chaque essai compte s'il arrête un RodBot réarmé ; entre deux essais, il faut déverrouiller et réarmer. Ensuite, sans tige, il bouge chaque articulation dans les deux sens, puis ferme et rouvre le grappin. Une fois sur deux, un arrêt d'urgence est défectueux : il s'enfonce sans rien couper. Il faut alors cesser d'utiliser le RodBot (2.3) et appuyer sur « Signaler un problème » (13.2). Utiliser le RodBot après avoir constaté le défaut est une faute critique. Le défaut et les pages du manuel sont donnés au résultat.
 
 Depuis la version 1.147.0, le menu des scénarios montre la progression de l'apprenant (`progres.js`) : le meilleur résultat de chaque scénario (✅ réussi ou 🛑 à reprendre), le nombre de scénarios réussis et le scénario à faire ensuite, bordé de jaune. Les résultats restent sur l'appareil. Sur une tablette partagée, « Effacer mes résultats » (deux touchers) remet tout à zéro pour le prochain opérateur.
+
+Depuis la version 1.148.0, l'IHM du panneau 24 V a un écran de réglages (bouton « Réglages de l'IHM ») : la courbe des manettes du manuel (8.4), de 0 (linéaire) à 3. Les niveaux 1 à 3 donnent plus de précision au début de la course, utile au doigt sur une tablette ; manette à fond, la vitesse est la même. Les formes des courbes sont estimées (puissances 1, 1,5, 2 et 2,5) : le manuel montre l'écran sans les décrire. Le choix est gardé sur l'appareil, comme un réglage de la machine.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 

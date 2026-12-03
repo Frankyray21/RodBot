@@ -100,6 +100,33 @@ test('vérifications du début de quart : chaque arrêt d’urgence a son essai,
   assert.ok(/remiseAZero\(\) \{[\s\S]*?this\.auDefaut = null;/.test(ctl), 'défaut réparé au scénario suivant');
 });
 
+test('courbe des manettes (8.4) : 0 linéaire, 1 à 3 plus douces, même vitesse à fond, sur chaque axe', () => {
+  const ctl = lire('simulateur/js/controle.js');
+  const courbes = JSON.parse(ctl.match(/export const COURBES = (\[[^\]]*\]);/)[1]);
+  assert.equal(courbes.length, 4, 'quatre courbes, de 0 à 3, comme l’écran de l’IHM');
+  assert.equal(courbes[0], 1, 'courbe 0 : linéaire');
+  for (let i = 1; i < courbes.length; i++) assert.ok(courbes[i] > courbes[i - 1], 'chaque niveau plus doux que le précédent');
+  const f = new Function('return ' + ctl.match(/export const courbeManette = ([^;]*);/)[1].replace(/COURBES/g, JSON.stringify(courbes)))();
+  for (let n = 0; n < 4; n++) {
+    assert.equal(f(1, n), 1); assert.equal(f(-1, n), -1); assert.equal(f(0, n), 0);
+    assert.ok(Math.abs(f(0.5, n) + f(-0.5, n)) < 1e-12, 'symétrique');
+  }
+  assert.ok(f(0.5, 2) < f(0.5, 1) && f(0.5, 1) < f(0.5, 0), 'plus doux au début de la course');
+  // les six axes des deux manettes passent par la courbe, en DIRECT comme en LINÉAIRE
+  const manuel = ctl.match(/\n  manuel\(m, cmd, f\) \{([\s\S]*?)\n  \}\n/)[1];
+  for (const a of ['R.js1.x', 'R.js1.y', 'R.js1.tw', 'R.js3.x', 'R.js3.y', 'R.js3.tw']) {
+    assert.ok(manuel.includes('c(' + a + ')'), a + ' passe par la courbe');
+    assert.equal(manuel.split(a).length - 1, 1, a + ' n’est lu qu’une fois');
+  }
+  // réglage de la machine : la remise à zéro d'un scénario ne le change pas ; textes des quatre niveaux
+  const remise = ctl.match(/\n  remiseAZero\(\) \{([\s\S]*?)\n  \}\n/);
+  assert.ok(remise && !/this\.courbe\b/.test(remise[1]), 'courbe gardée d’un scénario à l’autre');
+  const cles = new Set(Object.keys(textes()));
+  for (const k of ['reglages', 'reglages_retour', 'courbe_titre', 'courbe_note', 'courbe_0', 'courbe_1', 'courbe_2', 'courbe_3']) assert.ok(cles.has(k), k);
+  const main = lire('simulateur/js/main.js');
+  assert.ok(/sys\.courbe = lireCourbe\(\);/.test(main), 'courbe relue au démarrage');
+});
+
 test('progression de l’apprenant : meilleur résultat par scénario, reprise de l’historique, effacement', async () => {
   const P = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/progres.js')).href);
   const mem = {};

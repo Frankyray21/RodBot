@@ -5,7 +5,7 @@ import { t, lang, setLang, appliquer } from './i18n.js';
 import { construireGalerie, construireForeuse, FOREUSE } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
-import { Systeme, LISTE_POINTS } from './controle.js';
+import { Systeme, LISTE_POINTS, COURBES } from './controle.js';
 import { creerSons } from './sons.js';
 import { SCENARIOS, Evaluation, GRAVITE, NOTES } from './scenarios.js';
 import * as progres from './progres.js';
@@ -119,6 +119,7 @@ async function demarrer() {
   feux();
   window.SIM.allege = await alleger(rb, { progres: p => { $('ch-prog').value = 0.875 + 0.125 * p; } });   // après feux() : les verres des feux gardent leur matière
   sys = new Systeme(rb, foreuse, bus);
+  sys.courbe = lireCourbe();   // courbe des manettes choisie à l'IHM (8.4), gardée sur l'appareil
   Object.assign(ctx, { rb, sys });
   sys.defautPoints();
   if (w) { travailleur = new Travailleur(w, scene); travailleur.placer(REPOS.x, REPOS.z, -Math.PI / 2); }
@@ -451,6 +452,7 @@ function initUI() {
     setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue);
     if (evalu.sc) ui.mission(evalu.sc, evalu, true);
     remplirMenu(); remplirAide(); ui.majLeviers();
+    if (!$('hmi-param').hidden) remplirReglages();
     if (!$('resultat').hidden && ui.dernierResultat) ui.resultat(...ui.dernierResultat);
   };
   $('btn-vue').onclick = () => vue(modeVue === 'op' ? 'grappin' : modeVue === 'grappin' ? 'libre' : 'op');
@@ -460,7 +462,9 @@ function initUI() {
   btnOutils.onclick = () => { const o = !outils.classList.contains('ouvert'); outils.classList.toggle('ouvert', o); btnOutils.setAttribute('aria-expanded', String(o)); };
   outils.addEventListener('click', e => { if (e.target.closest('button')) fermerOutils(); });
   document.addEventListener('pointerdown', e => { if (outils.classList.contains('ouvert') && !e.target.closest('#outils, #btn-outils')) fermerOutils(); }, true);
-  $('btn-panneau').onclick = () => ui.fenetre('panneau');
+  // le panneau s'ouvre sur l'écran d'accueil de l'IHM ; « Réglages » montre la courbe des manettes (8.4)
+  $('btn-panneau').onclick = () => { reglagesIHM(false); ui.fenetre('panneau'); };
+  $('hmi-reglages').onclick = () => reglagesIHM($('hmi-param').hidden);
   $('btn-leviers').onclick = () => ui.fenetre('leviers');
   $('btn-menu').onclick = () => { remplirMenu(); ui.fenetre('menu'); };
   $('btn-aide').onclick = () => { remplirAide(); ui.fenetre('aide'); };
@@ -685,6 +689,28 @@ function remplirMenu() {
   };
   remplirQualite();
 }
+// Réglages de l'IHM : courbe des manettes (8.4), de 0 (linéaire) à 3. Réglage de la machine, gardé sur l'appareil.
+const CLE_COURBE = 'rodbot-sim-courbe';
+function lireCourbe() { try { const n = Number(localStorage.getItem(CLE_COURBE)); return Number.isInteger(n) && n >= 0 && n < COURBES.length ? n : 0; } catch (e) { return 0; } }
+function reglagesIHM(ouvrir) {
+  if (ouvrir) remplirReglages();
+  $('hmi-param').hidden = !ouvrir; $('hmi').hidden = ouvrir;
+  const b = $('hmi-reglages'); b.dataset.t = ouvrir ? 'reglages_retour' : 'reglages'; b.textContent = t(b.dataset.t);
+  b.setAttribute('aria-expanded', String(ouvrir));
+}
+function remplirReglages() {
+  const n = sys.courbe, choix = COURBES.map((_, i) => i);
+  $('hmi-param').innerHTML = `<b class="hp-titre" id="hp-t">${t('courbe_titre')}</b>
+    <div class="hp-choix" role="radiogroup" aria-labelledby="hp-t">${choix.map(i => `<button class="hp-n${i === n ? ' actif' : ''}" role="radio" aria-checked="${i === n}" aria-label="${i} : ${t('courbe_' + i)}" data-courbe="${i}">${i}</button>`).join('')}</div>
+    <ul class="hp-liste">${choix.map(i => `<li${i === n ? ' class="actif"' : ''}>${i} : ${t('courbe_' + i)}</li>`).join('')}</ul>
+    <p class="hp-note">ℹ️ ${t('courbe_note')}</p>`;
+  document.querySelectorAll('[data-courbe]').forEach(b => b.onclick = () => {
+    sys.courbe = +b.dataset.courbe;
+    try { localStorage.setItem(CLE_COURBE, String(sys.courbe)); } catch (e) {}
+    remplirReglages();
+    const nb = document.querySelector(`[data-courbe="${sys.courbe}"]`); if (nb) nb.focus();
+  });
+}
 // Qualité de l'image (qualite.js) : automatique selon l'appareil, ou choisie. Le choix est gardé sur l'appareil.
 function remplirQualite() {
   const q = qualite.etat(), choix = ['auto', 'haute', 'moyenne', 'basse'];
@@ -717,6 +743,7 @@ function remplirAide() {
   <tr><td>KLAXON (horn) · GYROPHARE (amber strobe) · Magnet · Rabbit / Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
   <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>
   <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
+  <p>⚙️ Moves too quick? Open the 24 V panel, then HMI settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
   <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
   <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
   <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
@@ -760,6 +787,7 @@ function remplirAide() {
   <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
   <tr><td>Fenêtres</td><td>Échap ferme la fenêtre du dessus · ? ouvre cette aide</td><td></td></tr></table>
   <p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
+  <p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Réglages de l’IHM. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
   <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
   <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
   <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>

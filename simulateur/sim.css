@@ -183,6 +183,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hmi-l { display: flex; justify-content: space-between; gap: 6px; padding: 3px 0; border-bottom: 1px solid #ffffff12; }
 .hmi-alerte { margin-top: 6px; background: #5a1410; color: #fff; padding: 5px 7px; border-radius: 4px; }
 .hmi-alerte.info { background: #123a5c; }
+/* IHM : écran d'accueil ou réglages (8.4), le bouton dessous passe de l'un à l'autre */
+.hmi-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hmi-col > .btn { align-self: stretch; }
+.hp-titre { display: block; margin-bottom: 8px; color: #fff; }
+.hp-choix { display: flex; gap: 6px; }
+.hp-n { flex: 1 1 0; min-width: 0; min-height: 44px; background: #123a5c; color: #cfe6ff; border: 1px solid #2c5a80; border-radius: 6px; font-size: 18px; font-weight: 700; }
+.hp-n.actif { background: var(--bleu); color: #fff; border-color: var(--jaune); box-shadow: 0 0 0 2px var(--jaune) inset; }
+.hp-liste { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; }
+.hp-liste li.actif { color: var(--jaune); font-weight: 600; }
+.hp-note { margin: 6px 0 0; font-size: 12.5px; color: #9fb6cc; }
 .pt { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #555; }
 .pt.vert { background: var(--vert); box-shadow: 0 0 8px var(--vert); } .pt.rouge { background: var(--rouge); box-shadow: 0 0 8px var(--rouge); } .pt.jaune { background: var(--jaune); }
 .pn-cmd { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; justify-items: center; }

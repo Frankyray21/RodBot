@@ -13,6 +13,10 @@ export const HMI_DEMARRAGE = 30;   // s : « Attendez que l'écran de l'IHM s'al
 // Le manuel ne donne pas l'autonomie : 10 h de marche supposées. Sous 10 %, l'écran avertit. À plat, la télécommande
 // s'éteint ; en À DISTANCE, la machine le traite comme un arrêt d'urgence (10.1).
 export const AUTONOMIE_BATT = 10 * 3600, BATT_FAIBLE = 0.10;
+// Courbes des manettes (8.4) : 0 linéaire, 1 à 3 de plus en plus douces au début de la course (plus de précision).
+// L'écran de l'IHM les nomme sans en donner la forme : puissances estimées. Manette à fond : même vitesse pour toutes.
+export const COURBES = [1, 1.5, 2, 2.5];
+export const courbeManette = (v, n) => Math.sign(v) * Math.pow(Math.abs(v), COURBES[n] || 1);
 const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
 const CENTRE_TIGE = 0.05;                 // le planificateur suppose une tige tenue à 5 cm au plus de son centre (11.6.4.3)
 // Pas de vérification d'un trajet, par articulation : aucun obstacle ne passe entre deux poses vérifiées
@@ -50,6 +54,7 @@ export class Systeme {
     this.gyro = false; this.klaxonPrec = null; this.ptsPrec = null; this.enrPrec = null;
     this.fautePince = 0; this.dejaDeplace = false; this.foreuseArretee = false;
     this.batterie = 0.86; this.battAverti = false;
+    this.courbe = 0;             // courbe des manettes choisie à l'IHM (8.4) : réglage de la machine, gardé d'un scénario à l'autre
   }
   toast(k, suffixe = '') { this.bus.toast(t(k) + suffixe); }
 
@@ -325,18 +330,21 @@ export class Systeme {
 
   manuel(m, cmd, f) {
     const V = VITESSES;
-    cmd.slew = -R.js1.x * V.slew * f;
-    cmd.incl = R.js1.tw * V.incl * f;
-    cmd.rot = R.js3.tw * V.rot * f;
-    cmd.poignet = -R.js3.y * V.poignet * f;
+    // courbe choisie à l'IHM (8.4), appliquée à chaque axe des deux manettes
+    const c = v => courbeManette(v, this.courbe);
+    const x1 = c(R.js1.x), y1 = c(R.js1.y), t1 = c(R.js1.tw), x3 = c(R.js3.x), y3 = c(R.js3.y), t3 = c(R.js3.tw);
+    cmd.slew = -x1 * V.slew * f;
+    cmd.incl = t1 * V.incl * f;
+    cmd.rot = t3 * V.rot * f;
+    cmd.poignet = -y3 * V.poignet * f;
     if (m === 'DIRECT') {
       // JS1 avant = levage vers le BAS, arrière = vers le HAUT : étiquettes de la télécommande réelle et manuel anglais p. 21.
       // Le tableau français de la page 22 est inversé pour le levage.
-      cmd.epaule = -R.js1.y * V.epaule * f;
-      cmd.tele = R.js3.x * V.tele * f;
+      cmd.epaule = -y1 * V.epaule * f;
+      cmd.tele = x3 * V.tele * f;
     } else {
       // LINÉAIRE (11.6.3) : JS1 avant = BAS, arrière = HAUT ; JS3 gauche = INTÉRIEUR, droite = EXTÉRIEUR
-      const vy = -R.js1.y * 0.22 * f, vr = R.js3.x * 0.22 * f;
+      const vy = -y1 * 0.22 * f, vr = x3 * 0.22 * f;
       const k = this.rb.ikVitesse(vr, vy);
       let s = 1; // ne pas dépasser les vitesses des articulations
       s = Math.min(s, V.epaule * f / Math.max(1e-6, Math.abs(k.epaule)), V.tele * f / Math.max(1e-6, Math.abs(k.tele)));
