@@ -1,396 +1,735 @@
-// RodBot LP : articulations, vérins, grappin, tiges et collisions.
-// Les noms de nœuds viennent du modèle v7 (CTRL_*), recalé sur le manuel OM 10667.
+// RodBot LP : machine du simulateur.
+// Le modèle est celui de la vue éclatée, construit par code d'après le manuel de pièces PM10654 (3d/eclate).
+// Ce module y ajoute les articulations pilotées, les tiges (objets séparés), l'aimant, les mâchoires,
+// les contacts avec les tiges du bac et les collisions.
 import * as THREE from 'three';
-import { BufferGeometryUtils } from 'three-addons';
+import { buildModel, KIT_ITEMS } from '../../3d/eclate/model.js';
+import { buildRig, COURSES } from '../../3d/eclate/rig.js';
+import { L as COTES } from '../../3d/eclate/layout.js';
+import { buildRodAlone, rodSlots, ROD_DIM, TUB_DIM } from '../../3d/eclate/asm/accessories.js';
 import { GALERIE, SERVICES, FOREUSE } from './env.js';
 
 const D2R = Math.PI / 180;
-// Butées (degrés, mètres). Pivotement ±165° (manuel 11.4.2 : 330° entre butées) ;
-// télescope 36 po (livre de pièces) ; les autres sont estimées.
-export const LIMITES = { slew: [-165, 165], epaule: [-17, 45], tele: [0, 0.914], poignet: [-105, 60], rot: [-95, 95], incl: [-40, 40] };
+// Butées (degrés, mètres), comptées depuis la pose de repos du modèle : flèche à l'horizontale, pince pendante.
+// Pivotement ±165° (manuel 11.4.2 : 330° entre butées) ; télescope 36 po (manuel de pièces) ; les autres sont estimées.
+export const LIMITES = { slew: COURSES.turret, epaule: COURSES.arm, tele: COURSES.tele, poignet: COURSES.wrist, rot: COURSES.tool, incl: COURSES.tilt };
 // Vitesses maximales en mode rapide (lièvre). Le mode lent (tortue) = 50 %.
-export const VITESSES = { slew: 16, epaule: 8, tele: 0.18, poignet: 22, rot: 40, incl: 18 };
+export const VITESSES = { slew: 16, epaule: 8, tele: 0.18, poignet: 22, rot: 40, incl: 14 };
 export const JOINTS = ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl'];
-const AXE_TELE = new THREE.Vector3(0.837, 0.368, 0).normalize();
-const VY = new THREE.Vector3(0, 1, 0), VZ = new THREE.Vector3(0, 0, 1), VX = new THREE.Vector3(1, 0, 0);
-const OUV = 0.21; // ouverture des mâchoires (rad)
-const RAYON_TIGE = 0.0635;
-// Pose de transport (manuel 11.4.1) : pivot parallèle au châssis, levage en bas, télescope rentré, poignet vers le bas, grappin ouvert
-export const POSE_TRANSPORT = { slew: 0, epaule: -17, tele: 0, poignet: 20, rot: 0, incl: 0 };
+// Réponse hydraulique (s) : montée en vitesse, arrêt. Les gros vérins répondent plus lentement.
+const TAU = { slew: [0.38, 0.22], epaule: [0.32, 0.16], tele: [0.26, 0.14], poignet: [0.2, 0.12], rot: [0.18, 0.1], incl: [0.18, 0.1] };
+// Pose de transport (manuel 11.4.1) : pivot parallèle au châssis, levage en bas, télescope rentré, poignet vers le bas, grappin ouvert.
+// C'est la pose de la vue cotée du manuel (p. 79) : flèche à l'horizontale, pince au-dessus du bac.
+export const POSE_TRANSPORT = { slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 };
+// Dessus des bouts du bac (repère de la machine)
+export const HAUT_BAC = +(TUB_DIM.yt + 0.006).toFixed(3);
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const R_TIGE = ROD_DIM.R, L_TIGE = ROD_DIM.L, T = TUB_DIM;
+// Stabilisateurs : 1 = patin au sol ; au-delà, le châssis se soulève (course de 10,5 po).
+const COURSE_SOL = COTES.stabilizer.footRetractedY - 0.005;
+export const VERIN_MAX = +(COTES.stabilizer.stroke / COURSE_SOL).toFixed(3);
+// Ordre des stabilisateurs : avant gauche, avant droit, arrière gauche, arrière droit (l'avant est le socle, vers -X).
+const VERINS = [{ id: 'jack3', x: COTES.stabilizer.x[0], z: COTES.stabilizer.z }, { id: 'jack4', x: COTES.stabilizer.x[0], z: -COTES.stabilizer.z },
+  { id: 'jack1', x: COTES.stabilizer.x[1], z: COTES.stabilizer.z }, { id: 'jack2', x: COTES.stabilizer.x[1], z: -COTES.stabilizer.z }];
 
-function angleZ(q) { return 2 * Math.atan2(q[2], q[3]); }
+/* Pince, dans le repère de l'inclinaison : X en travers de la tige, Y le long de la colonne, Z le long de la tige.
+ * Le centre d'une tige posée sur les sabots de l'aimant est à SIEGE_Y sous l'axe d'inclinaison (ROD_C de gripper.js).
+ *
+ * Profil réel de la pince, mesuré sur le modèle 3D (coupe perpendiculaire à la tige) : les points qu'une tige peut toucher.
+ * Ouvertes à fond, les mâchoires passent juste entre la tige visée et ses voisines du bac. Dès qu'elles se referment,
+ * elles touchent les voisines : il faut d'abord lever la tige avec l'aimant (environ 10 cm), puis fermer. */
+const SIEGE_Y = -0.233;
+// Mâchoire 1, dans son propre repère (elle tourne autour de son axe : le profil suit l'ouverture). La mâchoire 2 est son miroir.
+const PROFIL_MACHOIRE = [[-0.0204, -0.1462], [-0.0189, -0.1372], [-0.0159, -0.1282], [-0.0114, -0.1522], [-0.0144, -0.1192], [-0.0114, -0.1102],
+  [-0.0099, -0.0997], [-0.0129, -0.0832], [0.0096, -0.1507], [-0.0174, -0.0682], [0.0231, -0.1537], [-0.0189, -0.0547], [0.0291, -0.1462],
+  [0.0306, -0.1372], [0.0336, -0.1267], [0.0156, -0.0847], [0.0156, -0.0742], [-0.0204, -0.0382], [0.0171, -0.0652], [0.0171, -0.0562],
+  [0.0201, -0.0472], [0.0246, -0.0382], [0.0246, -0.0247], [0.0246, -0.0052], [0.0216, 0.0083], [-0.0219, -0.0232], [0.0171, 0.0188],
+  [0.0066, 0.0233], [-0.0024, 0.0278], [-0.0234, -0.0127], [-0.0099, 0.0338], [-0.0174, 0.0398], [-0.0249, 0.0458], [-0.0294, -0.0022],
+  [-0.0324, 0.0533], [-0.0399, 0.0593], [-0.0354, 0.0068], [-0.0474, 0.0668], [-0.0549, 0.0728], [-0.0429, 0.0143], [-0.0624, 0.0788],
+  [-0.0699, 0.0848], [-0.0504, 0.0203], [-0.0789, 0.0863], [-0.0579, 0.0263], [-0.0909, 0.0803], [-0.0654, 0.0338], [-0.0729, 0.0398],
+  [-0.0939, 0.0698], [-0.0804, 0.0473], [-0.0879, 0.0533], [-0.0939, 0.0608]];
+const DEMI_MACHOIRE = [0.215, 0.159];      // demi-longueur des mâchoires 1 et 2, le long de la tige
+// Pièces fixes (un côté, l'autre est son miroir) : sabots et aimant, bossages des axes des mâchoires, cadre. [x, y, demi-longueur]
+const PROFIL_FIXE = [[0.0537, -0.185, 0.10], [0.0402, -0.1835, 0.10], [0.0282, -0.1775, 0.10], [0.0162, -0.173, 0.10], [0.0837, -0.137, 0.226],
+  [0.0942, -0.1295, 0.226], [0.1242, -0.101, 0.257], [0.1347, -0.092, 0.257], [0.1437, -0.083, 0.257], [0.1707, -0.0155, 0.26], [0.1707, -0.002, 0.26], [0.1707, 0.01, 0.26]];
+// Sabots de l'aimant : les lignes qui touchent une tige assise
+const SABOTS = [[0.0282, -0.1775, 0.10], [-0.0282, -0.1775, 0.10], [0.0162, -0.173, 0.10], [-0.0162, -0.173, 0.10]];
+const TOL = 0.002;              // jeu de contact
+const TOL_GUIDE = 0.004;        // les tiges du bac ont 4 mm de jeu entre elles : poussée de côté, une voisine se tasse un peu
+// Souplesse du pivotement (jeu de la couronne, flexion de la flèche) : poussée de côté par une tige, la pince cède, puis revient.
+// C'est ce qui centre la pince ouverte sur la tige quand on descend un peu à côté.
+const FLEX_MAX = 1.0, FLEX_RETOUR = 1.5, PENTE_GLISSE = 0.34;   // degrés, degrés/s, part de côté minimale de l'appui
+const TOL_AIMANT = 0.025, ANG_AIMANT = 8, JEU_AIMANT = 0.008;   // l'aimant colle une tige que les sabots touchent
+const APLOMB_AIMANT = 4.5;      // écart d'aplomb toléré entre la pince et la tige (degrés), une fois la pince tournée dans l'axe
+const TOL_PINCE = 0.02, ANG_PINCE = 10;     // les mâchoires calent une tige qui est déjà entre les griffes
+const SERRE = 0.3;              // ouverture sous laquelle les mâchoires tiennent la tige
+const DUREE_MACH = 1.0;         // course complète des mâchoires (s)
+const JEU_MACH = 0.005;         // en s'ouvrant ou en se fermant, une mâchoire tasse un peu plus les tiges voisines que la pince qui descend
+const BANDE_APPUI = JEU_MACH + 0.001;   // appui léger (celui que les mâchoires peuvent créer) : la flèche reste libre de bouger
+const ASSISE = 0.035;           // une tige relâchée à moins de 3,5 cm de sa place s'y pose ; plus haut, elle tombe
+
+const VY = new THREE.Vector3(0, 1, 0);
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _g = new THREE.Vector3(), _h = new THREE.Vector3();
+const lerp = (a, b, k) => a + (b - a) * k;
+
+/** Dessus d'un flanc du bac à l'abscisse x : haut aux bouts, bas au milieu. */
+function hautFlanc(x) {
+  if (x <= T.high[0] || x >= T.high[1]) return T.yt;
+  if (x >= T.low[0] && x <= T.low[1]) return T.yLow;
+  return x < T.low[0] ? lerp(T.yt, T.yLow, (x - T.high[0]) / (T.low[0] - T.high[0])) : lerp(T.yLow, T.yt, (x - T.low[1]) / (T.high[1] - T.low[1]));
+}
 
 export class RodBot {
-  constructor(gltf, scene) {
+  /** Construit le modèle (long : quelques secondes) puis la machine. onProgress(part de 0 à 1). */
+  static async creer(scene, onProgress = () => {}) {
+    const { root } = await buildModel({ onProgress });
+    return new RodBot(root, scene);
+  }
+
+  constructor(root, scene) {
     this.scene = scene;
-    this.racine = new THREE.Group(); this.racine.name = 'RodBot';
-    this.racine.add(gltf.scene); scene.add(this.racine);
-    const N = n => { const o = gltf.scene.getObjectByName(n); if (!o) console.warn('nœud absent', n); return o; };
-    this.n = {
-      turret: N('CTRL_TURRET_Z'), epaule: N('CTRL_SHOULDER_Y'), tele: N('CTRL_TELESCOPE_X'), poignet: N('CTRL_WRIST_Y'),
-      rot: N('CTRL_GRIPPER_Z'), incl: N('CTRL_INCLINAISON_Z'), mg: N('CTRL_JAW_LEFT_X'), md: N('CTRL_JAW_RIGHT_X'),
-      hb: [N('HYD_LIFT_BASE'), N('HYD_LIFT_BASE_2')], hr: [N('HYD_LIFT_ROD'), N('HYD_LIFT_ROD_2')],
-      verins: ['CTRL_JACK_AVG', 'CTRL_JACK_AVD', 'CTRL_JACK_ARG', 'CTRL_JACK_ARD'].map(N),
-      bac: N('BAC_TIGES_35'),
-    };
-    // Normales recalculées (le modèle web est livré sans normales pour être léger)
-    gltf.scene.traverse(o => {
-      if (o.isMesh) {
-        if (!o.geometry.attributes.normal) {
-          const tri = o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
-          if (tri < 90000) o.geometry = BufferGeometryUtils.toCreasedNormals(o.geometry, 35 * D2R);
-          else o.geometry.computeVertexNormals();
-        }
-        o.castShadow = true; o.receiveShadow = true;
-        if (o.material && o.material.map) o.material.map.anisotropy = 8;
-      }
-    });
-    // Table du vérin de levage : angle d'épaule -> angle du fût et extension de la tige (tirée des animations du modèle)
-    this.tableHyd = [];
-    for (const clip of gltf.animations) {
-      if (!/J2_|Pose_transport/.test(clip.name)) continue;
-      const tr = n => clip.tracks.find(t => t.name.startsWith(n + '.'));
-      const tE = tr('CTRL_SHOULDER_Y'), tB = tr('HYD_LIFT_BASE'), tS = tr('HYD_LIFT_ROD');
-      if (!tE || !tB || !tS) continue;
-      for (let i = 0; i < tE.times.length; i++) {
-        const t = tE.times[i];
-        const ib = tB.times.indexOf(t), is = tS.times.indexOf(t);
-        if (ib < 0 || is < 0) continue;
-        this.tableHyd.push([angleZ(tE.values.slice(i * 4, i * 4 + 4)), angleZ(tB.values.slice(ib * 4, ib * 4 + 4)), tS.values[is * 3 + 1]]);
-      }
+    this.racine = new THREE.Group(); this.racine.name = 'RodBot'; scene.add(this.racine);
+    this.caisse = root; this.racine.add(root);
+    // Hors de la scène de travail : articles livrés à part, ombilical (commande par radio), tiges fusionnées du modèle.
+    const retirer = new Set([...KIT_ITEMS, 'tether', 'rods']);
+    const out = []; root.traverse(o => { if (o.userData && retirer.has(o.userData.id)) out.push(o); });
+    for (const o of out) { o.removeFromParent(); o.traverse(c => { if (c.isMesh) c.geometry.dispose(); }); }
+    this.rig = buildRig(root);
+    const g = id => { const o = this.rig.group(id); if (!o) console.warn('articulation absente', id); return o; };
+    this.n = { turret: g('turret'), epaule: g('arm'), tele: g('tele'), poignet: g('wrist'), rot: g('tool'), incl: g('tilt') };
+    this.machoires = [g('jaw1'), g('jaw2')];
+    // Poste de l'opérateur : trépied, télécommande et ses manettes forment un tout, posé hors de la zone du mât.
+    const ps = COTES.remoteStation.pos;
+    this.poste = new THREE.Group(); this.poste.name = 'PosteOperateur'; this.poste.position.set(ps[0], 0, ps[2]); scene.add(this.poste);
+    this.poste.updateMatrixWorld(true); root.updateMatrixWorld(true);
+    for (const o of root.children.slice()) {
+      const id = (o.userData && o.userData.id) || '';
+      const pres = o.name.startsWith('joint:') && Math.hypot(o.getWorldPosition(_v).x - ps[0], _v.z - ps[2]) < 0.6;
+      if (id === 'rcTripod' || id === 'radioRemote' || pres) this.poste.attach(o);
     }
-    this.tableHyd.sort((a, b) => a[0] - b[0]);
-    this.tableHyd = this.tableHyd.filter((r, i, a) => i === 0 || r[0] - a[i - 1][0] > 1e-4);
-    // Géométrie du bras (repère tourelle, plan vertical du mât)
+    // Géométrie du bras, mesurée au repos (repère de la tourelle, plan vertical de la flèche)
     this.Sp = this.n.epaule.position.clone();
-    this.T0 = this.n.poignet.position.clone();
-    // Centre de serrage : milieu des mâchoires, dans le repère d'inclinaison
-    this.racine.updateMatrixWorld(true);
-    const b = new THREE.Box3().expandByObject(this.n.mg).union(new THREE.Box3().expandByObject(this.n.md));
-    const c = b.getCenter(new THREE.Vector3());
+    this.T0 = this.n.poignet.getWorldPosition(new THREE.Vector3()).sub(this.n.epaule.getWorldPosition(new THREE.Vector3()));
+    // Centre de serrage : centre d'une tige posée sur les sabots
     this.centrePince = new THREE.Object3D(); this.centrePince.name = 'CentreSerrage';
-    this.n.incl.add(this.centrePince);
-    this.centrePince.position.copy(this.n.incl.worldToLocal(c.clone()));
-    this.centrePince.position.y += (b.max.y - b.min.y) * 0.12;
-    this.basPince = b.min.y;
-    // État des articulations
-    this.j = { slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 };
+    this.n.incl.add(this.centrePince); this.centrePince.position.set(0, SIEGE_Y, 0);
+    // Lignes de contact de la pince (le long de la tige) et points de son contour pour les obstacles massifs
+    this.lignes = [];
+    for (const [x, y] of PROFIL_MACHOIRE) for (const s of [0, 1]) this.lignes.push({ m: s, x: s ? -x : x, y, d: DEMI_MACHOIRE[s] });
+    for (const [x, y, d] of PROFIL_FIXE) for (const s of [1, -1]) this.lignes.push({ m: 2, x: s * x, y, d });
+    for (const l of this.lignes) { l.a = new THREE.Vector3(); l.b = new THREE.Vector3(); }
+    const bouts = new Set();
+    for (let a = 0; a < 360; a += 45) {
+      let best = 0, bv = -1e9; const cx = Math.cos(a * D2R), cy = Math.sin(a * D2R);
+      PROFIL_MACHOIRE.forEach(([x, y], i) => { const v = x * cx + y * cy; if (v > bv) { bv = v; best = i; } });
+      bouts.add(best);
+    }
+    this.boutsMachoire = [...bouts].map(i => PROFIL_MACHOIRE[i]);
+    // État
+    this.j = { slew: 0, epaule: 9, tele: 0, poignet: -9, rot: 0, incl: 0 };
     this.v = { slew: 0, epaule: 0, tele: 0, poignet: 0, rot: 0, incl: 0 };
     this.mach = 0; this.machCible = 0;   // 0 = fermé, 1 = ouvert
-    this.verins = [1, 1, 1, 1];          // 1 = sorti (appui au sol)
+    this.machPrec = 0; this.machBloquee = false;
+    this.aimantOn = false;
+    this.verins = [1, 1, 1, 1];          // 1 = patin au sol
     this.vVerins = [0, 0, 0, 0];
-    this.chenilles = { g: 0, d: 0 };
+    this.chenilles = { g: 0, d: 0 }; this.tours = { g: 0, d: 0 };
     this.depl = 0;                        // distance parcourue (m)
     this.enMouvement = false;
     this.tigeTenue = null; this.tenuePar = null;
+    this.evts = [];                       // événements pour la commande : saisie, relâche, blocage, contact
+    this.contact = null; this.coince = false; this.exces = 0;
+    this.flex = 0;                        // pivotement cédé sous un appui de côté (degrés)
+    this.nContact = new THREE.Vector3(0, 1, 0); this.nPince = new THREE.Vector3(0, 1, 0);   // sens de l'appui le plus profond
+    this.machCiblePrec = 0; this.tBloque = 0; this.blocageDit = false;
+    this.osc = { t: 0, vt: 0, fe: 0, ve: 0, fs: 0, vs: 0, actif: false };   // balancement du châssis, souplesse de la flèche
+    this.foreuse = null;
+    this.longTige = L_TIGE; this.rayonTige = R_TIGE;
+    this.signature = '';
     this.initTiges();
-    this.appliquer();
+    this.appliquer(false, true);
   }
 
   initTiges() {
-    this.tiges = []; this.cases = [];
-    const enfants = [...this.n.bac.children].filter(o => /^TIGE_/.test(o.name)).sort((a, b) => a.name.localeCompare(b.name));
-    const bb = new THREE.Box3();
-    enfants.forEach((o, i) => {
-      this.cases.push({ pos: o.position.clone(), quat: o.quaternion.clone(), occupee: o });
-      this.tiges.push({ obj: o, etat: 'bac', cas: i, nom: o.name });
+    this.cases = rodSlots().map(s => ({ ...s, pos: new THREE.Vector3(s.x, s.y, s.z), occupee: null }));
+    this.tiges = [];
+    this.bac = new THREE.Group(); this.bac.name = 'TigesDuBac'; this.caisse.add(this.bac);
+    // petits décalages en long, comme dans un vrai bac
+    const dx = [0.02, -0.025, 0.01, -0.015, 0.03, -0.02, 0, 0.025, -0.01, -0.03, 0.035, -0.03, 0.035];
+    this.cases.forEach((c, i) => {
+      if (!c.full) return;
+      const n = this.tiges.length, o = buildRodAlone(); o.name = 'TIGE_' + String(n + 1).padStart(2, '0');
+      o.traverse(k => { if (k.isMesh) { k.castShadow = true; k.receiveShadow = true; } });
+      this.bac.add(o); o.position.set(c.x + dx[n % dx.length], c.y, c.z);
+      c.occupee = o; this.tiges.push({ obj: o, etat: 'bac', cas: i, nom: o.name, decalSaisie: 0 });
     });
-    // longueur réelle de la tige (axe X local)
-    const o = enfants[0]; const q = o.quaternion.clone(); o.quaternion.identity(); o.updateMatrixWorld(true);
-    bb.setFromObject(o); this.longTige = bb.max.x - bb.min.x; this.decalTige = (bb.max.x + bb.min.x) / 2 - o.getWorldPosition(_v).x;
-    o.quaternion.copy(q); o.updateMatrixWorld(true);
   }
 
   // ---------- cinématique ----------
-  appliquer() {
-    const n = this.n, j = this.j;
-    n.turret.quaternion.setFromAxisAngle(VY, j.slew * D2R);
-    n.epaule.quaternion.setFromAxisAngle(VZ, j.epaule * D2R);
-    n.tele.position.copy(AXE_TELE).multiplyScalar(j.tele);
-    n.poignet.quaternion.setFromAxisAngle(VZ, j.poignet * D2R);
-    n.rot.quaternion.setFromAxisAngle(VY, j.rot * D2R);
-    n.incl.quaternion.setFromAxisAngle(VZ, j.incl * D2R);
-    n.mg.quaternion.setFromAxisAngle(VX, -OUV * this.mach);
-    n.md.quaternion.setFromAxisAngle(VX, OUV * this.mach);
-    const [th, s] = this.hyd(j.epaule * D2R);
-    for (let i = 0; i < 2; i++) { n.hb[i].quaternion.setFromAxisAngle(VZ, th); n.hr[i].scale.y = s; }
-    n.verins.forEach((v, i) => { v.position.y = 0.267 * (1 - this.verins[i]); });
-    this.racine.updateMatrixWorld(true);
-  }
-  hyd(phi) {
-    const T = this.tableHyd; if (!T.length) return [-1.04, 1.03];
-    if (phi <= T[0][0]) return [T[0][1] + (phi - T[0][0]) * 0.9, T[0][2]];
-    for (let i = 1; i < T.length; i++) if (phi <= T[i][0]) {
-      const a = T[i - 1], b = T[i], k = (phi - a[0]) / (b[0] - a[0]);
-      return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  /** Applique l'état au modèle.
+   *  souple : ajoute le balancement et la souplesse de la flèche (affichage seulement).
+   *  complet : recalcule aussi les vérins, les chaînes et les boyaux (affichage). Sinon, seule la chaîne du bras est mise à jour. */
+  appliquer(souple = false, complet = false) {
+    const r = this.rig, j = this.j, o = this.osc;
+    r.set('turret', j.slew + this.flex + (souple ? o.fs : 0)); r.set('arm', j.epaule + (souple ? o.fe : 0)); r.set('tele', j.tele);
+    r.set('wrist', j.poignet); r.set('tool', j.rot); r.set('tilt', j.incl);
+    r.set('grip', this.mach * 100);
+    // Stabilisateurs : au-delà de l'appui au sol, ils soulèvent le châssis.
+    let h = 0, sx = 0, sz = 0, sxx = 0, szz = 0; const xm = (VERINS[0].x + VERINS[2].x) / 2;
+    for (let i = 0; i < 4; i++) {
+      r.setJoint(VERINS[i].id, this.verins[i] * 100);
+      const l = Math.max(0, this.verins[i] - 1) * COURSE_SOL, dx = VERINS[i].x - xm;
+      h += l / 4; sx += l * dx; sxx += dx * dx; sz += l * VERINS[i].z; szz += VERINS[i].z * VERINS[i].z;
     }
-    const L = T[T.length - 1]; return [L[1] + (phi - L[0]) * 0.9, L[2]];
+    const a = sx / sxx, b = sz / szz;      // pentes du châssis en long et en travers
+    const psi = j.slew * D2R, th = souple ? o.t : 0;
+    this.caisse.position.y = h - a * xm;
+    this.caisse.rotation.set(-Math.atan(b) - th * Math.sin(psi), 0, Math.atan(a) - th * Math.cos(psi));
+    const rc = this.racine; rc.updateMatrix(); rc.matrixWorld.copy(rc.matrix);
+    if (complet) { r.update(); return; }
+    r.pose();
+    this.n.incl.updateWorldMatrix(true, false);
+    this.machoires[0].updateWorldMatrix(false, false); this.machoires[1].updateWorldMatrix(false, false);
+  }
+  /** Met tout le modèle à jour pour l'affichage, avec le balancement. À appeler une fois par pas, après la logique. */
+  afficher() {
+    const j = this.j, o = this.osc, p = this.racine.position;
+    const s = [j.slew + this.flex, j.epaule, j.tele, j.poignet, j.rot, j.incl, this.mach, ...this.verins, p.x, p.z, this.racine.rotation.y, o.t, o.fe, o.fs].map(x => x.toFixed(5)).join();
+    if (s === this.signature) return;
+    this.signature = s; this.appliquer(true, true);
   }
   pointSerrage(out = new THREE.Vector3()) { return this.centrePince.getWorldPosition(out); }
-  axePince(out = new THREE.Vector3()) { return out.set(1, 0, 0).applyQuaternion(this.n.incl.getWorldQuaternion(_q)).normalize(); }
-  // Pivot du mât au sol (axe de pivotement), en coordonnées monde
-  axePivot(out = new THREE.Vector3()) { this.n.turret.getWorldPosition(out); return out; }
+  /** Axe de la tige tenue par la pince (monde). */
+  axePince(out = new THREE.Vector3()) { return out.set(0, 0, 1).applyQuaternion(this.n.incl.getWorldQuaternion(_q)).normalize(); }
+  /** Point de l'axe de pivotement de la flèche (monde). */
+  axePivot(out = new THREE.Vector3()) { return this.n.turret.getWorldPosition(out); }
+  /** Assiette de la pince dans le plan de la flèche (degrés) : 0 = pendante, positive = relevée vers l'extérieur. */
+  get assiette() { return this.j.epaule + this.j.poignet; }
 
-  // Point du poignet dans le plan du mât (repère tourelle) pour (phi, d)
-  poignetPlan(phi, d) {
-    const ax = this.T0.x + AXE_TELE.x * d, ay = this.T0.y + AXE_TELE.y * d;
-    const c = Math.cos(phi), s = Math.sin(phi);
-    return [this.Sp.x + c * ax - s * ay, this.Sp.y + s * ax + c * ay];
-  }
-
-  // Commande LINÉAIRE : vitesses radiale et verticale (m/s) -> vitesses épaule et télescope.
-  // L'assiette absolue du grappin est gardée : le poignet compense l'épaule.
+  // Commande LINÉAIRE : vitesses radiale et verticale (m/s) -> vitesses de levage et de télescope.
+  // L'assiette de la pince est gardée : le poignet compense le levage.
   ikVitesse(vr, vy) {
-    const phi = this.j.epaule * D2R, d = this.j.tele;
-    const ax = this.T0.x + AXE_TELE.x * d, ay = this.T0.y + AXE_TELE.y * d;
+    const phi = this.j.epaule * D2R, ax = this.T0.x + this.j.tele, ay = this.T0.y;
     const c = Math.cos(phi), s = Math.sin(phi);
-    const J11 = -s * ax - c * ay, J21 = c * ax - s * ay; // d/dphi
-    const J12 = c * AXE_TELE.x - s * AXE_TELE.y, J22 = s * AXE_TELE.x + c * AXE_TELE.y; // d/dd
+    const J11 = -s * ax - c * ay, J21 = c * ax - s * ay;   // dérivées selon l'angle
+    const J12 = c, J22 = s;                                 // dérivées selon le télescope
     const det = J11 * J22 - J12 * J21; if (Math.abs(det) < 1e-6) return { epaule: 0, tele: 0 };
-    const dphi = (J22 * vr - J12 * vy) / det, dd = (-J21 * vr + J11 * vy) / det;
-    return { epaule: dphi / D2R, tele: dd };
+    return { epaule: (J22 * vr - J12 * vy) / det / D2R, tele: (-J21 * vr + J11 * vy) / det };
   }
 
-  // Pose qui amène le centre de serrage sur un point monde, assiette du grappin donnée (degrés, 0 = horizontale)
+  // Pose qui amène le centre de serrage sur un point du monde, pour une assiette de la pince (degrés, 0 = pendante).
+  // garder : articulations imposées (rotation, inclinaison). Retourne null si le point est hors de portée.
   poseVers(cible, assiette = 0, garder = {}) {
     const sauve = { ...this.j };
-    const piv = this.axePivot(new THREE.Vector3());
-    const loc = this.racine.worldToLocal(cible.clone());
-    const pl = this.racine.worldToLocal(piv.clone());
+    const inv = _m.copy(this.racine.matrixWorld).invert();
+    const loc = cible.clone().applyMatrix4(inv), pl = this.axePivot(new THREE.Vector3()).applyMatrix4(inv);
     const slew = Math.atan2(-(loc.z - pl.z), loc.x - pl.x) / D2R;
     const j = { ...this.j, ...garder, slew };
-    // décalage poignet -> centre de serrage, mesuré dans le plan pour cette assiette
+    // décalage du poignet au centre de serrage, mesuré dans le plan de la flèche pour cette assiette
     this.j = { ...j, epaule: 0, tele: 0, poignet: assiette }; this.appliquer();
-    const pW = this.n.poignet.getWorldPosition(new THREE.Vector3()), pG = this.pointSerrage(new THREE.Vector3());
-    const inv = new THREE.Matrix4().copy(this.n.turret.matrixWorld).invert();
-    pW.applyMatrix4(inv); pG.applyMatrix4(inv);
-    const off = [pG.x - pW.x, pG.y - pW.y];
-    const tLoc = cible.clone().applyMatrix4(inv);
-    const W = [tLoc.x - off[0], tLoc.y - off[1]];
-    const rx = W[0] - this.Sp.x, ry = W[1] - this.Sp.y, R2 = rx * rx + ry * ry;
-    // |T0 + d u|^2 = R2
-    const b = 2 * (this.T0.x * AXE_TELE.x + this.T0.y * AXE_TELE.y), cc = this.T0.lengthSq() - R2;
-    const disc = b * b - 4 * cc;
+    const invT = new THREE.Matrix4().copy(this.n.turret.matrixWorld).invert();
+    const pW = this.n.poignet.getWorldPosition(new THREE.Vector3()).applyMatrix4(invT), pG = this.pointSerrage(new THREE.Vector3()).applyMatrix4(invT);
+    const tLoc = cible.clone().applyMatrix4(invT);
     this.j = sauve; this.appliquer();
-    if (disc < 0) return null;
-    const d = (-b + Math.sqrt(disc)) / 2;
+    const rx = tLoc.x - (pG.x - pW.x) - this.Sp.x, ry = tLoc.y - (pG.y - pW.y) - this.Sp.y, R2 = rx * rx + ry * ry;
+    const disc = R2 - this.T0.y * this.T0.y; if (disc < 0) return null;
+    const d = Math.sqrt(disc) - this.T0.x;
     if (d < -0.001 || d > LIMITES.tele[1] + 0.001) return null;
-    const ax = this.T0.x + AXE_TELE.x * d, ay = this.T0.y + AXE_TELE.y * d;
-    const phi = Math.atan2(ry, rx) - Math.atan2(ay, ax);
-    const ep = phi / D2R;
+    const ep = (Math.atan2(ry, rx) - Math.atan2(this.T0.y, this.T0.x + d)) / D2R;
     if (ep < LIMITES.epaule[0] - 0.01 || ep > LIMITES.epaule[1] + 0.01) return null;
     const po = assiette - ep;
-    if (po < LIMITES.poignet[0] || po > LIMITES.poignet[1]) return null;
+    if (po < LIMITES.poignet[0] || po > LIMITES.poignet[1] || Math.abs(slew) > LIMITES.slew[1]) return null;
     return { ...j, epaule: ep, tele: Math.max(0, d), poignet: po };
   }
 
   // ---------- pas de simulation ----------
-  // cmd : vitesses cibles par articulation (unités/s) ; retourne la faute de collision éventuelle
+  // cmd : vitesses demandées par articulation (unités/s). Retourne la faute de collision éventuelle.
   pas(dt, cmd, controle) {
-    const avant = { ...this.j };
-    let bouge = false;
+    const hyd = !controle || controle.actif || controle.hydrauliqueLocal;   // sans pression, rien ne bouge
+    const avant = { ...this.j }, vAvant = { ...this.v };
+    // le débit de la pompe se partage : plusieurs fonctions à fond ralentissent
+    let demande = 0; for (const k of JOINTS) demande += Math.abs(cmd[k] || 0) / VITESSES[k];
+    const part = hyd ? Math.min(1, 1.6 / Math.max(demande, 1e-6)) : 0;
+    let vRel = 0;
     for (const k of JOINTS) {
-      const cible = cmd[k] || 0;
-      const tau = cible === 0 ? 0.12 : 0.22; // réponse hydraulique (montée plus douce que l'arrêt)
+      const cible = (cmd[k] || 0) * part, tau = TAU[k][cible === 0 ? 1 : 0];
       this.v[k] += (cible - this.v[k]) * Math.min(1, dt / tau);
-      if (Math.abs(this.v[k]) < 1e-4 && cible === 0) this.v[k] = 0;
+      if (Math.abs(this.v[k]) < VITESSES[k] * 2e-3 && cible === 0) this.v[k] = 0;
       let x = this.j[k] + this.v[k] * dt;
       const [a, b] = LIMITES[k];
       if (x < a) { x = a; this.v[k] = 0; } else if (x > b) { x = b; this.v[k] = 0; }
-      if (x !== this.j[k]) bouge = true;
-      this.j[k] = x;
+      this.j[k] = x; vRel = Math.max(vRel, Math.abs(this.v[k]) / VITESSES[k]);
     }
-    // mâchoires (1 s pour la course complète)
-    const dm = this.machCible - this.mach;
-    if (Math.abs(dm) > 1e-3) { this.mach += Math.sign(dm) * Math.min(Math.abs(dm), dt / 1.0); bouge = true; }
-    // vérins (stabilisateurs) : course 10,5 po en environ 4 s
+    let bouge = vRel > 0.02;
+    // stabilisateurs : environ 4 s pour toucher le sol
     for (let i = 0; i < 4; i++) {
-      if (this.vVerins[i]) { const x = Math.min(1, Math.max(0, this.verins[i] + this.vVerins[i] * dt / 4)); if (x !== this.verins[i]) { this.verins[i] = x; bouge = true; } }
+      if (!this.vVerins[i] || !hyd) continue;
+      const x = Math.min(VERIN_MAX, Math.max(0, this.verins[i] + this.vVerins[i] * dt / 4));
+      if (x !== this.verins[i]) { this.verins[i] = x; bouge = true; }
     }
     this.appliquer();
-    const faute = this.collision(controle);
-    if (faute) {
-      this.j = avant; for (const k of JOINTS) this.v[k] = 0; this.appliquer();
+    let faute = null, c = this.collision();
+    if (c && c.startsWith('c_')) c = this.ceder(c);
+    else if (!c && this.flex) this.revenir(dt);
+    if (c && !this.coince) {
+      const cible = { ...this.j }, exces = this.exces; let ok = 0, partiel = false;
+      const poser = f => { for (const k of JOINTS) this.j[k] = avant[k] + (cible[k] - avant[k]) * f; this.appliquer(); };
+      if (c.startsWith('c_')) {
+        poser(0);
+        const c0 = this.collision();
+        if (c0) {
+          // Déjà en appui (tige calée par l'aimant, mâchoires entre deux tiges) : tout mouvement qui n'appuie pas plus est permis,
+          // et un appui léger ne gêne pas la flèche.
+          if (c0.startsWith('c_')) {
+            let e = Math.max(this.exces, BANDE_APPUI);
+            if (exces <= e + 1e-7) ok = 1;
+            else {
+              // Sinon on garde, articulation par articulation, celles qui n'appuient pas plus (les vérins ne partent pas tous en même temps).
+              for (const k of JOINTS) {
+                if (cible[k] === avant[k]) continue;
+                this.j[k] = cible[k]; this.appliquer();
+                const ck = this.collision();
+                if (!ck || (ck.startsWith('c_') && this.exces <= e + 1e-7)) { e = Math.max(ck ? this.exces : 0, BANDE_APPUI); partiel = true; }
+                else { this.j[k] = avant[k]; this.v[k] = 0; }
+              }
+              this.appliquer();
+            }
+          }
+        }
+        // Sinon on approche au plus près (moitié, quart, huitième du pas), puis on s'arrête.
+        else for (const f of [0.5, 0.25, 0.125]) { poser(ok + f); if (!this.collision()) ok += f; }
+      }
+      if (!partiel) {
+        poser(ok);
+        if (ok < 1) for (const k of JOINTS) this.v[k] = 0;
+      }
+      if (c.startsWith('c_')) { if (ok < 1 && !partiel && demande > 0.02 && this.contact !== c) { this.contact = c; this.evts.push({ t: 'contact', quoi: c }); } }
+      else { faute = c; if (vRel <= 0.02 && !bouge) this.coince = true; }   // touché sans bouger : on laisse se dégager
+      bouge = bouge && (ok > 0 || partiel);
+    } else if (!c) {
+      this.coince = false; if (this.contact && vRel > 0.02) this.contact = null;
     }
-    this.enMouvement = bouge && !faute;
+    // mâchoires, aimant, saisie et relâche
+    if (hyd && this.mouvoirMachoires(dt)) bouge = true;
+    this.majPrise(dt);
+    this.balancement(dt, vAvant);
+    this.enMouvement = bouge;
+    this.machPrec = this.mach;
     return faute;
   }
 
-  // Déplacement sur chenilles (mode ralenti) : vg, vd en m/s
-  rouler(dt, vg, vd) {
-    const tau = 0.35;
-    this.chenilles.g += (vg - this.chenilles.g) * Math.min(1, dt / tau);
-    this.chenilles.d += (vd - this.chenilles.d) * Math.min(1, dt / tau);
-    const v = (this.chenilles.g + this.chenilles.d) / 2, w = (this.chenilles.d - this.chenilles.g) / 1.17; // voie 46 po
-    if (Math.abs(v) < 1e-4 && Math.abs(w) < 1e-4) return false;
-    const r = this.racine; const ang = r.rotation.y;
-    // l'avant du RodBot est vers -X local
-    const dx = -Math.cos(ang) * v * dt, dz = Math.sin(ang) * v * dt;
-    const nx = r.position.x + dx, nz = r.position.z + dz;
-    // rester dans la galerie (gabarit approximatif)
-    if (nz > GALERIE.z0 + 1.0 && nz < GALERIE.z1 - 1.0 && nx > GALERIE.x0 + 1.7 && nx < GALERIE.x1 - 1.7) { r.position.x = nx; r.position.z = nz; }
-    r.rotation.y += w * dt;
-    this.depl += Math.abs(v * dt) + Math.abs(w * dt) * 0.6;
-    r.updateMatrixWorld(true);
+  /** Poussée de côté par une tige, la pince cède (pivotement souple). Retourne null si l'appui disparaît, sinon le contact. */
+  ceder(c) {
+    const f0 = this.flex;
+    for (let i = 0; i < 6; i++) {
+      const g = this.pointSerrage(_a), pv = this.axePivot(_b), rx = g.x - pv.x, rz = g.z - pv.z, ray = Math.hypot(rx, rz);
+      if (ray < 0.3) break;
+      // part de l'appui dans le sens du pivotement (un pivotement positif déplace la pince selon (rz, 0, -rx))
+      const n = this.nContact, nt = (n.x * rz - n.z * rx) / (ray * Math.max(n.length(), 1e-9));
+      if (Math.abs(nt) < PENTE_GLISSE) break;
+      const f = Math.max(-FLEX_MAX, Math.min(FLEX_MAX, this.flex + Math.sign(nt) * (this.exces + 0.0004) / (Math.abs(nt) * ray) / D2R));
+      if (f === this.flex) break;
+      this.flex = f; this.appliquer();
+      const c1 = this.collision();
+      if (!c1) return null;
+      if (!c1.startsWith('c_')) break;
+    }
+    if (this.flex !== f0) { this.flex = f0; this.appliquer(); return this.collision(); }
+    return c;
+  }
+  /** La pince revient d'elle-même quand plus rien ne la pousse de côté. */
+  revenir(dt) {
+    const f0 = this.flex, pas = FLEX_RETOUR * dt;
+    this.flex = Math.abs(f0) <= pas ? 0 : f0 - Math.sign(f0) * pas; this.appliquer();
+    if (this.collision()) { this.flex = f0; this.appliquer(); }
+  }
+
+  /** Ouvre ou ferme les mâchoires vers machCible. Elles s'arrêtent contre les tiges voisines : la tige à saisir, elle, se cale entre les griffes. */
+  mouvoirMachoires(dt) {
+    if (this.machCible !== this.machCiblePrec) { this.machCiblePrec = this.machCible; this.tBloque = 0; this.blocageDit = false; }
+    const dm = this.machCible - this.mach;
+    if (Math.abs(dm) < 1e-3) { this.machBloquee = false; this.tBloque = 0; return false; }
+    const m0 = this.mach, m1 = m0 + Math.sign(dm) * Math.min(Math.abs(dm), dt / DUREE_MACH);
+    const cand = this.tigeTenue || (this.chercherTige(TOL_PINCE, ANG_PINCE) || {}).tige || null;
+    const obs = this.obstacles(cand);
+    this.mach = m1; this.appliquer();
+    if (this.contactPince(obs, false, false, JEU_MACH)) {
+      const e1 = this.exces;
+      this.mach = m0; this.appliquer();
+      // déjà en appui : on laisse faire le mouvement qui dégage
+      if (!(this.contactPince(obs, false, false, JEU_MACH) && e1 < this.exces - 1e-5)) {
+        // bloquées pour de bon (pas seulement freinées pendant qu'on lève) : on le dit une fois par commande
+        this.machBloquee = true; this.tBloque += dt;
+        if (this.tBloque > 0.4 && !this.blocageDit) { this.blocageDit = true; this.evts.push({ t: 'bloque', quoi: 'machoires' }); }
+        return false;
+      }
+      this.mach = m1; this.appliquer();
+    }
+    this.machBloquee = false; this.tBloque = 0;
     return true;
   }
 
-  // ---------- collisions ----------
+  /** Aimant et mâchoires : qui tient la tige ? */
+  majPrise(dt) {
+    if (!this.tigeTenue) {
+      if (this.aimantOn) {
+        const c = this.chercherTige(TOL_AIMANT, ANG_AIMANT, true);
+        if (c) {
+          // l'aimant attire la tige : la pince tourne d'elle-même dans son axe (souplesse du rotateur), puis la tige colle
+          const psi = this.lacetVers(c.tige), [r0, r1] = LIMITES.rot;
+          if (Math.abs(psi) > 0.4) {
+            const d = Math.sign(psi) * Math.min(Math.abs(psi), VITESSES.rot * 1.5 * dt);
+            this.j.rot = Math.max(r0, Math.min(r1, this.j.rot + d)); this.appliquer();
+          } else if (c.angle <= APLOMB_AIMANT) this.prendre(c.tige, 'aimant', c);
+        }
+      }
+      if (!this.tigeTenue && this.mach < 0.12 && this.machPrec >= 0.12) {
+        const c = this.chercherTige(TOL_PINCE, ANG_PINCE);
+        if (c) this.prendre(c.tige, 'pince', c);
+      }
+    } else {
+      const t = this.tigeTenue;
+      // les mâchoires qui se referment redressent la tige dans l'axe de la pince
+      if (this.tenuePar === 'aimant' && this.mach < 0.6 && !t.cale && !t.droite) this.caler(t, true, 0.3);
+      if (this.mach < SERRE) { if (this.tenuePar !== 'pince') { this.tenuePar = 'pince'; this.evts.push({ t: 'serree', tige: t }); } }
+      else if (this.aimantOn) this.tenuePar = 'aimant';
+      else this.relacher();
+      // la tige se cale dans les sabots (aimant) ou entre les griffes
+      if (t.cale && this.tigeTenue === t) {
+        const k = Math.min(1, (t.cale.k += dt / t.cale.duree));
+        t.obj.position.lerpVectors(t.cale.p0, t.cale.p1, k); t.obj.quaternion.slerpQuaternions(t.cale.q0, t.cale.q1, k);
+        if (k >= 1) t.cale = null;
+      }
+    }
+  }
+
+  /** Angle (degrés) dont il faut tourner la pince, autour de son axe de rotation, pour la mettre dans l'axe d'une tige. */
+  lacetVers(t) {
+    const aP = this.axePince(_a), aT = this.axeTige(t.obj, _b); if (aT.dot(aP) < 0) aT.negate();
+    const u = _c.set(0, 1, 0).applyQuaternion(this.n.rot.getWorldQuaternion(_q)).normalize();
+    return Math.atan2(u.dot(_v.crossVectors(aP, aT)), aP.dot(aT) - u.dot(aP) * u.dot(aT)) / D2R;
+  }
+  /** La tige tenue vient se caler sur le siège. droite : elle se redresse aussi dans l'axe de la pince (mâchoires). */
+  caler(t, droite, duree = 0.25) {
+    const o = t.obj, ax = _v.set(1, 0, 0).applyQuaternion(o.quaternion).normalize();
+    const p1 = new THREE.Vector3(), q1 = o.quaternion.clone();
+    if (droite) {
+      const sens = ax.z >= 0 ? 1 : -1;
+      q1.setFromUnitVectors(ax, _w.set(0, 0, sens)).multiply(o.quaternion);
+      p1.set(0, SIEGE_Y, o.position.z);
+    } else {
+      // sans tourner : la tige glisse de côté jusqu'à ce que son axe passe par le siège
+      const d = _w.set(0, SIEGE_Y, 0).sub(o.position); p1.copy(o.position).add(d.addScaledVector(ax, -d.dot(ax)));
+    }
+    t.droite = droite;
+    t.cale = { k: 0, duree, p0: o.position.clone(), q0: o.quaternion.clone(), p1, q1 };
+  }
+
+  /** Balancement du châssis et souplesse de la flèche : réaction aux départs et aux arrêts (affichage seulement). */
+  balancement(dt, vAvant) {
+    const o = this.osc, surVerins = this.verins.filter(x => x >= 1).length >= 3;
+    const aE = (this.v.epaule - vAvant.epaule) / Math.max(dt, 1e-3) * D2R, aS = (this.v.slew - vAvant.slew) / Math.max(dt, 1e-3) * D2R;
+    const portee = 1.4 + this.j.tele, charge = this.tigeTenue ? 1.3 : 1;
+    // châssis : sur ses chenilles il bouge plus que sur ses stabilisateurs
+    const w = surVerins ? 15 : 7, z = surVerins ? 0.55 : 0.28;
+    const eq = (surVerins ? 0.0006 : 0.004) * (portee / 2.3) * charge * Math.cos(this.j.epaule * D2R);
+    o.vt += (-w * w * (o.t - eq) - 2 * z * w * o.vt + 0.35 * aE * portee / 2.3 * charge) * dt; o.t += o.vt * dt;
+    // flèche : elle rebondit un peu à l'arrêt du levage et du pivotement
+    o.ve += (-100 * o.fe - 6 * o.ve - 0.9 * aE * portee / 2.3 * charge / D2R * 0.01) * dt; o.fe += o.ve * dt;
+    o.vs += (-81 * o.fs - 5.5 * o.vs - 0.9 * aS * portee / 2.3 * charge / D2R * 0.01) * dt; o.fs += o.vs * dt;
+    const lim = (x, m) => Math.max(-m, Math.min(m, x));
+    o.t = lim(o.t, 0.012); o.fe = lim(o.fe, 0.35); o.fs = lim(o.fs, 0.35);
+    o.actif = Math.abs(o.t - eq) > 2e-5 || Math.abs(o.vt) > 1e-4 || Math.abs(o.fe) > 1e-3 || Math.abs(o.ve) > 1e-2 || Math.abs(o.fs) > 1e-3 || Math.abs(o.vs) > 1e-2;
+  }
+
+  // Déplacement sur chenilles (mode ralenti) : vg, vd en m/s. Retourne vrai si la machine roule.
+  rouler(dt, vg, vd) {
+    const tau = 0.35, ch = this.chenilles;
+    ch.g += (vg - ch.g) * Math.min(1, dt / tau); ch.d += (vd - ch.d) * Math.min(1, dt / tau);
+    if (Math.abs(ch.g) < 1e-4 && !vg) ch.g = 0; if (Math.abs(ch.d) < 1e-4 && !vd) ch.d = 0;
+    const v = (ch.g + ch.d) / 2, w = (ch.d - ch.g) / (2 * COTES.track.gaugeHalf); // voie de 46 po
+    if (!v && !w) return false;
+    const r = this.racine, x0 = r.position.x, z0 = r.position.z, a0 = r.rotation.y;
+    // l'avant du RodBot est vers -X
+    r.position.x += -Math.cos(a0) * v * dt; r.position.z += Math.sin(a0) * v * dt; r.rotation.y += w * dt;
+    this.appliquer();
+    const c = this.heurtChassis() || this.collision();
+    if (c && !c.startsWith('c_') && !this.coince) {
+      r.position.x = x0; r.position.z = z0; r.rotation.y = a0; ch.g = 0; ch.d = 0;
+      this.appliquer();
+      this.evts.push({ t: 'faute', code: c });
+      return false;
+    }
+    this.tours.g += ch.g * dt; this.tours.d += ch.d * dt;
+    this.depl += Math.abs(v * dt) + Math.abs(w * dt) * 0.6;
+    return true;
+  }
+  /** Le châssis touche-t-il un mur ou la foreuse ? (gabarit : chenilles, pattes de levage, stabilisateurs) */
+  heurtChassis() {
+    const G = GALERIE, C = FOREUSE.chassis;
+    for (const [x, z] of [[-1.55, -0.78], [-1.55, 0.78], [1.55, -0.78], [1.55, 0.78], [0, -0.78], [0, 0.78], [-1.55, 0], [1.55, 0]]) {
+      const p = _a.set(x, 0.3, z).applyMatrix4(this.racine.matrixWorld);
+      if (p.z < G.z0 + 0.3 || p.z > G.z1 - 0.3 || p.x < G.x0 + 0.3 || p.x > G.x1 - 0.3) return 'f_mur';
+      if (p.x > C.x0 - 0.05 && p.x < C.x1 + 0.05 && p.z > C.z0 - 0.05 && p.z < C.z1 + 0.05) return 'f_foreuse';
+      if (Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z) < 0.45 || Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z + 0.45) < 0.4) return 'f_foreuse';
+    }
+    return null;
+  }
+
+  // ---------- contacts et collisions ----------
+  /** Segment le long de la tige de la pince, donné dans le repère de l'inclinaison. */
+  segPince(x, y, demi, a, b) {
+    const mw = this.n.incl.matrixWorld;
+    a.set(x, y, -demi).applyMatrix4(mw); b.set(x, y, demi).applyMatrix4(mw);
+  }
+  /** Tiges qui font obstacle : dans le bac, posées, au sol (elles roulent un peu si on les pousse de côté), et celle que la foreuse tient. */
+  obstacles(sauf = null) {
+    const out = [];
+    for (const t of this.tiges) {
+      if (t === this.tigeTenue || t === sauf) continue;
+      const libre = t.etat === 'bac' || t.etat === 'sol' || t.etat === 'pose';
+      if (!libre && t.etat !== 'foreuse') continue;
+      const c = this.centreTige(t.obj, new THREE.Vector3()), ax = this.axeTige(t.obj, new THREE.Vector3());
+      out.push({ t, roule: libre, a: c.clone().addScaledVector(ax, -L_TIGE / 2), b: c.addScaledVector(ax, L_TIGE / 2) });
+    }
+    return out;
+  }
+  /** Contact de la pince (mâchoires, pièces fixes) avec des tiges. Retourne 'c_griffes', 'c_tiges' ou null ; this.exces = profondeur du contact.
+   *  strict : sans le jeu des tiges du bac. fixes : avec les pièces fixes. */
+  contactPince(obs, strict = false, fixes = true, jeu = 0) {
+    this.exces = 0;
+    if (!obs.length) return null;
+    const M = [this.machoires[0].matrixWorld, this.machoires[1].matrixWorld, this.n.incl.matrixWorld];
+    for (const l of this.lignes) { if (l.m === 2 && !fixes) continue; l.a.set(l.x, l.y, -l.d).applyMatrix4(M[l.m]); l.b.set(l.x, l.y, l.d).applyMatrix4(M[l.m]); }
+    const centre = _g.set(0, -0.1, 0).applyMatrix4(M[2]);
+    let res = null;
+    for (const o of obs) {
+      if (distSeg(centre, o.a, o.b) > 0.6) continue;          // tige hors d'atteinte de la pince
+      for (const l of this.lignes) {
+        if (l.m === 2 && !fixes) continue;
+        const d = distSegSeg(l.a, l.b, o.a, o.b);
+        let tol = TOL + jeu;
+        // une voisine poussée de côté par une mâchoire se tasse un peu : contact toléré ; appuyer dessus, non
+        if (!strict && l.m < 2 && o.roule && Math.abs(_r.y) < 0.75 * d) tol = TOL_GUIDE + jeu;
+        const e = R_TIGE - d - tol;
+        if (e <= this.exces) continue;
+        this.exces = e; this.nPince.copy(_r);
+        res = l.m < 2 ? 'c_griffes' : 'c_tiges';
+      }
+    }
+    return res;
+  }
+  /** Points de contrôle (monde) pour les obstacles massifs : flèche, colonne et cadre de la pince, mâchoires, tige tenue. */
   pointsControle() {
-    const pts = [];
-    const sh = this.n.epaule.getWorldPosition(new THREE.Vector3());
-    const wr = this.n.poignet.getWorldPosition(new THREE.Vector3());
-    for (let k = 0.35; k <= 1.001; k += 0.13) pts.push({ p: sh.clone().lerp(wr, k), quoi: 'mat' });
-    const g = this.pointSerrage(new THREE.Vector3());
-    pts.push({ p: g, quoi: 'pince' });
-    const bas = g.clone().add(new THREE.Vector3(0, -0.06, 0)); pts.push({ p: bas, quoi: 'pince' });
+    const pts = [], mi = this.n.incl.matrixWorld;
+    const sh = this.n.epaule.getWorldPosition(new THREE.Vector3()), wr = this.n.poignet.getWorldPosition(new THREE.Vector3());
+    const haut = _u.set(0, 1, 0).applyQuaternion(this.n.epaule.getWorldQuaternion(_q)).multiplyScalar(0.11);
+    for (let k = 0.45; k <= 1.001; k += 0.11) pts.push({ p: sh.clone().lerp(wr, k).add(haut), r: 0.13, quoi: 'mat' });
+    pts.push({ p: wr, r: 0.15, quoi: 'pince' });
+    const P = (x, y, z, r, quoi = 'pince') => pts.push({ p: new THREE.Vector3(x, y, z).applyMatrix4(mi), r, quoi });
+    P(0, 0.42, 0, 0.11); P(0, 0.2, 0, 0.11); P(0, 0.02, 0, 0.1);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(sx * 0.11, -0.01, sz * 0.235, 0.035);
+    for (const s of [0, 1]) {
+      const mj = this.machoires[s].matrixWorld, d = DEMI_MACHOIRE[s];
+      for (const [x, y] of this.boutsMachoire) for (const sz of [-1, 1]) pts.push({ p: new THREE.Vector3(s ? -x : x, y, sz * d).applyMatrix4(mj), r: 0.004, quoi: 'griffe' });
+    }
     if (this.tigeTenue) {
-      const t = this.tigeTenue.obj; const c = this.centreTige(t), ax = this.axeTige(t);
-      for (const s of [-0.5, -0.25, 0.25, 0.5]) pts.push({ p: c.clone().addScaledVector(ax, s * this.longTige), quoi: 'tige' });
+      const o = this.tigeTenue.obj, c = this.centreTige(o, new THREE.Vector3()), ax = this.axeTige(o, new THREE.Vector3());
+      // les bouts de la tige sont plats : la dernière sphère s'arrête au bout
+      const bout = 0.5 - R_TIGE / L_TIGE;
+      for (const s of [-bout, -0.33, -0.17, 0, 0.17, 0.33, bout]) pts.push({ p: c.clone().addScaledVector(ax, s * L_TIGE), r: R_TIGE, quoi: 'tige' });
     }
     return pts;
   }
-  collision(controle) {
-    const inv = _m.copy(this.racine.matrixWorld).invert();
-    const pivot = this.racine.worldToLocal(this.axePivot(new THREE.Vector3()));
-    for (const { p, quoi } of this.pointsControle()) {
-      const r = (quoi === 'tige') ? RAYON_TIGE : 0.05;
-      if (p.y < r + 0.01) return 'f_sol';
-      if (p.z < GALERIE.z0 + 0.22 || p.z > GALERIE.z1 - 0.22 || p.x < GALERIE.x0 + 0.25) return 'f_mur';
-      if (p.y > GALERIE.h - 0.2) return 'f_mur';
-      for (const s of SERVICES) { if (distSeg(p, s.a, s.b) < s.r + r) return 'f_services'; }
-      // foreuse : poutre du mât et table
-      const lx = p.x - FOREUSE.x, lz = p.z - FOREUSE.z;
-      if (Math.abs(lx) < 0.2 + r && lz > -0.55 - r && lz < -0.3 + r && p.y < 4.1) return 'f_foreuse';
-      if (Math.hypot(lx, lz) < 0.36 + r && p.y < 0.22 + r) return 'f_foreuse';
-      if (Math.abs(lx) < 0.3 && lz > -0.3 && lz < 0.1 && p.y > 3.5 && p.y < 4.0) return 'f_foreuse';
-      // RodBot lui même : châssis, flancs du bac, socle du mât (boîtes mesurées sur le modèle)
-      const l = p.clone().applyMatrix4(inv);
+  /** Retourne un code de faute (f_...), un code de contact doux (c_...) ou null. this.exces = profondeur du contact doux. */
+  collision() {
+    const inv = _m.copy(this.caisse.matrixWorld).invert(), G = GALERIE, tenue = this.tigeTenue;
+    const obs = this.obstacles();
+    let doux = null, exces = 0; const nrm = this.nContact;
+    // on garde l'appui le plus profond et son sens (de l'obstacle vers la pince)
+    const appui = (code, e, n) => { if (e <= exces) return; exces = e; doux = code; if (n) nrm.copy(n); else nrm.set(0, 1, 0); };
+    for (const { p, r, quoi } of this.pointsControle()) {
+      if (p.y < r + 0.004) return 'f_sol';
+      if (p.z < G.z0 + 0.22 || p.z > G.z1 - 0.22 || p.x < G.x0 + 0.25 || p.x > G.x1 - 0.25) return 'f_mur';
+      if (p.y > G.h - 0.2) return 'f_mur';
+      for (const s of SERVICES) if (distSeg(p, s.a, s.b) < s.r + r) return 'f_services';
+      if (this.foreuse && this.foreuse.touche(p, r, quoi)) return 'f_foreuse';
+      const l = _c.copy(p).applyMatrix4(inv);
+      // bac : bouts, flancs, fond
+      if (l.x > T.x0 - 0.02 - r && l.x < T.x1 + 0.02 + r && Math.abs(l.z) < T.zo + r) {
+        if ((Math.abs(l.x - T.x0) < 0.01 + r || Math.abs(l.x - T.x1) < 0.01 + r) && l.y < HAUT_BAC + r) return 'f_machine';
+        if (Math.abs(Math.abs(l.z) - (T.zo - 0.0025)) < 0.005 + r && l.y < hautFlanc(l.x) + r) return 'f_machine';
+        if (l.x > T.x0 && l.x < T.x1 && Math.abs(l.z) < T.zo) {
+          if (quoi === 'tige') { const e = T.bedY + R_TIGE - TOL - l.y; if (e > 0) appui('c_bac', e); }   // une tige se pose sur les fourreaux du bac
+          else if (l.y < T.floorTop + r) return 'f_machine';
+        }
+      }
       if (quoi !== 'mat') {
-        if (l.x > -1.9 && l.x < 1.5 && Math.abs(l.z) < 0.86 + r && l.y < 0.95 + r) return 'f_machine';
-        if (l.x > -0.62 - r && l.x < 1.53 + r && Math.abs(l.z) > 0.5 - r && Math.abs(l.z) < 0.6 + r && l.y < 1.66 + r) return 'f_machine';
-        if (Math.hypot(l.x - pivot.x, l.z - pivot.z) < 0.27 + r && l.y < 1.96) return 'f_machine';
-        // bac : une tige tenue ne descend pas dans les tiges rangées
-        if (quoi === 'tige' && l.x > -0.5 && l.x < 1.42 && Math.abs(l.z) < 0.5 && l.y < this.hautBac(l.z) + 0.02) return 'f_machine';
+        if (Math.abs(l.x) < 1.5 + r && Math.abs(l.z) < 0.76 + r && l.y < 0.66 + r) return 'f_machine';                    // châssis, chenilles
+        if (l.x > -1.49 - r && l.x < -0.74 + r && Math.abs(l.z) < 0.75 + r && l.y < 1.42 + r) return 'f_machine';           // socle
+        if (Math.hypot(l.x - COTES.slew.x, l.z) < 0.27 + r && l.y < 2.02) return 'f_machine';                              // tourelle
+      }
+      // tiges : la flèche ne doit pas les toucher ; le haut de la pince s'y appuie en douceur (mâchoires et tige tenue : plus bas)
+      if (quoi === 'tige' || quoi === 'griffe') continue;
+      for (const o of obs) {
+        const e = r + R_TIGE - TOL - distSeg(p, o.a, o.b);
+        if (e > 0) { if (quoi === 'mat') return o.roule ? 'f_machine' : 'f_foreuse'; appui('c_tiges', e, _g.copy(p).sub(_w)); }
       }
     }
-    return null;
-  }
-  hautBac(z) {
-    let h = 1.05;
-    for (const c of this.cases) if (c.occupee && Math.abs(c.pos.z - z) < 0.12) h = Math.max(h, c.pos.y + RAYON_TIGE);
-    return h;
+    // pince contre les tiges : mâchoires, sabots, cadre
+    const cp = this.contactPince(obs);
+    if (cp) appui(cp, this.exces, this.nPince);
+    // tige tenue contre les autres tiges
+    if (tenue) {
+      const c = this.centreTige(tenue.obj, _a), ax = this.axeTige(tenue.obj, _b);
+      _d.copy(c).addScaledVector(ax, L_TIGE / 2); _h.copy(c).addScaledVector(ax, -L_TIGE / 2);
+      for (const o of obs) {
+        const d = distSegSeg(_h, _d, o.a, o.b);
+        const tol = (o.roule && Math.abs(_r.y) < 0.75 * d) ? TOL_GUIDE : TOL;   // une voisine poussée de côté roule
+        const e = 2 * R_TIGE - d - tol;
+        if (e > 0) appui('c_tiges', e, _r);
+      }
+    }
+    this.exces = exces;
+    return doux;
   }
 
   // ---------- tiges ----------
-  centreTige(o, out = new THREE.Vector3()) { o.getWorldPosition(out); return out.addScaledVector(this.axeTige(o), this.decalTige); }
+  centreTige(o, out = new THREE.Vector3()) { return o.getWorldPosition(out); }
   axeTige(o, out = new THREE.Vector3()) { return out.set(1, 0, 0).applyQuaternion(o.getWorldQuaternion(_q)).normalize(); }
 
-  // Tige saisissable au centre de serrage. Retourne {tige, decal} ou null.
-  chercherTige(tolRayon = 0.045) {
+  // Tige saisissable par la pince. Retourne { tige, decal (m, le long de la tige, signé), perp } ou null.
+  // sabots : exige en plus que les sabots de l'aimant touchent la tige.
+  chercherTige(tolRayon = TOL_PINCE, angMax = ANG_PINCE, sabots = false) {
     const g = this.pointSerrage(new THREE.Vector3()), axP = this.axePince(new THREE.Vector3());
     let best = null;
     for (const t of this.tiges) {
-      if (t.etat === 'trou' || t.etat === 'descente' || t === this.tigeTenue) continue;
-      if (t.etat === 'bac' && !this.libreDessus(t)) continue;
-      const c = this.centreTige(t.obj), ax = this.axeTige(t.obj);
-      const d = _v.copy(g).sub(c); const along = d.dot(ax);
-      if (Math.abs(along) > this.longTige / 2 - 0.12) continue;
-      const perp = d.addScaledVector(ax, -along).length();
-      if (perp > tolRayon) continue;
-      if (Math.abs(ax.dot(axP)) < Math.cos(14 * D2R)) continue;
-      if (!best || perp < best.perp) best = { tige: t, decal: Math.abs(along), perp };
+      if (t === this.tigeTenue || !(t.etat === 'bac' || t.etat === 'sol' || t.etat === 'pose')) continue;
+      const c = this.centreTige(t.obj, _c), ax = this.axeTige(t.obj, _d);
+      const d = _v.copy(g).sub(c), along = d.dot(ax);
+      if (Math.abs(along) > L_TIGE / 2 - 0.25) continue;         // la pince doit être sur le corps de la tige
+      const perp = d.addScaledVector(ax, -along).length(), cosA = Math.abs(ax.dot(axP));
+      if (perp > tolRayon || cosA < Math.cos(angMax * D2R)) continue;
+      if (sabots) {
+        _w.copy(c).addScaledVector(ax, -L_TIGE / 2); _u.copy(c).addScaledVector(ax, L_TIGE / 2);
+        let jeu = 1; for (const [x, y, demi] of SABOTS) { this.segPince(x, y, demi, _a, _b); jeu = Math.min(jeu, distSegSeg(_a, _b, _w, _u) - R_TIGE); }
+        if (jeu > JEU_AIMANT) continue;
+      }
+      if (!best || perp < best.perp) best = { tige: t, decal: along, perp, angle: Math.acos(Math.min(1, cosA)) / D2R };
     }
     return best;
   }
-  libreDessus(t) {
-    const c = this.cases[t.cas];
-    return !this.cases.some(o => o.occupee && o !== c && Math.abs(o.pos.z - c.pos.z) < 0.07 && o.pos.y > c.pos.y + 0.05);
+  prendre(t, par, c = null) {
+    if (t.etat === 'bac' && t.cas >= 0) { this.cases[t.cas].occupee = null; t.cas = -1; }
+    const deBac = t.etat === 'bac';
+    t.etat = 'main'; this.tigeTenue = t; this.tenuePar = par; t.chute = null;
+    const o = t.obj; this.n.incl.attach(o);
+    // la tige se cale sur le siège sans glisser le long de son axe ; l'aimant la prend comme elle est, les mâchoires la redressent
+    this.caler(t, par === 'pince');
+    t.decalSaisie = c ? c.decal : 0;
+    this.evts.push({ t: 'saisie', par, tige: t, decal: t.decalSaisie, deBac });
   }
-  prendre(t, par) {
-    if (t.etat === 'bac') this.cases[t.cas].occupee = null;
-    t.etat = 'main'; this.tigeTenue = t; this.tenuePar = par;
-    this.n.incl.attach(t.obj);
+  /** Place libre du bac où une tige se pose : alignée, à moins de tol de la place, et portée par le fond ou par deux tiges. */
+  placeLibre(t, tol) {
+    const inv = _m.copy(this.caisse.matrixWorld).invert();
+    const c = this.centreTige(t.obj, new THREE.Vector3()).applyMatrix4(inv), ax = this.axeTige(t.obj, new THREE.Vector3()).transformDirection(inv);
+    if (Math.abs(ax.x) < Math.cos(12 * D2R) || Math.abs(c.x - this.cases[0].x) > 0.13) return null;
+    let best = null;
+    this.cases.forEach((cs, i) => {
+      if (cs.occupee) return;
+      const d = Math.hypot(cs.y - c.y, cs.z - c.z); if (d > tol || (best && d >= best.d)) return;
+      const appuis = cs.row === 0 || this.cases.filter(o => o.row === cs.row - 1 && Math.abs(Math.abs(o.z - cs.z) - ROD_DIM.pitch / 2) < 0.01 && o.occupee).length === 2;
+      if (appuis) best = { i, d, x: c.x, sens: ax.x >= 0 ? 1 : -1 };
+    });
+    return best;
   }
-  // Relâcher : placer dans la foreuse, ranger dans le bac, ou chute
-  relacher(foreuse) {
+  ranger(t, pl) {
+    const cs = this.cases[pl.i], o = t.obj;
+    this.bac.attach(o); o.position.set(pl.x, cs.y, cs.z); o.quaternion.setFromAxisAngle(VY, pl.sens > 0 ? 0 : Math.PI);
+    cs.occupee = o; t.cas = pl.i; t.etat = 'bac'; t.cale = null; t.chute = null;
+  }
+  // Relâcher : la tête de la foreuse tient la tige, ou la tige est posée à sa place dans le bac, ou elle tombe.
+  relacher() {
     const t = this.tigeTenue; if (!t) return null;
-    this.tigeTenue = null; this.tenuePar = null;
-    const c = this.centreTige(t.obj), ax = this.axeTige(t.obj);
-    // 1. présentateur de la foreuse : tige à plat dans le berceau, alignée, centrée à ±10 cm
-    const bc = foreuse.berceau;
-    if (!foreuse.tige && bc.rotation.z === 0 && Math.abs(ax.y) < Math.sin(10 * D2R) && Math.abs(ax.x) > Math.cos(12 * D2R) &&
-        Math.hypot(c.x - foreuse.cible.x, c.z - foreuse.cible.z) < 0.1 && Math.abs(c.y - foreuse.cible.y) < 0.12) {
-      bc.attach(t.obj);
-      t.obj.quaternion.identity();
-      t.obj.position.set(-this.decalTige, 0, 0);
-      t.etat = 'presentee'; foreuse.tige = t; foreuse.tPose = 0;
-      return 'foreuse';
+    this.tigeTenue = null; this.tenuePar = null; t.cale = null; t.droite = false;
+    let ou;
+    if (this.foreuse && this.foreuse.recevoir(t)) ou = 'foreuse';
+    else {
+      const pl = this.placeLibre(t, ASSISE);
+      if (pl) { this.ranger(t, pl); ou = 'bac'; }
+      else { this.scene.attach(t.obj); t.etat = 'chute'; t.chute = { v: 0, y0: t.obj.position.y }; ou = 'chute'; }
     }
-    // 2. case libre du bac : tige horizontale, à ±6 cm de la case
-    const loc = this.racine.worldToLocal(c.clone());
-    const axL = ax.clone().transformDirection(_m.copy(this.racine.matrixWorld).invert());
-    if (Math.abs(axL.x) > Math.cos(10 * D2R)) {
-      let best = null;
-      this.cases.forEach((cs, i) => {
-        if (cs.occupee) return;
-        const d = Math.hypot(cs.pos.y - loc.y, cs.pos.z - loc.z) + Math.abs(cs.pos.x + this.decalTige - loc.x) * 0.25;
-        const soutenue = !this.cases.some(o => !o.occupee && Math.abs(o.pos.z - cs.pos.z) < 0.07 && o.pos.y < cs.pos.y - 0.05);
-        if (soutenue && d < 0.09 && (!best || d < best.d)) best = { i, d };
-      });
-      if (best) {
-        const cs = this.cases[best.i]; this.n.bac.attach(t.obj);
-        t.obj.position.copy(cs.pos); t.obj.quaternion.copy(cs.quat);
-        cs.occupee = t.obj; t.cas = best.i; t.etat = 'bac';
-        return 'bac';
-      }
+    this.evts.push({ t: 'relache', ou, tige: t });
+    return ou;
+  }
+  /** Hauteur de ce qui porte une tige qui tombe, sous un point du monde. machine : vrai si c'est le RodBot. */
+  appui(p) {
+    const l = _c.copy(p).applyMatrix4(_m.copy(this.caisse.matrixWorld).invert());
+    let h = 0, machine = false;
+    if (Math.abs(l.x) < 1.5 && Math.abs(l.z) < 0.76) h = 0.66;
+    if (l.x > -1.49 && l.x < -0.74 && Math.abs(l.z) < 0.75) h = 1.42;
+    if (l.x > T.x0 && l.x < T.x1 && Math.abs(l.z) < T.zo) {
+      h = T.bedY;
+      for (const cs of this.cases) if (cs.occupee && Math.abs(cs.z - l.z) < R_TIGE * 1.5) h = Math.max(h, cs.y + R_TIGE * 0.85);
     }
-    // 3. sinon : la tige tombe
-    this.scene.attach(t.obj); t.etat = 'chute'; t.chute = { v: 0, t: 0, q0: t.obj.quaternion.clone(), y0: t.obj.position.y };
-    return 'chute';
+    if (h > 0) { machine = true; h += this.caisse.position.y; }
+    const C = FOREUSE.chassis;
+    if (p.x > C.x0 && p.x < C.x1 && p.z > C.z0 && p.z < C.z1 && h < 0.75) { h = 0.75; machine = false; }
+    return { h, machine };
   }
 
-  // Animations continues des tiges (chute, descente dans le trou)
+  // Tiges qui tombent, puis foreuse. Retourne un événement de la foreuse ou null.
   majTiges(dt, foreuse, actif) {
     for (const t of this.tiges) {
-      if (t.etat === 'chute') {
-        const o = t.obj; t.chute.v += 9.81 * dt; o.position.y -= t.chute.v * dt;
-        // finit à plat sur le sol
-        const ax = this.axeTige(o); const plat = new THREE.Vector3(ax.x, 0, ax.z);
-        if (plat.lengthSq() < 1e-4) plat.set(1, 0, 0); plat.normalize();
-        const qf = new THREE.Quaternion().setFromUnitVectors(VX, plat);
-        const k = Math.min(1, (t.chute.t += dt) / 0.7);
-        o.quaternion.slerp(qf, k * 0.35);
-        const cy = this.centreTige(o).y;
-        if (cy <= RAYON_TIGE + 0.005 && k >= 1) { o.quaternion.copy(qf); o.position.y += RAYON_TIGE - this.centreTige(o).y; t.etat = 'sol'; }
-        else if (cy < RAYON_TIGE) { o.position.y += RAYON_TIGE - cy; t.chute.v *= 0.3; }
+      if (t.etat !== 'chute') continue;
+      const o = t.obj, ch = t.chute;
+      // elle se couche en tombant
+      const ax = this.axeTige(o, _a), plat = _b.set(ax.x, 0, ax.z);
+      if (plat.lengthSq() < 1e-4) plat.set(1, 0, 0); plat.normalize();
+      o.quaternion.premultiply(_q.setFromUnitVectors(ax, _w.copy(ax).lerp(plat, Math.min(1, dt * 7)).normalize()));
+      let h = 0, machine = false;
+      for (const s of [-0.45, -0.22, 0, 0.22, 0.45]) { const a = this.appui(_d.copy(o.position).addScaledVector(plat, s * L_TIGE)); if (a.h > h) { h = a.h; machine = a.machine; } }
+      ch.v += 9.81 * dt; o.position.y -= ch.v * dt;
+      if (o.position.y <= h + R_TIGE) {
+        o.position.y = h + R_TIGE; ch.v = 0;
+        if (Math.abs(ax.y) < 0.03) {
+          o.quaternion.premultiply(_q.setFromUnitVectors(ax, plat));
+          const chute = Math.max(0, ch.y0 - o.position.y), pl = this.placeLibre(t, 0.09);
+          t.chute = null;
+          if (pl) this.ranger(t, pl);
+          else if (machine) { this.caisse.attach(o); t.etat = 'pose'; }
+          else t.etat = 'sol';
+          this.evts.push({ t: 'pose', ou: pl ? 'bac' : machine ? 'machine' : 'sol', chute, tige: t });
+        }
       }
     }
-    // Foreuse : une fois la tige posée et le mât dégagé, le présentateur pivote la tige dans l'axe du mât,
-    // puis la foreuse la descend dans le trou. Le berceau revient ensuite à plat, vide.
-    const ft = foreuse.tige, bc = foreuse.berceau;
-    if (ft && ft.etat === 'presentee' && actif) {
-      const g = this.pointSerrage(new THREE.Vector3());
-      if (g.distanceTo(foreuse.cible) > 0.7 && !this.tigeTenue) foreuse.tPose += dt; else foreuse.tPose = 0;
-      if (foreuse.tPose > 1.5) { ft.etat = 'bascule'; return 'descente'; }
-    }
-    if (ft && ft.etat === 'bascule' && actif) {
-      bc.rotation.z = Math.min(Math.PI / 2, bc.rotation.z + dt * 0.6);
-      if (bc.rotation.z >= Math.PI / 2) { foreuse.groupe.attach(ft.obj); ft.etat = 'descente'; ft.y0 = ft.obj.position.y; }
-    }
-    if (ft && ft.etat === 'descente' && actif) {
-      ft.obj.position.y -= dt * 0.35;
-      if (ft.obj.position.y < ft.y0 - (FOREUSE.haut + this.longTige / 2 + 0.3)) { ft.etat = 'trou'; foreuse.tige = null; foreuse.livrees = (foreuse.livrees || 0) + 1; return 'trou'; }
-    }
-    if (!foreuse.tige && bc.rotation.z > 0 && actif) bc.rotation.z = Math.max(0, bc.rotation.z - dt * 0.6);
-    return null;
+    return foreuse ? foreuse.maj(dt, this, actif) : null;
   }
 }
 
 function distSeg(p, a, b) {
   _v.copy(b).sub(a); const l2 = _v.lengthSq();
-  const t = Math.max(0, Math.min(1, _w.copy(p).sub(a).dot(_v) / l2));
+  const t = l2 > 0 ? Math.max(0, Math.min(1, _w.copy(p).sub(a).dot(_v) / l2)) : 0;
   return _w.copy(a).addScaledVector(_v, t).distanceTo(p);
+}
+const _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _r = new THREE.Vector3();
+/** Distance entre deux segments [p1,q1] et [p2,q2]. Au retour, _r va du point le plus proche du second au point le plus proche du premier. */
+function distSegSeg(p1, q1, p2, q2) {
+  _d1.copy(q1).sub(p1); _d2.copy(q2).sub(p2); _r.copy(p1).sub(p2);
+  const a = _d1.lengthSq(), e = _d2.lengthSq(), f = _d2.dot(_r);
+  let s, t;
+  if (a <= 1e-12 && e <= 1e-12) return _r.length();
+  if (a <= 1e-12) { s = 0; t = Math.max(0, Math.min(1, f / e)); }
+  else {
+    const c = _d1.dot(_r);
+    if (e <= 1e-12) { t = 0; s = Math.max(0, Math.min(1, -c / a)); }
+    else {
+      const b = _d1.dot(_d2), den = a * e - b * b;
+      s = den > 1e-12 ? Math.max(0, Math.min(1, (b * f - c * e) / den)) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = Math.max(0, Math.min(1, -c / a)); } else if (t > 1) { t = 1; s = Math.max(0, Math.min(1, (b - c) / a)); }
+    }
+  }
+  return _r.addScaledVector(_d1, s).addScaledVector(_d2, -t).length();
 }

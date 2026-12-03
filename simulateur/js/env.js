@@ -1,15 +1,32 @@
-// Galerie souterraine, foreuse (cible des tiges) et éclairage.
+// Galerie souterraine, foreuse (le RodBot livre les tiges dans son mât) et éclairage.
 import * as THREE from 'three';
+import { G, m, grp, mat, rubberTrack } from '../../3d/eclate/kit.js';
+import { buildRodAlone, ROD_DIM } from '../../3d/eclate/asm/accessories.js';
 
-export const GALERIE = { x0: -9, x1: 9, z0: -3.6, z1: 3.6, h: 4.3 };
+// Chantier de forage : assez large pour le RodBot et la foreuse côte à côte, et pour le poste de l'opérateur.
+export const GALERIE = { x0: -9, x1: 9, z0: -4.8, z1: 4.3, h: 4.3 };
 // Services au toit (manuel 11.6 : câbles, conduites d'eau et d'air, ventilation)
 export const SERVICES = [
-  { a: new THREE.Vector3(-9, 3.72, 2.55), b: new THREE.Vector3(9, 3.72, 2.55), r: 0.33 },   // ventilation
+  { a: new THREE.Vector3(-9, 3.72, 3.1), b: new THREE.Vector3(9, 3.72, 3.1), r: 0.33 },     // ventilation
   { a: new THREE.Vector3(-9, 3.95, -1.6), b: new THREE.Vector3(9, 3.95, -1.6), r: 0.06 },   // air
   { a: new THREE.Vector3(-9, 3.95, -1.35), b: new THREE.Vector3(9, 3.95, -1.35), r: 0.035 }, // eau
 ];
-// Foreuse : mât vertical et présentateur de tiges (position de la tige livrée)
-export const FOREUSE = { x: -0.81, z: -2.3, haut: 1.55 };
+/* Foreuse sur chenilles à côté du RodBot, mât incliné (manuel de l'opérateur p. 59, « vue latérale »).
+ * Le plan du mât contient l'axe de pivotement du RodBot : flèche à 90°, la tige tenue dans le sens de la flèche
+ * se présente parallèle au mât quand le poignet la relève. s = distance le long de l'axe du train de tiges, depuis le sol. */
+export const FOREUSE = {
+  x: -1.20, z: -1.95,     // collet du trou
+  angle: 62,              // inclinaison du mât sur l'horizontale, il penche du côté opposé au RodBot
+  sTable: 0.42,           // dessus de la table de retenue
+  sHaut: 0.52,            // bout du train de tiges, dans la table
+  sParc: 3.45,            // bout de la broche, tête de rotation en haut du mât
+  tolLat: 0.04, tolAngle: 4, // tige acceptée si son bout du haut est à 4 cm de l'axe au plus, et à 4° du mât
+  chassis: { x0: -0.8, x1: 3.05, z0: -4.3, z1: -2.5, h: 2.25 },
+};
+const D2R = Math.PI / 180;
+const F_U = new THREE.Vector3(0, Math.sin(FOREUSE.angle * D2R), -Math.cos(FOREUSE.angle * D2R));   // le long du mât, vers le haut
+const F_N = new THREE.Vector3(0, Math.cos(FOREUSE.angle * D2R), Math.sin(FOREUSE.angle * D2R));    // face d'avance, vers le RodBot
+const F_O = new THREE.Vector3(FOREUSE.x, 0, FOREUSE.z);
 
 function tex(loader, url, srgb, rep) {
   const t = loader.load(url);
@@ -61,7 +78,8 @@ export function construireGalerie(scene, base) {
   const ps = gsol.attributes.position;
   for (let i = 0; i < ps.count; i++) { const x = ps.getX(i), y = ps.getY(i); ps.setZ(i, Math.max(0, (Math.abs(y) - D / 2 + 0.7)) * 0.25 + bruit(x * 2, y * 2, 0) * 0.004); }
   gsol.computeVertexNormals();
-  const msol = new THREE.Mesh(gsol, sol); msol.rotation.x = -Math.PI / 2; msol.position.set((G.x0 + G.x1) / 2, 0, 0); msol.receiveShadow = true;
+  const zMil = (G.z0 + G.z1) / 2;
+  const msol = new THREE.Mesh(gsol, sol); msol.rotation.x = -Math.PI / 2; msol.position.set((G.x0 + G.x1) / 2, 0, zMil); msol.receiveShadow = true;
   scene.add(msol);
 
   const roc = () => new THREE.MeshStandardMaterial({
@@ -75,14 +93,14 @@ export function construireGalerie(scene, base) {
   const murN = paroi(W, G.h + 0.6, 120, 40, mR, 0.22); murN.position.set((G.x0 + G.x1) / 2, G.h / 2 - 0.1, G.z0); scene.add(murN);
   const murS = paroi(W, G.h + 0.6, 120, 40, mR, 0.22); murS.rotation.y = Math.PI; murS.position.set((G.x0 + G.x1) / 2, G.h / 2 - 0.1, G.z1); scene.add(murS);
   const mR2 = roc(); mR2.map.repeat.set(2, 1.6); mR2.normalMap.repeat.set(2, 1.6); mR2.roughnessMap.repeat.set(2, 1.6); mR2.aoMap.repeat.set(2, 1.6);
-  const front = paroi(D, G.h + 0.6, 50, 40, mR2, 0.3); front.rotation.y = Math.PI / 2; front.position.set(G.x0, G.h / 2 - 0.1, 0); scene.add(front);
-  const toit = paroi(W, D, 120, 50, roc(), 0.25); toit.rotation.x = Math.PI / 2; toit.position.set((G.x0 + G.x1) / 2, G.h, 0); scene.add(toit);
+  const front = paroi(D, G.h + 0.6, 50, 40, mR2, 0.3); front.rotation.y = Math.PI / 2; front.position.set(G.x0, G.h / 2 - 0.1, zMil); scene.add(front);
+  const toit = paroi(W, D, 120, 50, roc(), 0.25); toit.rotation.x = Math.PI / 2; toit.position.set((G.x0 + G.x1) / 2, G.h, zMil); scene.add(toit);
   // Treillis drapé et boulons à plaque au toit
   const tre = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: treillisTexture(), transparent: true, alphaTest: 0.4, metalness: 0.6, roughness: 0.6, side: THREE.DoubleSide }));
-  tre.rotation.x = Math.PI / 2; tre.position.set((G.x0 + G.x1) / 2, G.h - 0.16, 0); scene.add(tre);
+  tre.rotation.x = Math.PI / 2; tre.position.set((G.x0 + G.x1) / 2, G.h - 0.16, zMil); scene.add(tre);
   const plaque = new THREE.MeshStandardMaterial({ color: 0x6d6a66, metalness: 0.7, roughness: 0.55 });
   const pg = new THREE.BoxGeometry(0.15, 0.012, 0.15);
-  for (let x = G.x0 + 0.8; x < G.x1; x += 1.25) for (let z = -2.4; z <= 2.4; z += 1.2) { const b = new THREE.Mesh(pg, plaque); b.position.set(x, G.h - 0.17, z + ((x * 3) % 0.3)); scene.add(b); }
+  for (let x = G.x0 + 0.8; x < G.x1; x += 1.25) for (let z = G.z0 + 1.0; z <= G.z1 - 0.9; z += 1.2) { const b = new THREE.Mesh(pg, plaque); b.position.set(x, G.h - 0.17, z + ((x * 3) % 0.3)); scene.add(b); }
 
   // Services au toit : ventilation jaune, air noir, eau
   const mVent = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.7 });
@@ -95,7 +113,7 @@ export function construireGalerie(scene, base) {
     c.rotation.z = Math.PI / 2; c.position.copy(s.a).add(s.b).multiplyScalar(0.5); c.castShadow = true; scene.add(c);
   });
   // Chaînes de suspension de la ventilation
-  for (let x = G.x0 + 1; x < G.x1; x += 2.5) { const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.42), mAir); ch.position.set(x, 4.08, 2.55); scene.add(ch); }
+  for (let x = G.x0 + 1; x < G.x1; x += 2.5) { const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.42), mAir); ch.position.set(x, 4.08, SERVICES[0].a.z); scene.add(ch); }
 
   // Éclairage : très sombre, lampes de galerie et feux de la machine
   scene.background = new THREE.Color(0x07080a);
@@ -126,32 +144,253 @@ export function construireGalerie(scene, base) {
   return { sol: msol, zoneJaune: zone, princ, lampes };
 }
 
-// Foreuse simplifiée : mât vertical avec présentateur de tiges et trou au sol.
-// Sert de cible pour la tige (point FOREUSE du manuel, 11.6.4.1.3).
+/* ------------------------------------------------------------------ */
+/* Foreuse                                                             */
+/* ------------------------------------------------------------------ */
+const VX = new THREE.Vector3(1, 0, 0), VY = new THREE.Vector3(0, 1, 0), VZ = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion();
+/* Foreuse générique sur chenilles, d'après la silhouette de la p. 59 du manuel : porteur, bras, mât incliné,
+ * tête de rotation qui coulisse, table de retenue au pied. Repère du mât : Y le long du train de tiges (s),
+ * Z vers le RodBot (face d'avance), X le long de la galerie. */
 export function construireForeuse(scene) {
-  const F = FOREUSE;
-  const g = new THREE.Group(); g.position.set(F.x, 0, F.z); scene.add(g);
-  const acier = new THREE.MeshStandardMaterial({ color: 0x2b2d30, metalness: 0.8, roughness: 0.45 });
-  const peint = new THREE.MeshStandardMaterial({ color: 0xb8261d, metalness: 0.35, roughness: 0.5 });
-  const jaune = new THREE.MeshStandardMaterial({ color: 0xd8a810, metalness: 0.3, roughness: 0.55 });
-  // poutre du mât (derrière la tige) et glissières
-  const mat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 4.1, 0.22), peint); mat.position.set(0, 2.05, -0.42); mat.castShadow = true; g.add(mat);
-  for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, 4.1, 0.08), acier); r.position.set(s * 0.15, 2.05, -0.27); g.add(r); }
-  // tête de rotation en haut
-  const tete = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.5), peint); tete.position.set(0, 3.75, -0.12); tete.castShadow = true; g.add(tete);
-  // table / centreur au sol et collet du trou
-  const table = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.22, 32), acier); table.position.set(0, 0.11, 0); table.castShadow = true; g.add(table);
-  const trou = new THREE.Mesh(new THREE.CircleGeometry(0.085, 24), new THREE.MeshBasicMaterial({ color: 0x000000 })); trou.rotation.x = -Math.PI / 2; trou.position.y = 0.222; g.add(trou);
-  // présentateur : berceau à deux V qui reçoit la tige à plat, puis pivote pour la mettre dans l'axe du mât
-  const berceau = new THREE.Group(); berceau.position.set(0, F.haut, 0); g.add(berceau);
-  const vGeo = new THREE.BoxGeometry(0.06, 0.05, 0.2);
-  for (const x of [-0.55, 0.55]) {
-    for (const s of [-1, 1]) { const v = new THREE.Mesh(vGeo, jaune); v.position.set(x, -0.04, s * 0.07); v.rotation.x = s * 0.6; v.castShadow = true; berceau.add(v); }
-    const pied = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.12), jaune); pied.position.set(x, -0.1, 0); berceau.add(pied);
-  }
-  const poutre = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.07, 0.07), acier); poutre.position.set(0, -0.14, 0); poutre.castShadow = true; berceau.add(poutre);
-  const pivotP = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 20), acier); pivotP.rotation.x = Math.PI / 2; pivotP.position.set(0, F.haut, -0.18); g.add(pivotP);
-  const bras = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.24), jaune); bras.position.set(0, F.haut, -0.32); g.add(bras);
-  const cible = new THREE.Vector3(F.x, F.haut, F.z);
-  return { groupe: g, cible, berceau };
+  const F = FOREUSE, L = ROD_DIM.L, C = F.chassis;
+  const groupe = new THREE.Group(); groupe.name = 'Foreuse'; scene.add(groupe);
+  const mt = new THREE.Group(); mt.name = 'Mat'; mt.position.copy(F_O); mt.rotation.x = -(90 - F.angle) * D2R; groupe.add(mt);
+  const ombre = o => { o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); return o; };
+
+  // --- mât : poutre, glissières, vérin d'avance, pied ---
+  const zb = -0.36, y0 = 0.34, y1 = 3.98, hb = y1 - y0, yc = (y0 + y1) / 2;
+  const mast = grp([
+    m(G.box(0.30, hb, 0.24, 0.012), 'grey', { p: [0, yc, zb] }),
+    m(G.box(0.34, 0.10, 0.28, 0.01), 'grey', { p: [0, y1 + 0.03, zb] }),
+    m(G.box(0.34, 0.12, 0.28, 0.01), 'grey', { p: [0, y0 + 0.02, zb] }),
+    ...[-1, 1].map(sx => m(G.box(0.045, hb - 0.10, 0.03, 0.004), 'steel', { p: [sx * 0.125, yc, zb + 0.135] })),
+    m(G.cyl(0.045, hb - 0.9, 24), 'black', { p: [0, yc + 0.2, zb - 0.165] }),                     // vérin d'avance
+    m(G.cyl(0.026, 0.75, 20), 'chrome', { p: [0, y0 + 0.50, zb - 0.165] }),
+    ...[0.9, 1.7, 2.5, 3.3].map(y => m(G.box(0.36, 0.05, 0.06, 0.006), 'black', { p: [0, y, zb - 0.14] })),
+    m(G.cyl(0.05, 0.42, 20), 'steel', { p: [0, y0 - 0.18, zb] }),                                  // béquille du pied
+  ]);
+  mt.add(ombre(mast));
+  const patin = m(G.box(0.36, 0.035, 0.30, 0.008), 'steel', { p: [F.x, 0.018, F.z + zb / Math.sin(F.angle * D2R) + 0.02] });
+  groupe.add(ombre(patin));
+
+  // --- table de retenue (centreur) : la tige en place dépasse de la table ---
+  const table = grp([
+    m(G.tube(0.21, 0.072, 0.07, 40), 'black', { p: [0, F.sTable - 0.035, 0] }),
+    m(G.tube(0.105, 0.068, 0.05, 32), 'machined', { p: [0, F.sTable + 0.012, 0] }),
+    m(G.box(0.30, 0.07, 0.20, 0.008), 'black', { p: [0, F.sTable - 0.035, -0.23] }),
+    ...[-1, 1].map(sx => m(G.box(0.05, 0.05, 0.14, 0.006), 'yellow', { p: [sx * 0.15, F.sTable + 0.02, 0.02] })),
+  ]);
+  mt.add(ombre(table));
+
+  // --- tête de rotation : chariot sur les glissières, réducteur, moteur, broche ---
+  const tete = new THREE.Group(); tete.name = 'TeteRotation'; tete.position.set(0, F.sParc, 0); mt.add(tete);
+  const broche = grp([
+    m(G.cyl(0.048, 0.16, 24), 'machined', { p: [0, 0.08, 0] }),
+    m(G.cyl(0.062, 0.035, 24), 'machined', { p: [0, 0.155, 0] }),
+    m(G.box(0.02, 0.06, 0.106, 0.002), 'blackOxide', { p: [0, 0.10, 0] }),                         // méplats : la rotation se voit
+  ]);
+  tete.add(ombre(broche));
+  tete.add(ombre(grp([
+    m(G.box(0.36, 0.34, 0.30, 0.02), 'yellow', { p: [0, 0.345, -0.02] }),
+    m(G.box(0.40, 0.44, 0.05, 0.008), 'black', { p: [0, 0.34, zb + 0.175] }),                      // chariot
+    m(G.cyl(0.075, 0.24, 28), 'black', { p: [0, 0.635, 0.03] }),                                   // moteur hydraulique
+    m(G.cyl(0.03, 0.10, 16), 'zincClear', { p: [0.10, 0.60, 0.03], r: [0, 0, 90] }),
+    m(G.box(0.10, 0.06, 0.10, 0.006), 'zincClear', { p: [-0.13, 0.52, -0.02] }),
+  ])));
+
+  // --- porteur sur chenilles le long de la galerie, tourelle avant et bras qui porte le mât ---
+  const zp = (C.z0 + C.z1) / 2, wp = C.z1 - C.z0, xp = (C.x0 + C.x1) / 2, lp = C.x1 - C.x0;
+  const porteur = new THREE.Group(); porteur.name = 'Porteur'; groupe.add(porteur);
+  const chen = rubberTrack({ length: lp - 0.25, height: 0.62, width: 0.36, thick: 0.04, pitch: 0.14, lug: 0.03 });
+  for (const sz of [-1, 1]) porteur.add(m(chen, 'blackOxide', { p: [xp, 0.31, zp + sz * (wp / 2 - 0.19)] }));
+  porteur.add(m(G.box(lp - 0.5, 0.34, wp - 0.80, 0.02), 'black', { p: [xp, 0.47, zp] }));
+  porteur.add(m(G.box(lp - 0.2, 0.10, wp - 0.05, 0.02), 'yellow', { p: [xp, 0.70, zp] }));           // tablier
+  porteur.add(m(G.box(1.55, 0.95, wp - 0.20, 0.05), 'yellow', { p: [C.x1 - 0.95, 1.225, zp] }));     // capot du groupe de puissance
+  porteur.add(m(G.box(0.9, 0.04, wp - 0.5, 0.01), 'black', { p: [C.x1 - 0.95, 1.72, zp] }));
+  porteur.add(m(G.box(0.75, 0.70, 0.62, 0.04), 'grey', { p: [C.x0 + 1.45, 1.10, zp - 0.42] }));      // réservoir hydraulique
+  porteur.add(m(G.box(0.55, 0.50, 0.40, 0.03), 'black', { p: [C.x0 + 1.40, 1.00, zp + 0.52] }));     // pupitre
+  porteur.add(m(G.box(0.50, 0.03, 0.34, 0.006), 'blackOxide', { p: [C.x0 + 1.40, 1.27, zp + 0.52], r: [0, 0, 18] }));
+  const tour = new THREE.Vector3(C.x0 + 0.42, 1.55, zp);
+  porteur.add(m(G.box(0.55, 1.45, 0.60, 0.03), 'yellow', { p: [tour.x, 1.42, tour.z] }));
+  mt.updateMatrixWorld(true);
+  const ancre = mt.localToWorld(new THREE.Vector3(0, 2.25, zb - 0.12));
+  const bras = (a, b, w, mk) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), l = A.distanceTo(B);
+    const g = grp([m(G.box(w, l, w, 0.012), mk, { p: [0, l / 2, 0] })]);
+    g.position.copy(A); g.quaternion.setFromUnitVectors(VY, B.sub(A).normalize()); return g;
+  };
+  porteur.add(bras([tour.x - 0.05, 1.95, tour.z], [ancre.x + 0.02, ancre.y, ancre.z], 0.20, 'yellow'));
+  porteur.add(bras([tour.x - 0.05, 1.05, tour.z + 0.1], [ancre.x + 0.02, ancre.y - 0.75, ancre.z + 0.42], 0.09, 'black'));
+  porteur.add(bras([tour.x - 0.05, 1.05, tour.z + 0.1], [ancre.x + 0.02, ancre.y - 0.42, ancre.z + 0.235], 0.05, 'chrome'));
+  ombre(porteur);
+  // boyaux du porteur vers le haut du mât
+  const boyau = (pts, r) => m(G.sweep(pts, r, { radial: 8 }), 'hose');
+  const hautMat = mt.localToWorld(new THREE.Vector3(0, y1 - 0.05, zb - 0.16));
+  groupe.add(boyau([[tour.x, 2.12, tour.z + 0.2], [tour.x - 0.2, 2.5, tour.z + 0.05], [hautMat.x + 0.1, hautMat.y - 0.6, hautMat.z - 0.05], [hautMat.x + 0.05, hautMat.y, hautMat.z]], 0.022));
+  groupe.add(boyau([[tour.x, 2.12, tour.z + 0.1], [tour.x - 0.22, 2.42, tour.z - 0.05], [hautMat.x + 0.14, hautMat.y - 0.7, hautMat.z - 0.1], [hautMat.x + 0.1, hautMat.y, hautMat.z - 0.03]], 0.018));
+
+  // --- trou : collet et déblais de forage (boue grise, roche concassée) ---
+  const deblais = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.62, 0.11, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0x77736d, roughness: 1 }));
+  deblais.position.set(F.x, 0.055, F.z); deblais.scale.z = 1.25; deblais.receiveShadow = true; groupe.add(deblais);
+  const collet = new THREE.Mesh(new THREE.CircleGeometry(0.16, 28), new THREE.MeshBasicMaterial({ color: 0x050505 }));
+  collet.rotation.x = -Math.PI / 2; collet.scale.y = 1.25; collet.position.set(F.x, 0.108, F.z); groupe.add(collet);
+
+  // --- train de tiges : la tige en place dépasse de la table (bout femelle en haut) ---
+  const amorce = buildRodAlone(); mt.add(amorce); amorce.position.set(0, F.sHaut - L / 2, 0); amorce.rotation.set(0, 0, Math.PI / 2); ombre(amorce);
+
+  // projecteur de travail de la foreuse, vers le pied du mât
+  const proj = new THREE.SpotLight(0xfff3df, 55, 9, 0.75, 0.6, 1.4); proj.position.set(tour.x - 0.1, 2.35, tour.z + 0.32);
+  proj.target.position.set(F.x, 1.2, F.z - 0.6); groupe.add(proj, proj.target);
+  groupe.add(m(G.box(0.14, 0.10, 0.06, 0.01), 'ledWhite', { p: [tour.x - 0.1, 2.33, tour.z + 0.33] }));
+
+  groupe.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(mt.matrixWorld).invert();
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _e = new THREE.Vector3();
+  const PIN = ROD_DIM.pin;        // longueur du bout mâle fileté
+  const PRISE = 0.06;             // longueur de broche qui entre dans le bout femelle
+  return {
+    groupe, mat: mt, tete, broche, amorce, train: [amorce], tige: null, livrees: 0,
+    etat: 'attente', sTete: F.sParc, tAxe: 0, t: 0, reste: 0, s0: 0, ref: new THREE.Vector3(),
+    temps: 0, tImmobile: 0, tAide: -99, aide: null,
+    origine: F_O, u: F_U, n: F_N,
+    // centre visé pour une tige présentée : son bout mâle 10 cm au-dessus du train de tiges
+    cible: F_O.clone().addScaledVector(F_U, F.sHaut + 0.10 + L / 2),
+    /** Écart d'une tige (centre c, axe ax vers son bout femelle, repère du monde) à l'axe du train de tiges.
+     *  lat : écart du centre ; latHaut : écart du bout du haut, celui que la broche prend ; sens : 1 si le bout femelle est en haut. */
+    ecart(c, ax) {
+      const d = _a.copy(c).sub(F_O), s = d.dot(F_U), lat = d.addScaledVector(F_U, -s).length();
+      const cos = ax.dot(F_U), sens = cos >= 0 ? 1 : -1, angle = Math.acos(Math.min(1, Math.abs(cos))) / D2R;
+      const h = _a.copy(c).addScaledVector(ax, sens * L / 2).sub(F_O), latHaut = h.addScaledVector(F_U, -h.dot(F_U)).length();
+      const bas = s - L / 2 - F.sHaut, haut = F.sParc - 0.08 - (s + L / 2);
+      return { s, lat, latHaut, angle, bas, haut, sens, ok: sens > 0 && latHaut <= F.tolLat && angle <= F.tolAngle && bas >= 0.015 && haut >= 0 };
+    },
+    /** Écart de la tige que le RodBot tient, ou null. */
+    ecartTenue(rb) { const t = rb.tigeTenue; return t ? this.ecart(rb.centreTige(t.obj, _b), rb.axeTige(t.obj, _c)) : null; },
+    /** Distance d'un point à l'axe du train de tiges. */
+    distAxe(p) { const d = _a.copy(p).sub(F_O); return d.addScaledVector(F_U, -d.dot(F_U)).length(); },
+    /** Le point p (monde), de rayon r, touche-t-il la foreuse ? quoi : 'mat', 'pince', 'griffe' ou 'tige' (tige tenue par le RodBot :
+     *  sphères le long de la tige, la dernière s'arrête au bout plat). */
+    touche(p, r, quoi) {
+      if (p.x > C.x0 - r && p.x < C.x1 + r && p.z > C.z0 - r && p.z < C.z1 + r && p.y < C.h + r) return true;   // porteur
+      const l = _a.copy(p).applyMatrix4(inv);
+      if (l.y < -0.3 || l.y > y1 + 0.3 + r) return false;
+      // poutre du mât et vérin d'avance
+      if (Math.abs(l.x) < 0.17 + r && l.y > y0 - 0.2 && l.y < y1 + 0.08 + r && l.z < zb + 0.14 + r && l.z > zb - 0.24 - r) return true;
+      // tête de rotation et chariot ; le bout de la tige présentée va sous la broche, et la broche y entre
+      const ht = l.y - this.sTete;
+      if (Math.abs(l.x) < 0.19 + r && ht > (quoi === 'tige' ? 0.14 - r : -r) && ht < 0.78 + r && l.z > zb && l.z < 0.14 + r) return true;
+      // table de retenue
+      if (l.y < F.sTable + 0.04 + r && l.y > F.sTable - 0.08 - r && Math.hypot(l.x, l.z) < 0.215 + r) return true;
+      // train de tiges qui dépasse de la table (la tige que la tête tient est un obstacle du RodBot, comme les tiges du bac)
+      if (l.y < F.sHaut + r && Math.hypot(l.x, l.z) < ROD_DIM.R + (quoi === 'tige' ? 0.6 * r : r)) return true;
+      return false;
+    },
+    allerTete(s, dt, v = 0.55) {
+      const d = s - this.sTete, pas = v * dt;
+      if (Math.abs(d) <= pas) { this.sTete = s; tete.position.y = s; return true; }
+      this.sTete += Math.sign(d) * pas; tete.position.y = this.sTete; return false;
+    },
+    /** Le chariot de la tête a un peu de jeu : la broche suit le bout de la tige (x, z dans le repère du mât). */
+    deporter(x, z, k) { tete.position.x += (x - tete.position.x) * k; tete.position.z += (z - tete.position.z) * k; },
+    /** La tête tient la tige : la pince peut s'ouvrir. Appelé par le RodBot quand il relâche la tige. */
+    recevoir(t) {
+      if (this.etat !== 'tient') return false;
+      mt.attach(t.obj); t.etat = 'foreuse'; this.tige = t; this.etat = 'degage'; this.t = 0;
+      return true;
+    },
+    /** Un pas de la foreuse. actif = faux : arrêt d'urgence, la foreuse est arrêtée aussi. Retourne un événement ou null :
+     *  'approche', 'prise', 'perdue', 'arrachee', 'descente', 'trou', 'aide' (this.aide = { k, v }). */
+    maj(dt, rb, actif) {
+      if (!actif) return null;
+      this.temps += dt;
+      let ev = null;
+      const t = rb.tigeTenue, e = t ? this.ecartTenue(rb) : null;
+      switch (this.etat) {
+        case 'attente': {
+          this.allerTete(F.sParc, dt, 0.8); this.deporter(0, 0, Math.min(1, dt * 4));
+          const pret = e && e.ok && rb.tenuePar === 'pince' && !rb.enMouvement;
+          if (pret) { this.tAxe += dt; if (this.tAxe > 0.8) { this.etat = 'approche'; ev = 'approche'; } } else this.tAxe = 0;
+          // aide : la tige est près du mât, immobile, mais la tête ne vient pas. On dit pourquoi, au plus toutes les 6 s.
+          if (!pret && e && e.lat < 0.7 && e.s > 0.5 && e.s < 3.6 && !rb.enMouvement) {
+            this.tImmobile += dt;
+            if (this.tImmobile > 1.5 && this.temps - this.tAide > 6) {
+              this.tAide = this.temps;
+              this.aide = rb.tenuePar !== 'pince' ? { k: 'a_machoires' } : e.sens < 0 ? { k: 'a_envers' }
+                : e.angle > F.tolAngle ? { k: 'a_angle', v: Math.round(e.angle) }
+                : e.latHaut > F.tolLat ? { k: 'a_lat', v: Math.round(e.latHaut * 100) }
+                : e.bas < 0.015 ? { k: 'a_bas', v: Math.max(1, Math.round((0.05 - e.bas) * 100)) } : { k: 'a_haut', v: Math.max(1, Math.round((0.03 - e.haut) * 100)) };
+              ev = 'aide';
+            }
+          } else this.tImmobile = 0;
+          break;
+        }
+        case 'approche': {
+          if (!e || !e.ok || rb.tenuePar !== 'pince') { this.etat = 'attente'; this.tAxe = 0; ev = 'perdue'; break; }
+          // la broche vient au-dessus du bout femelle de la tige
+          const haut = mt.worldToLocal(_e.copy(rb.centreTige(t.obj, _b)).addScaledVector(rb.axeTige(t.obj, _c), L / 2));
+          this.deporter(haut.x, haut.z, Math.min(1, dt * 3));
+          if (this.allerTete(haut.y, dt)) { this.etat = 'vissage'; this.t = 0; this.s0 = this.sTete; this.ref.copy(rb.centreTige(t.obj, _b)); }
+          break;
+        }
+        case 'vissage': case 'tient': {
+          // la broche est dans la tige : la tige ne doit plus bouger
+          if (!t) { this.etat = 'attente'; this.tAxe = 0; ev = 'perdue'; break; }
+          if (rb.centreTige(t.obj, _b).distanceTo(this.ref) > 0.015) { this.etat = 'attente'; this.tAxe = 0; ev = 'arrachee'; break; }
+          if (this.etat === 'vissage') {
+            broche.rotateOnAxis(VY, 5 * dt); this.t += dt;
+            this.sTete = this.s0 - PRISE * Math.min(1, this.t / 1.2); tete.position.y = this.sTete;
+            if (this.t >= 1.2) { this.etat = 'tient'; ev = 'prise'; this.tImmobile = 0; }
+          } else if (rb.mach > 0.9 && rb.tenuePar === 'aimant') {
+            // la tête tient la tige, les mâchoires sont ouvertes, mais l'aimant la retient encore : on le dit
+            this.tImmobile += dt;
+            if (this.tImmobile > 1.5 && this.temps - this.tAide > 6) { this.tAide = this.temps; this.aide = { k: 'a_aimant' }; ev = 'aide'; }
+          }
+          break;
+        }
+        case 'degage': {
+          // la tête tient la tige ; elle attend que la pince s'écarte du mât
+          if (this.distAxe(rb.pointSerrage(_b)) > 0.45) { this.t += dt; if (this.t > 0.6) { this.etat = 'accoste'; ev = 'descente'; } } else this.t = 0;
+          break;
+        }
+        case 'accoste': {
+          // la tige se centre sur l'axe, puis descend jusqu'au train de tiges
+          const o = this.tige.obj, k = Math.min(1, dt * 6), cible = F.sHaut + L / 2;
+          o.position.x += (0 - o.position.x) * k; o.position.z += (0 - o.position.z) * k; this.deporter(0, 0, k);
+          const axe = _a.set(1, 0, 0).applyQuaternion(o.quaternion);
+          o.quaternion.premultiply(_q.setFromUnitVectors(axe, _c.copy(axe).lerp(VY, k).normalize()));
+          o.position.y = Math.max(cible, o.position.y - 0.3 * dt);
+          this.sTete = o.position.y + L / 2 - PRISE; tete.position.y = this.sTete;
+          if (o.position.y <= cible + 1e-6 && Math.hypot(o.position.x, o.position.z) < 0.002 && axe.y > 0.99999) {
+            o.position.x = 0; o.position.z = 0; tete.position.x = 0; tete.position.z = 0; this.etat = 'serrage'; this.t = 0;
+          }
+          break;
+        }
+        case 'serrage': {
+          // le bout mâle se visse dans le train de tiges, que la table retient : la tige tourne et descend de la longueur du filet
+          const o = this.tige.obj; this.t += dt;
+          broche.rotateOnAxis(VY, 5 * dt); o.rotateOnAxis(VX, 5 * dt);
+          o.position.y = F.sHaut + L / 2 - PIN * Math.min(1, this.t / 1.4);
+          this.sTete = o.position.y + L / 2 - PRISE; tete.position.y = this.sTete;
+          if (this.t >= 1.4) { this.etat = 'forage'; this.reste = L - PIN; }
+          break;
+        }
+        case 'forage': {
+          const ds = Math.min(this.reste, 0.24 * dt); this.reste -= ds;
+          for (const o of this.train) { o.position.y -= ds; o.rotateOnAxis(VX, 4 * dt); }
+          this.tige.obj.position.y -= ds; this.tige.obj.rotateOnAxis(VX, 4 * dt);
+          this.sTete -= ds; tete.position.y = this.sTete; broche.rotateOnAxis(VY, 4 * dt);
+          if (this.reste <= 1e-6) { this.tige.etat = 'trou'; this.train.push(this.tige.obj); this.tige = null; this.livrees++; this.etat = 'devisse'; this.t = 0; ev = 'trou'; }
+          break;
+        }
+        case 'devisse': {
+          // la table retient le train de tiges : la broche se dévisse et remonte
+          broche.rotateOnAxis(VY, -5 * dt); this.t += dt;
+          this.sTete += PRISE * dt; tete.position.y = this.sTete;
+          if (this.t >= 1.0) { this.etat = 'attente'; this.tAxe = 0; }
+          break;
+        }
+      }
+      return ev;
+    },
+  };
 }

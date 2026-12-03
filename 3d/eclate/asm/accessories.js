@@ -239,7 +239,7 @@ function buildRods() {
 }
 
 /* Simulateur : les tiges sont des objets séparés, que la pince prend une à une. */
-export const ROD_DIM = { R: ROD.R, L: ROD.L, pitch: ROD.pitch };
+export const ROD_DIM = { R: ROD.R, L: ROD.L, pitch: ROD.pitch, pin: 0.08 };   // pin : longueur du bout mâle fileté (rodGeos)
 /** Bac : cotes utiles aux contacts (repère de la machine). */
 export const TUB_DIM = { x0: TB.x0, x1: TB.x1, zo: TB.zo, yt: TB.yt, yLow: TB.yLow, floorTop: TB.floorTop, bedY: TB.bottom + TB.ph,
   pockets: TB.pockets, pw: TB.pw, low: [-0.196, 0.858], high: [-0.358, 1.028] };
