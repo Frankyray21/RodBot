@@ -170,10 +170,12 @@ const garde = window.simGarde || null;
 // relancer() est posée par demarrer() quand la boucle existe.
 const arrets = new Set();
 let relancer = () => {};
+// Le son suit l'image : sans la boucle, les sons gardent leur dernière consigne (moteur, klaxon).
+const sonSelonImage = () => { if (audio) (arrets.has('cachee') || arrets.has('contexte') ? audio.ctx.suspend() : audio.ctx.resume()).catch(() => {}); };
 // Contexte WebGL perdu (mémoire graphique pleine, pilote relancé) : la logique s'arrête avec l'image, on le dit.
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();   // sans cela, le navigateur ne rend jamais le contexte
-  arrets.add('contexte'); relancer();
+  arrets.add('contexte'); relancer(); sonSelonImage();
   if (garde) garde.avis(avis('contexte'), lang() === 'en'); else ui.toast(avis('contexte'));
 });
 // Contexte rendu : three.js renvoie géométries et textures. L'éclairage d'ambiance est une image calculée
@@ -184,14 +186,13 @@ canvas.addEventListener('webglcontextrestored', () => {
   p.dispose();
   renderer.shadowMap.needsUpdate = true;
   if (garde) garde.fin();
-  arrets.delete('contexte'); relancer();
+  arrets.delete('contexte'); relancer(); sonSelonImage();
 });
 // Page cachée (autre application, écran éteint) : boucle et son arrêtés. Au retour, l'horloge repart
 // de zéro (relancer) : pas de saut de la machine.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) arrets.add('cachee'); else arrets.delete('cachee');
-  if (audio) (document.hidden ? audio.ctx.suspend() : audio.ctx.resume()).catch(() => {});
-  relancer();
+  relancer(); sonSelonImage();
 });
 
 // ---------- personne près de la machine (manuel 11.6 et 11.6.4.4) ----------

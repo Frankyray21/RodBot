@@ -187,7 +187,9 @@ test('affichage interrompu et page cachée : la boucle s’arrête, le message l
   assert.ok(/addEventListener\('webglcontextlost', e => \{\n  e\.preventDefault\(\);/.test(bloc), 'perte du contexte : preventDefault, sinon il ne revient jamais');
   assert.ok(/arrets\.add\('contexte'\); relancer\(\);/.test(bloc), 'la logique s’arrête avec l’image');
   assert.ok(/addEventListener\('webglcontextrestored'[\s\S]*?scene\.environment = p\.fromScene\(new RoomEnvironment\(\)/.test(bloc), 'éclairage d’ambiance refait au retour du contexte');
-  assert.ok(/addEventListener\('visibilitychange'[\s\S]*?audio\.ctx\.suspend\(\)/.test(bloc), 'page cachée : son coupé');
+  assert.ok(/const sonSelonImage = [^\n]*arrets\.has\('cachee'\) \|\| arrets\.has\('contexte'\) \? audio\.ctx\.suspend\(\)/.test(bloc), 'le son suit l’image');
+  assert.ok(/addEventListener\('visibilitychange'[\s\S]*?sonSelonImage\(\);\n\}\);/.test(bloc), 'page cachée : son coupé');
+  assert.ok(/addEventListener\('webglcontextlost'[^\n]*\n[^\n]*\n[^\n]*sonSelonImage\(\);/.test(bloc), 'affichage interrompu : son coupé');
   // Les essais automatiques gardent la même commande.
   assert.ok(main.includes("window.SIM.pause = oui => { if (oui) arrets.add('essai'); else arrets.delete('essai'); relancer(); };"));
 });
