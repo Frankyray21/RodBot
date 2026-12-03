@@ -44,7 +44,7 @@ const ART = ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl'];
 const POIDS = [1, 1, 0.8, 0.55, 0.4, 0.4];   // masse en jeu à l'arrêt net de chaque articulation
 // Fréquences propres d'une tige de forage (tube d'acier de 127 mm sur 1,83 m, libre) : flexion, traction, ovalisation.
 const MODES_TIGE = [225, 621, 1217, 1393, 2011, 3003];
-const ROTATION = { vissage: 5, serrage: 5, forage: 4, devisse: 5 };   // rotation de la tête de la foreuse (rad/s)
+const ROTATION = { vissage: 5, serrage: 5, forage: 4, devisse: 5, r_visse: 5, r_tire: 2, r_casse: 5, r_lache: 5 };   // rotation de la tête de la foreuse (rad/s) ; r_ : remontée
 
 const AC = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
 const lim = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -433,6 +433,9 @@ export function creerSons(options = {}) {
     if (ef !== prec.foreuse) {
       if (groupe && prec.foreuse === 'serrage' && ef === 'forage') jouer('machoires', 'foreuse', 0.4, t, 0.8);
       if (groupe && prec.foreuse === 'forage' && ef === 'devisse') jouer('tic', 'foreuse', 0.3, t, 0.8);
+      // remontée : le joint de la tige du haut casse, puis la broche se débloque de la tige prise par le grappin
+      if (groupe && prec.foreuse === 'r_tire' && ef === 'r_casse') jouer('machoires', 'foreuse', 0.45, t, 0.7);
+      if (groupe && prec.foreuse === 'r_lache' && ef === 'r_attend') jouer('tic', 'foreuse', 0.3, t, 0.8);
       prec.foreuse = ef;
     }
 

@@ -55,6 +55,28 @@ test('chaque clé de texte utilisée existe', () => {
   for (const m of sc.match(/export const GRAVITE = \{([\s\S]*?)\n\};/)[1].matchAll(/\b(f_[a-z_]+):/g)) assert.ok(cles.has(m[1]), 'faute : ' + m[1]);
 });
 
+test('chaque message, aide, étape et faute écrite dans le code existe', () => {
+  // les messages passent aussi par toast() et les aides par { k: 'a_...' } : on cherche toutes les clés entre apostrophes
+  const cles = new Set(Object.keys(textes()));
+  const completees = new Set(['t_touche_', 't_hors_mode_']);   // clés complétées à l'exécution
+  for (const f of modules.filter(f => f !== 'i18n.js')) {
+    for (const m of lire('simulateur/js/' + f).matchAll(/'((?:t|a|st|f)_[A-Za-z0-9_]+)'/g)) {
+      if (!completees.has(m[1])) assert.ok(cles.has(m[1]), f + ' : ' + m[1]);
+    }
+  }
+});
+
+test('chaque état de la foreuse a son pas, au forage comme à la remontée', () => {
+  const src = lire('simulateur/js/env.js');
+  const pas = new Set([...src.matchAll(/case '([a-z_]+)'/g)].map(m => m[1]));
+  for (const m of src.matchAll(/this\.etat = '([a-z_]+)'/g)) assert.ok(pas.has(m[1]), 'état sans pas : ' + m[1]);
+  for (const e of ['r_attend', 'r_descend', 'r_visse', 'r_tire', 'r_casse', 'r_monte', 'r_offre', 'r_tenue', 'r_lache']) assert.ok(pas.has(e), e);
+  // le scénario 7 met la foreuse en remontée ; les scénarios de livraison la remettent au forage
+  const sc = lire('simulateur/js/scenarios.js');
+  assert.ok(/id: 's7'[\s\S]*?remonter\(true\)/.test(sc), 'scénario 7 en remontée');
+  assert.ok(/const forage = c => \{[^}]*remonter\(false\)/.test(sc), 'livraison au forage');
+});
+
 test('aucun tiret long dans le simulateur', () => {
   for (const f of ['simulateur/index.html', 'simulateur/sim.css', ...modules.map(f => 'simulateur/js/' + f)]) {
     assert.ok(!/[—–]/.test(lire(f)), f);

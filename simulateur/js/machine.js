@@ -192,6 +192,17 @@ export class RodBot {
       c.occupee = o; this.tiges.push({ obj: o, etat: 'bac', cas: i, nom: o.name, decalSaisie: 0 });
     });
   }
+  /** Tiges de plus, hors du bac : celles que la foreuse a déjà forées au départ (voir foreuse.enfoncer). */
+  nouvellesTiges(n) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const o = buildRodAlone(); o.name = 'TIGE_' + String(this.tiges.length + 1).padStart(2, '0');
+      o.traverse(k => { if (k.isMesh) { k.castShadow = true; k.receiveShadow = true; } });
+      const t = { obj: o, etat: 'trou', cas: -1, nom: o.name, decalSaisie: 0 };
+      this.tiges.push(t); out.push(t);
+    }
+    return out;
+  }
 
   // ---------- cinématique ----------
   /** Applique l'état au modèle.
@@ -423,7 +434,7 @@ export class RodBot {
       if (!(this.contactPince(obs, false, false, JEU_MACH) && e1 < this.exces - 1e-5)) {
         // bloquées pour de bon (pas seulement freinées pendant qu'on lève) : on le dit une fois par commande
         this.machBloquee = true; this.tBloque += dt;
-        if (this.tBloque > 0.4 && !this.blocageDit) { this.blocageDit = true; this.evts.push({ t: 'bloque', quoi: 'machoires' }); }
+        if (this.tBloque > 0.4 && !this.blocageDit) { this.blocageDit = true; this.evts.push({ t: 'bloque', quoi: 'machoires', ouvre: this.machCible > this.mach }); }
         return false;
       }
       this.mach = m1; this.appliquer();
@@ -452,8 +463,8 @@ export class RodBot {
       }
     } else {
       const t = this.tigeTenue;
-      // les mâchoires qui se referment redressent la tige dans l'axe de la pince
-      if (this.tenuePar === 'aimant' && this.mach < 0.6 && !t.cale && !t.droite) this.caler(t, true, 0.3);
+      // les mâchoires qui se referment redressent la tige dans l'axe de la pince (pas celle que la tête de la foreuse tient encore)
+      if (this.tenuePar === 'aimant' && this.mach < 0.6 && !t.cale && !t.droite && !t.offerte) this.caler(t, true, 0.3);
       if (this.mach < SERRE) { if (this.tenuePar !== 'pince') { this.tenuePar = 'pince'; this.evts.push({ t: 'serree', tige: t }); } }
       else if (this.aimantOn) this.tenuePar = 'aimant';
       else this.relacher();
@@ -726,7 +737,8 @@ export class RodBot {
     const g = this.pointSerrage(new THREE.Vector3()), axP = this.axePince(new THREE.Vector3());
     let best = null;
     for (const t of this.tiges) {
-      if (t === this.tigeTenue || !(t.etat === 'bac' || t.etat === 'sol' || t.etat === 'pose')) continue;
+      // une tige libre, ou celle que la tête de la foreuse présente pendant la remontée
+      if (t === this.tigeTenue || !(t.etat === 'bac' || t.etat === 'sol' || t.etat === 'pose' || (t.etat === 'foreuse' && t.offerte))) continue;
       const c = this.centreTige(t.obj, _c), ax = this.axeTige(t.obj, _d);
       const d = _v.copy(g).sub(c), along = d.dot(ax);
       if (Math.abs(along) > L_TIGE / 2 - 0.25) continue;         // la pince doit être sur le corps de la tige
@@ -745,13 +757,16 @@ export class RodBot {
     // nouvelle prise (la tige reposait) : la faute « loin du centre » peut de nouveau être donnée, une fois
     if (t.etat !== 'main') t.fauteCentre = false;
     if (t.etat === 'bac' && t.cas >= 0) { this.cases[t.cas].occupee = null; t.cas = -1; }
-    const deBac = t.etat === 'bac';
+    const deBac = t.etat === 'bac', deForeuse = t.etat === 'foreuse';
+    // remontée : la tige vient de la foreuse jusqu'à ce qu'elle soit reprise dans le bac (une tige tombée et ramassée en vient encore)
+    t.remontee = deForeuse || (!!t.remontee && !deBac);
     t.etat = 'main'; this.tigeTenue = t; this.tenuePar = par; t.chute = null;
     const o = t.obj; this.n.incl.attach(o);
-    // la tige se cale sur le siège sans glisser le long de son axe ; l'aimant la prend comme elle est, les mâchoires la redressent
-    this.caler(t, par === 'pince');
+    // la tige se cale sur le siège sans glisser le long de son axe ; l'aimant la prend comme elle est, les mâchoires la redressent.
+    // Tige que la tête de la foreuse tient encore : elle ne bouge pas, elle se calera quand la tête la lâchera.
+    if (!deForeuse) this.caler(t, par === 'pince');
     t.decalSaisie = c ? c.decal : 0;
-    this.evts.push({ t: 'saisie', par, tige: t, decal: t.decalSaisie, deBac });
+    this.evts.push({ t: 'saisie', par, tige: t, decal: t.decalSaisie, deBac, deForeuse });
   }
   /** Place libre du bac où une tige se pose : alignée, à moins de tol de la place, et portée par le fond ou par deux tiges. */
   placeLibre(t, tol) {
@@ -776,9 +791,9 @@ export class RodBot {
   relacher() {
     const t = this.tigeTenue; if (!t) return null;
     this.tigeTenue = null; this.tenuePar = null; t.cale = null; t.droite = false;
-    let ou;
-    if (this.foreuse && this.foreuse.recevoir(t)) ou = 'foreuse';
-    else {
+    // la foreuse prend la tige ('foreuse'), ou sa tête la tient encore pendant la remontée ('tete')
+    let ou = this.foreuse ? this.foreuse.recevoir(t) : false;
+    if (!ou) {
       const pl = this.placeLibre(t, ASSISE);
       if (pl) { this.ranger(t, pl); ou = 'bac'; }
       else { this.scene.attach(t.obj); t.etat = 'chute'; t.chute = { v: 0, y0: t.obj.position.y }; ou = 'chute'; }

@@ -17,7 +17,7 @@
 
 /* Version de l'application, affichée dans le pied de page et utilisée pour
    nommer le cache du service worker. À incrémenter à CHAQUE changement. */
-var APP_VERSION = '1.143.0';
+var APP_VERSION = '1.144.0';
 /* Attestations -> Airtable via le Worker Cloudflare « attestations-rodbot »
    (même mécanique que les sites Prévention TMS et Procédures de forage).
    Tant que le Worker n'est pas déployé, le site fonctionne : l'envoi
@@ -3771,7 +3771,8 @@ function bootRodbot() {
         location.reload();
       });
       navigator.serviceWorker.register('sw.js').then(function (reg) {
-        try { reg.update(); } catch (e) {}
+        // sans réseau, la vérification échoue : c'est normal sous terre, on ne le signale pas
+        try { var u = reg.update(); if (u && u.catch) u.catch(function () {}); } catch (e) {}
       }).catch(function () {});
       // Téléchargement complet du contenu pour le hors-ligne : demandé à chaque
       // ouverture et au retour du réseau. Le SW ne reprend que ce qui manque,

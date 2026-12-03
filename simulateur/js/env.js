@@ -273,9 +273,13 @@ export function construireForeuse(scene) {
   const PIN = ROD_DIM.pin;        // longueur du bout mâle fileté
   const PRISE = 0.06;             // longueur de broche qui entre dans le bout femelle
   return {
-    groupe, mat: mt, tete, broche, amorce, train: [amorce], tige: null, livrees: 0,
+    // train : objets du train de tiges, du bas (amorce) vers le haut ; fiches : la tige (du RodBot) de chaque objet, sauf l'amorce
+    groupe, mat: mt, tete, broche, amorce, train: [amorce], fiches: new Map(), tige: null, livrees: 0,
     etat: 'attente', sTete: F.sParc, tAxe: 0, t: 0, reste: 0, s0: 0, ref: new THREE.Vector3(),
     temps: 0, tImmobile: 0, tAide: -99, aide: null,
+    // travail de la foreuse (manuel 1 : forage et remontée). 'forage' : la tête prend les tiges présentées.
+    // 'remontee' : la tête remonte le train de tiges, une tige à la fois, et la présente au RodBot.
+    mode: 'forage',
     origine: F_O, u: F_U, n: F_N,
     // centre visé pour une tige présentée : son bout mâle 10 cm au-dessus du train de tiges
     cible: F_O.clone().addScaledVector(F_U, F.sHaut + 0.10 + L / 2),
@@ -324,10 +328,38 @@ export function construireForeuse(scene) {
     },
     /** Le chariot de la tête a un peu de jeu : la broche suit le bout de la tige (x, z dans le repère du mât). */
     deporter(x, z, k) { tete.position.x += (x - tete.position.x) * k; tete.position.z += (z - tete.position.z) * k; },
-    /** La tête tient la tige : la pince peut s'ouvrir. Appelé par le RodBot quand il relâche la tige. */
+    /** Le RodBot relâche la tige t. Rend 'foreuse' (livraison : la tête la tient, la pince peut s'ouvrir),
+     *  'tete' (remontée : la broche est encore vissée dans la tige, la tête la garde) ou false. */
     recevoir(t) {
-      if (this.etat !== 'tient') return false;
-      mt.attach(t.obj); t.etat = 'foreuse'; this.tige = t; this.etat = 'degage'; this.t = 0;
+      if (this.etat === 'tient') { mt.attach(t.obj); t.etat = 'foreuse'; this.tige = t; this.etat = 'degage'; this.t = 0; return 'foreuse'; }
+      if ((this.etat === 'r_tenue' || this.etat === 'r_lache') && t === this.tige) { this.reprendre(t); return 'tete'; }
+      return false;
+    },
+    /** Remontée : la tête garde la tige que le grappin n'a pas emportée ; elle la remet dans l'axe et la présente de nouveau. */
+    reprendre(t) { mt.attach(t.obj); t.etat = 'foreuse'; t.offerte = true; this.etat = 'r_offre'; this.t = 0; },
+    /** Remontée : la tête a lâché la tige (ou le grappin l'a arrachée). Le RodBot la tient seul ; elle se cale dans les mâchoires. */
+    lacher(rb) {
+      const tg = this.tige; tg.offerte = false; this.tige = null; this.etat = 'r_attend'; this.t = 0; this.tImmobile = 0;
+      if (rb.tigeTenue === tg) rb.caler(tg, rb.tenuePar === 'pince');
+    },
+    /** Choisit le travail de la foreuse. La remontée commence quand la tête a fini son travail en cours ;
+     *  si le forage reprend pendant qu'elle présente une tige, elle la revisse sur le train de tiges. */
+    remonter(oui) { this.mode = oui ? 'remontee' : 'forage'; },
+    /** Nombre de tiges du bac dans le trou (l'amorce n'en est pas une). */
+    tigesTrou() { return this.train.length - 1; },
+    /** Tige déjà forée au départ : elle est en haut du train de tiges, les autres descendent d'une longueur. */
+    enfoncer(t) {
+      for (const o of this.train) o.position.y -= L - PIN;
+      mt.attach(t.obj); t.obj.position.set(0, F.sHaut - L / 2, 0); t.obj.rotation.set(0, 0, Math.PI / 2); ombre(t.obj);
+      t.etat = 'trou'; t.cas = -1; this.train.push(t.obj); this.fiches.set(t.obj, t);
+    },
+    /** Le RodBot (mât, pince, tige tenue) est-il hors du couloir de la tête, de la tige du haut du train jusqu'au haut du mât ?
+     *  Même boîte que la tête dans touche(), avec 4 cm d'air. Le grappin peut attendre au point ATTENTE. */
+    voieLibre(rb) {
+      for (const { p, r } of rb.pointsControle()) {
+        const l = _a.copy(p).applyMatrix4(inv), m = r + 0.04;
+        if (Math.abs(l.x) < 0.19 + m && l.z > zb - m && l.z < 0.14 + m && l.y > F.sHaut - PRISE - m && l.y < F.sParc + 0.78 + m) return false;
+      }
       return true;
     },
     /** Un pas de la foreuse. actif = faux : arrêt d'urgence, la foreuse est arrêtée aussi. Retourne un événement ou null :
@@ -340,6 +372,8 @@ export function construireForeuse(scene) {
       switch (this.etat) {
         case 'attente': {
           this.allerTete(F.sParc, dt, 0.8); this.deporter(0, 0, Math.min(1, dt * 4));
+          // remontée : la tête va chercher la tige du haut du train. Trou vide : elle prend la tige présentée, comme au forage.
+          if (this.mode === 'remontee' && this.train.length > 1) { this.etat = 'r_attend'; this.t = 0; this.tImmobile = 0; this.tAxe = 0; break; }
           const pret = e && e.ok && rb.tenuePar === 'pince' && !rb.enMouvement;
           if (pret) { this.tAxe += dt; if (this.tAxe > 0.8) { this.etat = 'approche'; ev = 'approche'; } } else this.tAxe = 0;
           // aide : la tige est près du mât, immobile, mais la tête ne vient pas. On dit pourquoi, au plus toutes les 6 s.
@@ -409,7 +443,10 @@ export function construireForeuse(scene) {
           for (const o of this.train) { o.position.y -= ds; o.rotateOnAxis(VX, 4 * dt); }
           this.tige.obj.position.y -= ds; this.tige.obj.rotateOnAxis(VX, 4 * dt);
           this.sTete -= ds; tete.position.y = this.sTete; broche.rotateOnAxis(VY, 4 * dt);
-          if (this.reste <= 1e-6) { this.tige.etat = 'trou'; this.train.push(this.tige.obj); this.tige = null; this.livrees++; this.etat = 'devisse'; this.t = 0; ev = 'trou'; }
+          if (this.reste <= 1e-6) {
+            this.tige.etat = 'trou'; this.train.push(this.tige.obj); this.fiches.set(this.tige.obj, this.tige);
+            this.tige = null; this.livrees++; this.etat = 'devisse'; this.t = 0; ev = 'trou';
+          }
           break;
         }
         case 'devisse': {
@@ -417,6 +454,105 @@ export function construireForeuse(scene) {
           broche.rotateOnAxis(VY, -5 * dt); this.t += dt;
           this.sTete += PRISE * dt; tete.position.y = this.sTete;
           if (this.t >= 1.0) { this.etat = 'attente'; this.tAxe = 0; }
+          break;
+        }
+        // ---------- remontée : une tige à la fois, du trou vers le grappin du RodBot ----------
+        case 'r_attend': {
+          // la tête monte en haut du mât, puis attend que le grappin et sa tige soient hors de son chemin
+          const enHaut = this.allerTete(F.sParc, dt, 0.8); this.deporter(0, 0, Math.min(1, dt * 4));
+          if (this.mode !== 'remontee' || this.train.length < 2) {
+            // plus de tige dans le trou : la remontée est finie, la foreuse revient au forage
+            if (this.mode === 'remontee') { this.mode = 'forage'; ev = 'remontee_fin'; }
+            this.etat = 'attente'; this.tAxe = 0; break;
+          }
+          const libre = this.voieLibre(rb);
+          if (enHaut && libre) { this.t += dt; this.tImmobile = 0; if (this.t > 0.6) { this.etat = 'r_descend'; this.t = 0; } break; }
+          this.t = 0;
+          // le grappin reste immobile dans le mât : on dit pourquoi la tête ne descend pas, au plus toutes les 6 s
+          // (pas pendant que l'opérateur l'en sort)
+          if (!libre && !rb.enMouvement) {
+            this.tImmobile += dt;
+            if (this.tImmobile > 3 && this.temps - this.tAide > 6) { this.tAide = this.temps; this.aide = { k: 'a_r_place' }; ev = 'aide'; }
+          } else this.tImmobile = 0;
+          break;
+        }
+        case 'r_descend': {
+          if (this.mode !== 'remontee') { this.etat = 'attente'; this.tAxe = 0; break; }
+          // le grappin revient dans le mât : la tête remonte et attend qu'il en sorte
+          if (!this.voieLibre(rb)) { this.etat = 'r_attend'; this.t = 0; break; }
+          this.deporter(0, 0, Math.min(1, dt * 4));
+          if (this.allerTete(F.sHaut, dt)) {
+            const tg = this.fiches.get(this.train[this.train.length - 1]);
+            if (!tg) { this.etat = 'attente'; this.tAxe = 0; break; }
+            this.tige = tg; tg.etat = 'foreuse'; this.etat = 'r_visse'; this.t = 0; this.s0 = this.sTete;
+          }
+          break;
+        }
+        case 'r_visse': {
+          // la broche se visse dans le bout femelle de la tige du haut
+          broche.rotateOnAxis(VY, 5 * dt); this.t += dt;
+          this.sTete = this.s0 - PRISE * Math.min(1, this.t / 1.2); tete.position.y = this.sTete;
+          if (this.t >= 1.2) { this.etat = 'r_tire'; this.reste = L - PIN; }
+          break;
+        }
+        case 'r_tire': {
+          // la tête remonte tout le train de tiges d'une longueur, en tournant lentement
+          const ds = Math.min(this.reste, 0.3 * dt); this.reste -= ds;
+          for (const o of this.train) { o.position.y += ds; o.rotateOnAxis(VX, 2 * dt); }
+          this.sTete += ds; tete.position.y = this.sTete; broche.rotateOnAxis(VY, 2 * dt);
+          if (this.reste <= 1e-6) { this.etat = 'r_casse'; this.t = 0; this.s0 = this.tige.obj.position.y; }
+          break;
+        }
+        case 'r_casse': {
+          // la table retient la tige suivante : la broche tourne à l'envers, le joint casse et la tige du haut se dévisse
+          const o = this.tige.obj; this.t += dt;
+          broche.rotateOnAxis(VY, -5 * dt); o.rotateOnAxis(VX, -5 * dt);
+          o.position.y = this.s0 + PIN * Math.min(1, this.t / 1.4);
+          this.sTete = o.position.y + L / 2 - PRISE; tete.position.y = this.sTete;
+          if (this.t >= 1.4) { this.train.pop(); this.fiches.delete(o); this.etat = 'r_monte'; }
+          break;
+        }
+        case 'r_monte': {
+          // la tête lève la tige libre jusqu'à la place où le RodBot présente une tige à livrer
+          const o = this.tige.obj, haut = F.sHaut + 0.10 + L / 2;
+          o.position.y = Math.min(haut, o.position.y + 0.25 * dt);
+          this.sTete = o.position.y + L / 2 - PRISE; tete.position.y = this.sTete;
+          if (o.position.y >= haut - 1e-6) { this.tige.offerte = true; this.etat = 'r_offre'; this.t = 0; ev = 'offerte'; }
+          break;
+        }
+        case 'r_offre': {
+          // la tête présente la tige et attend que le grappin la prenne
+          const tg = this.tige, o = tg.obj;
+          if (rb.tigeTenue === tg) { this.etat = 'r_tenue'; this.t = 0; this.tImmobile = 0; this.ref.copy(rb.centreTige(o, _b)); break; }
+          // le forage reprend : la tête redescend la tige et la revisse sur le train de tiges
+          if (this.mode !== 'remontee') { tg.offerte = false; this.etat = 'accoste'; break; }
+          // tige rendue par le grappin : elle revient dans l'axe, à sa place
+          const k = Math.min(1, dt * 6), haut = F.sHaut + 0.10 + L / 2;
+          o.position.x += (0 - o.position.x) * k; o.position.z += (0 - o.position.z) * k; this.deporter(0, 0, k);
+          const axe = _a.set(1, 0, 0).applyQuaternion(o.quaternion);
+          o.quaternion.premultiply(_q.setFromUnitVectors(axe, _c.copy(axe).lerp(VY, k).normalize()));
+          o.position.y += (haut - o.position.y) * k;
+          this.sTete = o.position.y + L / 2 - PRISE; tete.position.y = this.sTete;
+          break;
+        }
+        case 'r_tenue': case 'r_lache': {
+          // le grappin tient la tige que la tête tient encore : elle ne doit pas bouger
+          const tg = this.tige;
+          if (rb.tigeTenue !== tg) { this.reprendre(tg); break; }
+          if (rb.centreTige(tg.obj, _b).distanceTo(this.ref) > 0.015) { this.lacher(rb); ev = 'arrachee'; break; }
+          if (this.etat === 'r_tenue') {
+            // la tête lâche la tige quand les mâchoires la serrent et que le mât ne bouge plus
+            const serree = rb.tenuePar === 'pince';
+            if (serree && !rb.enMouvement) { this.t += dt; if (this.t > 0.5) { this.etat = 'r_lache'; this.t = 0; } } else this.t = 0;
+            if (!serree) {
+              this.tImmobile += dt;
+              if (this.tImmobile > 1.5 && this.temps - this.tAide > 6) { this.tAide = this.temps; this.aide = { k: 'a_r_machoires' }; ev = 'aide'; }
+            }
+          } else {
+            // la broche se dévisse de la tige et remonte
+            broche.rotateOnAxis(VY, -5 * dt); this.t += dt; this.sTete += PRISE * dt; tete.position.y = this.sTete;
+            if (this.t >= 1.0) { this.lacher(rb); ev = 'liberee'; }
+          }
           break;
         }
       }

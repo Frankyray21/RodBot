@@ -315,21 +315,27 @@ export class Systeme {
     for (const e of this.rb.evts.splice(0)) {
       switch (e.t) {
         case 'saisie':
-          this.toast(e.par === 'aimant' ? 't_saisie_aimant' : 't_saisie');
+          // remontée : les mâchoires serrent la tige que la tête tient encore ; l'opérateur ne doit plus bouger
+          this.toast(e.par === 'aimant' ? 't_saisie_aimant' : e.deForeuse ? 't_saisie_r' : 't_saisie');
           if (Math.abs(e.decal) > CENTRE_TIGE) this.toast('t_hors_centre');
           if (e.deBac) this.orienterPlateau();
           this.bus.evt('saisie', e); break;
-        case 'serree': this.toast('t_serree'); this.bus.evt('serree', e); break;
+        case 'serree':
+          this.toast(e.tige && e.tige.offerte ? 't_saisie_r' : 't_serree'); this.bus.evt('serree', e); break;
         case 'relache':
-          if (e.ou === 'foreuse') this.toast('t_livree'); else if (e.ou === 'bac') this.toast('t_rangee');
-          this.bus.evt('relache', e.ou); break;
+          if (e.ou === 'foreuse') this.toast('t_livree'); else if (e.ou === 'bac') this.toast('t_rangee'); else if (e.ou === 'tete') this.toast('t_tete_garde');
+          this.bus.evt('relache', e.ou);
+          if (e.ou === 'bac') this.bus.evt('rangee', e.tige);
+          break;
         case 'pose':
           // tige lâchée : échappée si elle tombe de 15 cm ou plus. Posée en douceur : rangée dans le bac, sinon posée hors du bac.
           if (e.chute >= 0.15) this.bus.faute('f_chute');
           else if (e.ou === 'bac') this.toast('t_rangee');
           else { this.toast('t_posee'); this.bus.faute('f_tige_posee'); }
-          this.bus.evt('pose', e); break;
-        case 'bloque': this.toast('t_mach_bloquee'); this.bus.evt('bloque', e); break;   // le son joue le choc
+          this.bus.evt('pose', e);
+          if (e.ou === 'bac') this.bus.evt('rangee', e.tige);
+          break;
+        case 'bloque': this.toast(e.ouvre ? 't_mach_bloquee_ouv' : 't_mach_bloquee'); this.bus.evt('bloque', e); break;   // le son joue le choc
         case 'contact':
           this.bus.evt('contact', e);
           if (this.temps - this.tContact > 4) { this.tContact = this.temps; this.toast('t_' + e.quoi.replace('c_', 'contact_')); }
@@ -488,10 +494,13 @@ export class Systeme {
   calculerPlan(dir) {
     const P = this.points, rb = this.rb;
     // La tête de rotation travaille déjà sur la tige que le grappin tient : le mât est au point FOREUSE, il ne doit plus bouger
-    const fo = this.foreuse, saTige = !!rb.tigeTenue && !!fo && ['approche', 'vissage', 'tient'].includes(fo.etat);
+    // (remontée : le grappin serre la tige que la tête tient encore)
+    const fo = this.foreuse, saTige = !!rb.tigeTenue && !!fo && ['approche', 'vissage', 'tient', 'r_tenue', 'r_lache'].includes(fo.etat);
     if (dir === 'FOREUSE' && saTige) return { refus: 't_traj_deja' };
-    // La foreuse travaille encore sur la tige précédente : le trajet s'arrête au point d'ATTENTE (11.6.4.1.2)
-    const occupee = dir === 'FOREUSE' && this.destForeuse === 'FOREUSE' && !!fo && fo.etat !== 'attente' && !saTige;
+    // La foreuse travaille encore sur la tige précédente : le trajet s'arrête au point d'ATTENTE (11.6.4.1.2).
+    // Remontée : quand la tête présente une tige, le grappin vide va la prendre au point FOREUSE.
+    const offre = !!fo && fo.etat === 'r_offre' && !rb.tigeTenue;
+    const occupee = dir === 'FOREUSE' && this.destForeuse === 'FOREUSE' && !!fo && fo.etat !== 'attente' && !saTige && !offre;
     const versForeuse = dir === 'FOREUSE' && this.destForeuse === 'FOREUSE' && !occupee;
     // ordre du manuel : PLATEAU, POINT 2, POINT 1, ATTENTE, FOREUSE. Le trajet finit à ATTENTE quand elle est la destination.
     const chaine = [P[this.destBac], P.POINT2, P.POINT1, P.ATTENTE, this.destForeuse === 'FOREUSE' && !occupee ? P.FOREUSE : null].filter(Boolean).map(p => p.j);
@@ -553,7 +562,9 @@ export class Systeme {
   // Sinon le mât lève la tige de niveau, pivote, puis redescend vers le point : c'est le geste d'un opérateur prudent.
   // toutDroit : aucun détour permis. Rend { pts } ou { refus }.
   relier(a, b, lim, toutDroit = false) {
-    const direct = this.verifierTroncon(a, b, lim);
+    // Chaque passage est vérifié ici à fond, marges de suivi comprises (verifierFin) : un détour qui frôle un obstacle
+    // (bout de la tige près du socle, par exemple) laisse sa place au suivant au lieu de faire refuser tout le trajet.
+    const direct = this.verifierTroncon(a, b, lim) || this.verifierFin(a, b, lim);
     if (!direct) return { pts: [b] };
     // le point d'arrivée lui-même sort des limites : aucun détour ne le corrige, et c'est cette limite qu'il faut dire
     const fin = this.horsLimites(b, lim);
@@ -568,7 +579,8 @@ export class Systeme {
       for (const r of [1.55, 1.75, 1.4]) {
         const ah = this.poseHaute(a, r, y), bh = this.poseHaute(b, r, y);
         if (!ah || !bh) continue;
-        const e = this.verifierTroncon(a, ah, lim) || this.verifierTroncon(ah, bh, lim) || this.verifierTroncon(bh, b, lim);
+        const e = this.verifierTroncon(a, ah, lim) || this.verifierTroncon(ah, bh, lim) || this.verifierTroncon(bh, b, lim)
+          || this.verifierFin(a, ah, lim) || this.verifierFin(ah, bh, lim) || this.verifierFin(bh, b, lim);
         if (!e) return { pts: [ah, bh, b] };
         raison = e; if (e === 't_traj_sup') trop = true;
       }

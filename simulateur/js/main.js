@@ -111,6 +111,8 @@ async function demarrer() {
   // Le modèle est construit par code d'après le livre de pièces : quelques secondes.
   const [machine, w] = await Promise.all([RodBot.creer(scene, p => { $('ch-prog').value = p; }), charge('assets/travailleur.glb').catch(() => null)]);
   rb = machine; rb.foreuse = foreuse;
+  // Au départ, la foreuse a déjà foré deux tiges : elles sont dans le trou (scénario 7, remontée)
+  for (const tg of rb.nouvellesTiges(2)) foreuse.enfoncer(tg);
   placerPoste();
   feux();
   window.SIM.allege = await alleger(rb, { progres: p => { $('ch-prog').value = 0.875 + 0.125 * p; } });   // après feux() : les verres des feux gardent leur matière
@@ -164,7 +166,8 @@ function horsLigne() {
   };
   const precache = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'PRECACHE' }); }).catch(() => {});
   sw.addEventListener('controllerchange', () => { if (!controleAuDepart) amorcer(); });
-  sw.register('../sw.js').then(reg => { try { reg.update(); } catch (e) {} return sw.ready; })
+  // sans réseau, la vérification de mise à jour échoue : c'est normal sous terre, on ne le signale pas
+  sw.register('../sw.js').then(reg => { try { const u = reg.update(); if (u && u.catch) u.catch(() => {}); } catch (e) {} return sw.ready; })
     .then(() => { if (!controleAuDepart && sw.controller) amorcer(); }).catch(() => {});
   precache();
   window.addEventListener('online', precache);
@@ -284,6 +287,10 @@ function evenementForeuse(ev) {
   else if (ev === 'perdue') ui.toast(t('t_tete_perdue'));
   else if (ev === 'arrachee') bus.faute('f_arrache');
   else if (ev === 'descente') ui.toast(t('t_foreuse_prend'));
+  // remontée : la tête présente une tige, puis la lâche dans le grappin ; plus de tige dans le trou
+  else if (ev === 'offerte') ui.toast(t('t_tete_offre'));
+  else if (ev === 'liberee') ui.toast(t('t_tete_lache'));
+  else if (ev === 'remontee_fin') ui.toast(t('t_remontee_fin'));
   bus.evt(ev);
 }
 function logique(dt) {
@@ -676,6 +683,7 @@ function remplirAide() {
   <li>JS2 toggle up or down: all 4 jacks, up or down.</li></ul>
   <p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>
   <p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>
+  <p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot of the rack.</p>
   <p>👉 PTS AUTO (path point switch), outside the PATH settings: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>` : `
   <p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>
   <table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
@@ -703,6 +711,7 @@ function remplirAide() {
   <li>Levier JS2 haut ou bas : les 4 stabilisateurs, monter ou descendre.</li></ul>
   <p>👉 Prendre une tige : aimant SOUS TENSION, grappin ouvert. Tournez le grappin dans l’axe de la tige et posez-le dessus. Levez-la de 10 cm, puis fermez le grappin.</p>
   <p>👉 Donner la tige à la foreuse : présentez-la dans le mât de la foreuse, bout femelle en haut. Attendez que la tête de rotation la tienne. Ouvrez ensuite le grappin et coupez l’aimant.</p>
+  <p>👉 Remonter une tige (scénario 7) : attendez que la tête la présente. Amenez le grappin ouvert autour de la tige, à son centre, puis fermez-le. Ne bougez plus : la tête lâche la tige. Rangez-la dans une place libre du bac.</p>
   <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`;
 }
 

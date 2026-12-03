@@ -57,6 +57,15 @@ export function dansZone(c) {
 // Étape ajoutée en tête des scénarios de travail quand la machine n'est pas à son poste (aucune téléportation)
 const ETAPE_POSTE = { k: 'st_poste', poste: true, ok: auPoste };
 
+// Travail de la foreuse : les livraisons la mettent au forage, le scénario 7 à la remontée (manuel 1 : forage et remontée).
+// Aucune tige n'apparaît : s'il n'y a rien à livrer ou à remonter, un message le dit au début du scénario.
+const forage = c => { c.sys.pretDirect(); c.foreuse.remonter(false); };
+const rienALivrer = c => !c.rb.tigeTenue && !c.rb.tiges.some(x => x.etat === 'bac' || x.etat === 'sol' || x.etat === 'pose');
+const AVIS_LIVRAISON = c => rienALivrer(c) ? 't_bac_vide' : null;
+// Remontée : tige venue de la foreuse, tenue par le grappin
+const tigeRemontee = c => !!c.rb.tigeTenue && !!c.rb.tigeTenue.remontee;
+const plusRienARemonter = c => c.foreuse.tigesTrou() === 0 && !c.foreuse.tige;
+
 // LIMITES SUPÉRIEURE et INFÉRIEURE (11.6.4.3) : la tige tenue aux points de la trajectoire reste entre les deux plans.
 // En haut : sous les conduites du toit. En bas : le manuel conseille 30 cm du sol.
 const MARGE_SUP = 0.05, MARGE_INF = 0.03, MIN_INF = 0.12, MARGE_TOIT = 0.20;
@@ -79,10 +88,10 @@ export const SCENARIOS = [
       { k: 'st_direct', ok: c => c.sys.actif && c.sys.mode === 'DIRECT' },
     ],
   },
-  { id: 's2', titre: 's2', desc: 's2_d', poste: true, mode: 'DIRECT', init: c => c.sys.pretDirect(), etapes: livraison('DIRECT') },
-  { id: 's3', titre: 's3', desc: 's3_d', poste: true, mode: 'LINEAIRE', init: c => c.sys.pretDirect(), etapes: livraison('LINEAIRE') },
+  { id: 's2', titre: 's2', desc: 's2_d', poste: true, mode: 'DIRECT', init: forage, avis: AVIS_LIVRAISON, etapes: livraison('DIRECT') },
+  { id: 's3', titre: 's3', desc: 's3_d', poste: true, mode: 'LINEAIRE', init: forage, avis: AVIS_LIVRAISON, etapes: livraison('LINEAIRE') },
   {
-    id: 's4', titre: 's4', desc: 's4_d', poste: true, init: c => { c.sys.pretDirect(); },
+    id: 's4', titre: 's4', desc: 's4_d', poste: true, init: forage, avis: AVIS_LIVRAISON,
     etapes: [
       { k: 'st_config', ok: c => c.f.config },
       { k: 'st_pt_foreuse', ok: c => c.f.ptForeuse },
@@ -104,7 +113,7 @@ export const SCENARIOS = [
     ],
   },
   {
-    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: c => { c.sys.pretDirect(); },
+    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: forage, avis: AVIS_LIVRAISON,
     etapes: [
       { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
       { k: 'st_saisir', ok: c => tenue(c) || !!c.f.livree },
@@ -113,6 +122,21 @@ export const SCENARIOS = [
       { k: 'st_attendre_sortie', ok: c => c.f.personneSortie },
       { k: 'st_redemarrer', ok: c => c.f.arretPersonne && (!c.f.auPersonne || (c.f.rearmeApres && c.sys.actif)) },
       ...FIN_LIVRAISON,
+    ],
+  },
+  {
+    // Remontée (manuel 1) : la tête de la foreuse remonte le train de tiges et présente la tige du haut.
+    // Le grappin la serre par son centre, la tête la lâche, la tige retourne dans le bac. Une étape déjà dépassée compte comme faite.
+    id: 's7', titre: 's7', desc: 's7_d', poste: true, init: c => { c.sys.pretDirect(); c.foreuse.remonter(true); },
+    avis: c => plusRienARemonter(c) ? 't_trou_vide' : null,
+    etapes: [
+      { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
+      { k: 'st_r_attendre', ok: c => !!c.f.offerte || tigeRemontee(c) || (c.f.rLiberees || 0) > 0 },
+      { k: 'st_r_saisir', ok: c => (tigeRemontee(c) && c.rb.tenuePar === 'pince') || (c.f.rLiberees || 0) > 0 },
+      { k: 'st_r_lache', ok: c => (c.f.rLiberees || 0) > 0 },
+      { k: 'st_r_ranger', ok: c => (c.f.rRangees || 0) >= 1 },
+      // une 2e tige, s'il en reste une dans le trou
+      { k: 'st_r_2', ok: c => (c.f.rRangees || 0) >= 2 || ((c.f.rRangees || 0) >= 1 && plusRienARemonter(c) && !tigeRemontee(c)) },
     ],
   },
 ];
@@ -130,6 +154,9 @@ export class Evaluation {
     this.tHorsMode = -9;
     this.etat = this.etapes.map(() => false);
     this.ui.mission(sc, this);
+    // rien à livrer ou à remonter : on le dit tout de suite (scénario 7 pour remonter les tiges)
+    const avis = sc.avis && !sc.libre ? sc.avis(this.ctx) : null;
+    if (avis) this.ui.toast(t(avis));
   }
   evt(nom, d) {
     const f = this.ctx.f; if (!this.sc) return;
@@ -148,6 +175,10 @@ export class Evaluation {
     // la foreuse prend la tige : compte seulement pour la tige qui vient d'être livrée
     if ((nom === 'descente' || nom === 'trou') && f.livree) f.descente = true;
     if (nom === 'trou') { if (f.livrTrajEnCours) f.livTraj = (f.livTraj || 0) + 1; f.livrTrajEnCours = false; }
+    // remontée (scénario 7) : tige présentée par la tête, lâchée par la tête, rangée dans le bac
+    if (nom === 'offerte') f.offerte = true;
+    if (nom === 'liberee') f.rLiberees = (f.rLiberees || 0) + 1;
+    if (nom === 'rangee' && d && d.remontee) f.rRangees = (f.rRangees || 0) + 1;
     if (nom === 'inclin') f.inclin = true;
     if (nom === 'inclin_fin' && f.inclin) f.inclinFin = true;
     if (nom === 'config') f.config = true;
