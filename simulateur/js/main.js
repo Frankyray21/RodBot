@@ -5,7 +5,7 @@ import { t, lang, setLang, appliquer } from './i18n.js';
 import { construireGalerie, construireForeuse, FOREUSE } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
-import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine } from './controle.js';
+import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE } from './controle.js';
 import { creerSons } from './sons.js';
 import { SCENARIOS, Evaluation, GRAVITE, NOTES } from './scenarios.js';
 import * as progres from './progres.js';
@@ -328,7 +328,7 @@ function logique(dt) {
   if ((ui.tAff = (ui.tAff || 0) + dt) > 0.12) {
     ui.tAff = 0;
     $('ecran').innerHTML = sys.ecran();
-    if (!$('panneau').hidden) $('hmi').innerHTML = sys.hmi();
+    if (!$('panneau').hidden) { $('hmi').innerHTML = sys.hmi(); majBoutonsIHM(); majAlarmes(); }
     $('pn-commut').classList.toggle('distance', sys.distance);
     $('pn-arret').classList.toggle('enfonce', sys.auPanneau);
     $('pn-arret-chassis').classList.toggle('enfonce', sys.auChassis);
@@ -453,7 +453,8 @@ function initUI() {
     setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue);
     if (evalu.sc) ui.mission(evalu.sc, evalu, true);
     remplirMenu(); remplirAide(); ui.majLeviers();
-    if (!$('hmi-param').hidden) remplirReglages();
+    if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes();
+    majBoutonsIHM();
     if (!$('resultat').hidden && ui.dernierResultat) ui.resultat(...ui.dernierResultat);
   };
   $('btn-vue').onclick = () => vue(modeVue === 'op' ? 'grappin' : modeVue === 'grappin' ? 'libre' : 'op');
@@ -465,8 +466,9 @@ function initUI() {
   document.addEventListener('pointerdown', e => { if (outils.classList.contains('ouvert') && !e.target.closest('#outils, #btn-outils')) fermerOutils(); }, true);
   // le panneau s'ouvre sur l'écran d'accueil de l'IHM ; « Réglages » montre la courbe des manettes (8.4),
   // puis, avec les flèches, la limite des consignes de valve (8.5)
-  $('btn-panneau').onclick = () => { reglagesIHM(false); ui.fenetre('panneau'); };
-  $('hmi-reglages').onclick = () => reglagesIHM($('hmi-param').hidden);
+  $('btn-panneau').onclick = () => { pageIHM(null); $('hmi').innerHTML = sys.hmi(); ui.fenetre('panneau'); };   // écran à jour dès l'ouverture
+  $('hmi-reglages').onclick = () => pageIHM(ihm.page === 'reglages' ? null : 'reglages');
+  $('hmi-alarmes').onclick = () => pageIHM(ihm.page === 'alarmes' ? null : 'alarmes');
   // pavé numérique ouvert : les chiffres tapés au clavier vont au pavé, pas à la télécommande (1 à 5 = modes)
   $('hmi-param').addEventListener('keydown', e => {
     if (!reglage.pave || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -716,13 +718,28 @@ function lireValves() {
   return v;
 }
 const garderValves = () => { try { localStorage.setItem(CLE_VALVES, JSON.stringify(sys.valves)); } catch (e) {} };
-function reglagesIHM(ouvrir) {
-  reglage.pave = null;
-  if (ouvrir) { reglage.page = 0; remplirReglages(); }
-  $('hmi-param').hidden = !ouvrir; $('hmi').hidden = ouvrir;
-  $('hmi-param').closest('.pn-corps').classList.toggle('reglages', ouvrir);   // réglages : l'IHM prend toute la largeur
-  const b = $('hmi-reglages'); b.dataset.t = ouvrir ? 'reglages_retour' : 'reglages'; b.textContent = t(b.dataset.t);
-  b.setAttribute('aria-expanded', String(ouvrir));
+// Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4) ou 'alarmes' (7.1.7). Comme sur l'IHM réelle (7.1),
+// on touche l'icône d'une page pour l'ouvrir, et la même icône pour revenir à l'écran d'accueil.
+const ihm = { page: null };
+function pageIHM(nom) {
+  reglage.pave = null; alarme.sel = null; alarme.histo = false;
+  ihm.page = nom;
+  if (nom === 'reglages') { reglage.page = 0; remplirReglages(); }
+  if (nom === 'alarmes') { alarme.page = 0; remplirAlarmes(); }
+  $('hmi-param').hidden = !nom; $('hmi').hidden = !!nom;
+  $('hmi-param').closest('.pn-corps').classList.toggle('reglages', !!nom);   // page ouverte : l'IHM prend toute la largeur
+  for (const [id, p] of [['hmi-reglages', 'reglages'], ['hmi-alarmes', 'alarmes']]) $(id).setAttribute('aria-expanded', String(nom === p));
+  majBoutonsIHM();
+}
+// Textes des deux boutons ; celui des alarmes compte les défauts au tableau et devient rouge s'il y en a
+function majBoutonsIHM() {
+  const r = $('hmi-reglages'), a = $('hmi-alarmes'), n = sys ? sys.defauts.length : 0;
+  const tr = t(ihm.page === 'reglages' ? 'reglages_retour' : 'reglages');
+  const ta = ihm.page === 'alarmes' ? t('reglages_retour') : t('alarmes') + (n ? ` (${n})` : '');
+  r.dataset.t = ihm.page === 'reglages' ? 'reglages_retour' : 'reglages';
+  if (r.textContent !== tr) r.textContent = tr;
+  if (a.textContent !== ta) a.textContent = ta;
+  a.classList.toggle('alerte', n > 0 && ihm.page !== 'alarmes');
 }
 function remplirReglages(focus) {
   const p = reglage.page, pc = lang() === 'en' ? '%' : ' %';
@@ -794,6 +811,92 @@ function touchePave(v) {
   pv.neuf = false; pv.erreur = false;
   remplirReglages(`[data-touche="${v}"]`);
 }
+// Écran ALARMES de l'IHM (7.1.7) : trois pages, flèches en haut à droite.
+//  1. Défauts système : Message, État, Heure. On touche la ligne, puis « Effacer le défaut ». « Historique des défauts »
+//     montre aussi ceux qui sont effacés (bouton de l'image du manuel, p. 28).
+//  2. Avertissements système et 3. informations système : le manuel ne montre pas ces pages ; elles reprennent ici
+//     les avertissements et l'état que le simulateur affiche ailleurs.
+// La page se refait seule quand son contenu change (défaut qui devient inactif, avertissement qui apparaît).
+const alarme = { page: 0, sel: null, histo: false, sig: '' };
+const PAGES_ALARMES = ['alm_defauts', 'alm_avert', 'alm_infos'];
+function avertissements() {
+  const a = [];
+  if (sys.auActif) a.push(t('e_au'));
+  if (sys.arret === 'INCLIN') a.push(t('e_inclin'));
+  if (sys.arret === 'PROTECTION') a.push(t('e_protection'));
+  if (sys.hmiPret && !sys.securite && !sys.auActif && sys.arret !== 'PROTECTION') a.push(t('e_rearmer'));
+  if (sys.foreuseArretee) a.push('🛑 ' + t('e_foreuse'));
+  if (sys.teleOn && sys.batterie < BATT_FAIBLE) a.push(t('alm_batt'));
+  return a;
+}
+function infosSysteme() {
+  const pc = lang() === 'en' ? '%' : ' %', dp = t('deux_points');
+  const limites = VALVES.filter(k => sys.valves[k] < VALVE_MAX).map(k => `${t(NOM_VALVE[k])} ${decimale(sys.valves[k])}${pc}`);
+  return [
+    [t('cmd_operateur'), sys.distance ? t('distance') : 'LOCAL'],
+    [t('alm_tele'), t(sys.teleOn && sys.appaire ? 'alm_tele_ok' : 'alm_tele_off')],
+    [t('h_batterie'), Math.round(sys.batterie * 100) + pc],
+    [t('alm_vitesse'), t(R.vitesse === 'haut' ? 'alm_lievre' : 'alm_tortue')],
+    [t('alm_courbe'), `${sys.courbe} : ${t('courbe_' + sys.courbe)}`],
+    [t('alm_valves'), limites.length ? limites.join(', ') : t('alm_valves_100')],
+  ].map(([k, v]) => `<li><span>${k}${dp}</span> <b>${v}</b></li>`).join('');
+}
+// Signature du contenu : la page n'est refaite que si elle change (le choix d'une ligne et le focus restent)
+const sigAlarmes = () => JSON.stringify([alarme.page, alarme.histo, alarme.sel, lang(), sys.defauts, sys.historique.length,
+  alarme.page === 1 ? avertissements() : alarme.page === 2 ? infosSysteme() : 0]);
+function remplirAlarmes(focus) {
+  const p = alarme.page;
+  if (alarme.sel && !sys.defauts.some(d => d.code === alarme.sel)) alarme.sel = null;
+  const titre = alarme.histo ? 'alm_histo' : PAGES_ALARMES[p];
+  const tete = `<div class="hp-tete"><b class="hp-titre" id="hp-t">${t(titre)}</b>
+    <span class="hp-fleches"><button class="hp-f" data-apage="-1" aria-label="${t('ecran_prec')}"><span aria-hidden="true">◀</span></button><button class="hp-f" data-apage="1" aria-label="${t('ecran_suiv')}"><span aria-hidden="true">▶</span></button></span></div>`;
+  let corps;
+  if (p === 0 && alarme.histo) {
+    corps = sys.historique.length
+      ? `<ul class="alm-histo">${sys.historique.map(h => `<li><b>${t(DEFAUTS[h.code])}</b><small>${h.h} · ${h.efface ? t('alm_efface').replace('{h}', h.efface) : t('alm_au_tableau')}</small></li>`).join('')}</ul>`
+      : `<p class="hp-note">${t('alm_histo_vide')}</p>`;
+    corps += `<button class="btn petit alm-bouton" id="alm-retour">${t('alm_retour')}</button>`;
+  } else if (p === 0) {
+    const lignes = sys.defauts.map(d => `<button class="alm-ligne${d.code === alarme.sel ? ' choisi' : ''}${d.etat === 'actif' ? ' actif' : ''}" data-defaut="${d.code}" aria-pressed="${d.code === alarme.sel}">
+      <span class="alm-m">${t(DEFAUTS[d.code])}</span><span class="alm-e"><small>${t('alm_etat')}</small> ${t(d.etat === 'actif' ? 'alm_actif' : 'alm_inactif')}</span><span class="alm-h"><small>${t('alm_heure')}</small> ${d.h}</span></button>`).join('');
+    corps = `<button class="btn petit alm-bouton" id="alm-effacer"${sys.defauts.length ? '' : ' disabled'}>${t('alm_effacer')}</button>
+      ${sys.defauts.length ? `<div class="alm-table" role="group" aria-labelledby="hp-t">${lignes}</div>` : `<p class="alm-vide">${t('alm_aucun')}</p>`}
+      <p class="hp-note">ℹ️ ${t('alm_note')}</p>
+      <button class="btn petit alm-bouton" id="alm-histo">${t('alm_histo')}</button>`;
+  } else if (p === 1) {
+    const a = avertissements();
+    corps = a.length ? `<ul class="alm-avert">${a.map(x => `<li>⚠️ ${x}</li>`).join('')}</ul>` : `<p class="alm-vide">${t('alm_aucun_avert')}</p>`;
+  } else corps = `<ul class="alm-infos">${infosSysteme()}</ul>`;
+  $('hmi-param').innerHTML = tete + corps;
+  alarme.sig = sigAlarmes();
+  document.querySelectorAll('[data-apage]').forEach(b => b.onclick = () => {
+    alarme.page = (alarme.page + Number(b.dataset.apage) + 3) % 3; alarme.histo = false; alarme.sel = null;
+    remplirAlarmes(`[data-apage="${b.dataset.apage}"]`);
+  });
+  document.querySelectorAll('[data-defaut]').forEach(b => b.onclick = () => {
+    alarme.sel = alarme.sel === b.dataset.defaut ? null : b.dataset.defaut;
+    remplirAlarmes(`[data-defaut="${b.dataset.defaut}"]`);
+  });
+  const ef = $('alm-effacer');
+  if (ef) ef.onclick = () => {
+    if (!alarme.sel) { ui.toast(t('alm_choisir')); return; }
+    const code = alarme.sel;
+    if (sys.effacerDefaut(code)) alarme.sel = null;
+    remplirAlarmes(sys.defauts.length ? '[data-defaut]' : '#alm-histo');
+    majBoutonsIHM();
+  };
+  const hi = $('alm-histo');
+  if (hi) hi.onclick = () => { alarme.histo = true; alarme.sel = null; remplirAlarmes('#alm-retour'); };
+  const re = $('alm-retour');
+  if (re) re.onclick = () => { alarme.histo = false; remplirAlarmes('#alm-histo'); };
+  if (focus) { const f = document.querySelector('#hmi-param ' + focus); if (f) f.focus(); }
+}
+// Rafraîchissement : seulement si le contenu a changé ; le focus reste sur le même bouton
+function majAlarmes() {
+  if (ihm.page !== 'alarmes' || sigAlarmes() === alarme.sig) return;
+  const a = document.activeElement, dans = a && $('hmi-param').contains(a);
+  remplirAlarmes(!dans ? null : a.id ? '#' + a.id : a.dataset.defaut ? `[data-defaut="${a.dataset.defaut}"]` : a.dataset.apage ? `[data-apage="${a.dataset.apage}"]` : null);
+}
 // Qualité de l'image (qualite.js) : automatique selon l'appareil, ou choisie. Le choix est gardé sur l'appareil.
 function remplirQualite() {
   const q = qualite.etat(), choix = ['auto', 'haute', 'moyenne', 'basse'];
@@ -828,6 +931,7 @@ function remplirAide() {
   <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
   <p>⚙️ Moves too quick? Open the 24 V panel, then HMI settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
   <p>⚙️ A joint still too fast in DIRECT mode? Press ▶ in HMI settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
+  <p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
   <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
   <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
   <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
@@ -873,6 +977,7 @@ function remplirAide() {
   <p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
   <p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Réglages de l’IHM. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
   <p>⚙️ Une articulation encore trop rapide en mode DIRECT ? Touchez ▶ dans les réglages. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
+  <p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
   <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
   <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
   <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>

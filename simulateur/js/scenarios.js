@@ -93,6 +93,9 @@ export const PANNES = {
   cle: { sy: 'sy_tele', p: [67, 63], poser: c => { R.cle = false; teleEteinte(c.sys); arretUrgence(c.sys); }, ok: () => R.cle },
   securite: { sy: 'sy_commande', p: [68, 63], poser: c => { c.sys.securite = false; }, ok: c => c.sys.securite },
   tortue: { sy: 'sy_lent', p: [68, 64], poser: () => { R.vitesse = 'bas'; }, ok: () => R.vitesse === 'haut' },
+  // « Il y a une défaillance dans le système » : un levier manuel touché en À DISTANCE au quart d'avant. L'arrêt de
+  // protection a été levé, mais le défaut attend au tableau des ALARMES (7.1.7) : il faut l'effacer pour reprendre.
+  defaut: { sy: 'sy_commande', p: [68, 63], poser: c => { c.sys.ajouterDefaut('107RBFC'); c.sys.majDefauts(); }, ok: c => !c.sys.defauts.length },
 };
 // Une cause au hasard, jamais deux fois de suite la même. Essais : SIM.panne('cle') impose la prochaine.
 let dernierePanne = null;

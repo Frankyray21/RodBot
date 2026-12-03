@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.149.0 (version d'essai)
+## Simulateur opérateur v1.150.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -58,6 +58,8 @@ Depuis la version 1.147.0, le menu des scénarios montre la progression de l'app
 Depuis la version 1.148.0, l'IHM du panneau 24 V a un écran de réglages (bouton « Réglages de l'IHM ») : la courbe des manettes du manuel (8.4), de 0 (linéaire) à 3. Les niveaux 1 à 3 donnent plus de précision au début de la course, utile au doigt sur une tablette ; manette à fond, la vitesse est la même. Les formes des courbes sont estimées (puissances 1, 1,5, 2 et 2,5) : le manuel montre l'écran sans les décrire. Le choix est gardé sur l'appareil, comme un réglage de la machine.
 
 Depuis la version 1.149.0, les flèches en haut à droite de l'écran de réglages mènent au deuxième écran du manuel (7.1.4) : la limite des consignes de valve (8.5). Pour chaque fonction (les six articulations, le déplacement lent et les stabilisateurs), on touche la valeur, on tape le nouveau pourcentage au pavé numérique, puis Entrée. De 10 à 100 % ; hors de ces bornes, la valeur est refusée. « Valeurs par défaut » remet tout à 100 % (valeurs d'usine supposées : le manuel ne les donne pas). La limite réduit la vitesse, manette à fond, en mode DIRECT, en déplacement lent et pour les stabilisateurs. En mode DIRECT, elle s'ajoute à la courbe des manettes et à la tortue. Les réglages restent sur l'appareil.
+
+Depuis la version 1.150.0, le bouton « Alarmes » sous l'IHM ouvre l'écran ALARMES du manuel (7.1.7), en trois pages : défauts système, avertissements système et informations système. Un levier manuel touché en À DISTANCE (11.4) cause un arrêt de protection et le défaut 107RBFC du bloc de valves du mât (exemple de la page 28). Le défaut est actif tant que l'arrêt dure, puis inactif, en attente de confirmation, après LOCAL et réarmement. Actif ou inactif, il doit être effacé (toucher la ligne, puis « Effacer le défaut ») avant que la télécommande commande de nouveau. L'écran de la télécommande affiche alors DÉFAUT. « Historique des défauts » garde l'heure de chaque défaut et de son effacement. Le scénario 9 a une dixième panne : un défaut attend au tableau (guide de dépannage, « Il y a une défaillance dans le système », p. 68). Les pages des avertissements et des informations ne sont pas montrées par le manuel : elles reprennent ce que le simulateur affiche ailleurs.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 

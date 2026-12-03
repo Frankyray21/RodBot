@@ -185,7 +185,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hmi-alerte.info { background: #123a5c; }
 /* IHM : écran d'accueil ou réglages (8.4), le bouton dessous passe de l'un à l'autre */
 .hmi-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.hmi-col > .btn { align-self: stretch; }
+.hmi-boutons { display: flex; flex-wrap: wrap; gap: 6px; }
+.hmi-boutons > .btn { flex: 1 1 140px; }
+#hmi-alarmes.alerte { background: #8b1a12; border-color: #ff8a80; color: #fff; }
 .hp-titre { display: block; margin-bottom: 8px; color: #fff; }
 .hp-choix { display: flex; gap: 6px; }
 .hp-n { flex: 1 1 0; min-width: 0; min-height: 44px; background: #123a5c; color: #cfe6ff; border: 1px solid #2c5a80; border-radius: 6px; font-size: 18px; font-weight: 700; }
@@ -217,6 +219,23 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hp-t.f { background: #123a5c; color: #fff; border-color: #2c5a80; font-size: 14px; }
 .hp-t.entree { grid-row: span 2; }
 .hp-t:active, .hp-n:active, .hp-val:active, .hp-f:active { filter: brightness(1.25); }
+/* écran ALARMES (7.1.7) : tableau des défauts, une ligne par défaut, choisie en la touchant */
+.alm-bouton { align-self: flex-start; margin: 2px 0 6px; }
+.alm-bouton[disabled] { opacity: .5; }
+.alm-table { display: flex; flex-direction: column; gap: 6px; }
+.alm-ligne { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; text-align: left; padding: 8px 10px; background: #123a5c; color: #fff; border: 2px solid #2c5a80; border-radius: 6px; font-size: 13px; line-height: 1.35; }
+.alm-ligne.actif { border-color: #ff8a80; }
+.alm-ligne.choisi { background: #1d5f96; border-color: var(--jaune); box-shadow: 0 0 0 2px var(--jaune) inset; }
+.alm-ligne .alm-m { font-weight: 600; }
+.alm-ligne small { color: #9fc3e6; margin-right: 4px; }
+.alm-ligne.actif .alm-e { color: #ffb3ab; font-weight: 700; }
+.alm-vide { margin: 4px 0; color: #b9f6ca; }
+.alm-avert, .alm-infos, .alm-histo { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.alm-avert li { background: #5a1410; color: #fff; padding: 6px 8px; border-radius: 4px; }
+.alm-infos li { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #ffffff12; padding: 3px 0; }
+.alm-infos li b { text-align: right; }
+.alm-histo li { display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid #ffffff12; padding: 4px 0; }
+.alm-histo small { color: #9fb6cc; }
 .pt { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #555; }
 .pt.vert { background: var(--vert); box-shadow: 0 0 8px var(--vert); } .pt.rouge { background: var(--rouge); box-shadow: 0 0 8px var(--rouge); } .pt.jaune { background: var(--jaune); }
 .pn-cmd { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; justify-items: center; }

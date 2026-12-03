@@ -23,6 +23,13 @@ export const courbeManette = (v, n) => Math.sign(v) * Math.pow(Math.abs(v), COUR
 export const VALVES = [...JOINTS, 'chenilles', 'stabs'];
 export const VALVE_MIN = 10, VALVE_MAX = 100;
 export const valvesUsine = () => Object.fromEntries(VALVES.map(k => [k, VALVE_MAX]));
+// Défauts du système : tableau de l'écran ALARMES de l'IHM (7.1.7). Le simulateur en produit un, montré par le manuel
+// (exemple p. 28) : leviers manuels actionnés en À DISTANCE (11.4), défaut du bloc de valves du mât. Il est actif tant
+// que l'arrêt de protection dure, puis inactif (en attente de confirmation) après LOCAL et réarmement. Actif ou inactif,
+// il doit être effacé avant que le fonctionnement reprenne : la télécommande ne commande rien tant qu'il reste au tableau.
+export const DEFAUTS = { '107RBFC': 'df_107' };
+const deux = n => String(n).padStart(2, '0');
+export const horodatage = (d = new Date()) => `${deux(d.getDate())}.${deux(d.getMonth() + 1)}.${d.getFullYear()} ${deux(d.getHours())}:${deux(d.getMinutes())}:${deux(d.getSeconds())}`;
 const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
 const CENTRE_TIGE = 0.05;                 // le planificateur suppose une tige tenue à 5 cm au plus de son centre (11.6.4.3)
 // Pas de vérification d'un trajet, par articulation : aucun obstacle ne passe entre deux poses vérifiées
@@ -62,6 +69,8 @@ export class Systeme {
     this.batterie = 0.86; this.battAverti = false;
     this.courbe = 0;             // courbe des manettes choisie à l'IHM (8.4) : réglage de la machine, gardé d'un scénario à l'autre
     this.valves = valvesUsine(); // limite des consignes de valve (8.5), en % : réglage de la machine, lui aussi gardé
+    this.defauts = [];           // tableau des défauts de l'écran ALARMES (7.1.7) : { code, etat: 'actif' | 'inactif', h }
+    this.historique = [];        // « Historique des défauts » : { code, h, efface }, le plus récent d'abord
   }
   toast(k, suffixe = '') { this.bus.toast(t(k) + suffixe); }
 
@@ -85,6 +94,7 @@ export class Systeme {
     this.traj = null; this.attendNeutre = false; this.tOuvre = 0; this.refusStabs = false;
     this.foreuseArretee = false; this.auPanneau = false; this.auChassis = false; this.auLeviers = false;
     this.auDefaut = null;   // un arrêt d'urgence signalé défectueux est réparé par l'entretien avant le scénario suivant
+    this.defauts = [];      // tableau des défauts vidé ; l'historique est gardé
     R.cle = true; R.incline = false;
     // une batterie faible est remplacée par celle du chargeur, dans le coffret de la télécommande (10.2)
     if (this.batterie < BATT_FAIBLE) { this.batterie = 1; this.battAverti = false; }
@@ -97,8 +107,8 @@ export class Systeme {
   get auActif() { return this.auCable || (this.distance && R.au && this.auDefaut !== 'tele'); }
   // RodBot sous tension et réarmé : un arrêt d'urgence doit l'arrêter (essai du scénario 10, manuel 13.2)
   get arme() { return this.hmiPret && this.securite && !this.arret && !this.auActif; }
-  // Commandes de la télécommande traitées ?
-  get actif() { return this.hmiPret && this.radioOk && this.securite && this.demarrage <= 0 && !this.arret && !this.auActif; }
+  // Commandes de la télécommande traitées ? Pas tant qu'un défaut reste au tableau des ALARMES (7.1.7).
+  get actif() { return this.hmiPret && this.radioOk && this.securite && this.demarrage <= 0 && !this.arret && !this.auActif && !this.defauts.length; }
   get hydrauliqueLocal() { return this.hmiPret && !this.distance && this.securite && !this.auCable && this.arret !== 'PROTECTION'; }
 
   defautPoints() {
@@ -158,7 +168,12 @@ export class Systeme {
     }
   }
   choisirMode(m) {
-    if (!this.actif) { if (this.radioOk && !this.distance) this.toast('t_local'); return; }
+    if (!this.actif) {
+      if (this.radioOk && !this.distance) this.toast('t_local');
+      // défaut au tableau des ALARMES : le mode n'est pas pris, l'apprenant apprend pourquoi (7.1.7)
+      else if (this.radioOk && this.securite && !this.arret && !this.auActif && this.demarrage <= 0 && this.defauts.length) this.toast('t_defaut_effacer');
+      return;
+    }
     if (m === 'DEPLENT' && this.rb.mach < 0.95) { this.toast('t_ralenti_ferme'); this.bus.evt('ralenti_refuse'); return; } // 11.4.1
     if (this.config) { this.finReglage(); this.toast('t_config_fin'); }
     this.mode = m; this.traj = null; this.bus.evt('mode', m);
@@ -217,13 +232,43 @@ export class Systeme {
     if (effet) this.arretUrgence(quel);
     this.bus.evt('au_appui', { quel, arme, effet });
   }
-  // Leviers manuels (11.4) : en À DISTANCE = arrêt de protection
+  // Leviers manuels (11.4) : en À DISTANCE = erreur de valve, arrêt de protection et défaut au tableau des ALARMES (7.1.7)
   levier(k, s) {
     if (this.distance) {
-      if (this.hmiPret && this.securite && this.arret !== 'PROTECTION') { this.arret = 'PROTECTION'; this.traj = null; this.toast('t_manuel_remote'); this.bus.faute('f_protection'); }
+      if (this.hmiPret && this.securite && this.arret !== 'PROTECTION') {
+        this.arret = 'PROTECTION'; this.traj = null; this.toast('t_manuel_remote'); this.bus.faute('f_protection');
+        this.ajouterDefaut('107RBFC');
+      }
       return false;
     }
     return this.hydrauliqueLocal;
+  }
+
+  // ---------- défauts du système (écran ALARMES, 7.1.7) ----------
+  // La cause est-elle toujours là ? 107RBFC : tant que l'arrêt de protection n'est pas levé (LOCAL, puis réarmement).
+  causeActive(code) { return code === '107RBFC' && this.arret === 'PROTECTION'; }
+  // Un défaut entre au tableau avec l'heure. Le même code n'y est qu'une fois : il redevient actif, à l'heure nouvelle.
+  ajouterDefaut(code) {
+    const h = horodatage();
+    const d = this.defauts.find(x => x.code === code);
+    if (d) { d.etat = 'actif'; d.h = h; } else this.defauts.unshift({ code, etat: 'actif', h });
+    this.historique.unshift({ code, h, efface: null });
+    if (this.historique.length > 30) this.historique.length = 30;
+    this.bus.evt('defaut', code);
+  }
+  // Cause réglée : le défaut reste au tableau, inactif, en attente de confirmation (« Waiting for confirmation », p. 28)
+  majDefauts() { for (const d of this.defauts) if (d.etat === 'actif' && !this.causeActive(d.code)) d.etat = 'inactif'; }
+  // « Effacer le défaut » (7.1.7) : la ligne choisie quitte le tableau. Refusé tant que la cause est là.
+  effacerDefaut(code) {
+    const d = this.defauts.find(x => x.code === code);
+    if (!d) return false;
+    if (this.causeActive(code)) { this.toast('t_defaut_actif'); return false; }
+    this.defauts = this.defauts.filter(x => x !== d);
+    const h = this.historique.find(x => x.code === code && !x.efface);
+    if (h) h.efface = horodatage();
+    this.toast(this.defauts.length ? 't_defaut_efface' : 't_defauts_vides');
+    this.bus.evt('defaut_efface', code);
+    return true;
   }
 
   // Toutes les manettes au neutre ?
@@ -250,6 +295,7 @@ export class Systeme {
     // interrupteur d'inclinaison (6.5) : un état, lu à chaque image. Il ne remplace jamais un arrêt d'urgence ni un arrêt de protection.
     if (R.incline && this.radioOk && this.securite && !this.arret && !this.auActif) { this.arret = 'INCLIN'; this.traj = null; this.bus.evt('inclin'); }
     this.evenements();
+    this.majDefauts();
     if (this.demarrage > 0) { this.demarrage -= dt; if (this.demarrage <= 0) this.bus.evt('veille'); }
     // télécommande remise à plat, manettes au neutre : retour automatique en veille. Seul l'arrêt d'inclinaison est levé.
     if (this.arret === 'INCLIN' && !R.incline && this.neutre()) { this.arret = null; this.mode = 'VEILLE'; this.finReglage(); this.toast('t_inclin_fin'); this.bus.evt('inclin_fin'); }
@@ -305,6 +351,7 @@ export class Systeme {
       // gestes ignorés : on aide l'apprenant à comprendre pourquoi
       if (this.teleOn && !this.distance) this.aideGeste('t_local');
       else if (this.radioOk && this.securite && !this.arret && !this.auActif && this.demarrage > 0) this.aideGeste('e_demarrage');
+      else if (this.radioOk && this.securite && !this.arret && !this.auActif && this.defauts.length) this.aideGeste('t_defaut_effacer');
       if (this.hydrauliqueLocal && levierCmd) Object.assign(cmd, levierCmd.j);
       // levier du grappin (LOCAL) : les mâchoires bougent tant qu'il est tenu. Sans pression, elles restent où elles sont.
       rb.machCible = this.hydrauliqueLocal && levierCmd && levierCmd.mach ? (levierCmd.mach > 0 ? 1 : 0) : rb.mach;
@@ -760,8 +807,10 @@ export class Systeme {
     else if (!this.appaire) alerte = t('e_appairer');
     else if (!this.securite) alerte = t('e_rearmer');
     else if (this.demarrage > 0) alerte = t('e_demarrage');
+    else if (this.defauts.length) alerte = t('e_defaut_tele');   // « messages de défaut sur la télécommande ou l'écran du panneau » (12)
+    const defaut = this.distance && this.defauts.length > 0;
     const mode = !this.distance ? t('m_LOCAL') : stop ? t('m_DEFAUT') : (!this.appaire || !this.securite) ? t('m_ARRETE')
-      : this.demarrage > 0 ? t('m_DEMARRAGE') : this.config ? t('m_CONFIG') : this.traj ? t('m_TRAJ') : t('m_' + this.mode);
+      : this.demarrage > 0 ? t('m_DEMARRAGE') : defaut ? t('m_DEFAUT') : this.config ? t('m_CONFIG') : this.traj ? t('m_TRAJ') : t('m_' + this.mode);
     const rb = this.rb;
     const dp = t('deux_points');   // « Grappin : fermé », « Gripper: closed »
     const pince = rb.tigeTenue ? `${t('grappin')}${dp} ${t('tige')} ✓` : `${t('grappin')}${dp} ${rb.mach > 0.5 ? t('ouvert') : t('ferme')}`;
@@ -771,7 +820,7 @@ export class Systeme {
       const sel = i === this.sel && (this.config || i < 4);                  // curseur de PTS AUTO
       return `<li class="${fait ? 'fait' : ''}${dest ? ' dest' : ''}${sel ? ' sel' : ''}">${fait ? '☑' : '☐'} ${t('p_' + n)}</li>`;
     }).join('');
-    const etat = stop ? 'rouge' : alerte ? 'info' : 'vert';
+    const etat = stop || (defaut && this.demarrage <= 0 && this.securite) ? 'rouge' : alerte ? 'info' : 'vert';
     const aide = this.foreuseArretee ? '🛑 ' + t('e_foreuse') : this.config ? t('ea_config') : this.traj ? t('ea_traj') : '';
     // l'écran n'a pas la place pour deux lignes : la consigne remplace les angles des articulations
     const ligne = aide ? `<div class="ec-aide${this.foreuseArretee ? ' stop' : ''}">${aide}</div>`
@@ -810,6 +859,8 @@ export class Systeme {
       consigne = (this.arret === 'AU' ? t('e_au') + '<br>' : '') + '👉 '
         + (!this.distance ? t('h_rearmer') : !this.teleOn ? t('h_allumer') : !this.appaire ? t('e_appairer') : t('h_rearmer'));
     }
+    // défaut au tableau des ALARMES (7.1.7) : il faut l'effacer avant de reprendre
+    else if (this.defauts.length) { etat = 'rouge'; mode = this.distance ? t('m_DEFAUT') : t('m_LOCAL'); consigne = t('e_defaut') + '<br>👉 ' + t('h_defaut'); }
     else if (!this.distance) mode = t('m_LOCAL');
     else if (this.demarrage > 0) { etat = 'jaune'; mode = t('m_DEMARRAGE'); }
     else mode = this.config ? t('m_CONFIG') : this.traj ? t('m_TRAJ') : t('m_' + this.mode);

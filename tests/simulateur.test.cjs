@@ -156,6 +156,32 @@ test('limite des consignes de valve (8.5) : 8 fonctions de l’écran, 10 à 100
   for (const s of ['', '-', '9', '5', '101', '150', '-50', '1e3', 'abc']) assert.equal(valeur(s), null, 'refusé : ' + s);
 });
 
+test('écran ALARMES (7.1.7) : défaut des leviers manuels en À DISTANCE, à effacer avant de reprendre', () => {
+  const ctl = lire('simulateur/js/controle.js'), main = lire('simulateur/js/main.js'), cles = new Set(Object.keys(textes()));
+  // un seul défaut produit, celui de l'exemple du manuel (p. 28) : bloc de valves du mât, levier manuel en À DISTANCE (11.4)
+  assert.match(ctl, /export const DEFAUTS = \{ '107RBFC': 'df_107' \};/);
+  assert.ok(cles.has('df_107'), 'message du défaut');
+  const levier = ctl.match(/\n  levier\(k, s\) \{([\s\S]*?)\n  \}\n/)[1];
+  assert.ok(/this\.arret = 'PROTECTION'[\s\S]*this\.ajouterDefaut\('107RBFC'\)/.test(levier), 'arrêt de protection et défaut ensemble');
+  // actif tant que l'arrêt de protection dure ; ensuite inactif, mais il bloque encore la télécommande
+  assert.match(ctl, /causeActive\(code\) \{ return code === '107RBFC' && this\.arret === 'PROTECTION'; \}/);
+  assert.match(ctl, /get actif\(\) \{[^\n]*&& !this\.defauts\.length; \}/, 'actif ou inactif, un défaut bloque');
+  assert.match(ctl, /this\.majDefauts\(\);/, 'états mis à jour à chaque pas');
+  const effacer = ctl.match(/\n  effacerDefaut\(code\) \{([\s\S]*?)\n  \}\n/)[1];
+  assert.ok(/if \(this\.causeActive\(code\)\) \{ this\.toast\('t_defaut_actif'\); return false; \}/.test(effacer), 'effacement refusé tant que la cause est là');
+  // tableau vidé au scénario suivant, historique gardé
+  const remise = ctl.match(/\n  remiseAZero\(\) \{([\s\S]*?)\n  \}\n/)[1];
+  assert.ok(/this\.defauts = \[\];/.test(remise) && !/this\.historique/.test(remise), 'tableau vidé, historique gardé');
+  // écran de l'IHM : trois pages, « Effacer le défaut », « Historique des défauts », télécommande et IHM avertissent
+  for (const k of ['alarmes', 'alm_defauts', 'alm_avert', 'alm_infos', 'alm_actif', 'alm_inactif', 'alm_effacer', 'alm_histo', 'alm_retour', 'alm_choisir', 'alm_note',
+    'e_defaut', 'h_defaut', 'e_defaut_tele', 't_defaut_effacer', 't_defaut_actif', 't_defaut_efface', 't_defauts_vides']) assert.ok(cles.has(k), k);
+  assert.match(main, /const PAGES_ALARMES = \['alm_defauts', 'alm_avert', 'alm_infos'\];/);
+  assert.ok(main.includes("id=\"alm-effacer\"") && main.includes("id=\"alm-histo\""), 'boutons de l’image du manuel');
+  assert.ok(lire('simulateur/index.html').includes('id="hmi-alarmes"'), 'bouton Alarmes sous l’IHM');
+  // dépannage : la panne « défaut » du scénario 9 renvoie à la ligne « Il y a une défaillance dans le système » (p. 68)
+  assert.match(lire('simulateur/js/scenarios.js'), /defaut: \{ sy: 'sy_commande', p: \[68, 63\], poser: c => \{ c\.sys\.ajouterDefaut\('107RBFC'\);/);
+});
+
 test('progression de l’apprenant : meilleur résultat par scénario, reprise de l’historique, effacement', async () => {
   const P = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/progres.js')).href);
   const mem = {};
