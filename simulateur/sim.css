@@ -236,8 +236,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .alm-infos li b { text-align: right; }
 .alm-histo li { display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid #ffffff12; padding: 4px 0; }
 .alm-histo small { color: #9fb6cc; }
+/* écrans de diagnostic (section 9) : barre du mode, une ligne par élément (témoin, nom, valeur, état sous le nom) */
+.dg-bandeau { margin: 0 auto 8px; width: fit-content; max-width: 100%; padding: 3px 14px; background: #04111a; border: 1px solid #ffffff40; border-radius: 0 0 8px 8px; color: #fff; font-weight: 700; font-size: 13px; text-align: center; }
+.dg-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; font-size: 13px; }
+.dg-l { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 1px 8px; padding: 4px 0; border-bottom: 1px solid #ffffff14; }
+.dg-n { min-width: 0; color: #fff; font-weight: 600; overflow-wrap: break-word; }
+.dg-v { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dg-v small { color: #9fc3e6; font-weight: 400; margin-right: 4px; }
+.dg-e { grid-column: 2 / -1; color: #9fb6cc; font-size: 12px; }
+.dg-cpu { margin: 8px 0 0; font-size: 13.5px; }
+.dg-legende { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0; font-size: 12px; color: #9fb6cc; }
+.dg-legende span { display: inline-flex; align-items: center; gap: 5px; }
+.dg-legende .pt, .dg-l .pt { width: 12px; height: 12px; }
 .pt { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #555; }
 .pt.vert { background: var(--vert); box-shadow: 0 0 8px var(--vert); } .pt.rouge { background: var(--rouge); box-shadow: 0 0 8px var(--rouge); } .pt.jaune { background: var(--jaune); }
+.pt.blanc { background: #e8eef3; box-shadow: 0 0 5px #ffffff80; }
 .pn-cmd { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; justify-items: center; }
 .selecteur { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; gap: 2px 8px; width: 100%; }
 .sel-titre { grid-column: 1 / -1; font-size: 13px; color: var(--doux); }

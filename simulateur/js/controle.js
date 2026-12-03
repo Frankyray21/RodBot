@@ -28,8 +28,24 @@ export const valvesUsine = () => Object.fromEntries(VALVES.map(k => [k, VALVE_MA
 // que l'arrêt de protection dure, puis inactif (en attente de confirmation) après LOCAL et réarmement. Actif ou inactif,
 // il doit être effacé avant que le fonctionnement reprenne : la télécommande ne commande rien tant qu'il reste au tableau.
 export const DEFAUTS = { '107RBFC': 'df_107' };
+// Écrans de diagnostic de l'IHM (section 9) : ils informent seulement. Le simulateur les lit dans son propre état.
+// Codeurs : lus depuis leur point zéro (8.1), de 0 à 359°. J1 : butée antihoraire ; J2 : position haute maximale ;
+// J3 : télescope rentré (lu en mm) ; J4 : position basse maximale ; J5 : butée antihoraire ; J6 : vérin d'inclinaison
+// sorti à fond. Le manuel montre où est le zéro, pas le sens de lecture : sens de J5 et J6 supposés.
+export const CODEURS = [
+  { k: 'slew', zero: LIMITES.slew[1], sens: -1 }, { k: 'epaule', zero: LIMITES.epaule[1], sens: -1 }, { k: 'tele', mm: true },
+  { k: 'poignet', zero: LIMITES.poignet[0], sens: 1 }, { k: 'rot', zero: LIMITES.rot[1], sens: -1 }, { k: 'incl', zero: LIMITES.incl[0], sens: 1 },
+];
+export const lectureCodeur = (c, x) => c.mm ? Math.round(x * 1000) : ((Math.round(c.sens * (x - c.zero)) % 360) + 360) % 360;
+// Valves (écran « Valve Diagnostics ») : deux blocs, celui du mât (101 à 107) et celui du mode ralenti et des
+// stabilisateurs (108 à 112, 8.3). Verrouillage (section 9) : hors de son mode, un bloc perd la communication avec
+// le contrôleur et ses valves sont en défaut. C'est normal. Une valve en défaut dans son propre mode signale un problème.
+export const VALVES_DIAG = [[101, 'slew', 'mat'], [102, 'epaule', 'mat'], [103, 'tele', 'mat'], [104, 'poignet', 'mat'], [105, 'rot', 'mat'],
+  [106, 'incl', 'mat'], [107, 'mach', 'mat'], [108, 'chen_d', 'ralenti'], [109, 'chen_g', 'ralenti'], [110, 'stab_avd', 'ralenti'],
+  [111, 'stab_avg', 'ralenti'], [112, 'stab_ar', 'ralenti']].map(([n, k, bloc]) => ({ n, k, bloc }));
+export const V_RALENTI = 0.42;   // m/s : vitesse du mode ralenti, 1,5 km/h (11.4.1)
 const deux = n => String(n).padStart(2, '0');
-export const horodatage = (d = new Date()) => `${deux(d.getDate())}.${deux(d.getMonth() + 1)}.${d.getFullYear()} ${deux(d.getHours())}:${deux(d.getMinutes())}:${deux(d.getSeconds())}`;
+export const horodatage =(d = new Date()) => `${deux(d.getDate())}.${deux(d.getMonth() + 1)}.${d.getFullYear()} ${deux(d.getHours())}:${deux(d.getMinutes())}:${deux(d.getSeconds())}`;
 const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
 const CENTRE_TIGE = 0.05;                 // le planificateur suppose une tige tenue à 5 cm au plus de son centre (11.6.4.3)
 // Pas de vérification d'un trajet, par articulation : aucun obstacle ne passe entre deux poses vérifiées
@@ -71,6 +87,7 @@ export class Systeme {
     this.valves = valvesUsine(); // limite des consignes de valve (8.5), en % : réglage de la machine, lui aussi gardé
     this.defauts = [];           // tableau des défauts de l'écran ALARMES (7.1.7) : { code, etat: 'actif' | 'inactif', h }
     this.historique = [];        // « Historique des défauts » : { code, h, efface }, le plus récent d'abord
+    this.cmd = {}; this.vChen = { g: 0, d: 0 };   // dernières consignes : articulations (unités de VITESSES), chenilles (-1 à 1)
   }
   toast(k, suffixe = '') { this.bus.toast(t(k) + suffixe); }
 
@@ -323,7 +340,7 @@ export class Systeme {
         else this.manuel(m, cmd, f);
         this.grappin(dt);
       } else if (m === 'DEPLENT') {
-        const v = 0.42; // vitesse lente : 1,5 km/h (11.4.1). Le lièvre et la tortue ne changent pas les chenilles (6.4).
+        const v = V_RALENTI; // Le lièvre et la tortue ne changent pas les chenilles (6.4).
         vg = (R.js1.y + R.js2) * v; vd = (R.js3.y + R.js2) * v;
         vg += R.js3.tw * 0.18; vd -= R.js3.tw * 0.18;
         // limite de la valve des chenilles (8.5)
@@ -357,6 +374,8 @@ export class Systeme {
       rb.machCible = this.hydrauliqueLocal && levierCmd && levierCmd.mach ? (levierCmd.mach > 0 ? 1 : 0) : rb.mach;
     }
     this.klaxonPrec = R.klaxon; this.ptsPrec = R.pts; this.enrPrec = R.enr;
+    // consignes du pas, pour l'écran de diagnostic des valves (position des tiroirs)
+    this.cmd = cmd; this.vChen.g = vg / V_RALENTI; this.vChen.d = vd / V_RALENTI;
     // mouvements
     const faute = rb.pas(dt, cmd, this);
     const roule = rb.rouler(dt, vg, vd);
@@ -844,9 +863,55 @@ export class Systeme {
     return 1;
   }
   // IHM du panneau (11.2) : état du démarrage, puis VEILLE quand le système est prêt
-  hmi() {
+  // ---------- écrans de diagnostic de l'IHM (section 9) ----------
+  // Bloc de valves en service : celui du mode choisi. En VEILLE, en LOCAL ou RodBot arrêté : aucun.
+  get blocActif() {
+    if (!this.actif) return null;
+    return this.mode === 'DIRECT' || this.mode === 'LINEAIRE' ? 'mat' : this.mode === 'DEPLENT' || this.mode === 'STABS' ? 'ralenti' : null;
+  }
+  // Codeurs : témoin et lecture (degrés, ou mm pour le télescope). Éteints tant que l'IHM démarre.
+  diagCodeurs() { return CODEURS.map(c => ({ k: c.k, mm: !!c.mm, led: this.hmiPret ? 'ok' : 'off', val: lectureCodeur(c, this.rb.j[c.k]) })); }
+  // Valves : témoin, position du tiroir (de -100 à 100, part de la course : unité supposée) et état.
+  //  - IHM qui démarre : éteintes ; circuit de sécurité ouvert : hors tension.
+  //  - défaut 107RBFC au tableau des ALARMES (bloc de valves du mât) : valves du mât en défaut jusqu'à l'effacement.
+  //  - un bloc en service : ses valves sont actives, celles de l'autre bloc ont perdu la communication (verrouillage).
+  //  - aucun bloc en service (VEILLE, LOCAL) : « Initialisation », sauf le grappin, actif (image du manuel, p. 42).
+  // En LOCAL, les leviers manuels déplacent les tiroirs : l'écran le montre.
+  diagValves() {
+    const bloc = this.blocActif, defautMat = this.defauts.some(d => d.code === '107RBFC'), rb = this.rb, c = this.cmd;
+    const tiroir = k => {
+      if (JOINTS.includes(k)) return (c[k] || 0) / VITESSES[k];
+      if (k === 'mach') return rb.machCible > rb.mach + 1e-3 ? 1 : rb.machCible < rb.mach - 1e-3 ? -1 : 0;
+      if (k === 'chen_g' || k === 'chen_d') return this.vChen[k.slice(-1)];
+      return rb.vVerins[k === 'stab_avg' ? 0 : k === 'stab_avd' ? 1 : 2];
+    };
+    return VALVES_DIAG.map(v => {
+      let led = 'ok', etat = 'dg_s_init';
+      if (!this.hmiPret) led = 'off';
+      else if (v.bloc === 'mat' && defautMat) { led = 'defaut'; etat = 'dg_s_defaut'; }
+      else if (!this.securite) { led = 'off'; etat = 'dg_s_hors'; }
+      else if (bloc && v.bloc !== bloc) { led = 'defaut'; etat = 'dg_s_comm'; }
+      else if (bloc || v.k === 'mach') etat = 'dg_s_actif';
+      const x = led === 'ok' ? Math.round(100 * Math.max(-1, Math.min(1, tiroir(v.k)))) : 0;
+      return { n: v.n, k: v.k, bloc: v.bloc, led, etat, tiroir: x || 0 };
+    });
+  }
+  // Entrées de la machine (écran du système électrique) : témoin allumé ou éteint. Le simulateur ne produit aucune
+  // soudure de contact : les vérifications de soudure sont bonnes dès que le contrôleur fonctionne. L'interrupteur
+  // manuel de l'aimant n'est pas décrit par le manuel : il reste éteint, comme sur l'image (p. 43).
+  entreesMachine() {
+    const p = this.hmiPret, e = (k, on) => ({ k, led: on ? 'ok' : 'off' });
+    return [e('dg_e_relais', p && this.securite), e('dg_e_ppu', p), e('dg_e_canal1', p), e('dg_e_canal2', p), e('dg_e_canal3', p), e('dg_e_canal4', p),
+      e('dg_e_local', p && !this.distance), e('dg_e_aimant', false), e('dg_e_iso_chen', p), e('dg_e_iso_mat', p)];
+  }
+  // Charge du processeur du contrôleur : l'image du manuel montre 74 %. Valeur d'exemple, un peu plus haute en trajet.
+  get chargeCPU() { return Math.round(71 + 2 * Math.sin(this.temps * 0.37) + (this.traj ? 6 : 0) + (this.rb.enMouvement ? 2 : 0)); }
+
+  // État de l'écran d'accueil de l'IHM : témoins, mode (barre du haut, 7.1.2) et consigne. Les écrans de diagnostic
+  // reprennent le mode dans leur barre du haut.
+  etatHMI() {
     // liaison radio (10.1, étape 5) : télécommande allumée et appairée, même panneau en LOCAL
-    const lien = this.teleOn && this.appaire, radio = lien ? 'vert' : 'rouge';
+    const lien = this.teleOn && this.appaire;
     let etat = 'vert', mode, consigne = '', defaut = true;
     if (!this.hmiPret) { etat = 'jaune'; mode = '…'; defaut = false; consigne = t('e_hmi').replace('{n}', Math.max(1, Math.ceil(HMI_DEMARRAGE - this.tHmi))); }
     else if (this.auActif) { etat = 'rouge'; mode = t('m_DEFAUT'); consigne = t('e_au') + '<br>👉 ' + t('t_au_tire'); }
@@ -864,6 +929,10 @@ export class Systeme {
     else if (!this.distance) mode = t('m_LOCAL');
     else if (this.demarrage > 0) { etat = 'jaune'; mode = t('m_DEMARRAGE'); }
     else mode = this.config ? t('m_CONFIG') : this.traj ? t('m_TRAJ') : t('m_' + this.mode);
+    return { lien, etat, mode, consigne, defaut };
+  }
+  hmi() {
+    const { lien, etat, mode, consigne, defaut } = this.etatHMI(), radio = lien ? 'vert' : 'rouge';
     return `<div class="hmi-l"><span>Mode</span><b>${mode}</b></div>
       <div class="hmi-l"><span>Radio</span><i class="pt ${radio}"></i></div>
       <div class="hmi-l"><span>${t('h_systeme')}</span><i class="pt ${etat}"></i></div>

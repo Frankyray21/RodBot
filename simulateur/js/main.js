@@ -328,7 +328,7 @@ function logique(dt) {
   if ((ui.tAff = (ui.tAff || 0) + dt) > 0.12) {
     ui.tAff = 0;
     $('ecran').innerHTML = sys.ecran();
-    if (!$('panneau').hidden) { $('hmi').innerHTML = sys.hmi(); majBoutonsIHM(); majAlarmes(); }
+    if (!$('panneau').hidden) { $('hmi').innerHTML = sys.hmi(); majBoutonsIHM(); majAlarmes(); majDiag(); }
     $('pn-commut').classList.toggle('distance', sys.distance);
     $('pn-arret').classList.toggle('enfonce', sys.auPanneau);
     $('pn-arret-chassis').classList.toggle('enfonce', sys.auChassis);
@@ -453,7 +453,7 @@ function initUI() {
     setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue);
     if (evalu.sc) ui.mission(evalu.sc, evalu, true);
     remplirMenu(); remplirAide(); ui.majLeviers();
-    if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes();
+    if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes(); else if (ihm.page === 'diag') remplirDiag();
     majBoutonsIHM();
     if (!$('resultat').hidden && ui.dernierResultat) ui.resultat(...ui.dernierResultat);
   };
@@ -469,6 +469,7 @@ function initUI() {
   $('btn-panneau').onclick = () => { pageIHM(null); $('hmi').innerHTML = sys.hmi(); ui.fenetre('panneau'); };   // écran à jour dès l'ouverture
   $('hmi-reglages').onclick = () => pageIHM(ihm.page === 'reglages' ? null : 'reglages');
   $('hmi-alarmes').onclick = () => pageIHM(ihm.page === 'alarmes' ? null : 'alarmes');
+  $('hmi-diag').onclick = () => pageIHM(ihm.page === 'diag' ? null : 'diag');   // écrans de diagnostic (7.1.6, section 9)
   // pavé numérique ouvert : les chiffres tapés au clavier vont au pavé, pas à la télécommande (1 à 5 = modes)
   $('hmi-param').addEventListener('keydown', e => {
     if (!reglage.pave || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -718,28 +719,32 @@ function lireValves() {
   return v;
 }
 const garderValves = () => { try { localStorage.setItem(CLE_VALVES, JSON.stringify(sys.valves)); } catch (e) {} };
-// Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4) ou 'alarmes' (7.1.7). Comme sur l'IHM réelle (7.1),
-// on touche l'icône d'une page pour l'ouvrir, et la même icône pour revenir à l'écran d'accueil.
+// Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4), 'diag' (7.1.6, section 9) ou 'alarmes' (7.1.7).
+// Comme sur l'IHM réelle (7.1), on touche l'icône d'une page pour l'ouvrir, et la même icône pour revenir à l'écran d'accueil.
 const ihm = { page: null };
+const BOUTONS_IHM = [['hmi-reglages', 'reglages'], ['hmi-diag', 'diag'], ['hmi-alarmes', 'alarmes']];
 function pageIHM(nom) {
   reglage.pave = null; alarme.sel = null; alarme.histo = false;
   ihm.page = nom;
   if (nom === 'reglages') { reglage.page = 0; remplirReglages(); }
+  if (nom === 'diag') { diag.page = 0; remplirDiag(); }
   if (nom === 'alarmes') { alarme.page = 0; remplirAlarmes(); }
   $('hmi-param').hidden = !nom; $('hmi').hidden = !!nom;
   $('hmi-param').closest('.pn-corps').classList.toggle('reglages', !!nom);   // page ouverte : l'IHM prend toute la largeur
-  for (const [id, p] of [['hmi-reglages', 'reglages'], ['hmi-alarmes', 'alarmes']]) $(id).setAttribute('aria-expanded', String(nom === p));
+  for (const [id, p] of BOUTONS_IHM) $(id).setAttribute('aria-expanded', String(nom === p));
   majBoutonsIHM();
 }
-// Textes des deux boutons ; celui des alarmes compte les défauts au tableau et devient rouge s'il y en a
+// Textes des trois boutons : la page ouverte offre le retour à l'écran d'accueil.
+// Celui des alarmes compte les défauts au tableau et devient rouge s'il y en a.
 function majBoutonsIHM() {
-  const r = $('hmi-reglages'), a = $('hmi-alarmes'), n = sys ? sys.defauts.length : 0;
-  const tr = t(ihm.page === 'reglages' ? 'reglages_retour' : 'reglages');
-  const ta = ihm.page === 'alarmes' ? t('reglages_retour') : t('alarmes') + (n ? ` (${n})` : '');
-  r.dataset.t = ihm.page === 'reglages' ? 'reglages_retour' : 'reglages';
-  if (r.textContent !== tr) r.textContent = tr;
-  if (a.textContent !== ta) a.textContent = ta;
-  a.classList.toggle('alerte', n > 0 && ihm.page !== 'alarmes');
+  const n = sys ? sys.defauts.length : 0;
+  for (const [id, p] of BOUTONS_IHM) {
+    const b = $(id), k = ihm.page === p ? 'reglages_retour' : p;
+    const txt = t(k) + (p === 'alarmes' && k === p && n ? ` (${n})` : '');
+    b.dataset.t = k;
+    if (b.textContent !== txt) b.textContent = txt;
+  }
+  $('hmi-alarmes').classList.toggle('alerte', n > 0 && ihm.page !== 'alarmes');
 }
 function remplirReglages(focus) {
   const p = reglage.page, pc = lang() === 'en' ? '%' : ' %';
@@ -897,6 +902,42 @@ function majAlarmes() {
   const a = document.activeElement, dans = a && $('hmi-param').contains(a);
   remplirAlarmes(!dans ? null : a.id ? '#' + a.id : a.dataset.defaut ? `[data-defaut="${a.dataset.defaut}"]` : a.dataset.apage ? `[data-apage="${a.dataset.apage}"]` : null);
 }
+// Écrans de diagnostic de l'IHM (section 9) : codeurs, valves, système électrique. Ils informent seulement ;
+// les flèches en haut à droite changent d'écran. La barre du haut donne le mode, comme l'écran d'accueil (7.1.2).
+// Les valeurs suivent la machine : seul le corps de l'écran est refait, quand il change (les flèches gardent le focus).
+const diag = { page: 0, html: '' };
+const PAGES_DIAG = ['dg_codeurs', 'dg_valves', 'dg_elec'];
+const TEMOIN = { ok: 'vert', off: 'blanc', avert: 'jaune', defaut: 'rouge' };
+const temoin = (l, nom = true) => `<i class="pt ${TEMOIN[l]}"${nom ? ` role="img" aria-label="${t('dg_led_' + l)}"` : ' aria-hidden="true"'}></i>`;
+function corpsDiag() {
+  const p = diag.page, pc = lang() === 'en' ? '%' : ' %';
+  const ligne = (l, nom, val = '', etat = '') => `<li class="dg-l">${temoin(l)}<span class="dg-n">${nom}</span>${val ? `<span class="dg-v">${val}</span>` : ''}${etat ? `<span class="dg-e">${etat}</span>` : ''}</li>`;
+  let h = `<div class="dg-bandeau">${sys.etatHMI().mode}</div>`;
+  if (p === 0) h += `<ul class="dg-liste">${sys.diagCodeurs().map(c => ligne(c.led, t('dg_c_' + c.k), `<small>${t(c.mm ? 'dg_extension' : 'dg_angle')}</small> ${c.val}${c.mm ? ' mm' : '°'}`)).join('')}</ul>`;
+  else if (p === 1) h += `<ul class="dg-liste">${sys.diagValves().map(v => ligne(v.led, `${t('dg_v_' + v.k)} ${v.n}`, `<small>${t('dg_tiroir')}</small> ${v.tiroir}`, t(v.etat))).join('')}</ul>
+    <p class="hp-note">ℹ️ ${t('dg_note_valves')}</p>`;
+  else h += `<ul class="dg-liste">${sys.entreesMachine().map(e => ligne(e.led, t(e.k))).join('')}</ul>
+    <p class="dg-cpu">${t('dg_cpu')}${t('deux_points')} <b>${sys.chargeCPU}${pc}</b></p>`;
+  return h;
+}
+function remplirDiag(focus) {
+  $('hmi-param').innerHTML = `<div class="hp-tete"><b class="hp-titre" id="hp-t">${t(PAGES_DIAG[diag.page])}</b>
+    <span class="hp-fleches"><button class="hp-f" data-dpage="-1" aria-label="${t('ecran_prec')}"><span aria-hidden="true">◀</span></button><button class="hp-f" data-dpage="1" aria-label="${t('ecran_suiv')}"><span aria-hidden="true">▶</span></button></span></div>
+    <div id="dg-corps" role="group" aria-labelledby="hp-t"></div>
+    <p class="dg-legende">${['off', 'ok', 'avert', 'defaut'].map(l => `<span>${temoin(l, false)} ${t('dg_led_' + l)}</span>`).join('')}</p>
+    <p class="hp-note">ℹ️ ${t('dg_note')}</p>`;
+  diag.html = ''; majDiag(true);
+  document.querySelectorAll('[data-dpage]').forEach(b => b.onclick = () => {
+    diag.page = (diag.page + Number(b.dataset.dpage) + 3) % 3;
+    remplirDiag(`[data-dpage="${b.dataset.dpage}"]`);
+  });
+  if (focus) { const f = document.querySelector('#hmi-param ' + focus); if (f) f.focus(); }
+}
+function majDiag(force) {
+  if (ihm.page !== 'diag' && !force) return;
+  const h = corpsDiag(), c = $('dg-corps');
+  if (c && h !== diag.html) { diag.html = h; c.innerHTML = h; }
+}
 // Qualité de l'image (qualite.js) : automatique selon l'appareil, ou choisie. Le choix est gardé sur l'appareil.
 function remplirQualite() {
   const q = qualite.etat(), choix = ['auto', 'haute', 'moyenne', 'basse'];
@@ -932,6 +973,7 @@ function remplirAide() {
   <p>⚙️ Moves too quick? Open the 24 V panel, then HMI settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
   <p>⚙️ A joint still too fast in DIRECT mode? Press ▶ in HMI settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
   <p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
+  <p>📊 HMI, Diagnostics: encoders, valves and machine inputs (manual 9). In ARM mode, valves 108 to 112 are red: this is normal.</p>
   <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
   <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
   <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
@@ -978,6 +1020,7 @@ function remplirAide() {
   <p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Réglages de l’IHM. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
   <p>⚙️ Une articulation encore trop rapide en mode DIRECT ? Touchez ▶ dans les réglages. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
   <p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
+  <p>📊 IHM, Diagnostics : codeurs, valves et entrées de la machine (manuel 9). En mode MÂT, les valves 108 à 112 sont rouges : c’est normal.</p>
   <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
   <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
   <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>

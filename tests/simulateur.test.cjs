@@ -182,6 +182,68 @@ test('écran ALARMES (7.1.7) : défaut des leviers manuels en À DISTANCE, à ef
   assert.match(lire('simulateur/js/scenarios.js'), /defaut: \{ sy: 'sy_commande', p: \[68, 63\], poser: c => \{ c\.sys\.ajouterDefaut\('107RBFC'\);/);
 });
 
+test('écrans de diagnostic (section 9) : codeurs depuis leur point zéro, 12 valves et verrouillage, entrées de la machine', () => {
+  const ctl = lire('simulateur/js/controle.js'), main = lire('simulateur/js/main.js'), cles = new Set(Object.keys(textes()));
+  // courses de la machine (machine.js les prend dans rig.js)
+  const C = new Function('return ' + lire('3d/eclate/rig.js').match(/export const COURSES = (\{[\s\S]*?\});/)[1])();
+  const LIMITES = { slew: C.turret, epaule: C.arm, tele: C.tele, poignet: C.wrist, rot: C.tool, incl: C.tilt };
+  const CODEURS = new Function('LIMITES', 'return ' + ctl.match(/export const CODEURS = (\[[\s\S]*?\]);/)[1])(LIMITES);
+  const lecture = new Function('return ' + ctl.match(/export const lectureCodeur = ([^\n]*);\n/)[1])();
+  const cod = Object.fromEntries(CODEURS.map(c => [c.k, c])), lire1 = (k, x) => lecture(cod[k], x);
+  assert.deepEqual(CODEURS.map(c => c.k), ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl'], 'les six codeurs de l’écran, dans l’ordre');
+  // points zéro (8.1) : J1 butée antihoraire (axe vertical : un angle positif tourne dans le sens antihoraire, vu de haut),
+  // J2 position haute maximale, J3 rentré, J4 position basse maximale
+  assert.equal(lire1('slew', LIMITES.slew[1]), 0); assert.equal(lire1('slew', LIMITES.slew[1] - 1), 1);
+  assert.equal(lire1('slew', LIMITES.slew[0]), 330, '330° entre les butées (8.2)');
+  assert.equal(lire1('epaule', LIMITES.epaule[1]), 0); assert.equal(lire1('epaule', LIMITES.epaule[0]), LIMITES.epaule[1] - LIMITES.epaule[0]);
+  assert.equal(lire1('tele', 0), 0); assert.equal(lire1('tele', 0.462), 462, 'télescope en mm');
+  assert.equal(lire1('poignet', LIMITES.poignet[0]), 0); assert.equal(lire1('rot', LIMITES.rot[1]), 0); assert.equal(lire1('incl', LIMITES.incl[0]), 0);
+  for (const c of CODEURS.filter(c => !c.mm)) for (let x = LIMITES[c.k][0]; x <= LIMITES[c.k][1]; x += 0.7) {
+    const v = lecture(c, x); assert.ok(Number.isInteger(v) && v >= 0 && v <= 359, c.k + ' : ' + v);
+  }
+  // valves 101 à 112 : bloc du mât (101 à 107) et bloc du mode ralenti et des stabilisateurs (108 à 112, 8.3)
+  const VALVES_DIAG = new Function('return ' + ctl.match(/export const VALVES_DIAG = (\[[\s\S]*?\]\.map\([^\n]*\));/)[1])();
+  assert.deepEqual(VALVES_DIAG.map(v => v.n), [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112]);
+  assert.deepEqual(VALVES_DIAG.map(v => v.bloc).join(), 'mat,mat,mat,mat,mat,mat,mat,ralenti,ralenti,ralenti,ralenti,ralenti');
+  for (const v of VALVES_DIAG) assert.ok(cles.has('dg_v_' + v.k), 'dg_v_' + v.k);
+  // verrouillage (section 9) : hors de son mode, un bloc perd la communication ; défaut 107RBFC : valves du mât en défaut
+  const JOINTS = ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl'], VITESSES = { slew: 16, epaule: 8, tele: 0.18, poignet: 22, rot: 40, incl: 14 };
+  const corps = ctl.match(/\n  diagValves\(\) \{([\s\S]*?)\n  \}\n/)[1];
+  const diagValves = new Function('VALVES_DIAG', 'JOINTS', 'VITESSES', corps);
+  const etat = (o = {}) => {
+    const s = { hmiPret: true, securite: true, blocActif: null, defauts: [], cmd: {}, vChen: { g: 0, d: 0 }, rb: { mach: 1, machCible: 1, vVerins: [0, 0, 0, 0] }, ...o };
+    return Object.fromEntries(diagValves.call(s, VALVES_DIAG, JOINTS, VITESSES).map(v => [v.n, v]));
+  };
+  let d = etat({ blocActif: 'mat', cmd: { slew: 8 } });
+  for (let n = 101; n <= 107; n++) assert.deepEqual([d[n].led, d[n].etat], ['ok', 'dg_s_actif'], 'mât : ' + n);
+  for (let n = 108; n <= 112; n++) assert.deepEqual([d[n].led, d[n].etat], ['defaut', 'dg_s_comm'], 'mât : ' + n);
+  assert.equal(d[101].tiroir, 50, 'tiroir de pivotement à demi-course');
+  d = etat({ blocActif: 'ralenti', vChen: { g: -1, d: 0.5 }, rb: { mach: 1, machCible: 1, vVerins: [0, 0.3, 0, 0] } });
+  for (let n = 101; n <= 107; n++) assert.deepEqual([d[n].led, d[n].etat, d[n].tiroir], ['defaut', 'dg_s_comm', 0], 'ralenti : ' + n);
+  assert.deepEqual([d[109].tiroir, d[108].tiroir, d[110].tiroir], [-100, 50, 30], 'chenilles gauche et droite, stabilisateur avant droit');
+  d = etat();
+  for (let n = 101; n <= 112; n++) assert.deepEqual([d[n].led, d[n].etat], ['ok', n === 107 ? 'dg_s_actif' : 'dg_s_init'], 'VEILLE : ' + n + ' (image p. 42)');
+  d = etat({ cmd: { epaule: -4 } });
+  assert.equal(d[102].tiroir, -50, 'LOCAL : un levier manuel déplace le tiroir');
+  d = etat({ blocActif: null, securite: false, defauts: [{ code: '107RBFC', etat: 'inactif' }] });
+  for (let n = 101; n <= 107; n++) assert.deepEqual([d[n].led, d[n].etat], ['defaut', 'dg_s_defaut'], 'défaut du bloc du mât : ' + n);
+  for (let n = 108; n <= 112; n++) assert.deepEqual([d[n].led, d[n].etat], ['off', 'dg_s_hors'], 'circuit de sécurité ouvert : ' + n);
+  // entrées de la machine : les dix lignes de l'image du manuel (p. 43), puis la charge du processeur
+  const entrees = ctl.match(/\n  entreesMachine\(\) \{([\s\S]*?)\n  \}\n/)[1];
+  const ent = [...entrees.matchAll(/e\('(dg_e_[a-z0-9_]+)'/g)].map(m => m[1]);
+  assert.deepEqual(ent, ['dg_e_relais', 'dg_e_ppu', 'dg_e_canal1', 'dg_e_canal2', 'dg_e_canal3', 'dg_e_canal4', 'dg_e_local', 'dg_e_aimant', 'dg_e_iso_chen', 'dg_e_iso_mat']);
+  assert.match(entrees, /e\('dg_e_relais', p && this\.securite\)/, 'relais de sécurité : circuit de sécurité');
+  assert.match(entrees, /e\('dg_e_local', p && !this\.distance\)/, 'interrupteur LOCAL');
+  // IHM : bouton Diagnostics entre Réglages et Alarmes (barre latérale du manuel), trois écrans, flèches, barre du mode
+  const h = lire('simulateur/index.html');
+  assert.ok(h.indexOf('id="hmi-reglages"') < h.indexOf('id="hmi-diag"') && h.indexOf('id="hmi-diag"') < h.indexOf('id="hmi-alarmes"'), 'ordre des boutons');
+  assert.match(main, /const PAGES_DIAG = \['dg_codeurs', 'dg_valves', 'dg_elec'\];/);
+  assert.match(main, /sys\.etatHMI\(\)\.mode/, 'barre du mode');
+  assert.match(ctl, /\n  hmi\(\) \{\n    const \{ lien, etat, mode, consigne, defaut \} = this\.etatHMI\(\)/, 'même mode que l’écran d’accueil');
+  for (const k of ['diag', 'dg_codeurs', 'dg_valves', 'dg_elec', 'dg_tiroir', 'dg_angle', 'dg_extension', 'dg_note', 'dg_note_valves', 'dg_cpu', 'dg_s_init', 'dg_s_actif', 'dg_s_comm', 'dg_s_defaut', 'dg_s_hors',
+    'dg_led_off', 'dg_led_ok', 'dg_led_avert', 'dg_led_defaut', ...ent, ...CODEURS.map(c => 'dg_c_' + c.k)]) assert.ok(cles.has(k), k);
+});
+
 test('progression de l’apprenant : meilleur résultat par scénario, reprise de l’historique, effacement', async () => {
   const P = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/progres.js')).href);
   const mem = {};
