@@ -136,7 +136,7 @@ export class Qualite {
     this.minuscules = REGLAGES[this.depart].minuscules;     // choix de détail fait au chargement
     // descente automatique : en mode auto, hors navigateur piloté par des essais (rendu logiciel, images toujours lentes)
     this.descenteAuto = !this.appareil.automatise;
-    this.descentes = 0; this.ema = 0; this.lent = 0; this.images = 0; this.tPrec = 0; this.tNiveau = 0;
+    this.descentes = 0; this.ema = 0; this.lent = 0; this.images = 0; this.tPrec = 0; this.dPrec = 0; this.tNiveau = 0;
     this.applique = null; this.ombres = 0;
   }
   /** Relie le module au rendu. secondaires : fonction qui rend les lampes secondaires (éteintes au niveau bas). */
@@ -200,15 +200,19 @@ export class Qualite {
   mesurer(t) {
     const d = this.tPrec ? t - this.tPrec : 0; this.tPrec = t;
     if (!d) return;
-    if (d > 1000) { this.lent = 0; return; }   // page cachée, pause : on ne juge pas
+    // une attente de plus d'une seconde, isolée : page cachée ou pause, on ne la compte pas.
+    // Deux de suite : l'appareil met vraiment plus d'une seconde par image, elles comptent.
+    const isolee = d > 1000 && !(this.dPrec > 1000); this.dPrec = d;
+    if (isolee) return;
     this.images++;
     this.ema = this.ema ? this.ema + (d - this.ema) * Math.min(1, d / 500) : d;   // moyenne glissante sur environ une demi-seconde
     if (!this.auto || t - this.tNiveau < ECHAUFFEMENT || this.images < 5) { this.lent = 0; return; }
     this.lent = this.ema > LENT ? this.lent + d : 0;
     if (this.lent >= DUREE_LENTE && this.niveau !== 'basse') {
+      const ms = Math.round(this.ema);   // temps d'image qui a décidé la descente (appliquer() remet la mesure à zéro)
       this.niveau = NIVEAUX[NIVEAUX.indexOf(this.niveau) - 1]; this.descentes++;
       this.appliquer();
-      try { dispatchEvent(new CustomEvent('rodbot:qualite', { detail: this.etat() })); } catch (e) {}
+      try { dispatchEvent(new CustomEvent('rodbot:qualite', { detail: { ...this.etat(), msImage: ms } })); } catch (e) {}
     }
   }
 
