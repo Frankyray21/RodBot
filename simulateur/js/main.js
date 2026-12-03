@@ -39,7 +39,7 @@ const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 80);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 0.8; controls.maxDistance = 14;
 const env = construireGalerie(scene, 'assets/');
-const foreuse = construireForeuse(scene);
+const foreuse = construireForeuse(scene, env.sol.material);
 // rapport de pixels selon le niveau ; carte d'ombre redessinée seulement quand une pièce qui porte ombre bouge ;
 // lampes secondaires (galerie aux deux bouts, casque du travailleur) éteintes au niveau bas
 qualite.brancher(renderer, scene, { secondaires: () => [env.lampes[0], env.lampes[2], travailleur && travailleur.lampe] });

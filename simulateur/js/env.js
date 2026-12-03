@@ -236,6 +236,7 @@ function salir(mat) {
   const cle = (mat.name || '').replace(/_\d+$/, '');
   const f = USURE_PROFIL[cle] ?? 1;
   mat.userData.sale = f;
+  if (cle === 'lamp') { mat.emissive.set(0xfff1d0); mat.emissiveIntensity = 2.2; }   // phares de travail allumés
   if (f <= 0) return;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uSale = { value: f };
@@ -248,7 +249,30 @@ function salir(mat) {
   mat.needsUpdate = true;
 }
 
-export function construireForeuse(scene) {
+/** Anneau de déblais autour du trou (repère : collet à l'origine, sol en y = 0), UV au pas de la texture du sol. */
+function tasDeblais() {
+  const NA = 48, NR = 10, R0 = 0.15, R1 = 0.72, W = GALERIE.x1 - GALERIE.x0, D = GALERIE.z1 - GALERIE.z0;
+  const pos = [], uv = [], idx = [];
+  for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
+    const a = i / NA * Math.PI * 2, t = j / NR;
+    const bos = bruit(Math.cos(a) * 9, Math.sin(a) * 9, t * 6);           // bord irrégulier, petites mottes
+    const r = (R0 + (R1 - R0) * t) * (1 + (t > 0 ? 0.12 * bos : 0));
+    const x = Math.cos(a) * r, z = Math.sin(a) * r * 1.25;
+    const h = 0.095 * Math.pow(1 - t, 1.5) + (t > 0 && t < 1 ? 0.012 * bruit(x * 23, z * 23, a) : 0) - (t === 1 ? 0.01 : 0);
+    pos.push(x, h, z); uv.push(x / W, -z / D);
+  }
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) {
+    const a = j * (NA + 1) + i, b = a + NA + 1;
+    idx.push(a, a + 1, b, a + 1, b + 1, b);   // normales vers le haut
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+export function construireForeuse(scene, solMat) {
   const F = FOREUSE, L = ROD_DIM.L, C = F.chassis, K = CUBEX;
   const groupe = new THREE.Group(); groupe.name = 'Foreuse'; scene.add(groupe);
   const mt = new THREE.Group(); mt.name = 'Mat'; mt.position.copy(F_O); mt.rotation.x = -(90 - F.angle) * D2R; groupe.add(mt);
@@ -260,10 +284,12 @@ export function construireForeuse(scene) {
   let ouvert = 0;   // ouverture des tables, 0 à 1
 
   // --- trou : collet et déblais de forage (boue grise, roche concassée) ---
-  const deblais = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.62, 0.11, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0x3a3835, roughness: 1, envMapIntensity: 0.3 }));
-  deblais.position.set(F.x, 0.055, F.z); deblais.scale.z = 1.25; deblais.receiveShadow = true; groupe.add(deblais);
+  // Tas de déblais : anneau bosselé autour du collet, texture du sol de la galerie, en plus pâle (poudre de roc sèche).
+  const deblais = new THREE.Mesh(tasDeblais(), solMat ? solMat.clone() : new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 1 }));
+  if (solMat) { deblais.material.color.set(0xb4b0a8); deblais.material.envMapIntensity = 0.4; }
+  deblais.position.set(F.x, 0, F.z); deblais.receiveShadow = true; groupe.add(deblais);
   const collet = new THREE.Mesh(new THREE.CircleGeometry(0.16, 28), new THREE.MeshBasicMaterial({ color: 0x050505 }));
-  collet.rotation.x = -Math.PI / 2; collet.scale.y = 1.25; collet.position.set(F.x, 0.108, F.z); groupe.add(collet);
+  collet.rotation.x = -Math.PI / 2; collet.scale.y = 1.25; collet.position.set(F.x, 0.093, F.z); groupe.add(collet);
 
   // --- train de tiges : la tige du haut, tenue par les tables, a son bout femelle juste au-dessus d'elles ---
   const amorce = buildRodAlone(); mt.add(amorce); amorce.position.set(0, F.sHaut - L / 2, 0); amorce.rotation.set(0, 0, Math.PI / 2); ombre(amorce);
