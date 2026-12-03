@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { t } from './i18n.js';
 import { R } from './remote.js';
-import { HAUT_BAC } from './machine.js';
+import { HAUT_BAC, JOINTS } from './machine.js';
 import { SERVICES } from './env.js';
 import { STAB_SOL } from './controle.js';
 import { garder } from './progres.js';
@@ -15,6 +15,8 @@ export const GRAVITE = {
   f_batt_au: ['majeure', 10], f_batt_vide: ['majeure', 10], f_batt_ordre: ['majeure', 10],
   // vérifications du début de quart (13.2) : un RodBot qui ne marche pas bien ne doit pas être utilisé (2.3)
   f_v_defaut: ['critique', 30],
+  // dépannage (scénario 9) : codeur en défaut vu à l'IHM, mais le RodBot travaille encore (2.3)
+  f_c_defaut: ['majeure', 10],
 };
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
@@ -96,6 +98,10 @@ export const PANNES = {
   // « Il y a une défaillance dans le système » : un levier manuel touché en À DISTANCE au quart d'avant. L'arrêt de
   // protection a été levé, mais le défaut attend au tableau des ALARMES (7.1.7) : il faut l'effacer pour reprendre.
   defaut: { sy: 'sy_commande', p: [68, 63], poser: c => { c.sys.ajouterDefaut('107RBFC'); c.sys.majDefauts(); }, ok: c => !c.sys.defauts.length },
+  // « Le RodBot ne fonctionne pas en mode automatique ou en commandant la pointe du mât » (p. 68) : un codeur du mât en défaut.
+  // DIRECT marche, ni LINÉAIRE ni TRAJECTOIRE. L'écran des codeurs de l'IHM le montre en rouge (📊 Diagnostics, section 9).
+  // L'opérateur ne répare pas un codeur ni son câblage : il le signale, et le RodBot reste hors service (2.3).
+  codeur: { sy: 'sy_codeur', p: [68, 64], poser: c => { c.sys.codeurDefaut = JOINTS[Math.floor(Math.random() * JOINTS.length)]; }, ok: c => !!c.f.signale },
 };
 // Une cause au hasard, jamais deux fois de suite la même. Essais : SIM.panne('cle') impose la prochaine.
 let dernierePanne = null;
@@ -106,6 +112,15 @@ function choisirPanne(c) {
   return (dernierePanne = id);
 }
 const panne = c => PANNES[c.f.panne] || null;
+// Codeur en défaut (scénario 9) : vu quand l'écran des codeurs de l'IHM est affiché (📊 Diagnostics, section 9).
+// Ensuite, le RodBot ne doit plus bouger (2.3) ; on le signale. Les autres causes se corrigent sur place : signalement refusé.
+const GRACE_CODEUR = 2;   // s : le temps de lâcher les manettes
+function suivreCodeur(c, ev) {
+  const f = c.f;
+  if (!c.sys.codeurDefaut || f.signale || f.fauteCodeur) return;
+  if (f.tVu == null) { if (c.ecranDiag && c.ecranDiag() === 0) f.tVu = c.sys.temps; return; }
+  if (c.sys.temps - f.tVu > GRACE_CODEUR && (c.rb.enMouvement || c.sys.roule)) { f.fauteCodeur = true; ev.faute('f_c_defaut'); }
+}
 const auTravail = c => c.sys.actif && (c.sys.mode === 'DIRECT' || c.sys.mode === 'LINEAIRE');
 
 // Vérifications du début de quart (13.2) : les quatre arrêts d'urgence (2.4, hebdomadaire) et le RodBot testé sans tige
@@ -259,10 +274,14 @@ export const SCENARIOS = [
     avis: c => panne(c) && panne(c).sy,
     symptome: c => panne(c) && panne(c).sy,
     bilan: c => panne(c) && { cle: 'pn_' + c.f.panne, page: 'pn_page', p: panne(c).p },   // la cause, puis la page du guide
+    // bouton « Signaler un problème » : accepté pour un codeur en défaut déjà vu à l'IHM. Le scénario s'arrête alors.
+    signaler: c => { if (c.f.panne !== 'codeur' || c.f.tVu == null) return false; c.f.signale = true; return true; },
+    rien: 't_d_rien', arreter: signale, suivre: suivreCodeur,
     etapes: [
       { k: 'st_d_cause', ok: c => !!panne(c) && panne(c).ok(c) },
-      { k: 'st_d_marche', ok: auTravail },
-      { k: 'st_d_bouger', ok: c => auTravail(c) && c.rb.enMouvement },
+      // un codeur en défaut : le RodBot n'est jamais « remis au travail » ; ces étapes deviennent sans objet quand on le signale
+      { k: 'st_d_marche', ok: c => auTravail(c) && !c.sys.codeurDefaut },
+      { k: 'st_d_bouger', ok: c => auTravail(c) && !c.sys.codeurDefaut && c.rb.enMouvement },
     ],
   },
   {
@@ -459,7 +478,7 @@ export class Evaluation {
     if (!this.sc || this.fini || !this.sc.signaler) return false;
     if (this.arrete) return true;
     const ok = this.sc.signaler(this.ctx);
-    this.ui.toast(t(ok ? 't_v_signale' : 't_v_rien'));
+    this.ui.toast(t(ok ? 't_v_signale' : this.sc.rien || 't_v_rien'));
     return ok;
   }
   note() {

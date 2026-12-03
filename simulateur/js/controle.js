@@ -71,6 +71,8 @@ export class Systeme {
     this.auPanneau = false; this.auChassis = false; this.auLeviers = false;   // arrêts d'urgence câblés (2.4) ; celui de la télécommande : R.au
     // arrêt d'urgence défectueux (scénario 10) : 'tele', 'panneau', 'chassis' ou 'leviers'. Il s'enfonce, mais ne coupe rien.
     this.auDefaut = null;
+    // codeur du mât en défaut (scénario 9, guide de dépannage p. 68) : 'slew', 'epaule', 'tele', 'poignet', 'rot' ou 'incl'
+    this.codeurDefaut = null;
     this.teleOn = false; this.appaire = false; this.securite = false;
     this.demarrage = 0;          // séquence après le réarmement (11.2 étape 6)
     this.arret = null;           // 'AU' | 'INCLIN' | 'PROTECTION'
@@ -111,6 +113,7 @@ export class Systeme {
     this.traj = null; this.attendNeutre = false; this.tOuvre = 0; this.refusStabs = false;
     this.foreuseArretee = false; this.auPanneau = false; this.auChassis = false; this.auLeviers = false;
     this.auDefaut = null;   // un arrêt d'urgence signalé défectueux est réparé par l'entretien avant le scénario suivant
+    this.codeurDefaut = null;   // de même pour un codeur en défaut
     this.defauts = [];      // tableau des défauts vidé ; l'historique est gardé
     R.cle = true; R.incline = false;
     // une batterie faible est remplacée par celle du chargeur, dans le coffret de la télécommande (10.2)
@@ -336,6 +339,8 @@ export class Systeme {
         if (this.attendNeutre) { if (this.temps - this.tNeutre > 2) this.aideGeste('t_neutre'); }   // ni commande manuelle ni nouveau trajet
         // réglage des points ouvert : TRAJ ne lance aucun trajet et le mât reste immobile. Un message dit comment fermer le réglage.
         else if (R.traj && this.config) this.aideGeste('t_traj_reglage');
+        // un codeur en défaut (guide de dépannage, p. 68) : le RodBot ne marche ni en LINÉAIRE ni en TRAJECTOIRE. DIRECT marche.
+        else if (this.codeurDefaut && (m === 'LINEAIRE' || this.traj || (R.traj && Math.abs(R.js3.x) > 0.5))) { this.traj = null; this.aideGeste('t_codeur_rien'); }
         else if (this.traj || (R.traj && Math.abs(R.js3.x) > 0.5)) this.trajectoire(dt, cmd, f);
         else this.manuel(m, cmd, f);
         this.grappin(dt);
@@ -815,6 +820,8 @@ export class Systeme {
   // ---------- écran de la télécommande (6.8) ----------
   ecran() {
     if (!R.cle || !this.teleOn) return '<div class="ec-off"></div>';
+    // valeur d'une articulation ; son codeur en défaut : inconnue
+    const jv = (k, v) => k === this.codeurDefaut ? '?' : v;
     // ligne du bas : l'arrêt en cours, sinon la prochaine chose à faire, sinon OK
     const stop = this.auActif || !!this.arret;
     let alerte = '';
@@ -843,7 +850,7 @@ export class Systeme {
     const aide = this.foreuseArretee ? '🛑 ' + t('e_foreuse') : this.config ? t('ea_config') : this.traj ? t('ea_traj') : '';
     // l'écran n'a pas la place pour deux lignes : la consigne remplace les angles des articulations
     const ligne = aide ? `<div class="ec-aide${this.foreuseArretee ? ' stop' : ''}">${aide}</div>`
-      : `<div class="ec-j">J1 ${rb.j.slew.toFixed(0)}° · J2 ${rb.j.epaule.toFixed(0)}° · J3 ${(rb.j.tele * 39.37).toFixed(0)} ${t('pouces')} · J4 ${rb.j.poignet.toFixed(0)}° · J5 ${rb.j.rot.toFixed(0)}° · J6 ${rb.j.incl.toFixed(0)}°</div>`;
+      : `<div class="ec-j">J1 ${jv('slew', rb.j.slew.toFixed(0) + '°')} · J2 ${jv('epaule', rb.j.epaule.toFixed(0) + '°')} · J3 ${jv('tele', (rb.j.tele * 39.37).toFixed(0) + ' ' + t('pouces'))} · J4 ${jv('poignet', rb.j.poignet.toFixed(0) + '°')} · J5 ${jv('rot', rb.j.rot.toFixed(0) + '°')} · J6 ${jv('incl', rb.j.incl.toFixed(0) + '°')}</div>`;
     // le témoin de marche, en bas à gauche de l'écran, est vert dès que la télécommande est allumée (6.2)
     return `<div class="ec-haut">${this.jaugeBatt()}<b>${mode}</b><span>${R.vitesse === 'haut' ? '🐇' : '🐢'}</span></div>
       <div class="ec-corps"><ul class="ec-pts">${pts}</ul>
@@ -870,7 +877,13 @@ export class Systeme {
     return this.mode === 'DIRECT' || this.mode === 'LINEAIRE' ? 'mat' : this.mode === 'DEPLENT' || this.mode === 'STABS' ? 'ralenti' : null;
   }
   // Codeurs : témoin et lecture (degrés, ou mm pour le télescope). Éteints tant que l'IHM démarre.
-  diagCodeurs() { return CODEURS.map(c => ({ k: c.k, mm: !!c.mm, led: this.hmiPret ? 'ok' : 'off', val: lectureCodeur(c, this.rb.j[c.k]) })); }
+  // Un codeur en défaut : témoin rouge, lecture inconnue (null).
+  diagCodeurs() {
+    return CODEURS.map(c => {
+      const d = this.hmiPret && c.k === this.codeurDefaut;
+      return { k: c.k, mm: !!c.mm, led: !this.hmiPret ? 'off' : d ? 'defaut' : 'ok', val: d ? null : lectureCodeur(c, this.rb.j[c.k]) };
+    });
+  }
   // Valves : témoin, position du tiroir (de -100 à 100, part de la course : unité supposée) et état.
   //  - IHM qui démarre : éteintes ; circuit de sécurité ouvert : hors tension.
   //  - défaut 107RBFC au tableau des ALARMES (bloc de valves du mât) : valves du mât en défaut jusqu'à l'effacement.
@@ -929,6 +942,8 @@ export class Systeme {
     else if (!this.distance) mode = t('m_LOCAL');
     else if (this.demarrage > 0) { etat = 'jaune'; mode = t('m_DEMARRAGE'); }
     else mode = this.config ? t('m_CONFIG') : this.traj ? t('m_TRAJ') : t('m_' + this.mode);
+    // voyant du système (7.1.3) : rouge pour une ERREUR, comme un codeur en défaut. Le détail est aux écrans de diagnostic.
+    if (this.codeurDefaut && this.hmiPret) etat = 'rouge';
     return { lien, etat, mode, consigne, defaut };
   }
   hmi() {

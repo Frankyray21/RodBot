@@ -55,7 +55,8 @@ const charge = url => new Promise((ok, ko) => loader.load(url, ok, undefined, ko
 
 let rb, sys, evalu, travailleur = null, intrus = null;
 // panneauOuvert : la fenêtre du panneau 24 V (IHM, voyant Radio) est à l'écran (scénario 8, manuel 10.1 étape 5)
-const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden };
+// ecranDiag : numéro de l'écran de diagnostic affiché à l'IHM (0 codeurs, 1 valves, 2 électrique), sinon null (scénario 9)
+const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden, ecranDiag: () => !$('panneau').hidden && ihm.page === 'diag' ? diag.page : null };
 const ui = {};
 const bus = {
   toast: (m, c) => ui.toast(m, c),
@@ -913,7 +914,8 @@ function corpsDiag() {
   const p = diag.page, pc = lang() === 'en' ? '%' : ' %';
   const ligne = (l, nom, val = '', etat = '') => `<li class="dg-l">${temoin(l)}<span class="dg-n">${nom}</span>${val ? `<span class="dg-v">${val}</span>` : ''}${etat ? `<span class="dg-e">${etat}</span>` : ''}</li>`;
   let h = `<div class="dg-bandeau">${sys.etatHMI().mode}</div>`;
-  if (p === 0) h += `<ul class="dg-liste">${sys.diagCodeurs().map(c => ligne(c.led, t('dg_c_' + c.k), `<small>${t(c.mm ? 'dg_extension' : 'dg_angle')}</small> ${c.val}${c.mm ? ' mm' : '°'}`)).join('')}</ul>`;
+  // codeur en défaut : lecture inconnue
+  if (p === 0) h += `<ul class="dg-liste">${sys.diagCodeurs().map(c => ligne(c.led, t('dg_c_' + c.k), `<small>${t(c.mm ? 'dg_extension' : 'dg_angle')}</small> ${c.val === null ? '?' : c.val + (c.mm ? ' mm' : '°')}`)).join('')}</ul>`;
   else if (p === 1) h += `<ul class="dg-liste">${sys.diagValves().map(v => ligne(v.led, `${t('dg_v_' + v.k)} ${v.n}`, `<small>${t('dg_tiroir')}</small> ${v.tiroir}`, t(v.etat))).join('')}</ul>
     <p class="hp-note">ℹ️ ${t('dg_note_valves')}</p>`;
   else h += `<ul class="dg-liste">${sys.entreesMachine().map(e => ligne(e.led, t(e.k))).join('')}</ul>
@@ -996,6 +998,7 @@ function remplirAide() {
   <li>Switch back to REMOTE, then press the safety reset.</li></ol>
   <p>🛑 Battery removed with the remote on, in REMOTE: e-stop. The RodBot AND the drill stop.</p>
   <p>👉 Troubleshooting (scenario 9): read the symptom. Look it up in the troubleshooting guide of the manual (section 12). Fix the cause, then get the RodBot working again.</p>
+  <p>🛑 An encoder is red on the 📊 Diagnostics screen: stop moving the RodBot. Press 📋 Report a problem.</p>
   <p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset.</p>
   <ul><li>Remote: test in REMOTE only. Then release its e-stop, COMMENCER (Start) twice, safety reset.</li>
   <li>Panel and chassis: in the 24 V panel window. Lever e-stop: in the Manual levers window.</li>
@@ -1043,6 +1046,7 @@ function remplirAide() {
   <li>Remettez le sélecteur sur À DISTANCE, puis faites le réarmement de sécurité.</li></ol>
   <p>🛑 Batterie retirée télécommande allumée, en À DISTANCE : arrêt d’urgence. Le RodBot ET la foreuse s’arrêtent.</p>
   <p>👉 Dépannage (scénario 9) : lisez le symptôme. Cherchez-le dans le guide de dépannage du manuel (section 12). Corrigez la cause, puis remettez le RodBot au travail.</p>
+  <p>🛑 Un codeur est rouge à l’écran 📊 Diagnostics : ne bougez plus le RodBot. Appuyez sur 📋 Signaler un problème.</p>
   <p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé.</p>
   <ul><li>Télécommande : essai en À DISTANCE seulement. Ensuite, déverrouillez son arrêt d’urgence, COMMENCER 2 fois, réarmement.</li>
   <li>Panneau et châssis : fenêtre Panneau 24 V. Leviers : fenêtre Leviers manuels.</li>

@@ -70,7 +70,7 @@ test('chaque panne du dépannage a son symptôme, sa cause et sa page du guide (
   const cles = new Set(Object.keys(textes()));
   const bloc = lire('simulateur/js/scenarios.js').match(/export const PANNES = \{([\s\S]*?)\n\};/)[1];
   const pannes = [...bloc.matchAll(/^\s+([a-z_]+): \{ sy: '([a-z_]+)', p: \[(\d+), (\d+)\]/gm)];
-  assert.ok(pannes.length >= 9, 'pannes : ' + pannes.length);
+  assert.ok(pannes.length >= 11, 'pannes : ' + pannes.length);
   for (const [, id, sy, fr, en] of pannes) {
     assert.ok(cles.has(sy), id + ' : ' + sy);
     assert.ok(cles.has('pn_' + id), 'pn_' + id);
@@ -242,6 +242,59 @@ test('écrans de diagnostic (section 9) : codeurs depuis leur point zéro, 12 va
   assert.match(ctl, /\n  hmi\(\) \{\n    const \{ lien, etat, mode, consigne, defaut \} = this\.etatHMI\(\)/, 'même mode que l’écran d’accueil');
   for (const k of ['diag', 'dg_codeurs', 'dg_valves', 'dg_elec', 'dg_tiroir', 'dg_angle', 'dg_extension', 'dg_note', 'dg_note_valves', 'dg_cpu', 'dg_s_init', 'dg_s_actif', 'dg_s_comm', 'dg_s_defaut', 'dg_s_hors',
     'dg_led_off', 'dg_led_ok', 'dg_led_avert', 'dg_led_defaut', ...ent, ...CODEURS.map(c => 'dg_c_' + c.k)]) assert.ok(cles.has(k), k);
+});
+
+test('panne « codeur » (dépannage, p. 68) : DIRECT marche, ni LINÉAIRE ni TRAJECTOIRE ; codeur rouge à l’IHM ; on le signale', () => {
+  const ctl = lire('simulateur/js/controle.js'), sc = lire('simulateur/js/scenarios.js'), main = lire('simulateur/js/main.js'), cles = new Set(Object.keys(textes()));
+  // un des six codeurs du mât, au hasard ; l'entretien le répare avant le scénario suivant (comme un arrêt d'urgence défectueux)
+  assert.match(sc, /codeur: \{ sy: 'sy_codeur', p: \[68, 64\], poser: c => \{ c\.sys\.codeurDefaut = JOINTS\[Math\.floor\(Math\.random\(\) \* JOINTS\.length\)\]; \}, ok: c => !!c\.f\.signale \}/);
+  assert.match(sc, /import \{ HAUT_BAC, JOINTS \} from '\.\/machine\.js';/);
+  assert.match(ctl.match(/\n  remiseAZero\([^)]*\) \{([\s\S]*?)\n  \}\n/)[1], /this\.codeurDefaut = null;/, 'réparé avant le scénario suivant');
+  // LINÉAIRE et TRAJECTOIRE ne bougent pas le mât (trajet annulé) ; DIRECT passe par la commande manuelle
+  assert.match(ctl, /else if \(this\.codeurDefaut && \(m === 'LINEAIRE' \|\| this\.traj \|\| \(R\.traj && Math\.abs\(R\.js3\.x\) > 0\.5\)\)\) \{ this\.traj = null; this\.aideGeste\('t_codeur_rien'\); \}\n\s+else if \(this\.traj/);
+  // écran des codeurs : le codeur en défaut est rouge, sa lecture inconnue ; les autres restent lus
+  const C = new Function('return ' + lire('3d/eclate/rig.js').match(/export const COURSES = (\{[\s\S]*?\});/)[1])();
+  const LIMITES = { slew: C.turret, epaule: C.arm, tele: C.tele, poignet: C.wrist, rot: C.tool, incl: C.tilt };
+  const CODEURS = new Function('LIMITES', 'return ' + ctl.match(/export const CODEURS = (\[[\s\S]*?\]);/)[1])(LIMITES);
+  const lecture = new Function('return ' + ctl.match(/export const lectureCodeur = ([^\n]*);\n/)[1])();
+  const diagCodeurs = new Function('CODEURS', 'lectureCodeur', ctl.match(/\n  diagCodeurs\(\) \{([\s\S]*?)\n  \}\n/)[1]);
+  const j = { slew: 0, epaule: 0, tele: 0.2, poignet: 0, rot: 0, incl: 0 };
+  let d = diagCodeurs.call({ hmiPret: true, codeurDefaut: 'rot', rb: { j } }, CODEURS, lecture);
+  assert.deepEqual(d.map(c => c.led), ['ok', 'ok', 'ok', 'ok', 'defaut', 'ok']);
+  assert.equal(d[4].val, null); assert.equal(d[2].val, 200);
+  d = diagCodeurs.call({ hmiPret: false, codeurDefaut: 'rot', rb: { j } }, CODEURS, lecture);
+  assert.ok(d.every(c => c.led === 'off'), 'IHM qui démarre : tout éteint');
+  assert.match(main, /c\.val === null \? '\?'/, 'lecture inconnue : « ? »');
+  // voyant du système de l'IHM (7.1.3) rouge ; écran de la télécommande : « ? » pour l'articulation en défaut
+  assert.match(ctl, /if \(this\.codeurDefaut && this\.hmiPret\) etat = 'rouge';\n    return \{ lien, etat, mode, consigne, defaut \};/);
+  assert.match(ctl, /const jv = \(k, v\) => k === this\.codeurDefaut \? '\?' : v;/);
+  // scénario 9 : « Signaler un problème » accepté seulement pour un codeur en défaut déjà vu à l'écran des codeurs
+  const s9 = sc.slice(sc.indexOf("id: 's9'"), sc.indexOf("id: 's10'"));
+  const signaler = new Function('return ' + s9.match(/signaler: (c => \{[^\n]*\}),\n/)[1])();
+  assert.equal(signaler({ f: { panne: 'cle', tVu: 3 } }), false, 'une autre cause se corrige sur place');
+  assert.equal(signaler({ f: { panne: 'codeur' } }), false, 'pas encore regardé à l’IHM');
+  const c0 = { f: { panne: 'codeur', tVu: 3 } };
+  assert.equal(signaler(c0), true); assert.equal(c0.f.signale, true);
+  assert.match(s9, /rien: 't_d_rien', arreter: signale, suivre: suivreCodeur,/);
+  // signalé : « remettre au travail » et « bouger le mât » deviennent sans objet (jamais cochés avec un codeur en défaut)
+  assert.match(s9, /\{ k: 'st_d_marche', ok: c => auTravail\(c\) && !c\.sys\.codeurDefaut \}/);
+  assert.match(s9, /\{ k: 'st_d_bouger', ok: c => auTravail\(c\) && !c\.sys\.codeurDefaut && c\.rb\.enMouvement \}/);
+  // vu = écran des codeurs affiché ; ensuite, bouger le RodBot est une faute (2.3), une seule fois, après 2 s pour lâcher
+  const GRACE = +sc.match(/const GRACE_CODEUR = ([\d.]+);/)[1];
+  const suivre = new Function('GRACE_CODEUR', 'return ' + sc.match(/function suivreCodeur\(c, ev\) \{[\s\S]*?\n\}/)[0])(GRACE);
+  const fautes = [], ev = { faute: k => fautes.push(k) };
+  let ecran = null;
+  const c = { f: {}, sys: { codeurDefaut: 'slew', temps: 10, roule: false }, rb: { enMouvement: true }, ecranDiag: () => ecran };
+  suivre(c, ev); ecran = 1; suivre(c, ev);
+  assert.equal(c.f.tVu, undefined, 'écran des valves : pas encore vu');
+  ecran = 0; suivre(c, ev); assert.equal(c.f.tVu, 10);
+  c.sys.temps = 10 + GRACE - 0.5; suivre(c, ev); assert.deepEqual(fautes, [], 'le temps de lâcher les manettes');
+  c.sys.temps = 10 + GRACE + 0.5; suivre(c, ev); suivre(c, ev); assert.deepEqual(fautes, ['f_c_defaut'], 'une seule faute');
+  const c2 = { f: { tVu: 1, signale: true }, sys: { codeurDefaut: 'slew', temps: 20, roule: true }, rb: { enMouvement: true }, ecranDiag: () => 0 };
+  suivre(c2, ev); assert.equal(fautes.length, 1, 'signalé : plus de faute');
+  assert.deepEqual(new Function('return ' + sc.match(/f_c_defaut: (\[[^\]]*\])/)[1])(), ['majeure', 10]);
+  assert.match(main, /ecranDiag: \(\) => !\$\('panneau'\)\.hidden && ihm\.page === 'diag' \? diag\.page : null/);
+  for (const k of ['sy_codeur', 'pn_codeur', 't_d_rien', 't_codeur_rien', 'f_c_defaut']) assert.ok(cles.has(k), k);
 });
 
 test('progression de l’apprenant : meilleur résultat par scénario, reprise de l’historique, effacement', async () => {
