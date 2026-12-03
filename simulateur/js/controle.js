@@ -478,7 +478,13 @@ export class Systeme {
   refuserTrajet(k, suffixe = '') { this.verrouNeutre(); this.toast(k, suffixe); this.bus.evt('traj_refus', k); }
   verrouNeutre() { this.attendNeutre = true; this.tNeutre = this.temps; }
   // Trajet vers la destination choisie. Rend { pts, fin, attendre } ou { refus: clé du message }.
+  // Pendant le calcul, seul le mât bouge : la liste des tiges qui font obstacle est faite une fois (après une pose sans balancement).
   planifier(dir) {
+    const rb = this.rb;
+    rb.appliquer(); rb.obsFiges = rb.obstacles();
+    try { return this.calculerPlan(dir); } finally { rb.obsFiges = null; }
+  }
+  calculerPlan(dir) {
     const P = this.points, rb = this.rb;
     // La tête de rotation travaille déjà sur la tige que le grappin tient : le mât est au point FOREUSE, il ne doit plus bouger
     const fo = this.foreuse, saTige = !!rb.tigeTenue && !!fo && ['approche', 'vissage', 'tient'].includes(fo.etat);
@@ -606,7 +612,13 @@ export class Systeme {
   verifierFin(a, b, lim) {
     const rb = this.rb, L = this.longueurTroncon(a, b) * 1.3, n = Math.max(1, Math.ceil(L / PAS_FIN));
     const poser = s => { const q = {}; for (const k of JOINTS) q[k] = a[k] + (b[k] - a[k]) * s; rb.j = q; rb.appliquer(); };
-    const dur = (s, m) => { poser(s); const c = rb.collision(m); return !!c && !c.startsWith('c_'); };
+    // une pose déjà vérifiée avec le même air n'est pas refaite (deux tronçons voisins partagent leur bout)
+    const vus = new Map();
+    const dur = (s, m) => {
+      const cle = s + '|' + m; let v = vus.get(cle);
+      if (v === undefined) { poser(s); const c = rb.collision(m); v = !!c && !c.startsWith('c_'); vus.set(cle, v); }
+      return v;
+    };
     const mS = s => (L * s > PRES_BOUT && L * (1 - s) > PRES_BOUT) ? MARGE_SUIVI : 0;
     this.finSerre = false;
     // plans limites (11.6.4.3) : toute la tige, la flèche et la pince, à chaque pas

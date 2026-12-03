@@ -17,7 +17,7 @@
 
 /* Version de l'application, affichée dans le pied de page et utilisée pour
    nommer le cache du service worker. À incrémenter à CHAQUE changement. */
-var APP_VERSION = '1.139.0';
+var APP_VERSION = '1.140.0';
 /* Attestations -> Airtable via le Worker Cloudflare « attestations-rodbot »
    (même mécanique que les sites Prévention TMS et Procédures de forage).
    Tant que le Worker n'est pas déployé, le site fonctionne : l'envoi
@@ -34,7 +34,7 @@ var ATTEST_ENDPOINT = "https://attestations-rodbot.frankyray-21.workers.dev";
 var APK_URL = "https://github.com/Frankyray21/RodBot/releases/download/apk-latest/RodBot-LP.apk";
 var APK_PAGE_URL = "https://github.com/Frankyray21/RodBot/releases/tag/apk-latest";
 var APK_QR = "qr-apk-android.svg";
-var APK_TAILLE = "122 Mo";
+var APK_TAILLE = "111 Mo";
 
 var IS_NATIVE = false;
 try { IS_NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()); } catch (e) {}
@@ -3241,18 +3241,18 @@ class Component extends DCLogic {
            : !dl.connu ? this.tr("Vérification du contenu…","Checking content…")
            : dlHors ? this.tr("Téléchargement incomplet","Download incomplete")
            : this.tr("Contenu à télécharger","Content to download"),
-      detail:IS_NATIVE ? this.tr("Leçons, manuel, quiz et modèle 3D : aucun réseau requis. Les attestations partent au retour du réseau.",
-                                 "Lessons, manual, quizzes and 3D model: no network needed. Certificates are sent when the network returns.")
+      detail:IS_NATIVE ? this.tr("Leçons, manuel, quiz, modèle 3D et simulateur : aucun réseau requis. Les attestations partent au retour du réseau.",
+                                 "Lessons, manual, quizzes, 3D model and simulator: no network needed. Certificates are sent when the network returns.")
             : dl.sansSW ? this.tr("Ouvrez le site dans Chrome ou Safari, hors navigation privée, pour l'utiliser sans réseau.",
                                   "Open the site in Chrome or Safari, outside private browsing, to use it without network.")
-            : dlPret ? this.tr("Leçons, manuel, PDF et modèle 3D sont sur l'appareil. Vous pouvez descendre sous terre.",
-                               "Lessons, manual, PDFs and 3D model are on the device. You can go underground.")
+            : dlPret ? this.tr("Leçons, manuel, PDF, modèle 3D et simulateur sont sur l'appareil. Vous pouvez descendre sous terre.",
+                               "Lessons, manual, PDFs, 3D model and simulator are on the device. You can go underground.")
             : dlEnCours ? this.tr("Gardez la page ouverte avec du réseau. Le téléchargement reprend tout seul s'il est coupé.",
                                   "Keep the page open with network. The download resumes by itself if it is cut.")
             : dlHors ? this.tr("Il manque des fichiers. Revenez avec du réseau : le téléchargement reprendra.",
                                "Some files are missing. Come back with network: the download will resume.")
-            : this.tr("Téléchargez tout avant de descendre sous terre. Environ 122 Mo, une seule fois.",
-                      "Download everything before going underground. About 122 MB, once."),
+            : this.tr("Téléchargez tout avant de descendre sous terre. Environ 112 Mo, une seule fois.",
+                      "Download everything before going underground. About 112 MB, once."),
       relancer:this.dlRelancer
     };
     base.closeInstallHelp = this.closeInstallHelp;

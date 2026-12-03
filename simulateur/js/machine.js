@@ -76,6 +76,8 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _g = new THREE.Vector3(), _h = new THREE.Vector3();
 const _hm1 = new THREE.Vector3(), _hm2 = new THREE.Vector3(), _hm3 = new THREE.Vector3(), _hmq = new THREE.Quaternion();
 const CADRE_PINCE = [[0.42, 0.11], [0.2, 0.11], [0.02, 0.1]];   // sphères du cadre de la pince (repère d'inclinaison) : hauteur, rayon
+// Bas des conduites (ventilation, air, eau) : un point plus bas, de son rayon, n'en touche aucune
+const BAS_SERVICES = Math.min(...SERVICES.map(s => Math.min(s.a.y, s.b.y) - s.r));
 const lerp = (a, b, k) => a + (b - a) * k;
 
 /** Dessus d'un flanc du bac à l'abscisse x : haut aux bouts, bas au milieu. */
@@ -128,6 +130,22 @@ export class RodBot {
     for (const [x, y] of PROFIL_MACHOIRE) for (const s of [0, 1]) this.lignes.push({ m: s, x: s ? -x : x, y, d: DEMI_MACHOIRE[s] });
     for (const [x, y, d] of PROFIL_FIXE) for (const s of [1, -1]) this.lignes.push({ m: 2, x: s * x, y, d });
     for (const l of this.lignes) { l.a = new THREE.Vector3(); l.b = new THREE.Vector3(); }
+    // Enveloppes des lignes, pour aller vite : toutes les lignes d'une pièce sont parallèles à Z, dans le même repère.
+    // Une capsule d'axe Z (centre xc, yc ; rayon rc ; demi-longueur d) les contient : une tige loin de la capsule ne touche
+    // aucune de ses lignes. Par pièce (mâchoire 1, mâchoire 2, pièces fixes), puis par groupes de lignes voisines.
+    const capsule = (m, ls) => {
+      const xs = ls.map(l => l.x), ys = ls.map(l => l.y);
+      const xc = (Math.min(...xs) + Math.max(...xs)) / 2, yc = (Math.min(...ys) + Math.max(...ys)) / 2;
+      return { m, xc, yc, rc: Math.max(...ls.map(l => Math.hypot(l.x - xc, l.y - yc))), d: Math.max(...ls.map(l => l.d)), lignes: ls, a: new THREE.Vector3(), b: new THREE.Vector3() };
+    };
+    this.enveloppes = [0, 1, 2].map(m => {
+      const ls = this.lignes.filter(l => l.m === m), sous = [];
+      if (m < 2) { const tri = [...ls].sort((p, q) => p.y - q.y); for (let i = 0; i < tri.length; i += 7) sous.push(capsule(m, tri.slice(i, i + 7))); }
+      else for (const cle of new Set(ls.map(l => l.d + (l.x > 0 ? '+' : '-')))) sous.push(capsule(m, ls.filter(l => l.d + (l.x > 0 ? '+' : '-') === cle)));
+      for (const g of sous) for (const l of g.lignes) l.g = g;
+      return { ...capsule(m, ls), sous };
+    });
+    this.obsFiges = null;   // tiges libres figées le temps d'un calcul de trajet (voir obstacles())
     const bouts = new Set();
     for (let a = 0; a < 360; a += 45) {
       let best = 0, bv = -1e9; const cx = Math.cos(a * D2R), cy = Math.sin(a * D2R);
@@ -530,6 +548,12 @@ export class RodBot {
       const c = this.centreTige(t.obj, new THREE.Vector3()), ax = this.axeTige(t.obj, new THREE.Vector3());
       out.push({ t, roule: libre, a: c.clone().addScaledVector(ax, -L_TIGE / 2), b: c.addScaledVector(ax, L_TIGE / 2) });
     }
+    // boîte qui contient toutes ces tiges (leurs axes) : un point loin de la boîte ne touche aucune d'elles
+    const B = out.boite = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+    for (const { a, b } of out) for (const p of [a, b]) {
+      B[0] = Math.min(B[0], p.x); B[1] = Math.min(B[1], p.y); B[2] = Math.min(B[2], p.z);
+      B[3] = Math.max(B[3], p.x); B[4] = Math.max(B[4], p.y); B[5] = Math.max(B[5], p.z);
+    }
     return out;
   }
   /** Contact de la pince (mâchoires, pièces fixes) avec des tiges. Retourne 'c_griffes', 'c_tiges' ou null ; this.exces = profondeur du contact.
@@ -538,13 +562,36 @@ export class RodBot {
     this.exces = 0;
     if (!obs.length) return null;
     const M = [this.machoires[0].matrixWorld, this.machoires[1].matrixWorld, this.n.incl.matrixWorld];
-    for (const l of this.lignes) { if (l.m === 2 && !fixes) continue; l.a.set(l.x, l.y, -l.d).applyMatrix4(M[l.m]); l.b.set(l.x, l.y, l.d).applyMatrix4(M[l.m]); }
     const centre = _g.set(0, -0.1, 0).applyMatrix4(M[2]);
-    let res = null;
+    // Au-delà de cette distance, une ligne ne touche pas la tige (e = R_TIGE - d - tol reste négatif, même avec le jeu)
+    const portee = R_TIGE - TOL - jeu + 1e-6, E = this.enveloppes;
+    let res = null, pret = false;
     for (const o of obs) {
       if (distSeg(centre, o.a, o.b) > 0.6) continue;          // tige hors d'atteinte de la pince
+      if (!pret) {   // enveloppes placées une fois, lignes placées seulement si une tige s'en approche
+        pret = true;
+        for (const P of E) {
+          if (P.m === 2 && !fixes) continue;
+          P.s = M[P.m].getMaxScaleOnAxis(); P.a.set(P.xc, P.yc, -P.d).applyMatrix4(M[P.m]); P.b.set(P.xc, P.yc, P.d).applyMatrix4(M[P.m]);
+          for (const g of P.sous) { g.place = false; g.lignesPlacees = false; }
+        }
+      }
+      // groupes de lignes assez près de cette tige : seules leurs lignes sont mesurées (même résultat, beaucoup moins de calcul)
+      let aucun = true;
+      for (const P of E) {
+        const proche = !(P.m === 2 && !fixes) && distSegSeg(P.a, P.b, o.a, o.b) < P.s * P.rc + portee;
+        for (const g of P.sous) {
+          g.proche = false;
+          if (!proche) continue;
+          if (!g.place) { g.place = true; g.a.set(g.xc, g.yc, -g.d).applyMatrix4(M[g.m]); g.b.set(g.xc, g.yc, g.d).applyMatrix4(M[g.m]); }
+          if (distSegSeg(g.a, g.b, o.a, o.b) >= P.s * g.rc + portee) continue;
+          g.proche = true; aucun = false;
+          if (!g.lignesPlacees) { g.lignesPlacees = true; for (const l of g.lignes) { l.a.set(l.x, l.y, -l.d).applyMatrix4(M[l.m]); l.b.set(l.x, l.y, l.d).applyMatrix4(M[l.m]); } }
+        }
+      }
+      if (aucun) continue;
       for (const l of this.lignes) {
-        if (l.m === 2 && !fixes) continue;
+        if (!l.g.proche) continue;   // (les pièces fixes, quand fixes est faux, ne sont jamais proches)
         const d = distSegSeg(l.a, l.b, o.a, o.b);
         let tol = TOL + jeu;
         // une voisine poussée de côté par une mâchoire se tasse un peu : contact toléré ; appuyer dessus, non
@@ -595,7 +642,7 @@ export class RodBot {
     const inv = _m.copy(this.caisse.matrixWorld).invert(), G = GALERIE, tenue = this.tigeTenue;
     // contact dur avec le RodBot lui-même : on retient la pièce touchée, pour le dire à l'opérateur
     const dur = piece => { this.pieceTouchee = piece; return 'f_machine'; };
-    const obs = this.obstacles();
+    const obs = this.obsFiges || this.obstacles();
     let doux = null, exces = 0; const nrm = this.nContact;
     // on garde l'appui le plus profond et son sens (de l'obstacle vers la pince)
     const appui = (code, e, n) => { if (e <= exces) return; exces = e; doux = code; if (n) nrm.copy(n); else nrm.set(0, 1, 0); };
@@ -604,7 +651,7 @@ export class RodBot {
       if (p.y < r + 0.004) return 'f_sol';
       if (p.z < G.z0 + 0.22 + marge || p.z > G.z1 - 0.22 - marge || p.x < G.x0 + 0.25 + marge || p.x > G.x1 - 0.25 - marge) return 'f_mur';
       if (p.y > G.h - 0.2 - marge) return 'f_mur';
-      for (const s of SERVICES) if (distSeg(p, s.a, s.b) < s.r + r) return 'f_services';
+      if (p.y + r > BAS_SERVICES) for (const s of SERVICES) if (distSeg(p, s.a, s.b) < s.r + r) return 'f_services';
       if (this.foreuse && this.foreuse.touche(p, r, quoi)) return 'f_foreuse';
       const op = this.obstaclePoste;   // poste de l'opérateur : télécommande (boîte) et trépied (cône)
       if (op && (op.boite.distanceToPoint(p) < r || (p.y < op.yHaut + r && Math.hypot(p.x - op.cx, p.z - op.cz) < op.rBase * Math.max(0, 1 - p.y / op.yHaut) + 0.04 + r))) return 'f_poste';
@@ -625,6 +672,8 @@ export class RodBot {
       }
       // tiges : la flèche ne doit pas les toucher ; le haut de la pince s'y appuie en douceur (mâchoires et tige tenue : plus bas)
       if (quoi === 'tige' || quoi === 'griffe') continue;
+      const B = obs.boite, m = r + R_TIGE;
+      if (!B || p.x < B[0] - m || p.y < B[1] - m || p.z < B[2] - m || p.x > B[3] + m || p.y > B[4] + m || p.z > B[5] + m) continue;
       for (const o of obs) {
         const e = r + R_TIGE - TOL - distSeg(p, o.a, o.b);
         if (e > 0) { if (quoi === 'mat') return o.roule ? dur('tiges') : 'f_foreuse'; if (e > marge) appui('c_tiges', e - marge, _g.copy(p).sub(_w)); }

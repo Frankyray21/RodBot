@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.139.0 (version d'essai)
+## Simulateur opérateur v1.140.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -38,6 +38,8 @@ Depuis la version 1.137.0, les scénarios sont plus exigeants et disent mieux ce
 Depuis la version 1.138.0, le bouton Code QR, sous la télécommande, affiche un code qui ouvre le simulateur sur une autre tablette. Le même code se trouve à la racine pour l'imprimer : `qr-simulateur-rodbot.png` et `qr-simulateur-rodbot.svg`, faits par `apk/scripts/generer-qr.py`.
 
 Depuis la version 1.139.0, la TRAJECTOIRE est vérifiée de près, sur la ligne que le mât suit vraiment : un trajet qui frôle la foreuse ou le RodBot est refusé, avec un message qui dit quoi refaire. La LIMITE SUPÉRIEURE retient aussi la flèche et la pince, pas seulement la tige (manuel 11.6.4.3). Un trajet repris après un arrêt repart vers l'avant. Le poste de l'opérateur est un obstacle pour le mât. Le simulateur a des sons synthétisés (groupe hydraulique, vérins, chenilles, pince, klaxon, foreuse), un bouton pour les couper, et il dit pourquoi il ne démarre pas. Ses fichiers lourds font partie du téléchargement « Prêt pour le terrain ».
+
+Depuis la version 1.140.0, le calcul de la trajectoire est deux fois plus rapide (contacts de la pince mesurés seulement près des tiges, poses déjà vérifiées gardées), avec exactement les mêmes trajets. Les tailles annoncées sont à jour : environ 112 Mo pour tout le contenu hors ligne, 111 Mo pour l'application Android, 4 Mo pour la première ouverture de la 3D.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 
