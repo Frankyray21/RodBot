@@ -328,8 +328,9 @@ export class Systeme {
           else if (e.ou === 'bac') this.toast('t_rangee');
           else { this.toast('t_posee'); this.bus.faute('f_tige_posee'); }
           this.bus.evt('pose', e); break;
-        case 'bloque': this.toast('t_mach_bloquee'); break;
+        case 'bloque': this.toast('t_mach_bloquee'); this.bus.evt('bloque', e); break;   // le son joue le choc
         case 'contact':
+          this.bus.evt('contact', e);
           if (this.temps - this.tContact > 4) { this.tContact = this.temps; this.toast('t_' + e.quoi.replace('c_', 'contact_')); }
           break;
         case 'faute': this.bus.faute(e.code); break;

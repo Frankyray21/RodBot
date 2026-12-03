@@ -63,6 +63,7 @@ const CORE = [
   /* Simulateur opérateur (1.135.0) : le code est précaché. Ses modèles et ses textures
      sont gardés à leur premier chargement (cache de contenu). */
   './simulateur/index.html', './simulateur/sim.css',
+  './simulateur/js/sons.js',
   './simulateur/js/main.js', './simulateur/js/i18n.js', './simulateur/js/env.js', './simulateur/js/machine.js',
   './simulateur/js/remote.js', './simulateur/js/controle.js', './simulateur/js/scenarios.js', './simulateur/js/travailleur.js',
   './simulateur/vendor/three.module.min.js', './simulateur/vendor/three-addons.min.js'
