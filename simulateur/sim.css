@@ -112,6 +112,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .toast { max-width: 100%; background: #16191ef7; border: 1px solid var(--bord); border-left: 5px solid var(--jaune); padding: 8px 12px; border-radius: 9px; font-size: 15px; box-shadow: 0 6px 18px #000b; transition: opacity .5s; }
 .toast.faute { border-left-color: var(--rouge); color: #ffd8d2; }
+.toast.quoi { border-left-color: #7dc8ff; font-size: 1.05em; }
 .toast.fin { opacity: 0; }
 
 /* ---------- fenêtres : fixes, sous la barre, bornées à l'écran ---------- */
@@ -346,6 +347,10 @@ progress { width: 240px; }
 #b-tiroir { grid-area: tir; display: none; }
 #t-aimant { grid-area: bg; justify-self: start; } #t-vitesse { grid-area: bg; justify-self: center; } #t-klaxon { grid-area: bg; justify-self: end; }
 #b-traj { grid-area: bc; justify-self: start; align-self: center; } .au-zone { grid-area: bc; justify-self: center; align-self: center; } #b-pince { grid-area: bc; justify-self: end; align-self: center; }
+/* PINCE gardé enfoncé après un clic de souris : un anneau qui pulse le montre */
+#b-pince.maintenu { animation: pinceTenu .8s ease-in-out infinite alternate; }
+@keyframes pinceTenu { from { box-shadow: 0 0 0 2px #7dff8a; } to { box-shadow: 0 0 0 7px rgba(125, 255, 138, .25); } }
+@media (prefers-reduced-motion: reduce) { #b-pince.maintenu { animation: none; box-shadow: 0 0 0 4px #7dff8a; } }
 #t-aux { grid-area: bd; justify-self: start; } #t-trav { grid-area: bd; justify-self: center; } #t-mat { grid-area: bd; justify-self: end; }
 
 /* boutons de mode, sur les côtés */
@@ -507,6 +512,45 @@ progress { width: 240px; }
   #t-pts { justify-self: end; } #t-enr { justify-self: start; }
   .zone { min-height: 190px; }
 }
+
+/* ----- panneau 24 V hors disposition compacte : jamais par-dessus la télécommande -----
+   On s'en sert en même temps que la télécommande (point zéro, 8.1 : amener l'articulation à sa butée avec la télécommande,
+   puis ZÉRO à l'IHM). Il garde sa largeur (la machine reste visible entre lui et la consigne) et sa hauteur est la place
+   au-dessus de la télécommande (--tele-h), 460 px au plus. L'IHM a la taille fixe d'un écran : ses boutons en colonne à
+   gauche, comme la barre de l'image p. 25 ; une longue page défile dans l'écran. Dessous, les quatre commandes du panneau. */
+@media (min-width: 980px) and (min-height: 680px), (min-width: 700px) and (min-height: 1000px) {
+  #panneau.fenetre {
+    display: flex; flex-direction: column; flex-basis: 440px; width: 440px; padding-bottom: 8px;
+    height: min(460px, calc(100% - var(--tele-h, 0px) + 4px)); max-height: calc(100% - var(--tele-h, 0px) + 4px);
+  }
+  #panneau .f-tete { flex: none; margin-bottom: 6px; padding-top: 1px; padding-bottom: 1px; }
+  #panneau .f-tete b { font-size: 14.5px; }
+  #panneau .fermer { width: 40px; height: 40px; }
+  #panneau .pn-corps {
+    flex: 1 1 auto; min-height: 220px; gap: 6px 8px; align-items: stretch;
+    grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "bout ecran" "bout cmd";
+  }
+  #panneau .hmi-col { display: contents; }
+  #panneau .hmi { grid-area: ecran; min-height: 0; overflow: auto; overscroll-behavior: contain; border-width: 5px; padding: 6px 9px; }
+  #panneau .hmi-l { padding: 2px 0; }
+  #panneau .hmi-boutons { grid-area: bout; display: flex; flex-direction: column; flex-wrap: nowrap; gap: 3px; min-height: 0; overflow: auto; }
+  #panneau .hmi-boutons > .btn {
+    flex: 1 0 34px; min-height: 34px; max-height: 56px; min-width: 0; padding: 2px 5px; gap: 4px; border-radius: 7px;
+    justify-content: flex-start; text-align: left; white-space: normal; font-size: 11.5px; line-height: 1.1;
+  }
+  #panneau .hb-i { flex: none; width: 18px; text-align: center; font-size: 14px; }   /* icône de la barre, puis son nom */
+  #panneau .hb-t { min-width: 0; }
+  /* commandes du panneau en une rangée : sélecteur (LOCAL à gauche, À DISTANCE à droite), réarmement, deux arrêts d'urgence */
+  #panneau .pn-cmd { grid-area: cmd; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  #panneau .selecteur { width: auto; flex: 0 1 auto; grid-template-columns: auto auto; gap: 0 6px; }
+  #panneau .sel-titre { display: none; }
+  #panneau .sel-g, #panneau .sel-d { grid-row: 1; font-size: 10.5px; line-height: 1.1; }
+  #panneau .commut { grid-row: 2; grid-column: 1 / -1; width: 50px; height: 50px; }
+  #panneau .commut i { top: 4px; height: 36px; width: 10px; margin-left: -5px; transform-origin: 50% 18px; }
+  #panneau .rearm, #panneau .champi.petit { flex: none; width: 58px; height: 58px; font-size: 9.5px; line-height: 1.1; padding: 2px; hyphens: auto; -webkit-hyphens: auto; }
+  #panneau .champi.petit { box-shadow: 0 4px 0 #4b0804; }
+}
+#panneau .hmi-boutons > .btn:disabled { opacity: .45; cursor: default; }   /* l'IHM démarre (11.2) */
 
 /* ----- disposition compacte : téléphone, petit écran ----- */
 @media (max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px) {

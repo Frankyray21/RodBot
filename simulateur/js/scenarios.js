@@ -132,13 +132,15 @@ function choisirPanne(c) {
   return (dernierePanne = id);
 }
 const panne = c => PANNES[c.f.panne] || null;
-// Codeur en défaut (scénario 9) : vu quand l'écran des codeurs de l'IHM est affiché (📊 Diagnostics, section 9).
+// Codeur en défaut (scénario 9) : vu quand un écran de l'IHM montre sa lecture, « ? » : l'écran des codeurs (📊 Diagnostics,
+// section 9) ou celui de l'étalonnage (8.1). Le guide (p. 68) dit de chercher le codeur en défaut à l'IHM, sans imposer l'écran.
 // Ensuite, le RodBot ne doit plus bouger (2.3) ; on le signale. Les autres causes se corrigent sur place : signalement refusé.
 const GRACE_CODEUR = 2;   // s : le temps de lâcher les manettes
+const codeurVu = c => (c.ecranDiag && c.ecranDiag() === 0) || (c.ecranEtal && c.ecranEtal() && c.sys.connecte);
 function suivreCodeur(c, ev) {
   const f = c.f;
   if (!c.sys.codeurDefaut || f.signale || f.fauteCodeur) return;
-  if (f.tVu == null) { if (c.ecranDiag && c.ecranDiag() === 0) f.tVu = c.sys.temps; return; }
+  if (f.tVu == null) { if (codeurVu(c)) f.tVu = c.sys.temps; return; }
   if (c.sys.temps - f.tVu > GRACE_CODEUR && (c.rb.enMouvement || c.sys.roule)) { f.fauteCodeur = true; ev.faute('f_c_defaut'); }
 }
 const auTravail = c => c.sys.actif && (c.sys.mode === 'DIRECT' || c.sys.mode === 'LINEAIRE');
@@ -289,7 +291,7 @@ export const SCENARIOS = [
   },
   {
     // Dépannage (section 12) : une cause tirée du guide. Le symptôme est donné au départ ; la cause et la page, au résultat.
-    id: 's9', titre: 's9', desc: 's9_d',
+    id: 's9', titre: 's9', desc: 's9_d', aideCachee: true,
     init: c => { c.sys.pretDirect(); R.vitesse = 'haut'; c.f.panne = choisirPanne(c); PANNES[c.f.panne].poser(c); },
     avis: c => panne(c) && panne(c).sy,
     symptome: c => panne(c) && panne(c).sy,
@@ -339,6 +341,8 @@ export class Evaluation {
     this.sansObjet = new Set(); this.arrete = false; this.sigCompte = '';
     // une tige déjà dans le grappin au lancement compte comme saisie
     this.ctx.f = { saisieBac: !!(this.ctx.rb && this.ctx.rb.tigeTenue) };
+    // dépannage : l'aide dit ce que la machine montre, pas comment réparer (l'apprenant suit le guide)
+    this.ctx.sys.aideCachee = !!sc.aideCachee;
     sc.init(this.ctx);
     this.etapes = sc.libre ? [] : [...(sc.poste && !auPoste(this.ctx) ? [ETAPE_POSTE] : []), ...sc.etapes]
       .map(e => e.kPoste && this.ctx.f.versPoste ? { ...e, k: e.kPoste } : e);

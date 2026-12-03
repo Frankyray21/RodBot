@@ -90,10 +90,10 @@ function manetteEcran(id) {
 // Bouton tenu (PINCE, TRAJ, torsion, positions momentanées) : actif tant que le doigt reste posé
 function tenir(el, f) {
   let id = null;
-  const off = e => { if (id === null || (e && e.pointerId !== id)) return; id = null; el.classList.remove('appuye'); f(false); };
+  const off = e => { if (id === null || (e && e.pointerId !== id)) return; id = null; el.classList.remove('appuye'); f(false, e); };
   el.addEventListener('pointerdown', e => {
     if (!principal(e) || id !== null) return;
-    e.preventDefault(); id = e.pointerId; capter(el, e); el.classList.add('appuye'); f(true);
+    e.preventDefault(); id = e.pointerId; capter(el, e); el.classList.add('appuye'); f(true, e);
   });
   el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
   el.addEventListener('contextmenu', e => e.preventDefault());
@@ -130,7 +130,16 @@ export function initTelecommande() {
   js2.addEventListener('pointermove', e => { if (e.pointerId === a2) m2(e); });
   js2.addEventListener('pointerup', f2); js2.addEventListener('pointercancel', f2); js2.addEventListener('lostpointercapture', f2);
   remises.push(() => f2());
-  tenir(document.getElementById('b-pince'), v => { ecran.pince = v; });
+  // PINCE à la souris : une seule souris ne peut pas tenir PINCE et pousser le levier en même temps. Relâché à la souris,
+  // le bouton reste tenu 4 s (et tant que le levier OUVRIR/FERMER est tenu), le temps de pousser le levier.
+  const bp = document.getElementById('b-pince'); let tPince = null;
+  const finPince = () => { if (a2 !== null) { tPince = setTimeout(finPince, 300); return; } tPince = null; bp.classList.remove('maintenu'); ecran.pince = false; };
+  tenir(bp, (v, e) => {
+    clearTimeout(tPince); tPince = null; bp.classList.remove('maintenu');
+    if (v || !e || e.pointerType !== 'mouse') { ecran.pince = v; return; }
+    bp.classList.add('appuye', 'maintenu'); tPince = setTimeout(finPince, 4000);
+  });
+  remises.push(() => { clearTimeout(tPince); tPince = null; bp.classList.remove('maintenu'); ecran.pince = false; });
   tenir(document.getElementById('b-traj'), v => { ecran.traj = v; });
   const bascules = {};
   for (const [id, cle, type] of [['t-aimant', 'aimant', 'maintenu'], ['t-vitesse', 'vitesse', 'maintenu'], ['t-klaxon', 'klaxon', 'momentane'],

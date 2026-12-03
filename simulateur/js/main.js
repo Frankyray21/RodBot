@@ -57,7 +57,9 @@ const charge = url => new Promise((ok, ko) => loader.load(url, ok, undefined, ko
 let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null;
 // panneauOuvert : la fenêtre du panneau 24 V (IHM, voyant Radio) est à l'écran (scénario 8, manuel 10.1 étape 5)
 // ecranDiag : numéro de l'écran de diagnostic affiché à l'IHM (0 codeurs, 1 valves, 2 électrique), sinon null (scénario 9)
-const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden, ecranDiag: () => !$('panneau').hidden && ihm.page === 'diag' ? diag.page : null };
+// ecranEtal : l'écran d'étalonnage est affiché (il montre aussi la lecture de chaque codeur, « ? » pour un codeur en défaut)
+const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden, ecranDiag: () => !$('panneau').hidden && ihm.page === 'diag' ? diag.page : null,
+  ecranEtal: () => !$('panneau').hidden && ihm.page === 'etal' && !reglage.pave };
 const ui = {};
 const bus = {
   toast: (m, c) => ui.toast(m, c),
@@ -467,7 +469,7 @@ function initUI() {
   btnOutils.onclick = () => { const o = !outils.classList.contains('ouvert'); outils.classList.toggle('ouvert', o); btnOutils.setAttribute('aria-expanded', String(o)); };
   outils.addEventListener('click', e => { if (e.target.closest('button')) fermerOutils(); });
   document.addEventListener('pointerdown', e => { if (outils.classList.contains('ouvert') && !e.target.closest('#outils, #btn-outils')) fermerOutils(); }, true);
-  // le panneau s'ouvre sur l'écran d'accueil de l'IHM ; « Réglages » montre la courbe des manettes (8.4),
+  // le panneau s'ouvre sur l'écran d'accueil de l'IHM ; « Paramètres système » montre la courbe des manettes (8.4),
   // puis, avec les flèches, la limite des consignes de valve (8.5)
   $('btn-panneau').onclick = () => { pageIHM(null); $('hmi').innerHTML = sys.hmi(); ui.fenetre('panneau'); };   // écran à jour dès l'ouverture
   $('hmi-reglages').onclick = () => pageIHM(ihm.page === 'reglages' ? null : 'reglages');
@@ -479,14 +481,24 @@ function initUI() {
   // pavé numérique ouvert : les chiffres tapés au clavier vont au pavé, pas à la télécommande (1 à 5 = modes)
   $('hmi-param').addEventListener('keydown', e => {
     if (!reglage.pave || e.ctrlKey || e.metaKey || e.altKey) return;
-    const v = /^\d$/.test(e.key) ? e.key : { '.': 'point', ',': 'point', '-': 'signe', Backspace: 'retour', Delete: 'retour', Escape: 'annuler', Enter: 'entree' }[e.key];
+    // le chiffre se lit à la touche physique (e.code) : sur un clavier AZERTY, la rangée du haut donne & é " ' sans Maj
+    const ch = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+    // Entrée sur une touche du pavé (atteinte avec Tab) : la touche elle-même s'active, comme un clic
+    const cible = e.target && e.target.closest && e.target.closest('[data-touche]');
+    if ((e.key === 'Enter' || e.key === ' ') && cible && cible.dataset.touche !== 'entree') return;
+    const v = ch ? ch[1] : /^\d$/.test(e.key) ? e.key : { '.': 'point', ',': 'point', '-': 'signe', Backspace: 'retour', Delete: 'retour', Escape: 'annuler', Enter: 'entree' }[e.key];
     if (!v) return;
     e.preventDefault(); e.stopPropagation();
-    if (!e.repeat || v === 'retour') touchePave(v);
+    if (!e.repeat || v === 'retour') touchePave(v, true);
   });
   $('btn-leviers').onclick = () => ui.fenetre('leviers');
   $('btn-menu').onclick = () => { remplirMenu(); ui.fenetre('menu'); };
   $('btn-aide').onclick = () => { remplirAide(); ui.fenetre('aide'); };
+  // 🆘 Que faire ? : pourquoi la machine ne bouge pas, et la prochaine étape (en dépannage : le guide, sans la cause)
+  $('b-quoi').onclick = () => {
+    const m = sys.aideCachee ? t('q_guide') : sys.messageBlocage() || t('q_rien').replace('{m}', sys.modeCourant());
+    ui.toast(m, 'quoi');
+  };
   $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
   $('btn-zone').onclick = () => { zoneVis.visible = !zoneVis.visible; $('btn-zone').classList.toggle('actif', zoneVis.visible); $('btn-zone').setAttribute('aria-pressed', String(zoneVis.visible)); };
   document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => ui.fenetre(b.dataset.ferme, false));
@@ -540,11 +552,12 @@ function initUI() {
   });
   // clic droit sur la vue 3D : pas de menu du navigateur
   $('c3d').addEventListener('contextmenu', e => e.preventDefault());
-  // Petit écran : la télécommande est posée sur la vue. Sa hauteur (--tele-h) borne la consigne et les fenêtres.
+  // Hauteur de la télécommande (--tele-h). Petit écran : elle est posée sur la vue et borne la consigne et les fenêtres.
+  // Ailleurs : elle est sous la vue ; le panneau 24 V reste au-dessus d'elle (on s'en sert en même temps).
   // --au-haut : haut de l'arrêt d'urgence ; les messages s'arrêtent au-dessus (petit écran)
   const majTele = () => {
     const c = ui.compact.matches, st = document.documentElement.style;
-    st.setProperty('--tele-h', (c ? Math.round($('tele').getBoundingClientRect().height) : 0) + 'px');
+    st.setProperty('--tele-h', Math.round($('tele').getBoundingClientRect().height) + 'px');
     st.setProperty('--au-haut', (c ? Math.round($('b-au').getBoundingClientRect().top) : innerHeight) + 'px');
   };
   if (window.ResizeObserver) new ResizeObserver(majTele).observe($('tele')); else addEventListener('resize', majTele);
@@ -708,7 +721,7 @@ function remplirMenu() {
   };
   remplirQualite();
 }
-// Réglages de l'IHM (7.1.4) : deux écrans, comme l'IHM réelle, avec les flèches en haut à droite.
+// Paramètres système de l'IHM (7.1.4) : deux écrans, comme l'IHM réelle, avec les flèches en haut à droite.
 //  1. courbe des manettes (8.4), de 0 (linéaire) à 3 ;
 //  2. limite des consignes de valve (8.5), de 10 à 100 % par fonction, saisie au pavé numérique.
 // Ce sont des réglages de la machine : gardés sur l'appareil, ils ne changent pas d'un scénario à l'autre.
@@ -731,6 +744,7 @@ const garderValves = () => { try { localStorage.setItem(CLE_VALVES, JSON.stringi
 const ihm = { page: null };
 const BOUTONS_IHM = [['hmi-reglages', 'reglages'], ['hmi-diag', 'diag'], ['hmi-alarmes', 'alarmes'], ['hmi-etal', 'etal'], ['hmi-connexion', 'connexion'], ['hmi-traj', 'traj']];
 function pageIHM(nom) {
+  if (nom && sys && !sys.hmiPret) nom = null;   // l'IHM démarre : écran d'accueil seulement
   reglage.pave = null; alarme.sel = null; alarme.histo = false;
   // l'étalonnage demande la connexion (7.1.5) : la page de connexion s'ouvre d'abord, puis l'étalonnage
   cx.pour = null; cx.erreur = false;
@@ -752,13 +766,22 @@ function pageIHM(nom) {
 // Textes des boutons : la page ouverte offre le retour à l'écran d'accueil.
 // Celui des alarmes compte les défauts au tableau et devient rouge s'il y en a. Celui de l'étalonnage porte un cadenas
 // tant que personne n'est connecté (image p. 25) ; celui de la connexion, une coche quand on l'est.
+// L'IHM démarre (11.2, étape 2 : « Attendez que l'écran de l'IHM s'allume », environ 30 s) : ses pages ne s'ouvrent pas encore.
 function majBoutonsIHM() {
-  const n = sys ? sys.defauts.length : 0, connecte = !!sys && sys.connecte;
+  const n = sys ? sys.defauts.length : 0, connecte = !!sys && sys.connecte, pret = !sys || sys.hmiPret;
+  if (!pret && ihm.page) { pageIHM(null); return; }   // une page restée ouverte au lancement du scénario se referme
   for (const [id, p] of BOUTONS_IHM) {
     const b = $(id), k = ihm.page === p ? 'reglages_retour' : p;
     const txt = t(k) + (p === 'alarmes' && k === p && n ? ` (${n})` : '') + (p === 'etal' && k === p && !connecte ? ' 🔒' : '') + (p === 'connexion' && k === p && connecte ? ' ✓' : '');
     b.dataset.t = k;
-    if (b.textContent !== txt) b.textContent = txt;
+    // icône, puis nom (la barre de l'IHM, image p. 25) : textContent reste « icône nom »
+    if (b.textContent !== txt) {
+      const i = txt.indexOf(' '), ic = document.createElement('span'), nm = document.createElement('span');
+      ic.className = 'hb-i'; ic.setAttribute('aria-hidden', 'true'); ic.textContent = txt.slice(0, i);
+      nm.className = 'hb-t'; nm.textContent = txt.slice(i);
+      b.replaceChildren(ic, nm);
+    }
+    if (b.disabled === pret) b.disabled = !pret;
   }
   $('hmi-alarmes').classList.toggle('alerte', n > 0 && ihm.page !== 'alarmes');
 }
@@ -820,7 +843,7 @@ function htmlPave(titre, unite, min, max) {
       ${touche('0', '0')}${touche('signe', '+/-', '', t('pave_signe'))}${touche('point', decimale('.'), '', t('pave_point'))}</div></div>`;
 }
 // Une touche du pavé numérique, touchée à l'écran ou tapée au clavier.
-function touchePave(v) {
+function touchePave(v, clavier = false) {
   const pv = reglage.pave; if (!pv) return;
   const butee = pv.type === 'butee', refaire = butee ? remplirEtal : remplirReglages, retour = butee ? `[data-butee="${pv.k}"]` : `[data-valve="${pv.k}"]`;
   const base = pv.neuf ? '' : pv.saisie;
@@ -841,7 +864,8 @@ function touchePave(v) {
     pv.erreur = 'valve_hors'; refaire('[data-touche="entree"]'); return;
   } else return;
   pv.neuf = false; pv.erreur = false;
-  refaire(`[data-touche="${v}"]`);
+  // au clavier, le focus va sur Entrée : la touche Entrée enregistre ensuite, sans retaper le dernier chiffre
+  refaire(clavier ? '[data-touche="entree"]' : `[data-touche="${v}"]`);
 }
 // Écran ALARMES de l'IHM (7.1.7) : trois pages, flèches en haut à droite.
 //  1. Défauts système : Message, État, Heure. On touche la ligne, puis « Effacer le défaut ». « Historique des défauts »
@@ -885,7 +909,7 @@ function remplirAlarmes(focus) {
   let corps;
   if (p === 0 && alarme.histo) {
     corps = sys.historique.length
-      ? `<ul class="alm-histo">${sys.historique.map(h => `<li><b>${t(DEFAUTS[h.code])}</b><small>${h.h} · ${h.efface ? t('alm_efface').replace('{h}', h.efface) : t('alm_au_tableau')}</small></li>`).join('')}</ul>`
+      ? `<ul class="alm-histo">${sys.historique.map(h => `<li><b>${t(DEFAUTS[h.code])}</b><small>${h.h} · ${h.efface ? t(h.retire ? 'alm_retire' : 'alm_efface').replace('{h}', h.efface) : t('alm_au_tableau')}</small></li>`).join('')}</ul>`
       : `<p class="hp-note">${t('alm_histo_vide')}</p>`;
     corps += `<button class="btn petit alm-bouton" id="alm-retour">${t('alm_retour')}</button>`;
   } else if (p === 0) {
@@ -941,7 +965,7 @@ function corpsDiag() {
   const ligne = (l, nom, val = '', etat = '') => `<li class="dg-l">${temoin(l)}<span class="dg-n">${nom}</span>${val ? `<span class="dg-v">${val}</span>` : ''}${etat ? `<span class="dg-e">${etat}</span>` : ''}</li>`;
   let h = `<div class="dg-bandeau">${sys.etatHMI().mode}</div>`;
   // codeur en défaut : lecture inconnue
-  if (p === 0) h += `<ul class="dg-liste">${sys.diagCodeurs().map(c => ligne(c.led, t('dg_c_' + c.k), `<small>${t(c.mm ? 'dg_extension' : 'dg_angle')}</small> ${c.val === null ? '?' : c.val + (c.mm ? ' mm' : '°')}`)).join('')}</ul>`;
+  if (p === 0) h += `<ul class="dg-liste">${sys.diagCodeurs().map(c => ligne(c.led, t('dg_c_' + c.k), `<small>${t(c.mm ? 'dg_extension' : 'dg_angle')}</small> ${!sys.hmiPret ? '…' : c.val === null ? '?' : c.val + (c.mm ? ' mm' : '°')}`)).join('')}</ul>`;
   else if (p === 1) h += `<ul class="dg-liste">${sys.diagValves().map(v => ligne(v.led, `${t('dg_v_' + v.k)} ${v.n}`, `<small>${t('dg_tiroir')}</small> ${v.tiroir}`, t(v.etat))).join('')}</ul>
     <p class="hp-note">ℹ️ ${t('dg_note_valves')}</p>`;
   else h += `<ul class="dg-liste">${sys.entreesMachine().map(e => ligne(e.led, t(e.k))).join('')}</ul>
@@ -1125,8 +1149,8 @@ function remplirAide() {
   <tr><td>KLAXON (horn) · GYROPHARE (amber strobe) · Magnet · Rabbit / Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
   <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>
   <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
-  <p>⚙️ Moves too quick? Open the 24 V panel, then HMI settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
-  <p>⚙️ A joint still too fast in DIRECT mode? Press ▶ in HMI settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
+  <p>⚙️ Moves too quick? Open the 24 V panel, then System Settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
+  <p>⚙️ A joint still too fast? Press ▶ in System Settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
   <p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
   <p>📊 HMI, Diagnostics: encoders, valves and machine inputs (manual 9). In ARM mode, valves 108 to 112 are red: this is normal.</p>
   <p>🦾 HMI, PATH View: the arm and the obstacles that the path planner sees (manual 7.1.8). Touch a view to enlarge it.</p>
@@ -1175,8 +1199,8 @@ function remplirAide() {
   <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
   <tr><td>Fenêtres</td><td>Échap ferme la fenêtre du dessus · ? ouvre cette aide</td><td></td></tr></table>
   <p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
-  <p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Réglages de l’IHM. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
-  <p>⚙️ Une articulation encore trop rapide en mode DIRECT ? Touchez ▶ dans les réglages. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
+  <p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Paramètres système. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
+  <p>⚙️ Une articulation encore trop rapide ? Touchez ▶ dans Paramètres système. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
   <p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
   <p>📊 IHM, Diagnostics : codeurs, valves et entrées de la machine (manuel 9). En mode MÂT, les valves 108 à 112 sont rouges : c’est normal.</p>
   <p>🦾 IHM, Vue TRAJECTOIRE : le mât et les obstacles que voit la trajectoire (manuel 7.1.8). Touchez une vue pour l’agrandir.</p>

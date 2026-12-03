@@ -171,7 +171,13 @@ test('écran ALARMES (7.1.7) : défaut des leviers manuels en À DISTANCE, à ef
   assert.ok(/if \(this\.causeActive\(code\)\) \{ this\.toast\('t_defaut_actif'\); return false; \}/.test(effacer), 'effacement refusé tant que la cause est là');
   // tableau vidé au scénario suivant, historique gardé
   const remise = ctl.match(/\n  remiseAZero\(\) \{([\s\S]*?)\n  \}\n/)[1];
-  assert.ok(/this\.defauts = \[\];/.test(remise) && !/this\.historique/.test(remise), 'tableau vidé, historique gardé');
+  assert.ok(/this\.defauts = \[\];/.test(remise) && !/this\.historique =/.test(remise), 'tableau vidé, historique gardé');
+  // les défauts encore ouverts sont fermés dans l'historique (retirés au changement de scénario), pas effacés de la liste
+  assert.match(remise, /this\.fermerHistorique\(null, true\); this\.defauts = \[\];/);
+  const fermer = new Function('horodatage', 'return function (code, retire = false) {' + ctl.match(/\n  fermerHistorique\(code, retire = false\) \{([\s\S]*?)\n  \}\n/)[1] + '}')(() => '10:00');
+  const hs = { historique: [{ code: 'a' }, { code: 'b' }, { code: 'c', efface: '09:00' }] };
+  fermer.call(hs, 'a'); assert.deepEqual(hs.historique[0], { code: 'a', efface: '10:00' });
+  fermer.call(hs, null, true); assert.deepEqual(hs.historique[1], { code: 'b', efface: '10:00', retire: true }); assert.equal(hs.historique[2].efface, '09:00', 'déjà fermé : inchangé');
   // écran de l'IHM : trois pages, « Effacer le défaut », « Historique des défauts », télécommande et IHM avertissent
   for (const k of ['alarmes', 'alm_defauts', 'alm_avert', 'alm_infos', 'alm_actif', 'alm_inactif', 'alm_effacer', 'alm_histo', 'alm_retour', 'alm_choisir', 'alm_note',
     'e_defaut', 'h_defaut', 'e_defaut_tele', 't_defaut_effacer', 't_defaut_actif', 't_defaut_efface', 't_defauts_vides']) assert.ok(cles.has(k), k);
@@ -286,7 +292,12 @@ test('panne « codeur » (dépannage, p. 68) : DIRECT marche, ni LINÉAIRE ni TR
   assert.match(s9, /\{ k: 'st_d_bouger', ok: c => auTravail\(c\) && !c\.sys\.codeurDefaut && c\.rb\.enMouvement \}/);
   // vu = écran des codeurs affiché ; ensuite, bouger le RodBot est une faute (2.3), une seule fois, après 2 s pour lâcher
   const GRACE = +sc.match(/const GRACE_CODEUR = ([\d.]+);/)[1];
-  const suivre = new Function('GRACE_CODEUR', 'return ' + sc.match(/function suivreCodeur\(c, ev\) \{[\s\S]*?\n\}/)[0])(GRACE);
+  const codeurVu = new Function('return ' + sc.match(/const codeurVu = (c => [^;\n]*);/)[1])();
+  const suivre = new Function('GRACE_CODEUR', 'codeurVu', 'return ' + sc.match(/function suivreCodeur\(c, ev\) \{[\s\S]*?\n\}/)[0])(GRACE, codeurVu);
+  // le codeur se voit aussi à l'écran d'étalonnage (guide p. 68), une fois connecté
+  assert.equal(codeurVu({ ecranEtal: () => true, sys: { connecte: true } }), true);
+  assert.equal(codeurVu({ ecranEtal: () => true, sys: { connecte: false } }), false);
+  assert.match(main, /ecranEtal: \(\) => !\$\('panneau'\)\.hidden && ihm\.page === 'etal' && !reglage\.pave/);
   const fautes = [], ev = { faute: k => fautes.push(k) };
   let ecran = null;
   const c = { f: {}, sys: { codeurDefaut: 'slew', temps: 10, roule: false }, rb: { enMouvement: true }, ecranDiag: () => ecran };
@@ -347,7 +358,8 @@ test('connexion et étalonnage de l’IHM (7.1.5, 8.1, 8.2) : identifiants du ma
   const ADMIN = new Function('return ' + ctl.match(/const ADMIN = (\{[^}]*\});/)[1])();
   assert.deepEqual(ADMIN, { nom: 'opt', mdp: 'qwer' });
   const connexion = new Function('ADMIN', 'return function (nom, mdp) {' + methode('connexion', 'nom, mdp') + '}')(ADMIN);
-  const evts = [], s = { bus: { evt: n => evts.push(n) }, connecte: false };
+  const evts = [], s = { bus: { evt: n => evts.push(n) }, connecte: false, hmiPret: true };
+  assert.equal(connexion.call({ ...s, hmiPret: false }, 'opt', 'qwer'), false, 'IHM pas encore démarrée');
   for (const [n, m] of [['opt', 'QWER'], ['admin', 'qwer'], ['', '']]) { assert.equal(connexion.call(s, n, m), false, n + '/' + m); assert.equal(s.connecte, false); }
   assert.equal(connexion.call(s, ' Opt', 'qwer'), true); assert.equal(s.connecte, true); assert.deepEqual(evts, ['connexion']);
   // l'étalonnage demande la connexion : la page de connexion s'ouvre d'abord ; quitter l'écran annule la neutralisation (8.2)
@@ -362,14 +374,16 @@ test('connexion et étalonnage de l’IHM (7.1.5, 8.1, 8.2) : identifiants du ma
   const CODEURS = new Function('LIMITES', 'return ' + ctl.match(/export const CODEURS = (\[[\s\S]*?\]);/)[1])(LIMITES);
   const CODEUR = Object.fromEntries(CODEURS.map(c => [c.k, c])), zerosUsine = () => Object.fromEntries(CODEURS.filter(c => !c.mm).map(c => [c.k, c.zero]));
   const reglerButee = new Function('BUTEE_MIN', 'BUTEE_MAX', 'return function (quoi, v) {' + methode('reglerButee', 'quoi, v') + '}')(0, 330);
-  const b = { connecte: true, butees: [10, 320], bus: { evt() {} } };
+  const b = { connecte: true, hmiPret: true, butees: [10, 320], bus: { evt() {} } };
   assert.equal(reglerButee.call(b, 'min', 20.4), null); assert.deepEqual(b.butees, [20, 320]);
   assert.equal(reglerButee.call(b, 'min', 320), 'etal_ordre'); assert.equal(reglerButee.call(b, 'max', 331), 'etal_hors');
-  assert.equal(reglerButee.call(b, 'max', NaN), 'etal_hors'); assert.equal(reglerButee.call({ ...b, connecte: false }, 'max', 300), 'etal_verrou');
+  assert.equal(reglerButee.call(b, 'max', NaN), 'etal_hors'); assert.equal(reglerButee.call({ ...b, connecte: false }, 'max', 300), 'etal_verrou'); assert.equal(reglerButee.call({ ...b, hmiPret: false }, 'max', 300), 'etal_verrou');
   assert.deepEqual(b.butees, [20, 320], 'valeurs refusées : rien ne change');
   // en position vraie : J1 lit 0° à sa butée antihoraire (+165°) ; 10° et 320° = 10° avant chaque butée mécanique
   const buteesSlew = new Function('CODEUR', 'return function () {' + methode('buteesSlew') + '}')(CODEUR);
+  const ecartAngle = new Function('return ' + ctl.match(/export const ecartAngle = (d => [^;\n]*);/)[1])();
   const e = { neutralise: false, codeurDefaut: null, zeros: zerosUsine(), butees: [10, 320] };
+  e.ecartCodeur = function (k) { const c = CODEUR[k]; return c && !c.mm ? ecartAngle(c.zero - this.zeros[k]) : 0; };
   assert.deepEqual(buteesSlew.call(e), [-155, 155]);
   assert.equal(buteesSlew.call({ ...e, neutralise: true }), null, 'neutralisées : jusqu’aux butées mécaniques');
   assert.equal(buteesSlew.call({ ...e, codeurDefaut: 'slew' }), null, 'sans lecture de J1, pas de limite logicielle');
@@ -380,7 +394,6 @@ test('connexion et étalonnage de l’IHM (7.1.5, 8.1, 8.2) : identifiants du ma
   // lecture des codeurs (8.1) : un point zéro décalé décale la pose lue ; la pose vraie se retrouve
   const JOINTS = ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl'];
   const sys = { rb: { j: { slew: 20, epaule: 10, tele: 0.3, poignet: -20, rot: 5, incl: 0 } }, zeros: { ...zerosUsine(), slew: 160 }, codeurDefaut: null };
-  const ecartAngle = new Function('return ' + ctl.match(/export const ecartAngle = (d => [^;\n]*);/)[1])();
   assert.equal(ecartAngle(360), 0, 'J5 : ses deux butées lisent pareil'); assert.equal(ecartAngle(-12), -12); assert.equal(ecartAngle(350), -10);
   sys.ecartCodeur = k => { const c = CODEUR[k]; return c && !c.mm ? ecartAngle(c.zero - sys.zeros[k]) : 0; };
   assert.match(ctl, /ecartCodeur\(k\) \{ const c = CODEUR\[k\]; return c && !c\.mm \? ecartAngle\(c\.zero - this\.zeros\[k\]\) : 0; \}/);
@@ -647,4 +660,55 @@ test('affichage interrompu et page cachée : la boucle s’arrête, le message l
   assert.ok(/addEventListener\('webglcontextlost'[^\n]*\n[^\n]*\n[^\n]*sonSelonImage\(\);/.test(bloc), 'affichage interrompu : son coupé');
   // Les essais automatiques gardent la même commande.
   assert.ok(main.includes("window.SIM.pause = oui => { if (oui) arrets.add('essai'); else arrets.delete('essai'); relancer(); };"));
+});
+
+test('🆘 Que faire ? : la cause du blocage et la prochaine étape, sans la solution en dépannage', () => {
+  const ctl = lire('simulateur/js/controle.js'), main = lire('simulateur/js/main.js'), sc = lire('simulateur/js/scenarios.js'), h = lire('simulateur/index.html');
+  const T = textes(), cles = new Set(Object.keys(T));
+  const corps = nom => ctl.match(new RegExp('\\n  ' + nom + '\\(\\) \\{([\\s\\S]*?)\\n  \\}\\n'))[1];
+  const R = { cle: true, au: false, incline: false };
+  const blocage = new Function('HMI_DEMARRAGE', 'R', 't', 'return function () {' + corps('blocage') + '}')(30, R, k => k);
+  const pret = { hmiPret: true, tHmi: 30, auCable: false, auActif: false, distance: true, teleOn: true, appaire: true, batterie: 1, securite: true, arret: null, demarrage: 0, defauts: [], mode: 'DIRECT', attendNeutre: false, config: false, codeurDefaut: null };
+  const k = (o = {}) => { const b = blocage.call({ ...pret, ...o }); return b && b.k; };
+  assert.equal(k(), null, 'rien ne bloque');
+  assert.equal(k({ mode: 'VEILLE' }), 'q_veille');
+  assert.equal(k({ hmiPret: false, tHmi: 12 }), 'q_hmi'); assert.deepEqual(blocage.call({ ...pret, hmiPret: false, tHmi: 12 }).p, { n: 18 });
+  assert.equal(k({ distance: false }), 'q_local'); assert.equal(k({ distance: false, teleOn: false }), 'q_local_tele');
+  assert.equal(k({ teleOn: false, securite: false, arret: 'AU' }), 'q_allumer', 'télécommande d’abord, réarmement ensuite');
+  assert.equal(k({ teleOn: false, batterie: 0 }), 'q_batt');
+  assert.equal(k({ appaire: false }), 'q_appairer');
+  assert.equal(k({ auCable: true, auChassis: true, securite: false, arret: 'AU' }), 'q_au'); assert.deepEqual(blocage.call({ ...pret, auCable: true, auChassis: true }).p, { ou: 'q_ou_chassis' });
+  assert.equal(k({ securite: false, arret: 'AU' }), 'q_rearmer');
+  assert.equal(k({ arret: 'PROTECTION', securite: false }), 'q_protection');
+  assert.equal(k({ arret: 'INCLIN' }), 'q_inclin');
+  assert.equal(k({ demarrage: 1 }), 'q_demarrage'); assert.equal(k({ defauts: [{}] }), 'q_defaut');
+  assert.equal(k({ attendNeutre: true }), 'q_neutre'); assert.equal(k({ config: true }), 'q_reglage');
+  // chaque clé rendue existe, FR et EN, avec sa prochaine étape 👉 ; jamais de tiret long
+  const rendues = [...corps('blocage').matchAll(/'(q_[a-z_]+)'/g)].map(m => m[1]);
+  for (const q of new Set([...rendues, 'q_btn', 'q_titre', 'q_rien', 'q_guide'])) {
+    assert.ok(cles.has(q), q);
+    for (const txt of T[q]) assert.ok(!/[—–]/.test(txt), q + ' : tiret long');
+    if (!q.startsWith('q_ou_') && !['q_btn', 'q_titre', 'q_guide'].includes(q)) assert.ok(T[q].every(x => x.includes('👉')), q + ' : prochaine étape');
+  }
+  // gestes ignorés : le même message ; en dépannage (scénario 9), la solution n'est pas donnée
+  assert.match(ctl, /\} else this\.aideBlocage\(\);/);
+  assert.match(ctl, /if \(this\.distance \|\| this\.teleOn\) this\.aideBlocage\(\);/);
+  assert.match(sc, /id: 's9', titre: 's9', desc: 's9_d', aideCachee: true,/);
+  assert.match(sc, /this\.ctx\.sys\.aideCachee = !!sc\.aideCachee;/);
+  assert.match(main, /const m = sys\.aideCachee \? t\('q_guide'\) : sys\.messageBlocage\(\)/);
+  assert.ok(h.includes('id="b-quoi" data-t="q_btn"'));
+});
+
+test('limite des consignes de valve (8.5) : dans tous les modes du mât ; PINCE tenu à la souris', () => {
+  const ctl = lire('simulateur/js/controle.js'), rem = lire('simulateur/js/remote.js'), main = lire('simulateur/js/main.js');
+  assert.match(ctl, /vMaxValve\(k\) \{ return VITESSES\[k\] \* Math\.max\(0\.01, this\.valves\[k\] \/ 100\); \}/);
+  assert.match(ctl, /const l = Math\.abs\(b\[k\] - tr\.de\[k\]\) \/ this\.vMaxValve\(k\);/, 'TRAJECTOIRE : durée du tronçon');
+  assert.match(ctl, /const vm = this\.vMaxValve\(k\); cmd\[k\] = Math\.max\(-vm, Math\.min\(vm, v\)\);/, 'TRAJECTOIRE : plafond');
+  assert.match(ctl, /for \(const a of \['slew', 'incl', 'rot', 'poignet'\]\) cmd\[a\] \*= this\.valves\[a\] \/ 100;/, 'LINÉAIRE');
+  assert.match(ctl, /V\.epaule \* f \* lv \/ Math\.max\(1e-6, Math\.abs\(k\.epaule\)\), V\.tele \* f \* lt \//, 'LINÉAIRE : ligne droite gardée');
+  // PINCE : relâché à la souris, il reste tenu 4 s et tant que le levier est tenu
+  assert.match(rem, /bp\.classList\.add\('appuye', 'maintenu'\); tPince = setTimeout\(finPince, 4000\);/);
+  assert.match(rem, /const finPince = \(\) => \{ if \(a2 !== null\)/);
+  // pavé : chiffre lu à la touche physique (AZERTY)
+  assert.match(main, /const ch = \/\^\(\?:Digit\|Numpad\)\(\\d\)\$\/\.exec\(e\.code\);/);
 });

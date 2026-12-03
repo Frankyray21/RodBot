@@ -101,7 +101,8 @@ export class VueTrajectoire {
   }
   // Repères des points enregistrés : la pince à chaque point (calculés quand les points ou la machine changent)
   lirePoints() {
-    const rb = this.rb, P = this.sys.points, e = rb.racine.matrixWorld.elements;
+    // la caisse s'incline sur ses stabilisateurs sans que la racine bouge : sa matrice fait aussi partie de la clé
+    const rb = this.rb, P = this.sys.points, e = rb.caisse.matrixWorld.elements;
     const cle = JSON.stringify(POINTS_VUS.map(n => P[n] && P[n].j)) + e.map(x => x.toFixed(3)).join();
     if (cle === this.ptsCle) return this.ptsMonde;
     this.ptsCle = cle;

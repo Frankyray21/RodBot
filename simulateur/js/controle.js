@@ -108,6 +108,8 @@ export class Systeme {
     this.cmd = {}; this.vChen = { g: 0, d: 0 };   // dernières consignes : articulations (unités de VITESSES), chenilles (-1 à 1)
   }
   toast(k, suffixe = '') { this.bus.toast(t(k) + suffixe); }
+  // message avec sa prochaine étape 👉, retirée en dépannage (la solution se trouve avec le guide)
+  toastAide(k) { this.bus.toast(this.aideCachee ? t(k).split(' 👉')[0] : t(k)); }
 
   // Démarrage instantané (scénarios qui commencent machine prête)
   pretDirect() {
@@ -132,7 +134,7 @@ export class Systeme {
     this.codeurDefaut = null;   // de même pour un codeur en défaut
     // chaque scénario commence sur une machine étalonnée, limites d'usine, personne connecté
     this.connecte = false; this.zeros = zerosUsine(); this.butees = [...BUTEES_USINE]; this.neutralise = false;
-    this.defauts = [];      // tableau des défauts vidé ; l'historique est gardé
+    this.fermerHistorique(null, true); this.defauts = [];   // tableau des défauts vidé ; l'historique est gardé, ses lignes fermées
     R.cle = true; R.incline = false;
     // une batterie faible est remplacée par celle du chargeur, dans le coffret de la télécommande (10.2)
     if (this.batterie < BATT_FAIBLE) { this.batterie = 1; this.battAverti = false; }
@@ -175,10 +177,12 @@ export class Systeme {
     try { return f(); } finally { rb.j = vrai; rb.appliquer(); }
   }
   // Limites de pivotement (8.2) en position vraie, [min, max] ; null quand elles sont neutralisées, ou sans lecture de J1.
-  // Le contrôleur les compare à la lecture de J1 comptée sans retour à 0 (le pivotement fait moins d'un tour).
+  // Le contrôleur les compare à la lecture de J1 comptée sans retour à 0 (le pivotement fait moins d'un tour) : J1 lu =
+  // position vraie + écart du codeur (ecartCodeur). Même compte que le planificateur (horsButees) : ce que le bridage permet,
+  // le planificateur l'accepte, et l'IHM le montre entre les deux limites.
   buteesSlew() {
     if (this.neutralise || this.codeurDefaut === 'slew') return null;
-    const c = CODEUR.slew, z = this.zeros.slew, [a, b] = this.butees;
+    const c = CODEUR.slew, z = c.zero - this.ecartCodeur('slew'), [a, b] = this.butees;
     return c.sens > 0 ? [z + a, z + b] : [z - b, z - a];
   }
   // Une pose lue (point enregistré) est-elle hors des limites de pivotement ?
@@ -189,7 +193,7 @@ export class Systeme {
   }
   // Connexion à l'IHM (7.1.5) : nom d'utilisateur et mot de passe de l'annexe A
   connexion(nom, mdp) {
-    const ok = String(nom).trim().toLowerCase() === ADMIN.nom && String(mdp).trim() === ADMIN.mdp;
+    const ok = this.hmiPret && String(nom).trim().toLowerCase() === ADMIN.nom && String(mdp).trim() === ADMIN.mdp;
     if (ok) { this.connecte = true; this.bus.evt('connexion'); }
     return ok;
   }
@@ -209,7 +213,7 @@ export class Systeme {
   // Limite de pivotement saisie à l'écran d'étalonnage (8.2) : 'min' ou 'max', en degrés.
   // Rend la clé de l'erreur, ou null si la valeur est gardée.
   reglerButee(quoi, v) {
-    if (!this.connecte) return 'etal_verrou';
+    if (!this.connecte || !this.hmiPret) return 'etal_verrou';
     if (!Number.isFinite(v) || v < BUTEE_MIN || v > BUTEE_MAX) return 'etal_hors';
     const n = Math.round(v), b = [...this.butees];
     b[quoi === 'min' ? 0 : 1] = n;
@@ -217,11 +221,11 @@ export class Systeme {
     this.butees = b; this.bus.evt('butees', [...b]);
     return null;
   }
-  buteesUsine() { this.butees = [...BUTEES_USINE]; this.bus.evt('butees', [...this.butees]); }
+  buteesUsine() { if (!this.connecte || !this.hmiPret) return; this.butees = [...BUTEES_USINE]; this.bus.evt('butees', [...this.butees]); }
   // NEUTRALISER LES LIMITES D'ARTICULATION (8.2) : le pivotement va jusqu'aux butées mécaniques.
   // L'IHM l'annule quand on quitte l'écran d'étalonnage.
   neutraliser(on) {
-    if (on && !this.connecte) return;
+    if (on && (!this.connecte || !this.hmiPret)) return;
     if (this.neutralise === !!on) return;
     this.neutralise = !!on; this.bus.evt('neutralise', this.neutralise);
   }
@@ -253,7 +257,7 @@ export class Systeme {
           if (R.au) { this.toast('t_au_tire'); break; }
           if (R.incline) { this.toast('t_inclin_on'); break; }   // p. 67 : inclinée, la télécommande ne s'active pas
           if (!this.teleOn) { this.teleOn = true; this.bus.evt('tele_on'); }
-          else if (!this.appaire) { this.appaire = true; this.bus.evt('appaire'); if (!this.distance) this.toast('t_local'); }
+          else if (!this.appaire) { this.appaire = true; this.bus.evt('appaire'); if (!this.distance) this.toastAide('t_local'); }
           break;
         case 'au': {
           // essai (scénario 10) : il compte en À DISTANCE, RodBot réarmé. En LOCAL, ce bouton éteint seulement la télécommande (6.3).
@@ -284,7 +288,7 @@ export class Systeme {
   }
   choisirMode(m) {
     if (!this.actif) {
-      if (this.radioOk && !this.distance) this.toast('t_local');
+      if (this.radioOk && !this.distance) this.toastAide('t_local');
       // défaut au tableau des ALARMES : le mode n'est pas pris, l'apprenant apprend pourquoi (7.1.7)
       else if (this.radioOk && this.securite && !this.arret && !this.auActif && this.demarrage <= 0 && this.defauts.length) this.toast('t_defaut_effacer');
       return;
@@ -292,7 +296,7 @@ export class Systeme {
     if (m === 'DEPLENT' && this.rb.mach < 0.95) { this.toast('t_ralenti_ferme'); this.bus.evt('ralenti_refuse'); return; } // 11.4.1
     if (this.config) { this.finReglage(); this.toast('t_config_fin'); }
     this.mode = m; this.traj = null; this.bus.evt('mode', m);
-    if (m === 'VEILLE') this.toast('t_veille');
+    if (m === 'VEILLE') this.toastAide('t_veille');
   }
 
   // Changer la batterie de la télécommande (10.1). La bonne façon : panneau en LOCAL, télécommande éteinte (son arrêt
@@ -371,6 +375,12 @@ export class Systeme {
     if (this.historique.length > 30) this.historique.length = 30;
     this.bus.evt('defaut', code);
   }
+  // Le défaut quitte le tableau : toutes ses lignes de l'historique encore « au tableau » se ferment (un même code peut s'y
+  // trouver plusieurs fois : une ligne par déclenchement). code null : tous les codes ; retire : vidé au changement de scénario.
+  fermerHistorique(code, retire = false) {
+    const h = horodatage();
+    for (const x of this.historique) if (!x.efface && (code === null || x.code === code)) { x.efface = h; if (retire) x.retire = true; }
+  }
   // Cause réglée : le défaut reste au tableau, inactif, en attente de confirmation (« Waiting for confirmation », p. 28)
   majDefauts() { for (const d of this.defauts) if (d.etat === 'actif' && !this.causeActive(d.code)) d.etat = 'inactif'; }
   // « Effacer le défaut » (7.1.7) : la ligne choisie quitte le tableau. Refusé tant que la cause est là.
@@ -379,8 +389,7 @@ export class Systeme {
     if (!d) return false;
     if (this.causeActive(code)) { this.toast('t_defaut_actif'); return false; }
     this.defauts = this.defauts.filter(x => x !== d);
-    const h = this.historique.find(x => x.code === code && !x.efface);
-    if (h) h.efface = horodatage();
+    this.fermerHistorique(code);
     this.toast(this.defauts.length ? 't_defaut_efface' : 't_defauts_vides');
     this.bus.evt('defaut_efface', code);
     return true;
@@ -389,10 +398,47 @@ export class Systeme {
   // Toutes les manettes au neutre ?
   neutre() { const a = R.js1, b = R.js3; return !a.x && !a.y && !a.tw && !b.x && !b.y && !b.tw && !R.js2; }
   // Un geste ignoré est expliqué à l'apprenant, au plus une fois toutes les 4 s
-  aideGeste(k) {
+  aideGeste(k, texte) {
     const a = R.js1, b = R.js3;
     const geste = Math.abs(a.x) + Math.abs(a.y) + Math.abs(a.tw) + Math.abs(b.x) + Math.abs(b.y) + Math.abs(b.tw) + Math.abs(R.js2);
-    if (geste > 0.6 && this.temps - (this.tIgnore || -9) > 4) { this.tIgnore = this.temps; this.toast(k); }
+    if (geste > 0.6 && this.temps - (this.tIgnore || -9) > 4) { this.tIgnore = this.temps; this.bus.toast(texte || t(k)); }
+  }
+  // Le message de blocage, paramètres remplis
+  messageBlocage(b = this.blocage()) { return b ? t(b.k).replace(/\{(\w+)\}/g, (_, x) => b.p[x]) : null; }
+  // Geste ignoré : la cause et la prochaine étape
+  // En dépannage (aideCachee), seuls les messages d'avant la 1.156.0 restent, sans la solution : la cause se trouve avec le guide.
+  aideBlocage() {
+    const b = this.blocage(); if (!b) return;
+    if (!this.aideCachee) { this.aideGeste(null, this.messageBlocage(b)); return; }
+    const k = { q_local: 't_local', q_demarrage: 'e_demarrage', q_defaut: 't_defaut_effacer', q_veille: 't_veille' }[b.k];
+    if (k && (b.k !== 'q_local' || this.teleOn)) this.aideGeste(null, t(k).split(' 👉')[0]);
+  }
+  // Pourquoi la machine ne bouge pas, et quoi faire (bouton 🆘 Que faire ? et gestes ignorés).
+  // Rend une clé de message (cause + 👉 prochaine étape) et ses paramètres, ou null si rien ne bloque.
+  blocage() {
+    const ou = this.auPanneau ? 'q_ou_panneau' : this.auChassis ? 'q_ou_chassis' : this.auLeviers ? 'q_ou_leviers' : 'q_ou_tele';
+    if (!this.hmiPret) return { k: 'q_hmi', p: { n: Math.max(1, Math.ceil(HMI_DEMARRAGE - this.tHmi)) } };
+    if (this.auCable) return { k: 'q_au', p: { ou: t(ou) } };
+    if (!this.distance) return { k: this.teleOn && this.appaire ? 'q_local' : 'q_local_tele' };
+    if (!this.teleOn) {
+      if (this.batterie <= 0) return { k: 'q_batt' };
+      if (!R.cle) return { k: 'q_cle' };
+      if (R.au) return { k: 'q_au_tele' };
+      if (R.incline) return { k: 'q_inclin_on' };
+      return { k: 'q_allumer' };
+    }
+    if (!this.appaire) return { k: 'q_appairer' };
+    if (this.auActif) return { k: 'q_au', p: { ou: t('q_ou_tele') } };
+    if (this.arret === 'INCLIN') return { k: 'q_inclin' };
+    if (this.arret === 'PROTECTION') return { k: 'q_protection' };
+    if (!this.securite || this.arret) return { k: 'q_rearmer' };
+    if (this.demarrage > 0) return { k: 'q_demarrage' };
+    if (this.defauts.length) return { k: 'q_defaut' };
+    if (this.mode === 'VEILLE') return { k: 'q_veille' };
+    if (this.attendNeutre) return { k: 'q_neutre' };
+    if (this.config) return { k: 'q_reglage' };
+    if (this.codeurDefaut && this.mode === 'LINEAIRE') return { k: 'q_codeur' };
+    return null;
   }
   // Un stabilisateur porte au sol quand son vérin est sorti à fond
   get stabsAuSol() { return this.rb.verins.some(x => x > STAB_SOL); }
@@ -457,7 +503,7 @@ export class Systeme {
         // JS1 avant = avant droit monte ; JS1 gauche = avant gauche monte ; JS3 avant = les deux arrière montent ; JS2 haut = tous montent.
         const avd = -R.js1.y - R.js2, avg = R.js1.x - R.js2, ar = -R.js3.y - R.js2, lim = this.valves.stabs / 100;   // limite de valve (8.5)
         rb.vVerins = [avg, avd, ar, ar].map(x => Math.max(-1, Math.min(1, x)) * lim);
-      } else this.aideGeste('t_veille');   // VEILLE : aucune commande n'est traitée (11.5)
+      } else this.aideBlocage();   // VEILLE : aucune commande n'est traitée (11.5). Le message dit quel mode choisir.
       if (m !== 'STABS') rb.vVerins = [0, 0, 0, 0];
       if (m !== 'DEPLENT') this.refusStabs = false;
       if (m !== 'DIRECT' && m !== 'LINEAIRE') this.attendNeutre = false;
@@ -466,9 +512,8 @@ export class Systeme {
     } else {
       rb.vVerins = [0, 0, 0, 0]; this.traj = null; this.attendNeutre = false; this.refusStabs = false; this.klaxonActif = false;
       // gestes ignorés : on aide l'apprenant à comprendre pourquoi
-      if (this.teleOn && !this.distance) this.aideGeste('t_local');
-      else if (this.radioOk && this.securite && !this.arret && !this.auActif && this.demarrage > 0) this.aideGeste('e_demarrage');
-      else if (this.radioOk && this.securite && !this.arret && !this.auActif && this.defauts.length) this.aideGeste('t_defaut_effacer');
+      // (en LOCAL, seulement si la télécommande est allumée : les leviers du panneau commandent alors la machine)
+      if (this.distance || this.teleOn) this.aideBlocage();
       if (this.hydrauliqueLocal && levierCmd) Object.assign(cmd, levierCmd.j);
       // levier du grappin (LOCAL) : les mâchoires bougent tant qu'il est tenu. Sans pression, elles restent où elles sont.
       rb.machCible = this.hydrauliqueLocal && levierCmd && levierCmd.mach ? (levierCmd.mach > 0 ? 1 : 0) : rb.mach;
@@ -505,6 +550,8 @@ export class Systeme {
     return Math.abs(j.slew) < 8 && j.epaule < POSE_TRANSPORT.epaule + 5 && j.tele < 0.03 && Math.abs(this.rb.assiette) < 12 && this.rb.mach > 0.95;
   }
 
+  // Vitesse maximale d'une articulation, limite de valve comprise (8.5). Elle vaut dans tous les modes du mât.
+  vMaxValve(k) { return VITESSES[k] * Math.max(0.01, this.valves[k] / 100); }
   manuel(m, cmd, f) {
     const V = VITESSES;
     // courbe choisie à l'IHM (8.4), appliquée à chaque axe des deux manettes
@@ -519,15 +566,19 @@ export class Systeme {
       // Le tableau français de la page 22 est inversé pour le levage.
       cmd.epaule = -y1 * V.epaule * f;
       cmd.tele = x3 * V.tele * f;
-      // limite des consignes de valve (8.5) : débit maximal de chaque articulation, en mode DIRECT
+      // limite des consignes de valve (8.5) : débit maximal de chaque articulation
       for (const k of JOINTS) cmd[k] *= this.valves[k] / 100;
     } else {
       // LINÉAIRE (11.6.3) : JS1 avant = BAS, arrière = HAUT ; JS3 gauche = INTÉRIEUR, droite = EXTÉRIEUR
       const vy = -y1 * 0.22 * f, vr = x3 * 0.22 * f;
       // le contrôleur calcule le mouvement en ligne droite sur la pose qu'il lit (codeurs)
       const k = this.avecPoseLue(() => this.rb.ikVitesse(vr, vy));
-      let s = 1; // ne pas dépasser les vitesses des articulations
-      s = Math.min(s, V.epaule * f / Math.max(1e-6, Math.abs(k.epaule)), V.tele * f / Math.max(1e-6, Math.abs(k.tele)));
+      // ne pas dépasser les vitesses des articulations, limites de valve comprises (8.5). Un même facteur pour le levage
+      // et le télescope garde la ligne droite.
+      const lv = this.valves.epaule / 100, lt = this.valves.tele / 100;
+      let s = 1;
+      s = Math.min(s, V.epaule * f * lv / Math.max(1e-6, Math.abs(k.epaule)), V.tele * f * lt / Math.max(1e-6, Math.abs(k.tele)));
+      for (const a of ['slew', 'incl', 'rot', 'poignet']) cmd[a] *= this.valves[a] / 100;
       cmd.epaule = k.epaule * s; cmd.tele = k.tele * s;
       // si une articulation est en butée, le mouvement linéaire s'arrête ; le message dit laquelle
       const j = this.rb.j;
@@ -578,7 +629,12 @@ export class Systeme {
         case 'bloque': this.toast(e.ouvre ? 't_mach_bloquee_ouv' : 't_mach_bloquee'); this.bus.evt('bloque', e); break;   // le son joue le choc
         case 'contact':
           this.bus.evt('contact', e);
-          if (this.temps - this.tContact > 4) { this.tContact = this.temps; this.toast('t_' + e.quoi.replace('c_', 'contact_')); }
+          if (this.temps - this.tContact > 4) {
+            this.tContact = this.temps;
+            // grappin posé sur les tiges, aimant éteint : on rappelle que l'aimant aide à prendre une tige (6.7)
+            const conseil = e.quoi === 'c_tiges' && !this.rb.aimantOn && !this.rb.tigeTenue ? ' ' + t('t_aimant_conseil') : '';
+            this.toast('t_' + e.quoi.replace('c_', 'contact_'), conseil);
+          }
           break;
         case 'faute': this.bus.faute(e.code); break;
       }
@@ -685,7 +741,7 @@ export class Systeme {
         // Le tronçon part du point de passage vérifié (pas de la pose réelle, qui en diffère un peu) : le mât suit la ligne vérifiée.
         tr.de = { ...(tr.i > 0 ? tr.chemin[tr.i - 1] : tr.depart) }; tr.s = 0; tr.vs = 0;
         let lent = 0, somme = 0;
-        for (const k of JOINTS) { const l = Math.abs(b[k] - tr.de[k]) / VITESSES[k]; lent = Math.max(lent, l); somme += l; }
+        for (const k of JOINTS) { const l = Math.abs(b[k] - tr.de[k]) / this.vMaxValve(k); lent = Math.max(lent, l); somme += l; }
         tr.T0 = Math.max(lent / 0.8, somme / 1.3, 0.2);
       }
       // points de passage : à peu près ; point d'arrivée : au plus juste (la foreuse prend la tige à 4 cm et 4° près)
@@ -718,7 +774,7 @@ export class Systeme {
     tr.s = Math.min(1, tr.s + tr.vs * dt);
     for (const k of JOINTS) {
       const v = (b[k] - a[k]) * tr.vs + 3 * (a[k] + (b[k] - a[k]) * tr.s - J[k]);
-      cmd[k] = Math.max(-VITESSES[k], Math.min(VITESSES[k], v));
+      const vm = this.vMaxValve(k); cmd[k] = Math.max(-vm, Math.min(vm, v));
     }
     tr.retard = Math.max(tr.retard || 0, retard);
     // Mât bloqué (appui sur une tige, obstacle arrivé après le calcul du trajet) : le trajet s'arrête et le dit.
@@ -943,9 +999,9 @@ export class Systeme {
     else if (!this.securite) alerte = t('e_rearmer');
     else if (this.demarrage > 0) alerte = t('e_demarrage');
     else if (this.defauts.length) alerte = t('e_defaut_tele');   // « messages de défaut sur la télécommande ou l'écran du panneau » (12)
+    // un défaut inactif au tableau des ALARMES ne change pas le mode affiché : l'alerte ci-dessus le signale
     const defaut = this.distance && this.defauts.length > 0;
-    const mode = !this.distance ? t('m_LOCAL') : stop ? t('m_DEFAUT') : (!this.appaire || !this.securite) ? t('m_ARRETE')
-      : this.demarrage > 0 ? t('m_DEMARRAGE') : defaut ? t('m_DEFAUT') : this.config ? t('m_CONFIG') : this.traj ? t('m_TRAJ') : t('m_' + this.mode);
+    const mode = !this.distance ? t('m_LOCAL') : stop ? t('m_DEFAUT') : (!this.appaire || !this.securite) ? t('m_ARRETE') : this.modeCourant();
     const rb = this.rb;
     const dp = t('deux_points');   // « Grappin : fermé », « Gripper: closed »
     const pince = rb.tigeTenue ? `${t('grappin')}${dp} ${t('tige')} ✓` : `${t('grappin')}${dp} ${rb.mach > 0.5 ? t('ouvert') : t('ferme')}`;
@@ -991,7 +1047,7 @@ export class Systeme {
   diagCodeurs() {
     return CODEURS.map(c => {
       const d = this.hmiPret && c.k === this.codeurDefaut;
-      return { k: c.k, mm: !!c.mm, led: !this.hmiPret ? 'off' : d ? 'defaut' : 'ok', val: d ? null : this.lecture(c.k) };
+      return { k: c.k, mm: !!c.mm, led: !this.hmiPret ? 'off' : d ? 'defaut' : 'ok', val: d || !this.hmiPret ? null : this.lecture(c.k) };
     });
   }
   // Valves : témoin, position du tiroir (de -100 à 100, part de la course : unité supposée) et état.
@@ -1030,6 +1086,10 @@ export class Systeme {
   // Charge du processeur du contrôleur : l'image du manuel montre 74 %. Valeur d'exemple, un peu plus haute en trajet.
   get chargeCPU() { return Math.round(71 + 2 * Math.sin(this.temps * 0.37) + (this.traj ? 6 : 0) + (this.rb.enMouvement ? 2 : 0)); }
 
+  // Mode en cours (7.1.2), quand aucun arrêt ne l'impose : LOCAL, démarrage, réglage des points, trajet, ou mode choisi
+  modeCourant() {
+    return !this.distance ? t('m_LOCAL') : this.demarrage > 0 ? t('m_DEMARRAGE') : this.config ? t('m_CONFIG') : this.traj ? t('m_TRAJ') : t('m_' + this.mode);
+  }
   // État de l'écran d'accueil de l'IHM : témoins, mode (barre du haut, 7.1.2) et consigne. Les écrans de diagnostic
   // reprennent le mode dans leur barre du haut.
   etatHMI() {
@@ -1047,11 +1107,12 @@ export class Systeme {
       consigne = (this.arret === 'AU' ? t('e_au') + '<br>' : '') + '👉 '
         + (!this.distance ? t('h_rearmer') : !this.teleOn ? t('h_allumer') : !this.appaire ? t('e_appairer') : t('h_rearmer'));
     }
-    // défaut au tableau des ALARMES (7.1.7) : il faut l'effacer avant de reprendre
-    else if (this.defauts.length) { etat = 'rouge'; mode = this.distance ? t('m_DEFAUT') : t('m_LOCAL'); consigne = t('e_defaut') + '<br>👉 ' + t('h_defaut'); }
-    else if (!this.distance) mode = t('m_LOCAL');
-    else if (this.demarrage > 0) { etat = 'jaune'; mode = t('m_DEMARRAGE'); }
-    else mode = this.config ? t('m_CONFIG') : this.traj ? t('m_TRAJ') : t('m_' + this.mode);
+    // défaut au tableau des ALARMES (7.1.7), inactif (en attente de confirmation) : il faut l'effacer avant de reprendre.
+    // La barre du haut garde le mode en cours, comme l'image de l'écran ALARMES (p. 28 : « Stand By » et cinq défauts).
+    // Le mode DÉFAUT est réservé aux arrêts traités plus haut.
+    else if (this.defauts.length) { etat = 'rouge'; mode = this.modeCourant(); consigne = t('e_defaut') + '<br>👉 ' + t('h_defaut'); }
+    else if (this.demarrage > 0 && this.distance) { etat = 'jaune'; mode = this.modeCourant(); }
+    else mode = this.modeCourant();
     // voyant du système (7.1.3) : rouge pour une ERREUR, comme un codeur en défaut. Le détail est aux écrans de diagnostic.
     if (this.codeurDefaut && this.hmiPret) etat = 'rouge';
     return { lien, etat, mode, consigne, defaut };
