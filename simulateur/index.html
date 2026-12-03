@@ -6,19 +6,19 @@
 <meta name="theme-color" content="#0f1114">
 <title>Simulateur opérateur RodBot LP</title>
 <link rel="icon" href="../icon-192.png">
-<link rel="stylesheet" href="sim.css?v=1.137.0">
+<link rel="stylesheet" href="sim.css?v=1.138.0">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three.module.min.js?v=187",
   "three-addons": "./vendor/three-addons.min.js?v=187",
   "three/addons/": "../3d/vendor/three/addons/",
-  "./js/i18n.js": "./js/i18n.js?v=1.137.0",
-  "./js/env.js": "./js/env.js?v=1.137.0",
-  "./js/machine.js": "./js/machine.js?v=1.137.0",
-  "./js/remote.js": "./js/remote.js?v=1.137.0",
-  "./js/controle.js": "./js/controle.js?v=1.137.0",
-  "./js/scenarios.js": "./js/scenarios.js?v=1.137.0",
-  "./js/travailleur.js": "./js/travailleur.js?v=1.137.0"
+  "./js/i18n.js": "./js/i18n.js?v=1.138.0",
+  "./js/env.js": "./js/env.js?v=1.138.0",
+  "./js/machine.js": "./js/machine.js?v=1.138.0",
+  "./js/remote.js": "./js/remote.js?v=1.138.0",
+  "./js/controle.js": "./js/controle.js?v=1.138.0",
+  "./js/scenarios.js": "./js/scenarios.js?v=1.138.0",
+  "./js/travailleur.js": "./js/travailleur.js?v=1.138.0"
 } }
 </script>
 </head>
@@ -94,6 +94,19 @@
       <div id="aide-corps"></div>
     </section>
 
+    <!-- Code QR : ouvrir le simulateur sur une autre tablette. Toujours l'adresse publique. -->
+    <section id="qr" class="fenetre large" hidden>
+      <div class="f-tete"><b data-t="qr_titre"></b><button class="fermer" data-ferme="qr">✕</button></div>
+      <div class="qr-corps">
+        <img class="qr-img" id="qr-img" src="../qr-simulateur-rodbot.svg" width="1080" height="1080" alt="">
+        <div class="qr-textes">
+          <p data-t="qr_aide"></p>
+          <p class="qr-adr">frankyray21.github.io/RodBot/simulateur</p>
+          <p class="note" data-t="qr_reseau"></p>
+        </div>
+      </div>
+    </section>
+
     <div id="chargement"><div class="ch-boite"><b>RodBot LP</b><span data-t="chargement"></span><progress id="ch-prog" max="1" value="0"></progress></div></div>
   </div>
 
@@ -151,11 +164,12 @@
     </div>
     <div class="tele-pied">
       <button class="btn petit" id="b-incliner" data-t="incliner"></button>
+      <button class="btn petit" id="btn-qr" data-t="qr"></button>
       <span id="manette-jeu" class="petit-txt"></span>
       <span class="petit-txt" data-t="clavier"></span>
     </div>
   </div>
 </div>
-<script type="module" src="js/main.js?v=1.137.0"></script>
+<script type="module" src="js/main.js?v=1.138.0"></script>
 </body>
 </html>

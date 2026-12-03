@@ -23,6 +23,11 @@ const T = {
   leviers_note: ['ℹ️ Seulement en mode LOCAL. En mode À DISTANCE, toucher un levier = arrêt de protection.', 'ℹ️ LOCAL mode only. In REMOTE mode, touching a lever = protective stop.'],
   scenarios_titre: ['Scénarios de formation', 'Training scenarios'],
   aide_titre: ['Commandes du simulateur', 'Simulator controls'],
+  qr: ['Code QR', 'QR code'],
+  qr_titre: ['Ouvrir sur une autre tablette', 'Open on another tablet'],
+  qr_aide: ['📱 Ouvrez l’appareil photo et visez le code. Le simulateur s’ouvre.', '📱 Open the camera and point at the code. The simulator opens.'],
+  qr_reseau: ['⚠️ Ouvrez-le une fois avec du réseau, avant de descendre.', '⚠️ Open it once with network, before going underground.'],
+  qr_alt: ['Code QR du simulateur', 'Simulator QR code'],
   chargement: ['Chargement de la machine…', 'Loading the machine…'],
   dep_lente: ['DÉP. LENTE', 'SLOW TRAVEL'],
   commencer: ['COMMENCER', 'START'],
@@ -240,6 +245,7 @@ export function t(k) { const v = T[k]; if (!v) return k; return v[LANG === 'en' 
 export function appliquer() {
   document.documentElement.lang = LANG;
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+  const q = document.getElementById('qr-img'); if (q) q.alt = t('qr_alt');
   const b = document.getElementById('btn-langue'); if (b) b.textContent = LANG === 'en' ? 'FR' : 'EN';
   const r = document.getElementById('lien-retour'); if (r) r.href = '../' + (LANG === 'en' ? '?lang=en' : '');
   document.title = LANG === 'en' ? 'RodBot LP operator simulator' : 'Simulateur opérateur RodBot LP';

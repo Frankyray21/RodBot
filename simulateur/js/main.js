@@ -362,6 +362,7 @@ function initUI() {
   $('btn-leviers').onclick = () => ouvrir('leviers');
   $('btn-menu').onclick = () => { remplirMenu(); ouvrir('menu'); };
   $('btn-aide').onclick = () => { remplirAide(); ouvrir('aide'); };
+  $('btn-qr').onclick = () => ouvrir('qr');
   $('btn-zone').onclick = () => { zoneVis.visible = !zoneVis.visible; $('btn-zone').classList.toggle('actif', zoneVis.visible); };
   document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => { $(b.dataset.ferme).hidden = true; });
   $('pn-commut').onclick = () => sys.commutateur();

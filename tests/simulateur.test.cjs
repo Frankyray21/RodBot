@@ -67,3 +67,18 @@ test('tout le code du simulateur est précaché pour le terrain', () => {
   // les fichiers lourds (modèles, textures) ne bloquent pas l'installation : ils sont gardés au premier chargement
   assert.ok(!/simulateur\/assets/.test(core), 'aucun fichier lourd dans la coquille');
 });
+
+test('le code QR du simulateur ouvre l’adresse publique, et marche hors ligne', () => {
+  const URL_SIM = 'https://frankyray21.github.io/RodBot/simulateur/';
+  // Le script de génération est la source de vérité du contenu encodé.
+  assert.ok(lire('apk/scripts/generer-qr.py').includes(`URL_SIMULATEUR = "${URL_SIM}"`), 'le script du QR encode l’adresse du simulateur');
+  for (const f of ['qr-simulateur-rodbot.svg', 'qr-simulateur-rodbot.png']) {
+    assert.ok(fs.existsSync(path.join(racine, f)), f + ' doit exister');
+    assert.ok(lire('sw.js').includes(`'./${f}'`), f + ' doit être précaché');
+  }
+  const svg = lire('qr-simulateur-rodbot.svg');
+  assert.ok(svg.includes('class="segno"'), 'le SVG doit venir du générateur');
+  // Version 5, correction Q : 37 modules + 4 de marge de chaque côté, 24 unités par module.
+  assert.match(svg, /width="1080" height="1080"/, 'taille attendue du QR (45 modules × 24)');
+  assert.ok(html.includes('id="btn-qr"') && html.includes('src="../qr-simulateur-rodbot.svg"'), 'bouton et image dans la page');
+});

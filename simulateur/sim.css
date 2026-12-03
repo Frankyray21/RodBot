@@ -48,6 +48,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .f-tete { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .fermer { background: none; border: 1px solid var(--bord); border-radius: 6px; width: 32px; height: 32px; }
 .note { color: var(--doux); font-size: 13px; }
+/* Code QR : fond blanc et marge pour que l'appareil photo le lise sur l'écran. */
+/* Centré dans l'écran, au-dessus de la télécommande : lisible aussi sur un téléphone, où la vue 3D est petite. */
+#qr.fenetre { position: fixed; top: 50%; left: 50%; right: auto; transform: translate(-50%, -50%); max-height: 94dvh; z-index: 30; box-shadow: 0 12px 40px #000c; }
+#qr .qr-corps { display: flex; align-items: center; gap: 14px; }
+#qr .qr-img { flex: none; display: block; width: min(250px, 42vw); height: auto; background: #fff; border-radius: 10px; padding: 6px; }
+#qr .qr-textes { flex: 1; min-width: 0; }
+#qr p { margin: 8px 0; font-size: 15px; line-height: 1.35; }
+#qr .qr-adr { font-weight: 700; color: var(--jaune); word-break: break-all; }
+@media (max-width: 520px) { #qr .qr-corps { flex-direction: column; align-items: stretch; } #qr .qr-img { width: min(250px, 72vw); margin: 0 auto; } }
 .carte-sc { display: block; width: 100%; text-align: left; background: #1b1f25; border: 1px solid var(--bord); border-radius: 9px; padding: 10px 12px; margin-bottom: 8px; }
 .carte-sc b { display: block; margin-bottom: 2px; }
 .carte-sc span { color: var(--doux); font-size: 13px; }
