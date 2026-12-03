@@ -19,6 +19,20 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
+## Simulateur opérateur v1.134.0 (version d'essai)
+
+Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
+
+Six scénarios notés suivent le manuel : mise en marche, livraison d'une tige en DIRECT puis en LINÉAIRE, réglage des points et TRAJECTOIRE, déplacement sur chenilles, personne dans la zone du mât. Les verrouillages du manuel sont reproduits : séquence de démarrage, arrêt de protection, limites des axes, collisions, zone du mât.
+
+- `simulateur/index.html` : page et carte d'importation (la version de tous les modules s'y trouve).
+- `simulateur/js/` : `remote.js` (télécommande), `controle.js` (logique et verrouillages), `machine.js` (cinématique, collisions, tiges), `scenarios.js` (étapes, fautes, note), `env.js` (galerie et foreuse), `travailleur.js` (travailleur du projet DD), `i18n.js` (textes FR et EN), `main.js` (boucle, caméras).
+- `simulateur/assets/` : modèle du RodBot et travailleur. `simulateur/vendor/` : three.js servi depuis le dépôt.
+- Hors ligne : le code est dans la coquille précachée (`CORE` de `sw.js`). Les modèles et les textures sont gardés à leur premier chargement.
+- Essai automatique : `window.SIM.avancer(secondes)` fait avancer le temps simulé sans attendre l'affichage.
+
+Version d'essai : la machine du simulateur est encore l'ancien modèle. Les proportions de son mât ne sont pas celles du manuel, la tige se livre donc à plat sur un berceau. La prochaine version reprend le modèle neuf de l'atelier 3D (manuel de pièces PM10654).
+
 ## Atelier 3D v1.133.0
 
 L'[atelier 3D](3d/) tourne sur le modèle neuf, le même que celui de la vue éclatée. Les 4 exercices, la visite guidée, les fiches et les 41 repères sont conservés (`3d/js/viewer-v6.js`, `3d/js/hotspots-v41.js`). Le modèle est articulé : tourelle, flèche et vérins de levage, poignet, rotation et inclinaison de la pince, mâchoires, stabilisateurs. La porte du coffret s'ouvre. Les 12 leviers, les manettes et les boutons bougent.

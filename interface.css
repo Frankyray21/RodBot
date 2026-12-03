@@ -219,11 +219,16 @@ html, body { overflow-x: clip; }
 .rb-choix-carte:hover .rb-choix-go { background: #b71f1d; }
 .rb-choix-savoir:hover .rb-choix-go { background: #35362f; }
 .rb-choix-liens { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.rb-choix-liens button {
+.rb-choix-liens button, .rb-choix-liens a {
   min-height: 46px; padding: 10px 16px; background: transparent; border: 1px solid #6b6b62;
   color: #e6e4dc; font: inherit; font-weight: 800; font-size: 12.5px; letter-spacing: .06em;
   cursor: pointer; transition: border-color .15s, background .15s, color .15s;
 }
+.rb-choix-liens a { display: inline-flex; align-items: center; text-decoration: none; }
+/* Simulateur opérateur : seul lien plein de la rangée, il mène au jeu */
+.rb-choix-liens .rb-choix-sim { background: #d92624; border-color: #d92624; color: #fff; }
+.rb-choix-liens .rb-choix-sim:hover { background: #b71f1d; border-color: #b71f1d; }
+.rb-choix-liens .rb-choix-sim:focus-visible { outline: 3px solid #faf9f5; outline-offset: 2px; }
 .rb-choix-liens button:hover { border-color: #faf9f5; background: #2b2c26; color: #fff; }
 .rb-choix-liens .rb-home-tour { border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
 
@@ -312,6 +317,8 @@ html, body { overflow-x: clip; }
   background: #fff; border: 1px solid rgba(29,30,27,.15); color: #1d1e1b; text-decoration: none;
   transition: transform .16s, box-shadow .16s, border-color .16s;
 }
+/* Simulateur opérateur : la carte qui mène au jeu se distingue par un filet rouge */
+.rb-3d-carte-sim { border-left: 4px solid #d92624; }
 .rb-3d-carte:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -24px rgba(20,20,19,.55); border-color: #d92624; }
 .rb-3d-carte:focus-visible { outline: 3px solid #d92624; outline-offset: 2px; }
 .rb-3d-ic { flex: none; font-size: 26px; line-height: 1; width: 34px; text-align: center; }
@@ -349,7 +356,7 @@ html, body { overflow-x: clip; }
   .rb-choix-carte { padding: 0 18px 18px; }
   .rb-choix-bandeau { margin: 0 -18px 16px; }
   .rb-choix-liens { gap: 8px; }
-  .rb-choix-liens button { flex: 1 1 calc(50% - 4px); justify-content: center; text-align: center; font-size: 12px; padding: 10px 8px; }
+  .rb-choix-liens button, .rb-choix-liens a { flex: 1 1 calc(50% - 4px); justify-content: center; text-align: center; font-size: 12px; padding: 10px 8px; }
   .rb-retour { padding: 12px 20px; gap: 10px; }
   /* Telephone : l'entete du parcours se range a gauche, pleine largeur.
      Aligne a droite, le bouton rouge et « Mon suivi » partaient en escalier. */

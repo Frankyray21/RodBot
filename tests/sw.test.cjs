@@ -384,3 +384,33 @@ test('le téléchargement par défaut ne contient plus que l\'éclairage du mod�
   assert.ok(source.includes('.concat(POLICES).concat(MODELE_3D);'), 'et ajouté à la liste téléchargée par défaut');
   assert.ok(!/OPTIONNEL|listeContenu|toutDemande/.test(source), 'plus de contenu optionnel ni de demande séparée');
 });
+
+test('le simulateur opérateur démarre hors ligne dès l\'installation, en français et en anglais', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  const racine = join(__dirname, '..');
+  const code = ['simulateur/index.html', 'simulateur/sim.css']
+    .concat(fs.readdirSync(join(racine, 'simulateur', 'js')).filter((f) => f.endsWith('.js')).map((f) => 'simulateur/js/' + f))
+    .concat(fs.readdirSync(join(racine, 'simulateur', 'vendor')).filter((f) => f.endsWith('.js')).map((f) => 'simulateur/vendor/' + f));
+  assert.ok(code.length >= 12, 'le code du simulateur est listé');
+  for (const file of code) {
+    assert.ok(h.precached.includes(BASE + file), `${file} must be precached`);
+    if (file.endsWith('index.html')) continue;
+    assert.equal(await (await h.request(`${file}?v=9.9.9`)).text(), `core:./${file}`);
+  }
+  for (const page of ['simulateur/', 'simulateur/?lang=en', 'simulateur/index.html']) {
+    assert.equal(await (await h.request(page, { mode: 'navigate' })).text(), 'core:./simulateur/index.html');
+  }
+  // un module absent ne reçoit jamais la page à la place du script
+  assert.equal((await h.request('simulateur/js/absent.js')).type, 'error');
+});
+
+test('les modèles et textures du simulateur sont gardés à leur premier chargement', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  h.network.set(BASE + 'simulateur/assets/travailleur.glb', new Response('travailleur'));
+  assert.equal(await (await h.request('simulateur/assets/travailleur.glb')).text(), 'travailleur');
+  h.network.clear();
+  assert.equal(await (await h.request('simulateur/assets/travailleur.glb')).text(), 'travailleur');
+  assert.ok(h.stores.get(ASSETS).has(BASE + 'simulateur/assets/travailleur.glb'), 'gardé dans le cache de contenu stable');
+});

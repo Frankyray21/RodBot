@@ -7,9 +7,9 @@
 <meta name="description" content="Formation a l exploitation du systeme robotise Borterra RodBot LP, basee sur le manuel de l operateur OM 10667.">
 <!-- three.js pour la machine 3D de l'accueil (scene3d.js charge 3d/js/viewer-v6.js à la demande) -->
 <script type="importmap">{"imports":{"three":"./3d/vendor/three/three.module.min.js","three/addons/":"./3d/vendor/three/addons/"}}</script>
-<link rel="stylesheet" href="fonts/fonts.css?v=1.133.0">
+<link rel="stylesheet" href="fonts/fonts.css?v=1.134.0">
 <link rel="stylesheet" href="styles.css?v=1.8.21">
-<link rel="stylesheet" href="interface.css?v=1.133.0">
+<link rel="stylesheet" href="interface.css?v=1.134.0">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#141413">
 <meta name="mobile-web-app-capable" content="yes">
@@ -194,6 +194,7 @@
           </div>
 
           <div class="rb-choix-liens">
+            <a class="rb-choix-sim" href="simulateur/">🎮 Simulateur</a>
             <button id="rb-tour-suivi" onClick="{{ openSuivi }}">📋 Mon suivi</button>
             <button onClick="{{ openSearch }}">⌕ Rechercher</button>
             <button class="rb-home-tour" onClick="{{ tourReplay }}">Comment ça fonctionne ?</button>
@@ -277,6 +278,14 @@
         <p style="font-size:14.5px;line-height:1.6;color:#535252;max-width:62ch;margin:0 0 16px">La réplique articulée réagit comme la vraie machine. Chaque carte ouvre directement le bon exercice.</p>
         <div class="rb-3d-note">⚠️ Première fois : environ 30 Mo à charger. Faites-le en surface.</div>
         <div class="rb-3d-grid">
+          <a class="rb-3d-carte rb-3d-carte-sim" href="simulateur/">
+            <span class="rb-3d-ic" aria-hidden="true">🎮</span>
+            <span class="rb-3d-txt">
+              <strong>Piloter le RodBot</strong>
+              <small>Le simulateur, avec la télécommande. Six scénarios notés.</small>
+            </span>
+            <span class="rb-3d-page">Simulateur</span>
+          </a>
           <a class="rb-3d-carte" href="3d/?exercise=panel&amp;lang=fr">
             <span class="rb-3d-ic" aria-hidden="true">🚪</span>
             <span class="rb-3d-txt">
@@ -1608,6 +1617,7 @@
           </div>
 
           <div class="rb-choix-liens">
+            <a class="rb-choix-sim" href="simulateur/?lang=en">🎮 Simulator</a>
             <button id="rb-tour-suivi" onClick="{{ openSuivi }}">📋 My progress</button>
             <button onClick="{{ openSearch }}">⌕ Search</button>
             <button class="rb-home-tour" onClick="{{ tourReplay }}">How does it work?</button>
@@ -1692,6 +1702,14 @@
         <div class="rb-3d-note">⚠️ First time: about 30 MB to load. Do it on the surface.</div>
         <div class="rb-3d-note" style="border-left-color:#989898">ℹ️ The 3D workshop is in French for now.</div>
         <div class="rb-3d-grid">
+          <a class="rb-3d-carte rb-3d-carte-sim" href="simulateur/?lang=en">
+            <span class="rb-3d-ic" aria-hidden="true">🎮</span>
+            <span class="rb-3d-txt">
+              <strong>Drive the RodBot</strong>
+              <small>The simulator, with the remote. Six scored scenarios.</small>
+            </span>
+            <span class="rb-3d-page">Simulator</span>
+          </a>
           <a class="rb-3d-carte" href="3d/?exercise=panel&amp;lang=en">
             <span class="rb-3d-ic" aria-hidden="true">🚪</span>
             <span class="rb-3d-txt">
@@ -2882,9 +2900,9 @@
 </div>
 </script>
 
-<script src="interface.js?v=1.133.0"></script>
-<script src="pdf.js?v=1.133.0"></script>
-<script src="scene3d.js?v=1.133.0"></script>
-<script src="app.js?v=1.133.0"></script>
+<script src="interface.js?v=1.134.0"></script>
+<script src="pdf.js?v=1.134.0"></script>
+<script src="scene3d.js?v=1.134.0"></script>
+<script src="app.js?v=1.134.0"></script>
 </body>
 </html>

@@ -44,6 +44,29 @@ redéployé à chaque push) relie le site à Airtable (base « Formations »).
 6. Difficulté : impossible de réussir sans avoir lu le manuel, mais pensé
    pour des opérateurs, pas des ingénieurs. Seuil 70 %, 5 questions/module.
 
+## Simulateur opérateur (`simulateur/`)
+
+- Même version que l'application. À chaque changement, le numéro change dans :
+  `app.js` (`APP_VERSION`), `sw.js` (`CACHE`), `index.html`, `3d/index.html`,
+  `3d/eclate.html` et `simulateur/index.html`. `tests/simulateur.test.cjs`
+  vérifie la cohérence.
+- Chaîne : `remote.js` (état de la télécommande) → `controle.js` (logique du
+  manuel) → `machine.js` (cinématique, collisions, tiges) → `scenarios.js`
+  (étapes, fautes, note). Les modules passent par la carte d'importation de
+  `simulateur/index.html` : tout nouveau module doit y être ajouté, et aussi
+  dans `CORE` de `sw.js` (usage sous terre).
+- Fichiers lourds (modèles, textures) : jamais dans `CORE`. Ils vont dans le
+  cache de contenu stable, qui ne se vide pas aux mises à jour : **un fichier
+  dont le contenu change doit changer de nom**.
+- Simulation continue : rien n'apparaît ni ne disparaît, les objets gardent
+  leur état. Ne modéliser que ce qui figure dans les manuels (OM 10667,
+  PM10654).
+- Essai sans affichage : `window.SIM.pause(true)`, puis
+  `window.SIM.avancer(secondes)` (30 pas de logique par seconde simulée) et
+  les vraies commandes (clics, clavier) avec Playwright.
+- Le site est publié depuis `main`. La branche par défaut du dépôt
+  (`claude/slash-command-iv5yzl`) est ancienne : ne pas s'y fier.
+
 ## Application Android (APK)
 
 - Dossier `apk/` (Capacitor). GitHub Actions (`.github/workflows/android-apk.yml`)

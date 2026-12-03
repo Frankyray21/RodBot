@@ -4,7 +4,7 @@
    (précaché) ; son éclairage est conservé après son premier chargement. */
 /* Nom du cache de coquille aligné sur APP_VERSION (app.js) : à incrémenter à
    chaque changement. Le changement de nom force le rafraîchissement du code. */
-const CACHE = 'rodbot-formation-v1.133.0';
+const CACHE = 'rodbot-formation-v1.134.0';
 /* Cache de CONTENU (images, PDF, vidéos, modèles 3D) : nom STABLE, il survit
    aux mises à jour du code. Les fichiers sont immuables : pas de re-téléchargement
    de ~150 Mo à chaque version. Incrémenter seulement si le contenu doit repartir à zéro. */
@@ -59,7 +59,13 @@ const CORE = [
   './3d/vendor/three/addons/shaders/PoissonDenoiseShader.js',
   './3d/vendor/three/addons/shaders/SMAAShader.js',
   './3d/vendor/three/addons/utils/BufferGeometryUtils.js',
-  './3d/vendor/three/addons/geometries/RoundedBoxGeometry.js'
+  './3d/vendor/three/addons/geometries/RoundedBoxGeometry.js',
+  /* Simulateur opérateur (1.134.0) : le code est précaché. Ses modèles et ses textures
+     sont gardés à leur premier chargement (cache de contenu). */
+  './simulateur/index.html', './simulateur/sim.css',
+  './simulateur/js/main.js', './simulateur/js/i18n.js', './simulateur/js/env.js', './simulateur/js/machine.js',
+  './simulateur/js/remote.js', './simulateur/js/controle.js', './simulateur/js/scenarios.js', './simulateur/js/travailleur.js',
+  './simulateur/vendor/three.module.min.js', './simulateur/vendor/three-addons.min.js'
 ];
 
 /* Polices : locales depuis la version 1.88.0 (dossier fonts/). Plus aucune
@@ -363,11 +369,14 @@ self.addEventListener('fetch', (e) => {
       (url.pathname === APP_ROOT.pathname + '3d/' || url.pathname === APP_ROOT.pathname + '3d/index.html');
     const estReplique = req.mode === 'navigate' &&
       url.pathname === APP_ROOT.pathname + '3d/replique.html';
+    const estSimulateur = req.mode === 'navigate' &&
+      (url.pathname === APP_ROOT.pathname + 'simulateur/' || url.pathname === APP_ROOT.pathname + 'simulateur/index.html');
     let key = req;
     if (estAccueil) key = new URL('index.html', APP_ROOT).href;
     else if (est3d) key = new URL('3d/index.html', APP_ROOT).href;
     // FR et EN utilisent le même document, y compris après un changement de langue hors ligne.
     else if (estReplique) key = new URL('3d/replique.html', APP_ROOT).href;
+    else if (estSimulateur) key = new URL('simulateur/index.html', APP_ROOT).href;
     else if (req.mode !== 'navigate') {
       // app.js?v=... retrouve app.js précaché, uniquement dans cette version.
       url.search = '';
