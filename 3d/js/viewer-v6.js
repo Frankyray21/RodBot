@@ -6,14 +6,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildModel } from '../eclate/model.js';
+import { buildModel, KIT_ITEMS } from '../eclate/model.js';
 import { buildRig } from '../eclate/rig.js';
 import { clamp, ease, nearestYaw, framingScale } from './motion.js';
 
 const ENV_URL = new URL('../assets/warehouse-v5.hdr', import.meta.url).href;
-/* Articles livrés à part, posés au sol dans la vue éclatée : absents de l'atelier. */
-export const KIT_ITEMS = ['powerSupply', 'tetherBulkhead', 'cableKit', 'acc-remote-charger', 'acc-remote-battery-2', 'acc-remote-battery-3',
-  'acc-remote-battery-4', 'acc-remote-receiver', 'acc-remote-strap'];
+export { KIT_ITEMS };
 
 /* Mouvements de la machine : mêmes clés et bornes que V5, plus l'inclinaison de la pince. */
 export const V6_MOTIONS = [

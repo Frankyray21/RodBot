@@ -8,6 +8,10 @@ import { ASSEMBLIES } from './asm/index.js';
 
 const isNode = (o) => o && o.userData && (o.userData.type === 'asm' || o.userData.type === 'part');
 
+/* Articles livrés à part, posés au sol dans la vue éclatée : absents de l'atelier, du simulateur et de l'export. */
+export const KIT_ITEMS = ['powerSupply', 'tetherBulkhead', 'cableKit', 'acc-remote-charger', 'acc-remote-battery-2', 'acc-remote-battery-3',
+  'acc-remote-battery-4', 'acc-remote-receiver', 'acc-remote-strap'];
+
 export async function buildModel({ only = null, onProgress = () => {} } = {}) {
   const root = new THREE.Group(); root.name = 'rodbot';
   const missing = [];
