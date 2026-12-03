@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.163.0 (version d'essai)
+## Simulateur opérateur v1.164.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -86,6 +86,8 @@ Depuis la version 1.161.0, la Cubex est plus légère pour les téléphones (cub
 Depuis la version 1.162.0, le mât de la Cubex, sa tête de rotation et ses tables ont des coulées de graisse et d'huile brun-noir et luisantes, comme une foreuse en service.
 
 Depuis la version 1.163.0, la console IP67 de la Cubex est de retour (manuel, vue générale) : sur son tabouret entre la machine et le mur, avec son câble posé au sol jusqu'à la prise du porteur.
+
+Depuis la version 1.164.0, la boue et la graisse de la tête de rotation, de la broche et des tables sont attachées à la pièce : elles suivent la tête quand elle monte au lieu de rester dans l'air de la galerie.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 

@@ -203,6 +203,7 @@ const USURE_PROFIL = {
 };
 const USURE_PARS = /* glsl */`
 varying vec3 vMonde;
+varying vec3 vLoc;
 uniform float uSale;
 uniform vec3 uMatO, uMatU;
 float usH( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
@@ -215,12 +216,24 @@ const USURE_FRAG = /* glsl */`
 {
   vec3 nM = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
   float dessus = clamp( nM.y, 0.0, 1.0 );
-  float n1 = usN( vMonde * 3.1 ), n2 = usN( vMonde * 11.0 + 7.3 ), n3 = usN( vMonde * 37.0 + 3.1 );
+  // pièces mobiles (tête, broche, tables) : motif attaché à la pièce, pas à la galerie (la saleté la suit)
+#ifdef CUBEX_MOBILE
+  vec3 pU = vLoc + vec3( 5.3, 1.1, 2.7 );
+#else
+  vec3 pU = vMonde;
+#endif
+  float n1 = usN( pU * 3.1 ), n2 = usN( pU * 11.0 + 7.3 ), n3 = usN( pU * 37.0 + 3.1 );
   float y = vMonde.y;
+#ifdef CUBEX_MOBILE
+  y = ( vLoc.y + 0.42 ) * 0.883;   // hauteur au bas de sa course (tables : toujours là ; tête : quand elle descend au collet)
+#endif
   // boue : couche du bas, bord irrégulier, plus haute sur les faces tournées vers le bas (projections)
   float boue = smoothstep( 0.1, 0.0, y - 0.38 + ( n1 - 0.5 ) * 0.34 + ( n3 - 0.5 ) * 0.06 );
   float ecl = smoothstep( 0.74, 0.86, n2 * 0.8 + n3 * 0.2 ) * smoothstep( 1.3, 0.3, y ) * 0.7;
   float poussiere = dessus * smoothstep( 0.3, 0.75, n1 * 0.7 + n3 * 0.3 ) * 0.6;
+#ifdef CUBEX_MOBILE
+  poussiere = 0.0;   // le dessus d'une pièce qui tourne ou pivote change : pas de poussière posée
+#endif
   float m = min( max( boue, ecl ) * uSale, 1.0 );
   float d = min( poussiere * uSale, 1.0 ) * ( 1.0 - m );
   vec3 cBoue = mix( vec3( 0.032, 0.029, 0.025 ), vec3( 0.075, 0.07, 0.062 ), clamp( n3 * n2 * 1.8, 0.0, 1.0 ) );
@@ -232,6 +245,9 @@ const USURE_FRAG = /* glsl */`
   vec3 dM = vMonde - uMatO; float sM = dot( dM, uMatU ); vec3 lM = dM - sM * uMatU;
   float zoneM = ( 1.0 - smoothstep( 0.8, 0.98, length( lM ) ) ) * step( -0.1, sM ) * ( 1.0 - step( 3.45, sM ) );
   float coulee = usN( lM * 14.0 + uMatU * sM * 1.2 ) * 0.65 + usN( lM * 5.0 + 1.7 ) * 0.35;   // peu de variation le long du mât : la tête monte et descend sans que les coulées glissent
+#ifdef CUBEX_MOBILE
+  zoneM = 1.0; coulee = usN( pU * vec3( 14.0, 1.2, 14.0 ) ) * 0.65 + usN( pU * 5.0 + 1.7 ) * 0.35;
+#endif
   float gr = zoneM * smoothstep( 0.42, 0.62, coulee ) * min( uSale, 1.0 ) * 0.92;
   diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.18 + vec3( 0.022, 0.015, 0.008 ), gr );
   roughnessFactor = mix( roughnessFactor, 0.28, gr );
@@ -241,7 +257,7 @@ const USURE_FRAG = /* glsl */`
   metalnessFactor *= 1.0 - max( m, d );
 }`;
 /** Salit un matériau de la Cubex (une fois par matériau, partagé par ses maillages). */
-function salir(mat) {
+function salir(mat, mobile = false) {
   if (!mat || mat.userData.sale !== undefined) return;
   const cle = (mat.name || '').replace(/_\d+$/, '');
   const f = USURE_PROFIL[cle] ?? 1;
@@ -251,12 +267,13 @@ function salir(mat) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.uSale = { value: f };
     sh.uniforms.uMatO = { value: F_O }; sh.uniforms.uMatU = { value: F_U };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMonde;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMonde = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    if (mobile) sh.defines = { ...sh.defines, CUBEX_MOBILE: '' };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMonde;\nvarying vec3 vLoc;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMonde = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\nvLoc = transformed;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + USURE_PARS)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + USURE_FRAG);
   };
-  mat.customProgramCacheKey = () => 'cubex-usure';
+  mat.customProgramCacheKey = () => (mobile ? 'cubex-usure-mobile' : 'cubex-usure');
   mat.needsUpdate = true;
 }
 
@@ -448,6 +465,13 @@ export function construireForeuse(scene, solMat) {
     charger(loader, base, inscrire) {
       return new Promise((ok, ko) => loader.load(base + K.url, gltf => {
         const n = nom => gltf.scene.getObjectByName(nom);
+        // pièces mobiles : leurs propres matériaux (motif attaché à la pièce) ; le reste, le motif de la galerie
+        const mobiles = new Map();
+        for (const nom of ['TeteRotation', 'Broche', 'Table_G', 'Table_D']) n(nom)?.traverse(o => {
+          if (!o.isMesh) return;
+          if (!mobiles.has(o.material)) { const c = o.material.clone(); delete c.userData.sale; salir(c, true); mobiles.set(o.material, c); }
+          o.material = mobiles.get(o.material);
+        });
         gltf.scene.traverse(o => { if (o.isMesh) salir(o.material); });   // seulement les pièces de la Cubex (pas les tiges du RodBot)
         const verser = (src, dest) => { if (!src) throw new Error('Cubex : ' + dest.name + ' absent'); for (const c of [...src.children]) dest.add(c); };
         verser(n('Cubex'), groupe); verser(n('TeteRotation'), tete); verser(n('Broche'), broche);
