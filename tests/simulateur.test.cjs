@@ -247,7 +247,8 @@ test('écrans de diagnostic (section 9) : codeurs depuis leur point zéro, 12 va
 test('panne « codeur » (dépannage, p. 68) : DIRECT marche, ni LINÉAIRE ni TRAJECTOIRE ; codeur rouge à l’IHM ; on le signale', () => {
   const ctl = lire('simulateur/js/controle.js'), sc = lire('simulateur/js/scenarios.js'), main = lire('simulateur/js/main.js'), cles = new Set(Object.keys(textes()));
   // un des six codeurs du mât, au hasard ; l'entretien le répare avant le scénario suivant (comme un arrêt d'urgence défectueux)
-  assert.match(sc, /codeur: \{ sy: 'sy_codeur', p: \[68, 64\], poser: c => \{ c\.sys\.codeurDefaut = JOINTS\[Math\.floor\(Math\.random\(\) \* JOINTS\.length\)\]; \}, ok: c => !!c\.f\.signale \}/);
+  // la vue TRAJECTOIRE garde l'articulation du codeur en défaut à sa dernière lecture (jGele)
+  assert.match(sc, /codeur: \{ sy: 'sy_codeur', p: \[68, 64\], poser: c => \{ const k = JOINTS\[Math\.floor\(Math\.random\(\) \* JOINTS\.length\)\]; c\.sys\.codeurDefaut = k; c\.sys\.jGele = c\.rb\.j\[k\]; \}, ok: c => !!c\.f\.signale \}/);
   assert.match(sc, /import \{ HAUT_BAC, JOINTS \} from '\.\/machine\.js';/);
   assert.match(ctl.match(/\n  remiseAZero\([^)]*\) \{([\s\S]*?)\n  \}\n/)[1], /this\.codeurDefaut = null;/, 'réparé avant le scénario suivant');
   // LINÉAIRE et TRAJECTOIRE ne bougent pas le mât (trajet annulé) ; DIRECT passe par la commande manuelle
@@ -295,6 +296,37 @@ test('panne « codeur » (dépannage, p. 68) : DIRECT marche, ni LINÉAIRE ni TR
   assert.deepEqual(new Function('return ' + sc.match(/f_c_defaut: (\[[^\]]*\])/)[1])(), ['majeure', 10]);
   assert.match(main, /ecranDiag: \(\) => !\$\('panneau'\)\.hidden && ihm\.page === 'diag' \? diag\.page : null/);
   for (const k of ['sy_codeur', 'pn_codeur', 't_d_rien', 't_codeur_rien', 'f_c_defaut']) assert.ok(cles.has(k), k);
+});
+
+test('vue TRAJECTOIRE de l’IHM (7.1.8) : quatre vues, une agrandie au toucher, objets de la p. 29, mât selon les codeurs', () => {
+  const vt = lire('simulateur/js/vuetraj.js'), main = lire('simulateur/js/main.js'), h = lire('simulateur/index.html'), cles = new Set(Object.keys(textes()));
+  // cadres : quatre vues égales ; une vue agrandie en haut et les trois autres dessous (image du bas de la p. 29)
+  const cadresVues = new Function('return ' + vt.match(/export function cadresVues\(w, h, grande\) \{[\s\S]*?\n\}/)[0].replace('export ', ''))();
+  const quatre = cadresVues(800, 500, null);
+  assert.deepEqual(quatre.map(c => c.i), [0, 1, 2, 3]);
+  assert.ok(quatre.every(c => Math.abs(c.w - 399) < 1e-9 && Math.abs(c.h - 249) < 1e-9), 'quatre vues égales');
+  for (let g = 0; g < 4; g++) {
+    const c = cadresVues(800, 500, g);
+    assert.equal(c[0].i, g, 'la vue agrandie est en haut');
+    assert.deepEqual(c.map(x => x.i).sort(), [0, 1, 2, 3], 'les quatre caméras restent visibles');
+    assert.ok(c[0].w === 800 && c[0].h > 2 * c[1].h, 'grande vue sur toute la largeur');
+    assert.ok(c.slice(1).every(x => x.y > c[0].y + c[0].h && x.x + x.w <= 800 + 1e-9), 'petites vues dessous');
+  }
+  // toucher : agrandir la vue touchée ; toucher la grande vue ramène aux quatre vues
+  const toucher = new Function('cadresVues', 'return function ' + vt.match(/\n  toucher\(x, y, w, h\) \{[\s\S]*?\n  \}/)[0].trim())(cadresVues);
+  const v = { grande: null };
+  assert.equal(toucher.call(v, 600, 400, 800, 500), 3, 'vue 4 (en bas à droite) agrandie');
+  assert.equal(toucher.call(v, 100, 100, 800, 500), null, 'la grande vue touchée : retour aux quatre vues');
+  // objets vus par le logiciel de trajectoire (p. 29) ; mât du RodBot selon les codeurs, articulation en défaut gelée
+  for (const k of ['this.limSup', 'this.limInf', 'this.corps', 'COUL.vert', 'AxesHelper']) assert.ok(vt.includes(k), k);
+  assert.match(vt, /rb\.j = \{ \.\.\.sauve, \[k\]: sys\.jGele \}; rb\.appliquer\(\);/);
+  assert.match(vt, /this\.limSup\.visible = !!P\.LIMSUP; this\.limInf\.visible = !!P\.LIMINF;/, 'limites montrées une fois enregistrées');
+  assert.match(vt, /exclus = new Set\(\[rb\.n\.turret, rb\.bac\]\)/, 'la boîte du RodBot ne contient ni le mât ni les tiges du bac');
+  // IHM : quatrième bouton, après Alarmes (la Vue TRAJECTOIRE est la dernière icône de la barre du manuel)
+  assert.ok(h.indexOf('id="hmi-alarmes"') < h.indexOf('id="hmi-traj"'), 'ordre des boutons');
+  assert.match(main, /\['hmi-traj', 'traj'\]\];/);
+  assert.match(main, /majDiag\(\); majTraj\(\); \}/, 'mise à jour avec l’IHM, panneau ouvert seulement');
+  for (const k of ['traj', 'vt_titre', 'vt_camera', 'vt_cams', 'vt_limites', 'vt_rodbot', 'vt_mat', 'vt_sans_limites', 'vt_note']) assert.ok(cles.has(k), k);
 });
 
 test('progression de l’apprenant : meilleur résultat par scénario, reprise de l’historique, effacement', async () => {

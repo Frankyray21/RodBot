@@ -57,6 +57,16 @@ const T = {
   t_defaut_efface: ['Défaut effacé.', 'Fault cleared.'],
   t_defauts_vides: ['Défaut effacé. Plus aucun défaut : le RodBot peut reprendre.', 'Fault cleared. No fault left: the RodBot can resume.'],
   // écrans de diagnostic de l'IHM (section 9)
+  // vue TRAJECTOIRE de l'IHM (7.1.8, p. 28 et 29)
+  traj: ['🦾 Vue TRAJECTOIRE', '🦾 PATH View'],
+  vt_titre: ['Vue TRAJECTOIRE (manuel 7.1.8)', 'PATH View (manual 7.1.8)'],
+  vt_camera: ['Caméra {n}', 'Camera {n}'],
+  vt_cams: ['Agrandir une vue', 'Enlarge a view'],
+  vt_limites: ['LIMITES SUPÉRIEURE et INFÉRIEURE', 'Upper and lower no go zones'],
+  vt_rodbot: ['RodBot et bac à tiges', 'RodBot and pipe tub'],
+  vt_mat: ['Mât de forage', 'Drill mast'],
+  vt_sans_limites: ['À enregistrer d’abord : {l} (la trajectoire ne part pas sans elles).', 'Set these first: {l} (the path will not start without them).'],
+  vt_note: ['La trajectoire évite seulement ces objets. Un autre obstacle ? Ajoutez des points : POINT 1, POINT 2. Touchez une vue pour l’agrandir.', 'The path avoids these objects only. Another obstacle? Add points: POINT 1, POINT 2. Touch a view to enlarge it.'],
   diag: ['📊 Diagnostics', '📊 Diagnostics'],
   dg_codeurs: ['Diagnostic des codeurs (manuel 9)', 'Encoder diagnostics (manual 9)'],
   dg_valves: ['Diagnostic des valves (manuel 9)', 'Valve diagnostics (manual 9)'],

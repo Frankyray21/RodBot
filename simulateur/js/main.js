@@ -12,6 +12,7 @@ import * as progres from './progres.js';
 import { Travailleur } from './travailleur.js';
 import { alleger, suivreCorps } from './allege.js';
 import { Qualite } from './qualite.js';
+import { VueTrajectoire } from './vuetraj.js';
 
 // La version vient de l'adresse du script (index.html) : un seul endroit à incrémenter.
 // La version vient de la balise de la page. L'adresse du module ne suffit pas : hors ligne, le service worker
@@ -53,7 +54,7 @@ scene.add(camera);
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const charge = url => new Promise((ok, ko) => loader.load(url, ok, undefined, ko));
 
-let rb, sys, evalu, travailleur = null, intrus = null;
+let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null;
 // panneauOuvert : la fenêtre du panneau 24 V (IHM, voyant Radio) est à l'écran (scénario 8, manuel 10.1 étape 5)
 // ecranDiag : numéro de l'écran de diagnostic affiché à l'IHM (0 codeurs, 1 valves, 2 électrique), sinon null (scénario 9)
 const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden, ecranDiag: () => !$('panneau').hidden && ihm.page === 'diag' ? diag.page : null };
@@ -329,7 +330,7 @@ function logique(dt) {
   if ((ui.tAff = (ui.tAff || 0) + dt) > 0.12) {
     ui.tAff = 0;
     $('ecran').innerHTML = sys.ecran();
-    if (!$('panneau').hidden) { $('hmi').innerHTML = sys.hmi(); majBoutonsIHM(); majAlarmes(); majDiag(); }
+    if (!$('panneau').hidden) { $('hmi').innerHTML = sys.hmi(); majBoutonsIHM(); majAlarmes(); majDiag(); majTraj(); }
     $('pn-commut').classList.toggle('distance', sys.distance);
     $('pn-arret').classList.toggle('enfonce', sys.auPanneau);
     $('pn-arret-chassis').classList.toggle('enfonce', sys.auChassis);
@@ -454,7 +455,7 @@ function initUI() {
     setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue);
     if (evalu.sc) ui.mission(evalu.sc, evalu, true);
     remplirMenu(); remplirAide(); ui.majLeviers();
-    if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes(); else if (ihm.page === 'diag') remplirDiag();
+    if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes(); else if (ihm.page === 'diag') remplirDiag(); else if (ihm.page === 'traj') remplirTraj();
     majBoutonsIHM();
     if (!$('resultat').hidden && ui.dernierResultat) ui.resultat(...ui.dernierResultat);
   };
@@ -471,6 +472,7 @@ function initUI() {
   $('hmi-reglages').onclick = () => pageIHM(ihm.page === 'reglages' ? null : 'reglages');
   $('hmi-alarmes').onclick = () => pageIHM(ihm.page === 'alarmes' ? null : 'alarmes');
   $('hmi-diag').onclick = () => pageIHM(ihm.page === 'diag' ? null : 'diag');   // écrans de diagnostic (7.1.6, section 9)
+  $('hmi-traj').onclick = () => pageIHM(ihm.page === 'traj' ? null : 'traj');   // vue TRAJECTOIRE (7.1.8)
   // pavé numérique ouvert : les chiffres tapés au clavier vont au pavé, pas à la télécommande (1 à 5 = modes)
   $('hmi-param').addEventListener('keydown', e => {
     if (!reglage.pave || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -720,22 +722,23 @@ function lireValves() {
   return v;
 }
 const garderValves = () => { try { localStorage.setItem(CLE_VALVES, JSON.stringify(sys.valves)); } catch (e) {} };
-// Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4), 'diag' (7.1.6, section 9) ou 'alarmes' (7.1.7).
+// Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4), 'diag' (7.1.6, section 9), 'alarmes' (7.1.7) ou 'traj' (7.1.8).
 // Comme sur l'IHM réelle (7.1), on touche l'icône d'une page pour l'ouvrir, et la même icône pour revenir à l'écran d'accueil.
 const ihm = { page: null };
-const BOUTONS_IHM = [['hmi-reglages', 'reglages'], ['hmi-diag', 'diag'], ['hmi-alarmes', 'alarmes']];
+const BOUTONS_IHM = [['hmi-reglages', 'reglages'], ['hmi-diag', 'diag'], ['hmi-alarmes', 'alarmes'], ['hmi-traj', 'traj']];
 function pageIHM(nom) {
   reglage.pave = null; alarme.sel = null; alarme.histo = false;
   ihm.page = nom;
   if (nom === 'reglages') { reglage.page = 0; remplirReglages(); }
   if (nom === 'diag') { diag.page = 0; remplirDiag(); }
   if (nom === 'alarmes') { alarme.page = 0; remplirAlarmes(); }
+  if (nom === 'traj') remplirTraj();
   $('hmi-param').hidden = !nom; $('hmi').hidden = !!nom;
   $('hmi-param').closest('.pn-corps').classList.toggle('reglages', !!nom);   // page ouverte : l'IHM prend toute la largeur
   for (const [id, p] of BOUTONS_IHM) $(id).setAttribute('aria-expanded', String(nom === p));
   majBoutonsIHM();
 }
-// Textes des trois boutons : la page ouverte offre le retour à l'écran d'accueil.
+// Textes des quatre boutons : la page ouverte offre le retour à l'écran d'accueil.
 // Celui des alarmes compte les défauts au tableau et devient rouge s'il y en a.
 function majBoutonsIHM() {
   const n = sys ? sys.defauts.length : 0;
@@ -940,6 +943,37 @@ function majDiag(force) {
   const h = corpsDiag(), c = $('dg-corps');
   if (c && h !== diag.html) { diag.html = h; c.innerHTML = h; }
 }
+// Vue TRAJECTOIRE de l'IHM (7.1.8) : le mât et les obstacles que voit le logiciel de trajectoire, en quatre vues.
+// On touche une vue pour l'agrandir, puis encore pour revenir aux quatre vues. Les boutons Caméra font de même (clavier).
+const NOMS_POINTS = () => Object.fromEntries(LISTE_POINTS.map(n => [n, t('p_' + n)]));
+function remplirTraj() {
+  const P = sys.points, manque = ['LIMSUP', 'LIMINF'].filter(n => !P[n]).map(n => t('p_' + n));
+  $('hmi-param').innerHTML = `<div class="hp-tete"><b class="hp-titre" id="hp-t">${t('vt_titre')}</b></div>
+    <div class="vt-zone" id="vt-zone"></div>
+    <div class="vt-cams" role="group" aria-label="${t('vt_cams')}">${[0, 1, 2, 3].map(i => `<button class="btn petit" data-vcam="${i}" aria-pressed="false">${t('vt_camera').replace('{n}', i + 1)}</button>`).join('')}</div>
+    <p class="dg-legende vt-legende"><span><i class="vt-c violet" aria-hidden="true"></i> ${t('vt_limites')}</span><span><i class="vt-c rouge" aria-hidden="true"></i> ${t('vt_rodbot')}</span><span><i class="vt-c vert" aria-hidden="true"></i> ${t('vt_mat')}</span></p>
+    <p class="hp-note vt-manque" id="vt-manque"${manque.length ? '' : ' hidden'}>⚠️ ${t('vt_sans_limites').replace('{l}', manque.join(', '))}</p>
+    <p class="hp-note">ℹ️ ${t('vt_note')}</p>`;
+  if (!vueTraj) vueTraj = new VueTrajectoire(rb, sys);
+  // les canevas de la vue sont gardés : on les remet dans la page (un seul contexte WebGL)
+  const cv = vueTraj.canvas;
+  cv.setAttribute('role', 'img'); cv.setAttribute('aria-labelledby', 'hp-t');
+  $('vt-zone').append(cv, vueTraj.calque);
+  const choisir = g => { vueTraj.grande = g; majCams(); majTraj(true); };
+  cv.onclick = e => { const r = cv.getBoundingClientRect(); vueTraj.toucher(e.clientX - r.left, e.clientY - r.top, r.width, r.height); majCams(); majTraj(true); };
+  document.querySelectorAll('[data-vcam]').forEach(b => b.onclick = () => { const i = +b.dataset.vcam; choisir(vueTraj.grande === i ? null : i); });
+  majCams(); majTraj(true);
+}
+function majCams() { document.querySelectorAll('[data-vcam]').forEach(b => b.setAttribute('aria-pressed', String(vueTraj && vueTraj.grande === +b.dataset.vcam))); }
+function majTraj(force) {
+  if (ihm.page !== 'traj' || !vueTraj || (!force && $('panneau').hidden)) return;
+  if (!vueTraj.canvas.isConnected) return;
+  // limites enregistrées (ou effacées) pendant que la vue est ouverte : l'avertissement suit
+  const manque = ['LIMSUP', 'LIMINF'].filter(n => !sys.points[n]).map(n => t('p_' + n)), m = $('vt-manque');
+  if (m) { const txt = '⚠️ ' + t('vt_sans_limites').replace('{l}', manque.join(', ')); m.hidden = !manque.length; if (manque.length && m.textContent !== txt) m.textContent = txt; }
+  const dpr = Math.min(window.devicePixelRatio || 1, qualite.etat().niveau === 'basse' ? 1 : 1.5);
+  vueTraj.dessiner({ camera: t('vt_camera'), points: NOMS_POINTS() }, dpr);
+}
 // Qualité de l'image (qualite.js) : automatique selon l'appareil, ou choisie. Le choix est gardé sur l'appareil.
 function remplirQualite() {
   const q = qualite.etat(), choix = ['auto', 'haute', 'moyenne', 'basse'];
@@ -976,6 +1010,7 @@ function remplirAide() {
   <p>⚙️ A joint still too fast in DIRECT mode? Press ▶ in HMI settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
   <p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
   <p>📊 HMI, Diagnostics: encoders, valves and machine inputs (manual 9). In ARM mode, valves 108 to 112 are red: this is normal.</p>
+  <p>🦾 HMI, PATH View: the arm and the obstacles that the path planner sees (manual 7.1.8). Touch a view to enlarge it.</p>
   <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
   <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
   <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
@@ -1024,6 +1059,7 @@ function remplirAide() {
   <p>⚙️ Une articulation encore trop rapide en mode DIRECT ? Touchez ▶ dans les réglages. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
   <p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
   <p>📊 IHM, Diagnostics : codeurs, valves et entrées de la machine (manuel 9). En mode MÂT, les valves 108 à 112 sont rouges : c’est normal.</p>
+  <p>🦾 IHM, Vue TRAJECTOIRE : le mât et les obstacles que voit la trajectoire (manuel 7.1.8). Touchez une vue pour l’agrandir.</p>
   <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
   <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
   <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>
@@ -1073,7 +1109,7 @@ function lancerScenario(sc) {
 
 // panne : impose la cause du prochain scénario 9 (essais), ex. SIM.panne('cle')
 // defaut : impose l'arrêt d'urgence défectueux du prochain scénario 10, ex. SIM.defaut('chassis') ou SIM.defaut('aucun')
-window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, panne: id => { ctx.panneVoulue = id; }, defaut: id => { ctx.defautVoulu = id; },get rb() { return rb; }, get sys() { return sys; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
+window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, panne: id => { ctx.panneVoulue = id; }, defaut: id => { ctx.defautVoulu = id; },get rb() { return rb; }, get sys() { return sys; }, get vueTraj() { return vueTraj; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
 demarrer().catch(e => {
   console.error(e);
   const detail = (e && e.message) || String(e);

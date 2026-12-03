@@ -101,7 +101,8 @@ export const PANNES = {
   // « Le RodBot ne fonctionne pas en mode automatique ou en commandant la pointe du mât » (p. 68) : un codeur du mât en défaut.
   // DIRECT marche, ni LINÉAIRE ni TRAJECTOIRE. L'écran des codeurs de l'IHM le montre en rouge (📊 Diagnostics, section 9).
   // L'opérateur ne répare pas un codeur ni son câblage : il le signale, et le RodBot reste hors service (2.3).
-  codeur: { sy: 'sy_codeur', p: [68, 64], poser: c => { c.sys.codeurDefaut = JOINTS[Math.floor(Math.random() * JOINTS.length)]; }, ok: c => !!c.f.signale },
+  // La vue TRAJECTOIRE de l'IHM (7.1.8) garde l'articulation à sa dernière lecture (jGele) : elle ne suit plus le vrai mât.
+  codeur: { sy: 'sy_codeur', p: [68, 64], poser: c => { const k = JOINTS[Math.floor(Math.random() * JOINTS.length)]; c.sys.codeurDefaut = k; c.sys.jGele = c.rb.j[k]; }, ok: c => !!c.f.signale },
 };
 // Une cause au hasard, jamais deux fois de suite la même. Essais : SIM.panne('cle') impose la prochaine.
 let dernierePanne = null;
