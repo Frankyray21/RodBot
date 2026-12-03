@@ -571,7 +571,7 @@ function remplirAide() {
   <tr><td>Yellow TRAJ button (path enable)</td><td>T</td><td>Y</td></tr>
   <tr><td>E-stop (GSS)</td><td>X (hold 1 s to release)</td><td>B (hold 1 s to release)</td></tr>
   <tr><td>COMMENCER (Start)</td><td>Enter</td><td>Start</td></tr>
-  <tr><td>ATTENTE (Standby) / DIRECT / LINÉAIRE (Linear) / DÉP. LENTE (Crawl) / STABS (Jacks)</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = path setup)</td><td>Back / D-pad left / right</td></tr>
+  <tr><td>ATTENTE (Standby) / DIRECT / LINÉAIRE (Linear) / DÉP. LENTE (Crawl) / STABS (Jacks)</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = PATH settings)</td><td>Back / D-pad left / right</td></tr>
   <tr><td>PTS AUTO ↑↓ · ENR (save) / SUPPRIMER (delete)</td><td>Page Up / Down · Home / End</td><td></td></tr>
   <tr><td>KLAXON (horn) · GYROPHARE (amber strobe) · Magnet · Rabbit / Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
   <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>
@@ -580,7 +580,7 @@ function remplirAide() {
   <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
   <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
   <p>👉 LINÉAIRE mode (Linear, orange labels): the gripper moves in a straight line. Left joystick: UP, DOWN, LEFT, RIGHT. Right joystick: IN brings the gripper closer to the RodBot, OUT moves it away.</p>
-  <p>👉 Path: hold TRAJ and push the right joystick. Left: to the DRILL. Right: to the RACK.</p>
+  <p>👉 Path: hold TRAJ and push the right joystick. Left: to the DRILL. Right: to the RACK. Once the arm moves, you can release TRAJ: keep holding the joystick.</p>
   <p>👉 STABS mode (jacks):</p>
   <ul><li>Left joystick forward or back: front right jack, up or down.</li>
   <li>Left joystick left or right: front left jack, up or down.</li>
@@ -588,7 +588,7 @@ function remplirAide() {
   <li>JS2 toggle up or down: all 4 jacks, up or down.</li></ul>
   <p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>
   <p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>
-  <p>👉 PTS AUTO, outside path setup: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>` : `
+  <p>👉 PTS AUTO (path point switch), outside the PATH settings: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>` : `
   <p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>
   <table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
   <tr><td>JS1 (manette gauche)</td><td>W A S D, torsion Q E</td><td>Levier gauche, LB RB</td></tr>
@@ -607,7 +607,7 @@ function remplirAide() {
   <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
   <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>
   <p>👉 Mode LINÉAIRE (étiquettes orange) : le grappin se déplace en ligne droite. Manette gauche : HAUT, BAS, GAUCHE, DROITE. Manette droite : INT. rapproche le grappin du RodBot, EXT. l’éloigne.</p>
-  <p>👉 Trajectoire : tenez TRAJ et poussez la manette droite. À gauche : vers la FOREUSE. À droite : vers le PLATEAU.</p>
+  <p>👉 Trajectoire : tenez TRAJ et poussez la manette droite. À gauche : vers la FOREUSE. À droite : vers le PLATEAU. Dès que le mât bouge, TRAJ peut être lâché : gardez la manette tenue.</p>
   <p>👉 Mode STABS (stabilisateurs) :</p>
   <ul><li>Manette gauche avant ou arrière : stabilisateur avant droit, monter ou descendre.</li>
   <li>Manette gauche à gauche ou à droite : stabilisateur avant gauche, monter ou descendre.</li>
