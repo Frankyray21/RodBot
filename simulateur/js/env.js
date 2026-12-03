@@ -31,7 +31,7 @@ export const FOREUSE = {
 // Repère du mât (« Mat ») : x le long de la galerie (côté porteur), y le long du train de tiges, z vers le RodBot.
 // Boîtes des pièces de la Cubex dans ce repère (m). Tête : origine au bout du saver sub.
 const CUBEX = {
-  url: 'cubex5200-v1.glb',
+  url: 'cubex5200-v2.glb',
   mat: { x0: 0.284, x1: 0.826, y0: 0, y1: 3.37, z: 0.423 },                // poutre, glissières, vérin d'avance, pied
   tables: { x0: -0.215, x1: 0.502, y0: 0.05, y1: 0.45, z: 0.358 },          // tables fermées
   ouverture: 0.42,                                                          // rad : tables ouvertes (24°) : mât roulé de 28°, la moitié côté sol ne doit pas entrer dans le sol
