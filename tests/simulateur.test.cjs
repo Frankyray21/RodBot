@@ -933,3 +933,141 @@ test('messages, fenêtres et commandes au doigt (téléphone et tablette)', () =
   assert.match(main, /document\.querySelector\('#panneau \.sel-d'\)\.onclick = \(\) => \{ if \(!sys\.distance\) sys\.commutateur\(\); \};/);
   assert.match(main, /camera\.fov = Math\.min\(75, 2 \* Math\.atan\(Math\.tan\(27\.5 \* Math\.PI \/ 180\) \/ b\.aspect\) \* 180 \/ Math\.PI\);/);
 });
+
+// ---------- 🚶 Se déplacer : places sûres hors de l'enveloppe du mât (operateur.js) ----------
+const operateur = () => import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/operateur.js')).href);
+// cadre relu dans env.js (galerie, porteur de la Cubex, collet, console)
+const cadreEnv = () => {
+  const env = lire('simulateur/js/env.js'), obj = re => new Function('return ' + env.match(re)[1])();
+  const g = obj(/export const GALERIE = (\{[^}]*\})/), c = obj(/chassis: (\{[^}]*\})/), x = +env.match(/x: (-?[\d.]+), z: -?[\d.]+,\s+\/\/ collet/)[1], z = +env.match(/x: -?[\d.]+, z: (-?[\d.]+),\s+\/\/ collet/)[1];
+  const cons = env.match(/console: \{ pos: \[(-?[\d.]+), 0, (-?[\d.]+)\]/);
+  return { galerie: g, cubex: c, collet: { x, z }, console: { x: +cons[1], z: +cons[2] } };
+};
+const POSE0 = { x: 0, z: 0, ry: 0 }, PIVOT0 = { x: -1.2, z: 0 };
+
+test('se déplacer : 4 places, textes FR et EN courts, sans tiret long', async () => {
+  const O = await operateur(), T = textes();
+  assert.deepEqual(O.POSTES.map(p => p.id), ['habituel', 'bac', 'foreuse', 'arriere']);
+  const cles = ['b_deplacer', 'dp_titre', 'dp_aide', 'dp_ici', 'dp_neutre', 'dp_levier', 'dp_bouge', 'dp_roule', 'dp_r_deplent', 'dp_r_zone', 'dp_r_mur', 'dp_r_personne', 'dp_r_chemin',
+    'dp_arret', 'dp_route', 'dp_dans_zone', 'dp_deplent_ici', 'dp_roule_avert', 'dp_plan', 'dp_l_vous', 'dp_l_ok', 'dp_l_non', 'dp_l_zone', 'f_op_zone'];
+  for (const p of O.POSTES) cles.push('pos_' + p.id, 'pos_' + p.id + '_d');
+  for (const k of cles) {
+    assert.ok(T[k], k + ' : texte absent');
+    for (const s of T[k]) { assert.ok(!/[—–]/.test(s), k + ' : tiret long'); assert.ok(s.trim().split(/\s+/).length <= 15, k + ' : trop long'); }
+  }
+});
+
+test('se déplacer : le poste habituel reste celui d’aujourd’hui', async () => {
+  const O = await operateur(), main = lire('simulateur/js/main.js');
+  assert.match(main, /const OP = \{ pos: new THREE\.Vector3\(-3\.41, 1\.66, 3\.70\), dir: new THREE\.Vector3\(\) \};/);
+  assert.match(main, /OP\.dir\.set\(-0\.45 - OP\.pos\.x, 0, -0\.9 - OP\.pos\.z\)\.normalize\(\);/);
+  const h = O.postesMonde(POSE0, PIVOT0, cadreEnv(), []).find(p => p.id === 'habituel');
+  assert.deepEqual([h.p.x, h.p.z], [-3.41, 3.70]);
+  const n = Math.hypot(-0.45 + 3.41, -0.9 - 3.70);
+  assert.ok(Math.abs(h.dir.x - (-0.45 + 3.41) / n) < 1e-12 && Math.abs(h.dir.z - (-0.9 - 3.70) / n) < 1e-12);
+});
+
+test('se déplacer : chaque place est hors de l’enveloppe du mât, dans la galerie, hors de la Cubex et de la console', async () => {
+  const O = await operateur(), C = cadreEnv();
+  assert.ok(O.ENV.rayon >= 3.725, 'portée mesurée : bout de la tige tenue au centre à 3,725 m du pivot');
+  assert.ok(O.ENV.rayon > 119 * 0.0254, 'au-delà des 119 po du manuel');
+  assert.ok(O.ENV.op >= O.ENV.rayon + O.ENV.corps, 'à sa place, le corps est hors de l’enveloppe');
+  assert.ok(O.ENV.chemin >= O.ENV.rayon, 'en marchant, le centre du corps est hors de l’enveloppe');
+  for (const P of O.postesMonde(POSE0, PIVOT0, C, [{ x: 4.6, z: 2.3 }])) {
+    assert.equal(P.refus, null, P.id);
+    assert.ok(P.rOp >= O.ENV.op, P.id + ' : opérateur à ' + P.rOp);
+    assert.ok(P.rTri >= O.ENV.rayon, P.id + ' : trépied à ' + P.rTri);
+    assert.ok(!O.dansZone(P.rOp, P.rTri), P.id + ' : pas dans la zone');
+    assert.ok(P.p.z < C.galerie.z1 - O.ENV.paroi && P.p.z > C.galerie.z0 + O.ENV.paroi, P.id + ' : loin de la roche');
+    for (const q of [P.p, P.tri]) {
+      assert.ok(q.x > C.galerie.x0 + 0.3 && q.x < C.galerie.x1 - 0.3 && q.z > C.galerie.z0 + 0.3 && q.z < C.galerie.z1 - 0.3, P.id + ' : dans la galerie');
+      assert.ok(!(q.x > C.cubex.x0 - 0.3 && q.x < C.cubex.x1 + 0.3 && q.z > C.cubex.z0 - 0.3 && q.z < C.cubex.z1 + 0.3), P.id + ' : hors de la Cubex');
+      assert.ok(Math.hypot(q.x - C.collet.x, q.z - C.collet.z) > 1.2 && Math.hypot(q.x - C.console.x, q.z - C.console.z) > 0.7, P.id + ' : loin du mât de la foreuse et de la console');
+    }
+  }
+});
+
+test('se déplacer : chaque chemin reste hors de l’enveloppe, à 1,3 m/s (1,5 à 9 s), les yeux sur la machine', async () => {
+  const O = await operateur(), C = cadreEnv(), P = O.postesMonde(POSE0, PIVOT0, C, []);
+  for (const a of P) for (const b of P) {
+    if (a === b) continue;
+    const c = O.chemin(PIVOT0, a.p, b.p, C, [{ x: 4.6, z: 2.3 }]);
+    assert.ok(c, a.id + ' → ' + b.id + ' : aucun chemin');
+    for (const q of c.pts) {
+      assert.ok(Math.hypot(q.x - PIVOT0.x, q.z - PIVOT0.z) >= O.ENV.chemin - 1e-9, a.id + ' → ' + b.id + ' : trop près du pivot');
+      assert.equal(O.obstacle(q, O.ENV.corps, C, []), null, a.id + ' → ' + b.id + ' : paroi ou équipement');
+    }
+    const d = O.dureeMarche(c.L); assert.ok(d >= 1.5 && d <= 9 && c.L / d <= 1.75, a.id + ' → ' + b.id + ' : ' + c.L.toFixed(1) + ' m en ' + d.toFixed(1) + ' s');
+    const fin = O.pointChemin(c, 1); assert.ok(Math.hypot(fin.x - b.p.x, fin.z - b.p.z) < 1e-9);
+    // regard : part de la direction de départ, arrive sur celle de la place, vers la machine (jamais le dos au pivot)
+    const r0 = O.regard(a.p, a.vise, b.vise, 0), r1 = O.regard(b.p, a.vise, b.vise, 1);
+    assert.ok(Math.hypot(r0.x - a.dir.x, r0.z - a.dir.z) < 1e-9 && Math.hypot(r1.x - b.dir.x, r1.z - b.dir.z) < 1e-9);
+    for (let i = 0; i <= 50; i++) { const s = i / 50, q = O.pointChemin(c, s), r = O.regard(q, a.vise, b.vise, s);
+      assert.ok(r.x * (PIVOT0.x - q.x) + r.z * (PIVOT0.z - q.z) > 0, a.id + ' → ' + b.id + ' : regard vers la machine'); }
+  }
+});
+
+test('se déplacer : machine dans la zone jaune, la place côté foreuse est refusée (paroi)', async () => {
+  const O = await operateur(), C = cadreEnv(), pose = { x: -5.3, z: -0.5, ry: 0 };
+  const P = O.postesMonde(pose, O.versMonde(pose, { x: -1.2, z: 0 }), C, []);
+  assert.equal(P.find(p => p.id === 'foreuse').refus, 'mur');
+  for (const p of P) if (p.id !== 'foreuse') assert.equal(p.refus, null, p.id);
+});
+
+test('se déplacer : mode DÉP. LENTE, seulement derrière la machine ; refus si une commande est donnée', async () => {
+  const O = await operateur(), main = lire('simulateur/js/main.js');
+  const gab = new Function('return ' + main.match(/const GABARIT = (\{[^}]*\})/)[1])(), pres = +main.match(/PRES_CHASSIS = ([\d.]+)/)[1];
+  const permis = O.postesMonde(POSE0, PIVOT0, cadreEnv(), []).filter(p => !O.interditDeplacement(O.versLocal(POSE0, p.p), gab, pres)).map(p => p.id);
+  assert.deepEqual(permis, ['arriere']);
+  const e0 = { marche: false, manettes: false, palette: false, levier: false, prise3D: false, roule: false, matBouge: false };
+  assert.equal(O.refusMarche(e0), null);
+  for (const k of ['manettes', 'palette', 'prise3D']) assert.equal(O.refusMarche({ ...e0, [k]: true }), 'dp_neutre', k);
+  assert.equal(O.refusMarche({ ...e0, levier: true }), 'dp_levier');
+  // machine qui recule : derrière elle, c'est devant (-X)
+  assert.equal(O.interditDeplacement({ x: -3.5, z: 0 }, gab, pres, -1), false);
+  assert.equal(O.interditDeplacement({ x: 3.5, z: 0 }, gab, pres, -1), true);
+  assert.equal(O.refusMarche({ ...e0, roule: true }), 'dp_roule');
+  assert.equal(O.refusMarche({ ...e0, matBouge: true }), 'dp_bouge');
+  assert.equal(O.refusMarche({ ...e0, marche: true, manettes: true }), 'ignore');
+});
+
+test('se déplacer : bouton, fenêtre, touche P, faute et suivi de la télécommande 3D', () => {
+  const main = lire('simulateur/js/main.js'), rem = lire('simulateur/js/remote.js'), tac = lire('simulateur/js/tactile3d.js'), sc = lire('simulateur/js/scenarios.js'), T = textes();
+  assert.ok(!/'KeyP'/.test(rem.match(/const TOUCHES = new Set\(\[([\s\S]*?)\]\);/)[1]), 'P est libre à la télécommande');
+  assert.match(main, /e\.code === 'KeyP'/);
+  assert.match(html, /<button class="btn" id="btn-deplacer" aria-expanded="false" aria-controls="deplacer" data-ta="b_deplacer">/);
+  assert.match(html, /<svg id="dp-plan"[^>]*role="img"/); assert.match(html, /<p id="dp-etat" class="dp-etat" role="status"/);
+  assert.ok(html.indexOf('id="btn-deplacer"') < html.indexOf('id="btn-panneau"'), 'premier des outils');
+  assert.match(html, /<section id="deplacer" class="fenetre outil" role="dialog" aria-labelledby="dp-t"/);
+  assert.match(main, /ui\.BOUTONS = \{ deplacer: 'btn-deplacer'/);
+  assert.match(sc, /f_op_zone: \['critique', 30\]/); assert.ok(T.f_op_zone);
+  assert.match(main, /bus\.faute\('f_op_zone'\)/);
+  const aide = main.match(/function remplirAideCorps\(\) \{[\s\S]*?\n\}/)[0];
+  assert.equal((aide.match(/<td>P<\/td>/g) || []).length, 2, 'ligne P dans l’aide FR et EN');
+  assert.match(tac, /\n  suivre\(m\) \{/);
+  assert.match(main, /tactile\.suivre\(/);
+});
+
+test('se déplacer : place où l’on est recalculée, zone du mât de l’opérateur, arrêt en route, avertissement DÉP. LENTE', async () => {
+  const O = await operateur(), main = lire('simulateur/js/main.js');
+  // pas de place mémorisée : bac, foreuse et arrière suivent la machine qui roule
+  assert.ok(!/let marche = null, ici/.test(main));
+  assert.match(main, /const ici = !marche && Math\.hypot\(P\.p\.x - de\.x, P\.p\.z - de\.z\) < 0\.05;/);
+  // faute de l'opérateur : son corps dans l'enveloppe, mât commandé (pas les stabilisateurs)
+  assert.match(main, /const eo = exposition\(OP\.pos, ENV\.rayon \+ ENV\.corps\);/);
+  assert.match(main, /if \(\(eo\.mat && commandeBras\(\)\) \|\| \(eo\.chassis && chenillesTournent\(\)\)\) bus\.faute\('f_op_zone'\);/);
+  assert.ok(!/'STABS'/.test(main.match(/const commandeBras = [^\n]*/)[0]));
+  // une commande 3D tenue arrête aussi la marche
+  assert.match(main, /const arret = manettes\(\) \|\| levierTenu\(\) \|\| !!\(tactile && tactile\.prises\.size\);/);
+  assert.match(main, /if \(!derriere\(OP\.pos, sens\)\) ui\.toast\(t\('dp_roule_avert'\)\);/);
+  // zone dessinée jusqu'à l'enveloppe
+  assert.match(main, /anneau\(3\.2, ENV\.rayon, 0xffffff, 0\.35\)/);
+  // dansZone : le corps ou le trépied
+  assert.equal(O.dansZone(O.ENV.rayon + O.ENV.corps - 0.01), true);
+  assert.equal(O.dansZone(O.ENV.rayon + O.ENV.corps + 0.01, O.ENV.rayon + 0.01), false);
+  assert.equal(O.dansZone(4.3, O.ENV.rayon - 0.01), true);
+  // marche : départ et arrivée en douceur, sans saut
+  assert.equal(O.avance(0), 0); assert.equal(O.avance(1), 1);
+  for (let i = 1; i <= 100; i++) assert.ok(O.avance(i / 100) >= O.avance((i - 1) / 100) && O.avance(i / 100) - O.avance((i - 1) / 100) < 0.0126);
+  assert.equal(O.ecartPoste(0), O.ENV.avPoste); assert.ok(Math.abs(O.ecartPoste(1) - O.ENV.avPoste) < 1e-12);
+});

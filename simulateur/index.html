@@ -26,7 +26,8 @@
   "./js/vuetraj.js": "./js/vuetraj.js?v=1.167.0",
   "./js/telecommande3d.js": "./js/telecommande3d.js?v=1.167.0",
   "./js/tactile3d.js": "./js/tactile3d.js?v=1.167.0",
-  "./js/repere.js": "./js/repere.js?v=1.167.0"
+  "./js/repere.js": "./js/repere.js?v=1.167.0",
+  "./js/operateur.js": "./js/operateur.js?v=1.167.0"
 } }
 </script>
 </head>
@@ -50,6 +51,8 @@
       <button class="btn" id="btn-son" aria-pressed="false"></button>
       <button class="btn" id="btn-outils" aria-expanded="false" aria-controls="outils"><span aria-hidden="true">☰</span> <span data-t="menu"></span></button>
       <div class="outils" id="outils">
+        <!-- Se déplacer : l'opérateur marche, télécommande en main, vers une place sûre hors de la zone du mât (operateur.js) -->
+        <button class="btn" id="btn-deplacer" aria-expanded="false" aria-controls="deplacer" data-ta="b_deplacer"><span aria-hidden="true">🚶</span> <span data-t="b_deplacer"></span></button>
         <button class="btn" id="btn-panneau" data-t="panneau" aria-expanded="false" aria-controls="panneau"></button>
         <button class="btn" id="btn-leviers" data-t="leviers" aria-expanded="false" aria-controls="leviers"></button>
         <button class="btn" id="btn-zone" data-t="zone" aria-pressed="false"></button>
@@ -100,6 +103,17 @@
             <p class="note" data-t="qr_reseau"></p>
           </div>
         </div>
+      </section>
+
+      <!-- Se déplacer : places sûres autour du RodBot. Pendant le choix, la zone du mât est affichée au sol. -->
+      <section id="deplacer" class="fenetre outil" role="dialog" aria-labelledby="dp-t" tabindex="-1" hidden>
+        <div class="f-tete"><b id="dp-t" data-t="dp_titre"></b><button class="fermer" data-ferme="deplacer" data-ta="fermer_f"><span aria-hidden="true">✕</span></button></div>
+        <p class="note" data-t="dp_aide"></p>
+        <!-- plan vu de dessus : la machine, la zone du mât, les places numérotées comme les cartes, et vous -->
+        <svg id="dp-plan" class="dp-plan" role="img" preserveAspectRatio="xMidYMid meet"></svg>
+        <p class="dp-leg" aria-hidden="true"><span class="l-vous" data-t="dp_l_vous"></span><span class="l-ok" data-t="dp_l_ok"></span><span class="l-non" data-t="dp_l_non"></span><span class="l-zone" data-t="dp_l_zone"></span></p>
+        <p id="dp-etat" class="dp-etat" role="status" aria-live="polite"></p>
+        <div class="dp-liste" id="dp-liste"></div>
       </section>
 
       <!-- Leviers manuels (commande LOCAL) -->

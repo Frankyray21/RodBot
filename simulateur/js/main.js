@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, OrbitControls, RoomEnvironment, MeshoptDecoder, SkeletonUtils } from 'three-addons';
 import { t, lang, setLang, appliquer } from './i18n.js';
-import { construireGalerie, construireForeuse, FOREUSE } from './env.js';
+import { construireGalerie, construireForeuse, FOREUSE, GALERIE, CONSOLE_POS } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
 import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE, CODEUR, BUTEES_USINE, BUTEE_MIN, BUTEE_MAX } from './controle.js';
@@ -16,6 +16,7 @@ import { VueTrajectoire } from './vuetraj.js';
 import { Telecommande3D } from './telecommande3d.js';
 import { Tactile3D } from './tactile3d.js';
 import { Reperes } from './repere.js';
+import { ENV, POSTES, postesMonde, chemin, dureeMarche, avance, regard, ecartPoste, dansZone, interditDeplacement, refusMarche, pointChemin } from './operateur.js';
 
 // La version vient de l'adresse du script (index.html) : un seul endroit à incrémenter.
 // La version vient de la balise de la page. L'adresse du module ne suffit pas : hors ligne, le service worker
@@ -105,9 +106,17 @@ function feux() {
 function allumer(k, lumiere, verre = lumiere ? 6 : 0.03) { const f = FEUX[k]; f.lampe.intensity = lumiere; if (f.verre) f.verre.emissiveIntensity = verre; }
 
 // Poste de l'opérateur : trépied et télécommande hors de la zone du mât (manuel 11.6.4.4), l'opérateur derrière.
+// Le trépied est devant l'opérateur (OP), à ENV.avPoste. Quand l'opérateur se déplace, il le porte contre lui (ecartP) et
+// le repose devant lui : la télécommande 3D, ses commandes au doigt et l'obstacle du poste suivent.
+const cap = v => Math.atan2(-v.z, v.x);
+let ecartP = ENV.avPoste;   // en marchant : trépied porté plus près (operateur.js, ecartPoste), à la même hauteur :
+                            // s'il s'arrête sous un doigt posé sur la télécommande 3D, rien ne saute
 function placerPoste() {
-  const cap = v => Math.atan2(-v.z, v.x), p = rb.poste;
+  const p = rb.poste, avant = p.matrixWorld.clone();
+  POSTE.copy(OP.pos).addScaledVector(OP.dir, ecartP).setY(0);
   p.position.set(POSTE.x, 0, POSTE.z); p.rotation.y = cap(OP.dir) - cap(FACE_POSTE); p.updateMatrixWorld(true);
+  if (tactile) tactile.suivre(p.matrixWorld.clone().multiply(avant.invert()));
+  pointsTele = null;   // vue télécommande : coins de la télécommande à refaire
   // le poste est un obstacle : la tige ou le mât qui l'atteindrait toucherait l'opérateur.
   // La télécommande : sa boîte. Le trépied : un cône (pieds écartés au sol, tête sous la télécommande).
   const tel = p.children.find(o => o.userData && o.userData.id === 'radioRemote'), tri = p.children.find(o => o.userData && o.userData.id === 'rcTripod');
@@ -236,17 +245,19 @@ document.addEventListener('visibilitychange', () => {
 // Exposée : dans la zone du mât (3,4 m du pivot) ou à moins de 1,5 m du châssis.
 const ZONE_MAT = 3.4, PRES_CHASSIS = 1.5, DELAI_REACTION = 2;
 const GABARIT = { x0: -1.56, x1: 1.56, z: 0.80 };   // emprise du châssis au sol, repère de la machine (chenilles et stabilisateurs)
-function exposition(p) {
+function exposition(p, rayon = ZONE_MAT) {
   const piv = rb.axePivot(new THREE.Vector3());
   const l = rb.racine.worldToLocal(new THREE.Vector3(p.x, 0, p.z));
   const dx = Math.max(GABARIT.x0 - l.x, 0, l.x - GABARIT.x1), dz = Math.max(Math.abs(l.z) - GABARIT.z, 0);
-  return { mat: Math.hypot(p.x - piv.x, p.z - piv.z) < ZONE_MAT, chassis: Math.hypot(dx, dz) < PRES_CHASSIS };
+  return { mat: Math.hypot(p.x - piv.x, p.z - piv.z) < rayon, chassis: Math.hypot(dx, dz) < PRES_CHASSIS };
 }
 // Ce que l'opérateur commande : on juge son geste, pas le mouvement qui finit de s'amortir.
 const manettes = () => { const a = R.js1, b = R.js3; return !!(a.x || a.y || a.tw || b.x || b.y || b.tw || R.js2); };
 const levierTenu = () => sys.hydrauliqueLocal && Object.values(levTenu).some(Boolean);
 const commandeMat = () => (sys.actif && ['DIRECT', 'LINEAIRE', 'STABS'].includes(sys.mode) && manettes()) || levierTenu();   // mât, grappin, stabilisateurs
 const commandeDonnee = () => (sys.actif && sys.mode !== 'VEILLE' && manettes()) || levierTenu();                              // toute commande traitée
+// ce qui fait bouger le mât lui-même (pas les stabilisateurs) : manettes en DIRECT ou LINÉAIRE, trajectoire tenue, levier manuel
+const commandeBras = () => (sys.actif && ['DIRECT', 'LINEAIRE'].includes(sys.mode) && manettes()) || (!!sys.traj && manettes()) || levierTenu();
 const chenillesTournent = () => sys.roule && Math.abs(rb.chenilles.g) + Math.abs(rb.chenilles.d) > 0.04;
 
 // Scénario 6 : où la personne s'arrête, à côté de la machine et dans la zone du mât (calculé par rapport au pivot)
@@ -325,6 +336,7 @@ function logique(dt) {
   sys.evenementsMachine();   // tige tombée ou posée pendant ce pas
   if (ev) evenementForeuse(ev);
   majIntrus(dt);
+  majMarche(dt);
   // personne exposée : aucune commande du mât si elle est dans sa zone, aucun roulage si elle est près du châssis.
   // Scénario 6 : l'opérateur a 2 s pour réagir à son entrée.
   if (travailleur) {
@@ -332,6 +344,10 @@ function logique(dt) {
     const grace = !!(intrus && intrus.tEntree && intrus.t - intrus.tEntree < DELAI_REACTION);
     if ((exp.mat && commandeMat() && !grace) || (exp.chassis && chenillesTournent())) bus.faute('f_personne');
   }
+  // l'opérateur lui-même : jamais dans l'enveloppe du mât commandé (son corps, operateur.js), ni près du châssis qui roule (11.6.4.4)
+  const eo = exposition(OP.pos, ENV.rayon + ENV.corps);
+  if ((eo.mat && commandeBras()) || (eo.chassis && chenillesTournent())) bus.faute('f_op_zone');
+  surveillerRoulage(dt);
   if (travailleur) travailleur.maj(dt);
   evalu.pas();
   if (reperes) reperes.pas();   // repère « quoi faire » : geste ignoré, 12 s sans progrès, cause changée
@@ -357,6 +373,7 @@ function logique(dt) {
     const bi = $('b-incliner'), ki = R.incline ? 'redresser' : 'incliner';
     if (bi.dataset.t !== ki) { bi.dataset.t = ki; bi.textContent = t(ki); }
     bi.classList.toggle('actif', R.incline);
+    if ((ui.tPostes = (ui.tPostes || 0) + 1) % 2 === 0 && !$('deplacer').hidden) remplirPostes();   // 4 fois par seconde
     if (evalu.sc && !evalu.sc.libre && !evalu.fini) $('m-temps').textContent = fmt((performance.now() - evalu.debut) / 1000);
   }
 }
@@ -394,7 +411,7 @@ let modeVue = 'op';
 // Le trépied de la télécommande est devant lui, hors de portée de la tige tenue (11.6.4.4) : l'avant de la télécommande est à 3,65 m du pivot.
 const OP = { pos: new THREE.Vector3(-3.41, 1.66, 3.70), dir: new THREE.Vector3() };
 OP.dir.set(-0.45 - OP.pos.x, 0, -0.9 - OP.pos.z).normalize();
-const POSTE = OP.pos.clone().addScaledVector(OP.dir, 0.55).setY(0);
+const POSTE = OP.pos.clone().addScaledVector(OP.dir, ENV.avPoste).setY(0);   // mis à jour par placerPoste() : l'opérateur peut se déplacer
 const FACE_POSTE = new THREE.Vector3(0.87, 0, -0.494);   // sens du regard de l'opérateur derrière la télécommande, dans le modèle au repos
 const REPOS = { x: 4.6, z: 2.3 };   // place du travailleur hors de la zone
 // Vue télécommande : la télécommande à l'écran (#tele) se replie, la 3D sert d'interface. Un bouton la rouvre.
@@ -563,7 +580,7 @@ function initUI() {
   $('btn-langue').onclick = () => {
     setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue);
     if (evalu.sc) ui.mission(evalu.sc, evalu, true);
-    remplirMenu(); remplirAide(); ui.majLeviers();
+    remplirMenu(); remplirAide(); ui.majLeviers(); remplirPostes();
     if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes(); else if (ihm.page === 'diag') remplirDiag(); else if (ihm.page === 'traj') remplirTraj();
     else if (ihm.page === 'etal') remplirEtal(); else if (ihm.page === 'connexion') { const n = $('cx-nom'); if (n) cx.nom = n.value; remplirConnexion(); }
     majBoutonsIHM();
@@ -599,6 +616,7 @@ function initUI() {
     if (!e.repeat || v === 'retour') touchePave(v, true);
   });
   $('btn-leviers').onclick = () => ui.fenetre('leviers');
+  $('btn-deplacer').onclick = () => { remplirPostes(); ui.fenetre('deplacer'); };
   $('btn-menu').onclick = () => { remplirMenu(); ui.fenetre('menu'); };
   $('btn-aide').onclick = () => { remplirAide(); ui.fenetre('aide'); };
   // 🆘 Que faire ? : pourquoi la machine ne bouge pas, et la prochaine étape (en dépannage : le guide, sans la cause)
@@ -613,7 +631,7 @@ function initUI() {
   document.querySelector('#panneau .sel-g').onclick = () => { if (sys.distance) sys.commutateur(); };
   document.querySelector('#panneau .sel-d').onclick = () => { if (!sys.distance) sys.commutateur(); };
   $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
-  $('btn-zone').onclick = () => { zoneVis.visible = !zoneVis.visible; $('btn-zone').classList.toggle('actif', zoneVis.visible); $('btn-zone').setAttribute('aria-pressed', String(zoneVis.visible)); };
+  $('btn-zone').onclick = () => { const v = $('btn-zone').getAttribute('aria-pressed') !== 'true'; $('btn-zone').classList.toggle('actif', v); $('btn-zone').setAttribute('aria-pressed', String(v)); majZone(); };
   document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => ui.fenetre(b.dataset.ferme, false));
   $('m-plier').onclick = () => ui.plier(!$('mission').classList.contains('plie'));
   // panneau 24 V : à l'appui, comme la télécommande (un autre doigt peut tenir une commande)
@@ -662,6 +680,12 @@ function initUI() {
       const tele = $('tele'); if (tele.classList.contains('ouvert')) { tele.classList.remove('ouvert'); $('b-tiroir').setAttribute('aria-expanded', 'false'); }
     }
     if (e.key === '?' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { remplirAide(); ui.fenetre('aide', true); }
+    // P : se déplacer (même place en AZERTY ; libre à la télécommande). Pas pendant une saisie au pavé.
+    if (e.code === 'KeyP' && !e.repeat && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !reglage.pave) {
+      e.preventDefault();
+      if ($('deplacer').hidden) remplirPostes();
+      if (!ui.fenetre('deplacer')) { const b = $('btn-deplacer'); if (b.offsetParent) b.focus(); else if (btnOutils.offsetParent) btnOutils.focus(); }
+    }
   });
   // clic droit sur la vue 3D : pas de menu du navigateur
   $('c3d').addEventListener('contextmenu', e => e.preventDefault());
@@ -688,9 +712,224 @@ function initUI() {
   addEventListener('resize', () => ui.caser());   // rotation d'une tablette : les fenêtres ouvertes doivent encore tenir
   majTele();
   // zone du mât au sol : couleurs de sécurité, aucun mot
-  zoneVis = zoneBalayage(); rb.racine.add(zoneVis); zoneVis.visible = false;
+  zoneVis = zoneBalayage(); zoneVis.name = 'ZoneMat'; rb.racine.add(zoneVis); zoneVis.visible = false;
+  marques = marquesPostes(); marques.name = 'PlacesOperateur'; scene.add(marques);
 }
-let zoneVis = null;
+let zoneVis = null, marques = null;
+// Zone du mât affichée : bouton « Zone du mât », ou pendant le choix d'une place et la marche
+function majZone() {
+  if (!zoneVis) return;
+  const choix = !$('deplacer').hidden || !!marche;
+  zoneVis.visible = $('btn-zone').getAttribute('aria-pressed') === 'true' || choix;
+  if (marques) marques.visible = choix;
+}
+
+// ---------- se déplacer, télécommande en main (operateur.js) ----------
+// L'opérateur marche vers une place sûre, hors de l'enveloppe de travail du mât, pour mieux voir la prise ou la livraison.
+// Il porte le poste (trépied et télécommande) et le repose devant lui. Il s'arrête sur place si une commande est donnée.
+let marche = null, dpMsg = null;
+const CADRE = { galerie: GALERIE, cubex: FOREUSE.chassis, collet: { x: FOREUSE.x, z: FOREUSE.z }, console: { x: CONSOLE_POS[0], z: CONSOLE_POS[2] } };
+function poseMachine() {
+  rb.racine.updateMatrixWorld(true);
+  const e = rb.racine.matrixWorld.elements;
+  return { x: e[12], z: e[14], ry: Math.atan2(-e[2], e[0]) };
+}
+const pivotSol = () => { const p = rb.axePivot(new THREE.Vector3()); return { x: p.x, z: p.z }; };
+const autresPersonnes = () => travailleur ? [{ x: travailleur.position.x, z: travailleur.position.z }] : [];
+// derrière la machine, dans le sens où elle roule (1 : elle avance, -1 : elle recule)
+const derriere = (p, sens = 1) => !interditDeplacement(rb.racine.worldToLocal(new THREE.Vector3(p.x, 0, p.z)), GABARIT, PRES_CHASSIS, sens);
+const REFUS = { zone: 'dp_r_zone', mur: 'dp_r_mur', personne: 'dp_r_personne' };
+// Places, avec la raison d'un refus (clé de message) et le chemin depuis l'opérateur.
+// La place où l'on est se calcule à chaque fois : bac, foreuse et arrière suivent la machine qui roule.
+function postes() {
+  const piv = pivotSol(), autres = autresPersonnes(), de = { x: OP.pos.x, z: OP.pos.z };
+  return postesMonde(poseMachine(), piv, CADRE, autres).map(P => {
+    const ici = !marche && Math.hypot(P.p.x - de.x, P.p.z - de.z) < 0.05;
+    let cle = null, c = null;
+    if (ici) return { ...P, ici, cle, c };   // on y est : son état est celui de l'opérateur (etatOp)
+    if (marche) cle = 'dp_route';
+    else if (sys.mode === 'DEPLENT' && !derriere(P.p)) cle = 'dp_r_deplent';
+    else if (P.refus) cle = REFUS[P.refus];
+    else if (!(c = chemin(piv, de, P.p, CADRE, autres))) cle = 'dp_r_chemin';
+    return { ...P, ici, cle, c };
+  });
+}
+const posteIci = () => { const q = marche ? null : postes().find(P => P.ici); return q ? q.id : null; };
+// Là où se tient l'opérateur : dans la zone du mât (son corps ou le trépied), ou pas derrière la machine en DÉP. LENTE.
+function etatOp() {
+  const piv = pivotSol(), rOp = Math.hypot(OP.pos.x - piv.x, OP.pos.z - piv.z), rTri = Math.hypot(POSTE.x - piv.x, POSTE.z - piv.z);
+  if (dansZone(rOp, rTri)) return 'dp_dans_zone';
+  if (sys.mode === 'DEPLENT' && !derriere(OP.pos)) return 'dp_deplent_ici';
+  return null;
+}
+// dire : où écrire un refus (un message, ou la ligne d'état de la fenêtre ouverte)
+function marcher(id, dire = m => ui.toast(m)) {
+  const r = refusMarche({ marche: !!marche, manettes: manettes(), palette: !!R.js2, levier: levierTenu(), prise3D: !!(tactile && tactile.prises.size),
+    roule: chenillesTournent(), matBouge: Object.keys(VITESSES).some(k => Math.abs(rb.v[k]) > 0.05 * VITESSES[k]) || !!sys.traj });
+  if (r === 'ignore') { dire(t('dp_route')); return r; }
+  if (r) { dire(t(r)); return r; }
+  const P = postes().find(q => q.id === id);
+  if (!P) return 'inconnu';
+  if (P.ici) return 'ici';
+  if (P.cle) { dire(t(P.cle)); return P.cle; }
+  // regard de départ : un point devant soi ; d'arrivée : ce que la place fait voir (operateur.js, regard)
+  marche = { id, c: P.c, T: dureeMarche(P.c.L), t: 0, e0: ecartP, v0: { x: OP.pos.x + OP.dir.x * 3, z: OP.pos.z + OP.dir.z * 3 }, v1: P.vise };
+  majZone();
+  return null;
+}
+const _y = new THREE.Vector3(0, 1, 0);
+function majMarche(dt) {
+  if (!marche) return;
+  const avPos = OP.pos.clone(), avDir = OP.dir.clone();
+  // une commande donnée en route (manette, levier, commande 3D tenue) : on s'arrête sur place
+  const arret = manettes() || levierTenu() || !!(tactile && tactile.prises.size);
+  if (!arret) marche.t += dt;
+  const k = Math.min(1, marche.t / marche.T), s = avance(k), fin = k >= 1 || arret;
+  if (!arret) {
+    const q = pointChemin(marche.c, s), d = regard(q, marche.v0, marche.v1, s);   // les yeux restent sur la machine
+    OP.pos.set(q.x, OP.pos.y, q.z);
+    OP.dir.set(d.x, 0, d.z).normalize();
+    ecartP = ecartPoste(s) + (marche.e0 - ENV.avPoste) * (1 - s);   // le trépied, porté contre soi, puis reposé devant
+  }
+  placerPoste();
+  // la caméra (vue opérateur ou télécommande) suit l'opérateur : même pas et même rotation
+  if (modeVue === 'op' || modeVue === 'tele') {
+    const d = OP.pos.clone().sub(avPos), a = cap(OP.dir) - cap(avDir);
+    for (const v of [camera.position, controls.target]) v.add(d).sub(OP.pos).applyAxisAngle(_y, a).add(OP.pos);
+  }
+  if (!fin) return;
+  marche = null;
+  if (arret) ui.toast(t('dp_arret'));
+  const e = etatOp(); if (e) ui.toast(t(e));   // arrêté dans la zone du mât : il le sait tout de suite
+  majZone();
+  // regard recadré à la nouvelle place ; pas à un arrêt en route : la télécommande ne saute pas sous le doigt
+  if (!arret && (modeVue === 'op' || modeVue === 'tele')) vue(modeVue);
+  if (!$('deplacer').hidden) remplirPostes();
+}
+// Mode DÉP. LENTE (manuel) : ne jamais se tenir devant ou à côté de la machine pendant le déplacement.
+// Quand la machine part (ou change de sens) et que l'opérateur n'est pas derrière elle : un avertissement, une fois.
+let sensAverti = 0, tSansRouler = 0;
+function surveillerRoulage(dt) {
+  const v = (rb.chenilles.g + rb.chenilles.d) / 2;
+  if (!chenillesTournent() || Math.abs(v) < 0.02) { if ((tSansRouler += dt) > 2) sensAverti = 0; return; }
+  tSansRouler = 0;
+  const sens = Math.sign(v);
+  if (sens === sensAverti) return;
+  sensAverti = sens;
+  if (!derriere(OP.pos, sens)) ui.toast(t('dp_roule_avert'));
+}
+// Anneaux au sol, un par place, avec son numéro (le même que sur la carte) : vert permis, gris refusé.
+// Un disque montre où l'on est : blanc, rouge dans la zone du mât, orange en DÉP. LENTE hors de l'arrière. Affichage seulement.
+const COUL_POSTE = { ok: 0x2bb24c, non: 0x6b7280, ici: 0xffffff, zone: 0xd42a1f, avert: 0xf08c00 };
+function chiffre(n) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#111418'; g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 27, 0, 2 * Math.PI); g.fill(); g.stroke();
+  g.fillStyle = '#ffffff'; g.font = 'bold 38px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 32, 34);
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+  // un petit panneau tourné vers la caméra (pas un Sprite : il gênerait les lancers de rayons sans caméra)
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ map: tx, depthTest: false, transparent: true }));
+  m.renderOrder = 5; m.raycast = () => {};
+  m.onBeforeRender = (r, s, cam) => { m.quaternion.copy(cam.quaternion); m.updateMatrixWorld(); };
+  return m;
+}
+function marquesPostes() {
+  const g = new THREE.Group(); g.visible = false;
+  POSTES.forEach((P, i) => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.30, 40), new THREE.MeshBasicMaterial({ color: COUL_POSTE.ok, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2; m.name = 'place:' + P.id; m.raycast = () => {}; g.add(m);
+    const n = chiffre(i + 1); n.name = 'num:' + P.id; g.add(n);
+  });
+  const v = new THREE.Mesh(new THREE.CircleGeometry(0.16, 32), new THREE.MeshBasicMaterial({ color: COUL_POSTE.ici, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+  v.rotation.x = -Math.PI / 2; v.name = 'vous'; v.raycast = () => {}; g.add(v);
+  return g;
+}
+// Plan vu de dessus dans la fenêtre (mètres ; x vers la droite, z vers le bas : l'opérateur au poste habituel est en bas).
+// Galerie, Cubex, machine, zone du mât, les 4 places numérotées et l'opérateur.
+const SVG = 'http://www.w3.org/2000/svg';
+function planFait() {
+  const sv = $('dp-plan'); if (sv.childNodes.length) return sv;
+  const G = GALERIE, C = FOREUSE.chassis, el = (n, a, p = sv) => { const e = document.createElementNS(SVG, n); for (const k in a) e.setAttribute(k, a[k]); p.append(e); return e; };
+  sv.setAttribute('viewBox', `${G.x0} ${G.z0} ${G.x1 - G.x0} ${G.z1 - G.z0}`);
+  el('rect', { x: G.x0, y: G.z0, width: G.x1 - G.x0, height: G.z1 - G.z0, class: 'pl-gal' });
+  el('rect', { x: C.x0, y: C.z0, width: C.x1 - C.x0, height: C.z1 - C.z0, class: 'pl-equip' });
+  el('circle', { cx: FOREUSE.x, cy: FOREUSE.z, r: 0.5, class: 'pl-equip' });
+  el('circle', { id: 'pl-zone', r: ENV.rayon, class: 'pl-zone' });
+  const m = el('g', { id: 'pl-mach' });
+  el('rect', { x: GABARIT.x0, y: -GABARIT.z, width: GABARIT.x1 - GABARIT.x0, height: 2 * GABARIT.z, class: 'pl-mach' }, m);
+  el('path', { d: `M${GABARIT.x0} -0.45 L${GABARIT.x0 - 0.55} 0 L${GABARIT.x0} 0.45 Z`, class: 'pl-avant' }, m);   // l'avant (-X)
+  POSTES.forEach((P, i) => {
+    const g = el('g', { id: 'pl-' + P.id, class: 'pl-place' });
+    el('circle', { r: 0.5 }, g); const tx = el('text', { y: 0.04 }, g); tx.textContent = String(i + 1);
+  });
+  const v = el('g', { id: 'pl-vous', class: 'pl-vous' });
+  el('line', { x1: 0, y1: 0, x2: 0.75, y2: 0 }, v); el('circle', { r: 0.28 }, v);
+  return sv;
+}
+function majPlan(P, etat) {
+  const sv = planFait(), pose = poseMachine(), piv = pivotSol(), d = x => x.toFixed(3);
+  sv.setAttribute('aria-label', t('dp_plan'));
+  const z = sv.querySelector('#pl-zone'); z.setAttribute('cx', d(piv.x)); z.setAttribute('cy', d(piv.z));
+  sv.querySelector('#pl-mach').setAttribute('transform', `translate(${d(pose.x)} ${d(pose.z)}) rotate(${d(-pose.ry * 180 / Math.PI)})`);
+  for (const q of P) {
+    const g = sv.querySelector('#pl-' + q.id);
+    g.setAttribute('transform', `translate(${d(q.p.x)} ${d(q.p.z)})`);
+    g.dataset.etat = q.ici ? 'ici' : q.cle ? 'non' : 'ok';
+  }
+  const v = sv.querySelector('#pl-vous');
+  v.setAttribute('transform', `translate(${d(OP.pos.x)} ${d(OP.pos.z)}) rotate(${d(Math.atan2(OP.dir.z, OP.dir.x) * 180 / Math.PI)})`);
+  v.dataset.etat = etat === 'dp_dans_zone' ? 'zone' : etat === 'dp_deplent_ici' ? 'avert' : '';
+}
+// Fenêtre « Se déplacer » : un plan, une ligne d'état et une carte par place. Mise à jour sur place (le focus du clavier reste sur sa carte).
+function fermerDeplacer() {
+  ui.fenetre('deplacer', false);
+  const b = $('btn-deplacer'), o = $('btn-outils');
+  if (b.offsetParent) b.focus(); else if (o && o.offsetParent) o.focus();
+}
+function choisirPoste(id) {
+  const x = postes().find(z => z.id === id);
+  if (x && x.ici) { fermerDeplacer(); return; }   // déjà là : on ferme
+  // un refus s'écrit dans la fenêtre, pas dans un message qui la couvrirait
+  const r = marcher(id, m => { dpMsg = { m, fin: performance.now() + 4000 }; remplirPostes(); });
+  if (r === null) fermerDeplacer();   // on regarde la marche
+}
+function remplirPostes() {
+  if (!rb || !sys) return;
+  const liste = $('dp-liste'), P = postes(), etat = marche ? 'dp_route' : etatOp();
+  if (liste.children.length !== P.length) {
+    liste.replaceChildren(...P.map((q, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'dp-poste'; b.dataset.poste = q.id;
+      const n = document.createElement('span'); n.className = 'dp-num'; n.setAttribute('aria-hidden', 'true'); n.textContent = String(i + 1);
+      b.append(n, document.createElement('b'), document.createElement('small'));
+      b.onclick = () => choisirPoste(b.dataset.poste);
+      return b;
+    }));
+  }
+  for (const q of P) {
+    const b = liste.querySelector(`[data-poste="${q.id}"]`), la = q.ici, alerte = la && etat;
+    const nom = t('pos_' + q.id), sous = la ? t('dp_ici') + (alerte ? ' ' + t(etat) : '') : q.cle ? t(q.cle) : t('pos_' + q.id + '_d');
+    const eb = b.querySelector('b'), es = b.querySelector('small');
+    if (eb.textContent !== nom) eb.textContent = nom;
+    if (es.textContent !== sous) es.textContent = sous;
+    b.setAttribute('aria-disabled', String(!!q.cle));
+    if (la) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
+    b.classList.toggle('alerte', !!alerte);
+    const m = marques && marques.getObjectByName('place:' + q.id), n = marques && marques.getObjectByName('num:' + q.id);
+    if (m) {
+      m.position.set(q.p.x, 0.02, q.p.z);
+      m.material.color.setHex(q.cle ? COUL_POSTE.non : COUL_POSTE.ok);
+      m.material.opacity = q.cle ? 0.5 : 0.9;
+    }
+    if (n) n.position.set(q.p.x, 0.5, q.p.z);
+  }
+  const v = marques && marques.getObjectByName('vous');
+  if (v) { v.position.set(OP.pos.x, 0.03, OP.pos.z); v.material.color.setHex(etat === 'dp_dans_zone' ? COUL_POSTE.zone : etat === 'dp_deplent_ici' ? COUL_POSTE.avert : COUL_POSTE.ici); }
+  majPlan(P, etat);
+  // ligne d'état : un refus récent, sinon où l'on est (zone du mât, DÉP. LENTE, en route)
+  const msg = dpMsg && performance.now() < dpMsg.fin ? dpMsg.m : etat ? t(etat) : '';
+  const ligne = $('dp-etat'); if (ligne.textContent !== msg) ligne.textContent = msg;
+  ligne.dataset.niveau = /🛑/.test(msg) ? 'stop' : msg ? 'avert' : '';
+}
 // 🆘 Que faire ? La sécurité d'abord (personne dans la zone, arrêt d'urgence défectueux), puis ce qui bloque la machine.
 // Scénario noté : rien ne bloque, ou un état que l'étape en cours garde (VEILLE pour les essais, LOCAL pour la batterie,
 // réglage des points ouvert) : l'étape en cours est redonnée.
@@ -720,11 +959,12 @@ function geste() {
   return tact ? (ui.compact.matches ? 'doigt' : 'tact') : null;
 }
 function zoneBalayage() {
-  // tige tenue dans le sens de la flèche : son bout balaie 2,3 m (télescope rentré) à 3,2 m (sorti). Rouge = rentré, orange = sorti, bord blanc.
+  // tige tenue dans le sens de la flèche : son bout balaie 2,3 m (télescope rentré) à 3,2 m (sorti). Rouge = rentré, orange = sorti,
+  // bord blanc jusqu'à l'enveloppe de travail (bout de la tige tenue au centre, operateur.js).
   const g = new THREE.Group(); const piv = rb.racine.worldToLocal(rb.axePivot(new THREE.Vector3()));
   const a0 = LIMITES.slew[0] * Math.PI / 180, a1 = LIMITES.slew[1] * Math.PI / 180;
   const anneau = (r0, r1, col, op) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 96, 1, a0, a1 - a0), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; return m; };
-  g.add(anneau(0.45, 2.3, 0xd42a1f, 0.28)); g.add(anneau(2.3, 3.2, 0xf08c00, 0.24)); g.add(anneau(3.2, ZONE_MAT, 0xffffff, 0.35));
+  g.add(anneau(0.45, 2.3, 0xd42a1f, 0.28)); g.add(anneau(2.3, 3.2, 0xf08c00, 0.24)); g.add(anneau(3.2, ENV.rayon, 0xffffff, 0.35));   // bord blanc : l'enveloppe de travail (operateur.js)
   g.position.set(piv.x, 0.02, piv.z);
   return g;
 }
@@ -749,7 +989,7 @@ ui.viderToasts = () => $('toasts').replaceChildren();
 // Fenêtres : petit écran, une seule à la fois ; ailleurs, une seule grande (scénarios, résultat, commandes) à la fois.
 ui.compact = matchMedia('(max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px)');
 ui.LARGES = ['menu', 'resultat', 'aide', 'qr'];
-ui.BOUTONS = { panneau: 'btn-panneau', leviers: 'btn-leviers', aide: 'btn-aide', menu: 'btn-menu', qr: 'btn-qr' };
+ui.BOUTONS = { deplacer: 'btn-deplacer', panneau: 'btn-panneau', leviers: 'btn-leviers', aide: 'btn-aide', menu: 'btn-menu', qr: 'btn-qr' };
 ui.pile = [];   // fenêtres ouvertes, la dernière en haut (Échap la ferme)
 ui.fenetre = (id, ouvrir) => {
   const el = $(id); if (ouvrir === undefined) ouvrir = el.hidden;
@@ -760,6 +1000,7 @@ ui.fenetre = (id, ouvrir) => {
     try { el.focus({ preventScroll: true }); } catch (e) {}
   } else { el.hidden = true; ui.pile = ui.pile.filter(x => x !== id); }
   const b = ui.BOUTONS[id] && $(ui.BOUTONS[id]); if (b) b.setAttribute('aria-expanded', String(!el.hidden));
+  if (id === 'deplacer') majZone();   // la zone du mât est montrée pendant le choix d'une place
   return !el.hidden;
 };
 // Les fenêtres ouvertes se rangent côte à côte. Si elles ne tiennent pas, même à leur largeur minimale
@@ -1304,6 +1545,7 @@ function remplirAideCorps() {
   <tr><td>ATTENTE (Standby) / DIRECT / LINÉAIRE (Linear) / DÉP. LENTE (Crawl) / STABS (Jacks)</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = PATH settings)</td><td>Back / D-pad left / right</td></tr>
   <tr><td>PTS AUTO ↑↓ · ENR (save) / SUPPRIMER (delete)</td><td>Page Up / Down · Home / End</td><td></td></tr>
   <tr><td>KLAXON (horn) · GYROPHARE (amber strobe) · Magnet · Rabbit / Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
+  <tr><td>Move (safe spots)</td><td>P</td><td></td></tr>
   <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>
   <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
   <p>⚙️ Moves too quick? Open the 24 V panel, then System Settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
@@ -1354,6 +1596,7 @@ function remplirAideCorps() {
   <tr><td>ATTENTE / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
   <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc. / suiv. · Début / Fin</td><td></td></tr>
   <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
+  <tr><td>Se déplacer (places sûres)</td><td>P</td><td></td></tr>
   <tr><td>Fenêtres</td><td>Échap ferme la fenêtre du dessus · ? ouvre cette aide</td><td></td></tr></table>
   <p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
   <p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Paramètres système. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
@@ -1411,7 +1654,7 @@ function lancerScenario(sc) {
 
 // panne : impose la cause du prochain scénario 9 (essais), ex. SIM.panne('cle')
 // defaut : impose l'arrêt d'urgence défectueux du prochain scénario 10, ex. SIM.defaut('chassis') ou SIM.defaut('aucun')
-window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, panne: id => { ctx.panneVoulue = id; }, defaut: id => { ctx.defautVoulu = id; },get rb() { return rb; }, get sys() { return sys; }, get vueTraj() { return vueTraj; }, get tactile() { return tactile; }, get reperes() { return reperes; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
+window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, panne: id => { ctx.panneVoulue = id; }, defaut: id => { ctx.defautVoulu = id; },get rb() { return rb; }, get sys() { return sys; }, get vueTraj() { return vueTraj; }, get tactile() { return tactile; }, get reperes() { return reperes; }, get evalu() { return evalu; }, marcher: id => marcher(id), postes: () => postes().map(({ c, ...q }) => ({ ...q, L: c ? c.L : null })), get operateur() { return { pos: OP.pos.clone(), dir: OP.dir.clone(), marche: !!marche, poste: posteIci(), etat: etatOp() }; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
 demarrer().catch(e => {
   console.error(e);
   const detail = (e && e.message) || String(e);

@@ -55,7 +55,7 @@ export class Tactile3D {
       const c = this.cmd[k] || (this.cmd[k] = { k, genre: genre(k), mats: new Map(), boite: new THREE.Box3() });
       rig.group(id).traverse(x => {
         if (!x.isMesh) return;
-        this.ctlDe.set(x, k);
+        this.ctlDe.set(x, k); (c.objs || (c.objs = [])).push(x);
         x.material = c.mats.get(x.material) || (() => { const m = x.material.clone(); c.mats.set(x.material, m); return m; })();
         c.boite.expandByObject(x);
       });
@@ -65,6 +65,7 @@ export class Tactile3D {
       c.mats = [...c.mats.values()].filter(m => m.emissive).map(m => ({ m, e: m.emissive.clone(), i: m.emissiveIntensity }));
     }
     this.boite = new THREE.Box3().setFromObject(unite).expandByScalar(0.01);
+    this.unite = unite;
     // repère de la face : droite (JS1 vers JS3), avant (vers l'écran), normale (vers le haut)
     const P = k => this.cmd[k] && this.cmd[k].centre;
     if (P('js1') && P('js3') && P('js2') && P('au')) {
@@ -273,6 +274,19 @@ export class Tactile3D {
       if (vis) b.style.transform = `translate(${Math.round(q.x - 22)}px, ${Math.round(q.y - 22)}px)`;
       b.classList.toggle('appuye', ecran3d[j].tw === s);
     }
+  }
+  /** Le poste (trépied et télécommande) a bougé : l'opérateur l'a porté ailleurs (operateur.js).
+   *  m : déplacement rigide (Matrix4, nouvelle pose × ancienne pose inverse). Centres et repère de la face suivent m ;
+   *  les boîtes sont refaites sur les pièces (une boîte tournée resterait alignée sur les axes et grandirait). */
+  suivre(m) {
+    if (!this.meshes.length) return;
+    this.unite.updateWorldMatrix(true, true);
+    this.boite.setFromObject(this.unite).expandByScalar(0.01);
+    for (const c of Object.values(this.cmd)) {
+      c.boite.makeEmpty(); for (const x of c.objs || []) c.boite.expandByObject(x);
+      c.centre.applyMatrix4(m); c.haut.applyMatrix4(m);
+    }
+    for (const v of [this.droite, this.normale, this.avant]) v.transformDirection(m);
   }
   /** Langue changée : noms des boutons de torsion. */
   libelles() { for (const { b } of this.tw) { b.setAttribute('aria-label', t(b.dataset.ta)); b.title = t(b.dataset.ta); } }

@@ -72,6 +72,8 @@ const CUBEX = {
   // Console IP67 sur son tabouret (manuel, vue générale) : posée entre la Cubex et le mur, câblée au porteur
   console: { pos: [1.7, 0, -4.1], prise: [0.266, 0.428, -0.242], porteur: [2.535, 1.12, -3.401] },                      // tables G (côté RodBot) et D
 };
+// Place de la console (repère du monde) : l'opérateur qui se déplace en reste éloigné (operateur.js)
+export const CONSOLE_POS = CUBEX.console.pos;
 const D2R = Math.PI / 180;
 const F_U = new THREE.Vector3(0, Math.sin(FOREUSE.angle * D2R), -Math.cos(FOREUSE.angle * D2R));   // le long du mât, vers le haut
 const F_N = new THREE.Vector3(0, Math.cos(FOREUSE.angle * D2R), Math.sin(FOREUSE.angle * D2R));    // face d'avance, vers le RodBot

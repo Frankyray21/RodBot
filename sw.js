@@ -74,6 +74,7 @@ const CORE = [
   './simulateur/js/telecommande3d.js',
   './simulateur/js/tactile3d.js',
   './simulateur/js/repere.js',
+  './simulateur/js/operateur.js',
   './simulateur/vendor/three.module.min.js', './simulateur/vendor/three-addons.min.js'
 ];
 
