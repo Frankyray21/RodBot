@@ -56,6 +56,12 @@ export function cibleBlocage(k, e) {
     case 'q_defaut': return panneau(e, '#hmi-alarmes', 'r_alarmes');
     case 'q_veille': case 'q_reglage': case 'q_codeur': return C('mode:DIRECT', 'r_direct');
     case 'q_neutre': return C('js3', 'r_lacher_droite');
+    // causes ajoutées en 1.167.0 (rapports des apprenants) : le geste dépend de la scène, l'étiquette le rappelle
+    case 'q_contact': return C(null, 'r_reculer');
+    case 'q_butee_tele': return C('js3', 'r_ext');
+    case 'q_butee_tele_max': return C('js3', 'r_int');
+    case 'q_butee_levage': return C('mode:DIRECT', 'r_direct');
+    case 'q_tige_sol': return C(null, 'r_autre_tige');
     default: return null;
   }
 }

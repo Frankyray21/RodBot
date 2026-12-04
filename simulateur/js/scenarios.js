@@ -56,10 +56,13 @@ export function auPoste(c, sansStabs = false) {
     && arretee(c) && (sansStabs || rb.verins.every(v => v > STAB_SOL));
 }
 const arretee = c => Math.abs(c.rb.chenilles.g) + Math.abs(c.rb.chenilles.d) < 0.02;
-// Zone jaune du déplacement (scénario 5), dans l'un ou l'autre sens
+// Zone jaune du déplacement (scénario 5), dans l'un ou l'autre sens. Le dessin fait 3,4 m sur 1,8 m (env.js), centré en
+// x = -5,3 et z = -0,5. Le milieu du RodBot doit être dans le dessin, à 50 cm des bouts et 25 cm des côtés au moins :
+// un RodBot qui avance tout droit depuis son poste (z = 0) s'y arrête bien.
+export const ZONE_JAUNE = { x: -5.3, z: -0.5, demiX: 1.7 - 0.5, demiZ: 0.9 - 0.25 };
 export function dansZone(c) {
-  const p = c.rb.racine.position;
-  return Math.abs(p.x + 5.3) < 0.7 && Math.abs(p.z + 0.5) < 0.5 && Math.abs(Math.sin(c.rb.racine.rotation.y)) < 0.2;
+  const p = c.rb.racine.position, Z = ZONE_JAUNE;
+  return Math.abs(p.x - Z.x) < Z.demiX && Math.abs(p.z - Z.z) < Z.demiZ && Math.abs(Math.sin(c.rb.racine.rotation.y)) < 0.2;
 }
 // Étape ajoutée en tête des scénarios de travail quand la machine n'est pas à son poste (aucune téléportation)
 const ETAPE_POSTE = { k: 'st_poste', poste: true, ok: auPoste };
@@ -75,7 +78,7 @@ const plusRienARemonter = c => c.foreuse.tigesTrou() === 0 && !c.foreuse.tige;
 
 // LIMITES SUPÉRIEURE et INFÉRIEURE (11.6.4.3) : la tige tenue aux points de la trajectoire reste entre les deux plans.
 // En haut : sous les conduites du toit. En bas : le manuel conseille 30 cm du sol.
-const MARGE_SUP = 0.05, MARGE_INF = 0.03, MIN_INF = 0.12, MARGE_TOIT = 0.20;
+const MARGE_SUP = 0.05, MARGE_INF = 0.03, MIN_INF = 0.12, MARGE_TOIT = 0.20, MARGE_PORTAGE = 0.25;
 const SOUS_CONDUITES = Math.min(...SERVICES.map(s => Math.min(s.a.y, s.b.y) - s.r)) - MARGE_TOIT;
 const CENTRE_TIGE = 0.05;   // FOREUSE et PLATEAU 2 se règlent avec une tige tenue à 5 cm au plus de son centre
 
@@ -144,6 +147,16 @@ function suivreCodeur(c, ev) {
   if (c.sys.temps - f.tVu > GRACE_CODEUR && (c.rb.enMouvement || c.sys.roule)) { f.fauteCodeur = true; ev.faute('f_c_defaut'); }
 }
 const auTravail = c => c.sys.actif && (c.sys.mode === 'DIRECT' || c.sys.mode === 'LINEAIRE');
+// Points zéro des codeurs à leur butée (8.1) ; sinon, le premier codeur déréglé
+const zerosJustes = c => CODEURS.every(d => Math.abs(c.sys.ecartCodeur(d.k)) <= ZERO_TOL);
+const codeurDeregle = c => CODEURS.find(d => Math.abs(c.sys.ecartCodeur(d.k)) > ZERO_TOL);
+// Dépannage : codeur en défaut, et un point zéro resté déréglé quand le RodBot est remis au travail (un seul message par écart)
+function suivreDepannage(c, ev) {
+  suivreCodeur(c, ev);
+  const d = auTravail(c) ? codeurDeregle(c) : null;
+  if (d && c.f.avisZero !== d.k) ev.ui.toast(t('t_zero_derege').replace('{j}', t('et_' + d.k)));
+  if (auTravail(c) || !d) c.f.avisZero = d ? d.k : null;
+}
 
 // Vérifications du début de quart (13.2) : les quatre arrêts d'urgence (2.4, hebdomadaire) et le RodBot testé sans tige
 // (quotidien). Une fois sur deux, un arrêt d'urgence est défectueux : il s'enfonce sans rien couper. Le RodBot ne doit
@@ -269,7 +282,8 @@ export const SCENARIOS = [
       { k: 'st_r_lache', ok: c => (c.f.rLiberees || 0) > 0 },
       { k: 'st_r_ranger', ok: c => (c.f.rRangees || 0) >= 1 },
       // une 2e tige, s'il en reste une dans le trou
-      { k: 'st_r_2', ok: c => (c.f.rRangees || 0) >= 2 || ((c.f.rRangees || 0) >= 1 && plusRienARemonter(c) && !tigeRemontee(c)) },
+      // plus rien à remonter : aucune tige remontée ne doit rester hors du bac (posée au sol, par exemple)
+      { k: 'st_r_2', ok: c => (c.f.rRangees || 0) >= 2 || ((c.f.rRangees || 0) >= 1 && plusRienARemonter(c) && !tigeRemontee(c) && !c.rb.tiges.some(x => x.remontee && x.etat !== 'bac')) },
     ],
   },
   {
@@ -299,11 +313,12 @@ export const SCENARIOS = [
     bilan: c => panne(c) && { cle: 'pn_' + c.f.panne, page: 'pn_page', p: panne(c).p, j: c.f.glisse ? 'et_' + c.f.glisse : null },
     // bouton « Signaler un problème » : accepté pour un codeur en défaut déjà vu à l'IHM. Le scénario s'arrête alors.
     signaler: c => { if (c.f.panne !== 'codeur' || c.f.tVu == null) return false; c.f.signale = true; return true; },
-    rien: 't_d_rien', arreter: signale, suivre: suivreCodeur,
+    rien: 't_d_rien', arreter: signale, suivre: suivreDepannage,
     etapes: [
       { k: 'st_d_cause', ok: c => !!panne(c) && panne(c).ok(c) },
       // un codeur en défaut : le RodBot n'est jamais « remis au travail » ; ces étapes deviennent sans objet quand on le signale
-      { k: 'st_d_marche', ok: c => auTravail(c) && !c.sys.codeurDefaut },
+      // un point zéro déréglé (codeur glissé, ou ZÉRO loin de la butée) : le RodBot n'est pas remis en état
+      { k: 'st_d_marche', ok: c => auTravail(c) && !c.sys.codeurDefaut && zerosJustes(c) },
       { k: 'st_d_bouger', ok: c => auTravail(c) && !c.sys.codeurDefaut && c.rb.enMouvement },
     ],
   },
@@ -337,6 +352,8 @@ export class Evaluation {
   demarrer(sc) {
     clearTimeout(this.tFin);   // la fin différée du scénario précédent ne doit pas clore celui-ci
     this.sc = sc; this.debut = performance.now(); this.fautes = []; this.fini = false;
+    // les messages du scénario précédent ne restent pas à l'écran
+    if (this.ui.viderToasts) this.ui.viderToasts();
     // étapes sans objet : la vérification s'est arrêtée sur un défaut signalé (scénario 10)
     this.sansObjet = new Set(); this.arrete = false; this.sigCompte = '';
     // une tige déjà dans le grappin au lancement compte comme saisie
@@ -346,8 +363,10 @@ export class Evaluation {
     sc.init(this.ctx);
     this.etapes = sc.libre ? [] : [...(sc.poste && !auPoste(this.ctx) ? [ETAPE_POSTE] : []), ...sc.etapes]
       .map(e => e.kPoste && this.ctx.f.versPoste ? { ...e, k: e.kPoste } : e);
-    this.tHorsMode = -9;
+    this.tHorsMode = -9; this.tDegage = null;
     this.etat = this.etapes.map(() => false);
+    // livraison d'une tige (scénarios 2, 3 et 6) : 🆘 dit quoi faire d'une tige échappée
+    this.ctx.sys.livraison = this.etapes.some(e => e.k === 'st_saisir');
     // dépannage : le symptôme est écrit sous la consigne (clé de texte, traduite à l'affichage)
     this.symptome = sc.symptome && !sc.libre ? sc.symptome(this.ctx) : null;
     this.ui.mission(sc, this);
@@ -417,6 +436,8 @@ export class Evaluation {
       f.ptAttente = dd > 0.2 && dd < 1.4;
       if (dd >= 1.4) this.refuserPoint(d, 't_ptr_loin');
       else if (dd <= 0.2) this.refuserPoint(d, 't_ptr_pres');
+      // 11.6.4.1.2 : d'ATTENTE, le dernier mouvement va tout droit à FOREUSE. Le planificateur l'essaie tout de suite.
+      else if (sys.verifierLiaisons && sys.verifierLiaisons() === 't_traj_col_fin') { f.ptAttente = false; this.refuserPoint(d, 't_ptr_col'); }
     }
   }
   // Point refusé : la machine le garde, mais il ne convient pas. Un seul message, en rouge, qui dit pourquoi.
@@ -449,17 +470,23 @@ export class Evaluation {
     else {
       // 11.6.4.3 : la tige tenue et le RodBot lui-même (flèche, pince) restent sous la LIMITE SUPÉRIEURE aux points réglés
       const mat = noms.map(n => sys.hautMatPoint(n)).filter(h => h != null);
-      const k = (e.some(([, haut]) => sup.y < haut + MARGE_SUP) || mat.some(h => sup.y < h + MARGE_SUP)) ? 't_sup_basse' : sup.y > SOUS_CONDUITES ? 't_sup_haute' : null;
+      let k = (e.some(([, haut]) => sup.y < haut + MARGE_SUP) || mat.some(h => sup.y < h + MARGE_SUP)) ? 't_sup_basse' : sup.y > SOUS_CONDUITES ? 't_sup_haute' : null;
+      // le planificateur doit pouvoir passer avec cette limite : PLATEAU 1 vers ATTENTE, puis ATTENTE vers FOREUSE.
+      // Essayé quand la limite est enregistrée, ou quand ATTENTE ou FOREUSE change.
+      if (!k && (dire === 'LIMSUP' || dire === 'ATTENTE' || dire === 'FOREUSE') && sys.verifierLiaisons && sys.verifierLiaisons() === 't_traj_sup') k = 't_sup_basse';
+      // le grappin vide ne montre pas tout : la tige portée de niveau, la flèche au-dessus d'elle, doivent passer au-dessus
+      // du bac et de la foreuse. Une limite à plus de 25 cm sous les conduites fait refuser ces trajets.
+      if (!k && sup.y < SOUS_CONDUITES - MARGE_PORTAGE) k = 't_sup_portage';
       if (k && dire === 'LIMSUP') { this.ctx.sys.pointRefuse = true; this.ui.toast('⚠️ ' + t(k), 'faute'); }
       else if (k && f.ptSup) this.ui.toast(t(k));
-      f.ptSup = !k;
+      f.ptSup = !k; sup.refuse = !!k;   // écran de la télécommande : ⚠ au lieu de ☑
     }
     if (!inf) f.ptInf = false;
     else {
       const k = inf.y < MIN_INF ? 't_inf_basse' : e.some(([bas]) => inf.y > bas - MARGE_INF) ? 't_inf_haute' : null;
       if (k && dire === 'LIMINF') { this.ctx.sys.pointRefuse = true; this.ui.toast('⚠️ ' + t(k), 'faute'); }
       else if (k && f.ptInf) this.ui.toast(t(k));
-      f.ptInf = !k;
+      f.ptInf = !k; inf.refuse = !!k;
     }
   }
   faute(code) {
@@ -493,6 +520,11 @@ export class Evaluation {
     }
     const et = this.etapes;
     const i = this.etat.indexOf(false);
+    // la tête attend que le grappin s'écarte du mât (50 cm) : un rappel toutes les 6 s, tant que ce n'est pas fait
+    const degage = i >= 0 && et[i].k === 'st_degager' && !!this.ctx.foreuse && this.ctx.foreuse.etat === 'degage';
+    if (!degage) this.tDegage = null;
+    else if (this.tDegage == null) this.tDegage = this.ctx.sys.temps;
+    else if (this.ctx.sys.temps - this.tDegage > 6) { this.tDegage = this.ctx.sys.temps; this.ui.toast(t('t_eloigner')); }
     if (i >= 0 && et[i].ok(this.ctx)) {
       this.etat[i] = true; this.ui.majEtapes(this);
       if (i === et.length - 1) this.tFin = setTimeout(() => this.terminer(), 1200);

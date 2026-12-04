@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.166.0 (version d'essai)
+## Simulateur opérateur v1.167.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -92,6 +92,18 @@ Depuis la version 1.164.0, la boue et la graisse de la tête de rotation, de la 
 Depuis la version 1.165.0, la télécommande 3D posée devant l'opérateur reprend la photo du manuel (p. 21) : face, écran, capuchons des manettes, grande poignée. Ses manettes, interrupteurs et boutons bougent avec les gestes de l'apprenant, son voyant et son écran suivent ceux de la télécommande à l'écran. Le bouton Vue passe par « Vue : télécommande » : l'opérateur baisse les yeux sur elle, sans quitter son poste.
 
 Depuis la version 1.166.0, la livraison des tiges marche de nouveau avec la Cubex 5200 (scénarios 2 à 7). Le volume de contact de la Cubex suit maintenant sa vraie forme : le porteur en marches, le mât en tranches avec son actionneur rotatif. Avant, une boîte trop grosse arrêtait le pivotement du mât vers 55°, loin de la machine. La tête de rotation se gare plus bas qu'avant : présentez la tige juste sous elle, puis pivotez un peu pour dégager après la livraison.
+
+Depuis la version 1.167.0, le simulateur aide mieux un débutant (cinq apprenants novices simulés ont joué les dix scénarios) :
+- 🆘 Que faire ? pense d'abord à la sécurité. Personne dans la zone : lâchez les manettes. Arrêt d'urgence sans effet : ne bougez plus.
+- Au démarrage, 🆘 dit de préparer la télécommande pendant que l'IHM démarre. Sinon, il donne l'étape en cours.
+- 🆘 explique aussi une tige qui touche, une butée en mode LINÉAIRE et une tige échappée.
+- Les messages disent le geste à faire, avec 👉. Un message n'est plus répété, et la note n'est plus cachée.
+- Une collision compte une seule faute, même si l'apprenant pousse longtemps.
+- Scénario 4 : une LIMITE SUPÉRIEURE trop basse est refusée. Un point refusé s'affiche ⚠ sur la télécommande.
+- Scénario 7 : une tige posée hors du bac ne valide plus l'étape. Scénario 9 : un point zéro déréglé empêche la remise au travail.
+- Scénario 6 : la personne entre après le levage de la tige. Scénario 5 : la zone jaune accepte un arrêt en ligne droite.
+- Au doigt : la palette du grappin répond à un simple appui, 🆘 reste visible, les mots LOCAL et À DISTANCE se touchent, et les consignes ne parlent plus du clavier.
+- Sur téléphone, la vue montre mieux la machine, le bac et la foreuse.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 

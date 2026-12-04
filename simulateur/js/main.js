@@ -131,6 +131,7 @@ async function demarrer() {
   sys = new Systeme(rb, foreuse, bus);
   sys.courbe = lireCourbe();   // courbe des manettes choisie à l'IHM (8.4), gardée sur l'appareil
   sys.valves = lireValves();   // limite des consignes de valve (8.5), gardée sur l'appareil
+  sys.tactile = geste;         // consignes au doigt (sans les touches du clavier)
   Object.assign(ctx, { rb, sys });
   sys.defautPoints();
   if (w) { travailleur = new Travailleur(w, scene); travailleur.placer(REPOS.x, REPOS.z, -Math.PI / 2); }
@@ -259,11 +260,12 @@ function majIntrus(dt) {
   if (!intrus || !travailleur) return;
   const w = travailleur;
   intrus.t += dt;
-  // la personne arrive 2,5 s après la saisie d'une tige, machine à son poste
+  // la personne arrive 1,5 s après l'étape « lever la tige », machine à son poste : pas pendant la saisie dans le bac
   const posteFait = !evalu.etapes.some((e, i) => e.poste && !evalu.etat[i]);
-  if (intrus.etat === 'attend' && posteFait && ctx.f.saisieBac && rb.tigeTenue) {
+  const iLever = evalu.etapes.findIndex(e => e.k === 'st_lever'), leve = iLever >= 0 && !!evalu.etat[iLever];
+  if (intrus.etat === 'attend' && posteFait && leve && rb.tigeTenue) {
     intrus.tArme = (intrus.tArme || 0) + dt;
-    if (intrus.tArme > 2.5) { intrus.etat = 'entre'; intrus.cible = destinationIntrus(); }
+    if (intrus.tArme > 1.5) { intrus.etat = 'entre'; intrus.cible = destinationIntrus(); }
   }
   if (intrus.etat === 'entre' && w.allerVers(intrus.cible, dt)) { intrus.etat = 'dans'; intrus.tDans = 0; }
   if (intrus.etat === 'dans') { intrus.tDans += dt; if (intrus.tDans > 5 && ctx.f.arretPersonne) intrus.etat = 'sort'; }
@@ -419,9 +421,30 @@ function vue(m) {
   controls.rotateSpeed = op ? -0.3 : 0.9;
   camera.fov = 55; camera.updateProjectionMatrix();
   if (op) { camera.position.copy(OP.pos); controls.target.copy(OP.pos).addScaledVector(OP.dir, 0.02).add(new THREE.Vector3(0, -0.0016, 0)); }
+  if (m === 'op') cadrerOperateur();
   if (m === 'tele') viserTelecommande();
   if (m === 'libre') { camera.position.set(3.3, 2.9, 3.7); controls.target.set(-0.7, 1.1, -0.7); }
   controls.update();
+}
+// Partie visible du canevas : sous la barre du haut et, au petit écran, au-dessus de la télécommande posée sur la vue (#tele).
+// Fractions de la hauteur, depuis le haut. aspect : celui du canevas entier.
+function bandeVisible() {
+  const rc = canvas.getBoundingClientRect(), rt = $('tele').getBoundingClientRect();
+  const h = Math.max(1, rc.height), haut = 0.14, bas = Math.min(1, Math.max(haut + 0.3, (rt.top - rc.top) / h));
+  return { haut, bas, aspect: Math.max(0.2, rc.width / h) };
+}
+// Vue opérateur sur un écran en hauteur (téléphone, tablette) : le champ s'élargit pour garder le grappin, le bac et le
+// mât de la foreuse (55° en hauteur sur ordinateur, jusqu'à 75° en portrait). Au petit écran, le regard de départ est
+// au milieu de la partie que la télécommande ne couvre pas. L'écran en largeur ne change pas.
+function cadrerOperateur() {
+  const b = bandeVisible(); if (b.aspect >= 1) return;
+  camera.fov = Math.min(75, 2 * Math.atan(Math.tan(27.5 * Math.PI / 180) / b.aspect) * 180 / Math.PI); camera.updateProjectionMatrix();
+  controls.rotateSpeed = -0.3 * camera.fov / 55;
+  if (!ui.compact.matches) return;
+  const T = Math.tan(camera.fov / 2 * Math.PI / 180), yc = 1 - (b.haut + b.bas);
+  const e0 = Math.atan2(-0.0016, 0.02), a = e0 - Math.atan(yc * T);   // regard de départ (un peu baissé), placé à yc
+  const dir = OP.dir.clone().multiplyScalar(Math.cos(a)).add(new THREE.Vector3(0, Math.sin(a), 0));
+  controls.target.copy(OP.pos).addScaledVector(dir, 0.02);
 }
 // Vue télécommande : l'opérateur reste à son poste et baisse les yeux sur la télécommande posée devant lui.
 // Champ resserré pour qu'elle remplisse la partie de la vue que la télécommande à l'écran (#tele) ne couvre pas.
@@ -482,17 +505,23 @@ function majCamera(dt) {
   } else frontale.intensity = 14;
   if (modeVue === 'grappin') {
     const g = rb.pointSerrage(new THREE.Vector3());
-    controls.target.lerp(g, Math.min(1, dt * 4));
+    // écran en hauteur : la caméra se décale moins de côté ; au petit écran, le grappin au milieu de la partie visible
+    const lat = Math.min(1, camera.aspect), cible = g.clone();
+    if (ui.compact.matches) {
+      const b = bandeVisible(), T = Math.tan(camera.fov / 2 * Math.PI / 180);
+      cible.y -= (1 - (b.haut + b.bas)) * T * camera.position.distanceTo(g);
+    }
+    controls.target.lerp(cible, Math.min(1, dt * 4));
     const piv = rb.axePivot(new THREE.Vector3());
     const dir = new THREE.Vector3(g.x - piv.x, 0, g.z - piv.z).normalize();
-    const want = g.clone().addScaledVector(dir, -1.2).add(new THREE.Vector3(dir.z * 1.0, 0.7, -dir.x * 1.0));
+    const want = g.clone().addScaledVector(dir, -1.2).add(new THREE.Vector3(dir.z * lat, 0.7, -dir.x * lat));
     camera.position.lerp(want, Math.min(1, dt * 2));
   }
 }
 let lw = 0, lh = 0;
 function redim() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (w !== lw || h !== lh) { lw = w; lh = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (modeVue === 'tele') vue('tele'); }
+  if (w !== lw || h !== lh) { lw = w; lh = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (modeVue === 'tele' || modeVue === 'op') vue(modeVue); }
 }
 
 // ---------- sons (sons.js : ambiance synthétisée, aucun fichier son) ----------
@@ -575,12 +604,14 @@ function initUI() {
   // 🆘 Que faire ? : pourquoi la machine ne bouge pas, et la prochaine étape (en dépannage : le guide, sans la cause)
   // Le même bouton allume le repère : la commande à utiliser pulse, avec une étiquette courte (repere.js). Pas en dépannage ni en vérification.
   appui($('b-quoi'), () => {
-    const m = sys.aideCachee ? t('q_guide') : sys.messageBlocage() || t('q_rien').replace('{m}', sys.modeCourant());
-    ui.toast(m, 'quoi');
+    ui.toast(messageQuoi(), 'quoi');
     reperes.aide();
   });
   // vue télécommande : rouvrir ou replier la télécommande à l'écran
   appui($('b-rouvrir'), () => { teleRouverte = !teleRouverte; vue('tele'); });
+  // panneau 24 V : les mots LOCAL et À DISTANCE se touchent aussi, pour aller vers cette position
+  document.querySelector('#panneau .sel-g').onclick = () => { if (sys.distance) sys.commutateur(); };
+  document.querySelector('#panneau .sel-d').onclick = () => { if (!sys.distance) sys.commutateur(); };
   $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
   $('btn-zone').onclick = () => { zoneVis.visible = !zoneVis.visible; $('btn-zone').classList.toggle('actif', zoneVis.visible); $('btn-zone').setAttribute('aria-pressed', String(zoneVis.visible)); };
   document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => ui.fenetre(b.dataset.ferme, false));
@@ -660,6 +691,34 @@ function initUI() {
   zoneVis = zoneBalayage(); rb.racine.add(zoneVis); zoneVis.visible = false;
 }
 let zoneVis = null;
+// 🆘 Que faire ? La sécurité d'abord (personne dans la zone, arrêt d'urgence défectueux), puis ce qui bloque la machine.
+// Scénario noté : rien ne bloque, ou un état que l'étape en cours garde (VEILLE pour les essais, LOCAL pour la batterie,
+// réglage des points ouvert) : l'étape en cours est redonnée.
+const ETAT_GARDE = {
+  q_veille: ['st_veille', 'st_inclin', 'st_v_vide', 'st_v_au_tele', 'st_v_au_panneau', 'st_v_au_chassis', 'st_v_au_leviers',
+    'st_b_local', 'st_b_eteindre', 'st_b_changer', 'st_b_allumer', 'st_b_liaison'],
+  q_local: ['st_au', 'st_on', 'st_appair', 'st_b_local', 'st_b_eteindre', 'st_b_changer', 'st_b_allumer', 'st_b_liaison'],
+  q_reglage: ['st_config', 'st_pt_foreuse', 'st_pt_attente', 'st_pt_sup', 'st_pt_inf'],
+};
+ETAT_GARDE.q_local_tele = ETAT_GARDE.q_local;
+function messageQuoi() {
+  if (sys.aideCachee) return t('q_guide');
+  if (intrus && (intrus.dansZone || intrus.etat === 'entre')) return t('q_personne');
+  const sc = evalu.sc, note = !!sc && !sc.libre && !evalu.fini;
+  // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
+  if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
+  const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
+  const etape = i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) : null;
+  if (!b) return etape || t('q_rien').replace('{m}', sys.modeCourant());
+  if (etape && (ETAT_GARDE[b.k] || []).includes(evalu.etapes[i].k)) return etape;
+  return sys.messageBlocage(b);
+}
+// Geste au doigt ? 'doigt' au petit écran (modes dans le tiroir), 'tact' ailleurs, null à la souris ou au clavier.
+// Avant le premier geste, l'écran tactile décide.
+function geste() {
+  const tact = R.tactile !== undefined ? R.tactile : matchMedia('(pointer: coarse)').matches;
+  return tact ? (ui.compact.matches ? 'doigt' : 'tact') : null;
+}
 function zoneBalayage() {
   // tige tenue dans le sens de la flèche : son bout balaie 2,3 m (télescope rentré) à 3,2 m (sorti). Rouge = rentré, orange = sorti, bord blanc.
   const g = new THREE.Group(); const piv = rb.racine.worldToLocal(rb.axePivot(new THREE.Vector3()));
@@ -672,13 +731,21 @@ function zoneBalayage() {
 
 // Messages courts : affichés le temps de les lire (2 s, plus 0,4 s par mot ; une faute reste plus longtemps).
 // Le dernier reste écrit en bas de la consigne.
+// Un même texte déjà à l'écran n'est pas répété : sa durée repart. Les réponses de 🆘 se remplacent entre elles.
+// Au plus 2 messages sur un petit écran (moins de 900 px de haut ou 700 px de large), 3 ailleurs.
 ui.toast = (m, c) => {
-  const boite = $('toasts'), el = document.createElement('div'); el.className = 'toast ' + (c || ''); el.textContent = m; boite.appendChild(el);
-  while (boite.children.length > 4) boite.firstChild.remove();
-  const mots = String(m).trim().split(/\s+/).length, duree = Math.max(c === 'faute' ? 8000 : 5000, 2000 + 400 * mots);
-  setTimeout(() => el.classList.add('fin'), duree); setTimeout(() => el.remove(), duree + 600);
+  m = String(m);
+  const boite = $('toasts'), vivants = [...boite.children].filter(x => !x.classList.contains('fin'));
+  let el = vivants.find(x => x.textContent === m) || (c === 'quoi' ? vivants.find(x => x.classList.contains('quoi')) : null);
+  if (el) { clearTimeout(el.tFin); clearTimeout(el.tRetire); } else el = document.createElement('div');
+  el.className = 'toast ' + (c || ''); el.textContent = m; boite.appendChild(el);
+  const max = innerHeight < 900 || innerWidth < 700 ? 2 : 3;
+  while (boite.children.length > max) boite.firstChild.remove();
+  const mots = m.trim().split(/\s+/).length, duree = Math.max(c === 'faute' ? 8000 : 5000, 2000 + 400 * mots);
+  el.tFin = setTimeout(() => el.classList.add('fin'), duree); el.tRetire = setTimeout(() => el.remove(), duree + 600);
   $('m-dernier').textContent = m;
 };
+ui.viderToasts = () => $('toasts').replaceChildren();
 // Fenêtres : petit écran, une seule à la fois ; ailleurs, une seule grande (scénarios, résultat, commandes) à la fois.
 ui.compact = matchMedia('(max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px)');
 ui.LARGES = ['menu', 'resultat', 'aide', 'qr'];
@@ -757,6 +824,7 @@ ui.majFautes = ev => {
 // Résultat : la vraie règle, ce qui manque pour réussir, et les étapes à refaire
 ui.resultat = (sc, r, fautes) => {
   ui.dernierResultat = [sc, r, fautes];
+  ui.viderToasts();   // la note reste lisible
   const el = $('resultat'), en = lang() === 'en', dp = en ? ':' : ' :', pc = en ? '%' : ' %';
   const manque = r.manque || [];
   const raisons = r.reussi ? [] : [manque.length ? 'res_manque' : '', r.critique ? 'res_critique' : '', r.score < 70 ? 'res_note' : ''].filter(Boolean);
@@ -1216,6 +1284,11 @@ function remplirQualite() {
 // descente automatique (image lente) : on le dit, et la fenêtre des scénarios ouverte se met à jour
 addEventListener('rodbot:qualite', () => { ui.toast(t('q_lente')); if (!$('menu').hidden) remplirQualite(); });
 function remplirAide() {
+  remplirAideCorps();
+  // au doigt : PINCE et le levier du grappin se tiennent à deux doigts, comme sur la vraie télécommande
+  if (geste()) $('aide-corps').insertAdjacentHTML('afterbegin', `<p>👉 ${t('t_pince_doigt')}</p>`);
+}
+function remplirAideCorps() {
   const en = lang() === 'en';
   $('aide-corps').innerHTML = en ? `
   <p>👉 Use the remote on screen (touch or mouse), the keyboard or a USB gamepad.</p>
