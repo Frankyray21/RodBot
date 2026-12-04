@@ -217,6 +217,15 @@ export function buildRig(root) {
       else if (d.type === 'slide') d.group.position.copy(d.rest).addScaledVector(d.axisW, amount(d));
     }
   }
+  // pose seulement les articulations nommées (commandes de la télécommande du simulateur, à chaque image) :
+  // le reste du modèle garde la pose affichée
+  function poseSeules(ids) {
+    for (const id of ids) {
+      const d = defs.get(id); if (!d || !d.group) continue;
+      if (d.type === 'rot') d.group.quaternion.setFromAxisAngle(d.axisW, amount(d) * DEG);
+      else if (d.type === 'slide') d.group.position.copy(d.rest).addScaledVector(d.axisW, amount(d));
+    }
+  }
   function update() {
     pose();
     root.updateMatrixWorld(true);
@@ -231,7 +240,7 @@ export function buildRig(root) {
     root.updateMatrixWorld(true);
   }
   return {
-    set, setJoint, rebase, pose, update,
+    set, setJoint, rebase, pose, poseSeules, update,
     group: (id) => defs.get(id)?.group || null,
     drives: () => [...byDrive.keys()],
     has: (drive) => byDrive.has(drive),

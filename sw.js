@@ -5,7 +5,7 @@
    ne fait jamais attendre plus de 3 s (voir DELAI_RESEAU). */
 /* Nom du cache de coquille aligné sur APP_VERSION (app.js) : à incrémenter à
    chaque changement. Le changement de nom force le rafraîchissement du code. */
-const CACHE = 'rodbot-formation-v1.164.0';
+const CACHE = 'rodbot-formation-v1.165.0';
 /* Cache de CONTENU (images, PDF, vidéos, modèles 3D) : nom STABLE, il survit
    aux mises à jour du code. Les fichiers sont immuables : pas de re-téléchargement
    de ~150 Mo à chaque version. Incrémenter seulement si le contenu doit repartir à zéro. */
@@ -71,6 +71,7 @@ const CORE = [
   './simulateur/js/qualite.js',
   './simulateur/js/progres.js',
   './simulateur/js/vuetraj.js',
+  './simulateur/js/telecommande3d.js',
   './simulateur/vendor/three.module.min.js', './simulateur/vendor/three-addons.min.js'
 ];
 
@@ -118,7 +119,10 @@ const SIMULATEUR = [
   './simulateur/assets/travailleur.glb', './simulateur/assets/cubex5200-v3.glb',
   './simulateur/assets/tex/roc_mega_couleur_1k.jpg', './simulateur/assets/tex/roc_mega_normale_1k.jpg',
   './simulateur/assets/tex/roc_mega_ord_1k.jpg', './simulateur/assets/tex/sol_couleur_1k.jpg',
-  './simulateur/assets/tex/sol_normale_1k.jpg', './simulateur/assets/tex/sol_orm_1k.jpg'
+  './simulateur/assets/tex/sol_normale_1k.jpg', './simulateur/assets/tex/sol_orm_1k.jpg',
+  // télécommande 3D (photo du manuel p. 21 redressée) : aussi lue par l'atelier 3D et la vue éclatée
+  './simulateur/assets/tex/tele_face_sans_relief_2048_e66fe2.jpg', './simulateur/assets/tex/tele_ecran_1024_2f4a7c.jpg',
+  './simulateur/assets/tex/tele_cap_incl_pince_512_3c9eae.jpg', './simulateur/assets/tex/tele_cap_rotation_pince_512_0defb2.jpg'
 ];
 /* Contenu retiré : l'ancienne réplique GLB (27 Mo), son affiche et son décodeur, et l'ancien
    modèle GLB du simulateur (6 Mo). Supprimé du cache de contenu des appareils à l'activation. */

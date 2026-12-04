@@ -252,6 +252,7 @@ export class Systeme {
     for (const e of R.evts.splice(0)) {
       switch (e.t) {
         case 'commencer':
+          this.tCommencer = performance.now();   // le bouton s'enfonce, même si l'appui est refusé (télécommande 3D)
           if (this.batterie <= 0) { this.toast('t_batt_morte'); break; }
           if (!R.cle) { this.toast('t_cle'); break; }
           if (R.au) { this.toast('t_au_tire'); break; }

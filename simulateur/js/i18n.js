@@ -5,6 +5,7 @@ const T = {
   simulateur: ['Simulateur opérateur', 'Operator simulator'],
   essai: ['version d’essai', 'trial version'],
   vue_op: ['Vue : opérateur', 'View: operator'],
+  vue_tele: ['Vue : télécommande', 'View: remote'],
   vue_orbite: ['Vue : libre', 'View: free'],
   vue_grappin: ['Vue : grappin', 'View: gripper'],
   panneau: ['Panneau 24 V', '24 V panel'],

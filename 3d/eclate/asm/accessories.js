@@ -3,10 +3,10 @@
  *  - Manuel de pièces PM10654, p. 7 et 8 : machine complète (repères 3, 6, 8 à 13, 18).
  *  - Manuel opérateur p. 7 (vue CAO annotée) et p. 79 (vue de côté cotée, 3,244 mm par pixel).
  *  - Manuel de pièces p. 35 (autocollant LP RODBOT), p. 36 (télécommande), p. 37 (raccords), p. 84 (trépied).
- *  - Photo de la télécommande réelle (3d/assets/photos/manette.jpg).
+ *  - Photo de la télécommande réelle (3d/assets/photos/manette.jpg) et photo du manuel opérateur p. 21, redressée (simulateur/assets/tex/tele_*.jpg).
  * Ensembles de 1er niveau rendus : tub, rods, decalLP, decals, rcTripod, radioRemote, tether, cableKit.
  */
-import { THREE, G, m, grp, aim, between, asm, part, bolt, coupler, estopButton, decal, mat, finalize, IN } from '../kit.js';
+import { THREE, G, m, grp, aim, between, asm, part, seg, bolt, coupler, estopButton, decal, labelMat, mat, finalize, IN } from '../kit.js';
 import { L } from '../layout.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -393,178 +393,317 @@ function buildTripod() {
 }
 
 /* Télécommande 279174 : repère local, origine au fond du berceau, +Z = côté opérateur, X = largeur.
- * Disposition relevée sur la photo annotée du manuel opérateur (p. 21) et la photo de la machine :
- * 3 manettes (JS1 inclinaison, JS2 bascule de la pince, JS3 rotation), 8 interrupteurs,
- * bouton jaune TRAJ, arrêt d'urgence au centre, bouton vert PINCE, voyant d'état, écran d'état,
- * 4 boutons sur le côté gauche (COMMENCER et 3 modes) et 3 boutons de mode à droite. */
-const RM = { w: 0.38, h: 0.085, d: 0.19 };
+ * Relevée sur la photo de la télécommande du manuel opérateur (p. 21), redressée en vue de dessus :
+ * 3 manettes (JS1 inclinaison, JS2 palette de la pince, JS3 rotation), 8 interrupteurs à levier,
+ * bouton jaune TRAJ, arrêt d'urgence au centre, bouton vert PINCE, voyant d'état sur le bord avant,
+ * écran d'état (non tactile) pris dans la grande poignée en arceau, 3 boutons ronds sur chaque flanc.
+ * Les positions sur la face viennent de la texture redressée (u, v) : x = (u - 0,5) x 0,33 ; z = (v - 0,5) x 0,1418.
+ * La face est la photo redressée (simulateur/assets/tex), chargée sans bloquer ; le dessin au canevas sert de repli. */
+const RM = { w: 0.352, h: 0.08, d: 0.168 };
+const FACE = { w: 0.33, d: 0.33 / 2.3273 };      // face redressée : 2048 x 880 px
+const uv = (u, v) => [(u - 0.5) * FACE.w, (v - 0.5) * FACE.d];
 const RC = {           // positions sur la face (x, z), face à y = RM.h
-  js1: [-0.118, -0.012], js2: [0, -0.024], js3: [0.118, -0.012],
-  pts: [-0.052, -0.004], enr: [0.052, -0.004],
-  tgl: [-0.142, -0.108, -0.074, 0.074, 0.108, 0.142], tglZ: 0.052,
-  traj: [-0.042, 0.05], estop: [0, 0.038], grip: [0.042, 0.05], led: [0, 0.067],
+  js1: uv(0.1602, 0.4227), js2: uv(0.4883, 0.5341), js3: uv(0.8438, 0.4068),
+  pts: uv(0.3701, 0.5227), enr: uv(0.6333, 0.5136),
+  tgl: [uv(0.1001, 0.8182), uv(0.187, 0.8011), uv(0.2759, 0.7955), uv(0.7251, 0.7955), uv(0.8164, 0.7955), uv(0.9072, 0.7955)],
+  traj: uv(0.3662, 0.7841), estop: uv(0.5, 0.7443), grip: uv(0.6382, 0.7795), led: uv(0.4975, 0.925),   // voyant : dans la patte noire du bord avant (photo)
+  // boutons de côté (z), gauche puis droite, d'après les étiquettes de la photo
+  cg: { deplent: -0.0235, stabs: 0.0055, start: 0.0415 }, cd: { standby: -0.0255, direct: 0.0045, linear: 0.037 },
 };
-function loopPt(th) {
-  const c = Math.cos(th), s = Math.sin(th);
-  return V(0.2 * Math.sign(c) * Math.abs(c) ** 0.55, 0.145 - 0.045 * s, 0.117 * Math.sign(s) * Math.abs(s) ** 0.55);
+/* Textures photo : chargées dans le navigateur seulement (l'export sous Node garde le dessin au canevas).
+ * Chemin relatif à ce module : il marche depuis l'atelier 3D, la vue éclatée et le simulateur. */
+const TEX_TELE = (() => { try { return typeof Image !== 'undefined' && typeof window !== 'undefined' ? new URL('../../../simulateur/assets/tex/', import.meta.url).href : null; } catch (e) { return null; } })();
+export const TEXTURES_TELE = { face: 'tele_face_sans_relief_2048_e66fe2.jpg', ecran: 'tele_ecran_1024_2f4a7c.jpg', incl: 'tele_cap_incl_pince_512_3c9eae.jpg', rotation: 'tele_cap_rotation_pince_512_0defb2.jpg' };
+const IMAGES_TELE = {};
+function imageTele(nom, cb) {
+  if (!TEX_TELE) return;
+  let e = IMAGES_TELE[nom];
+  if (!e) {
+    e = IMAGES_TELE[nom] = { img: new Image(), pret: false, cbs: [] };
+    e.img.decoding = 'async';
+    e.img.onload = () => { e.pret = true; e.cbs.splice(0).forEach(f => f(e.img)); };
+    e.img.onerror = () => { e.cbs.length = 0; };   // hors ligne au premier chargement : le dessin au canevas reste
+    e.img.src = TEX_TELE + nom;
+  }
+  if (e.pret) cb(e.img); else e.cbs.push(cb);
+}
+/** Remplace la texture dessinée d'une étiquette par la photo, dès qu'elle arrive.
+ *  retouche(ctx, W, H) : facultatif, dessine par-dessus la photo (sur un canevas). */
+function photoSur(o, nom, retouche) {
+  const mt = o.material;
+  imageTele(nom, img => {
+    let src = img;
+    if (retouche && typeof document !== 'undefined') {
+      src = document.createElement('canvas'); src.width = img.naturalWidth; src.height = img.naturalHeight;
+      const ctx = src.getContext('2d'); ctx.drawImage(img, 0, 0); retouche(ctx, src.width, src.height);
+    }
+    const t = new THREE.Texture(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
+    const old = mt.map; mt.map = t; mt.needsUpdate = true; if (old) old.dispose();
+  });
+  return o;
+}
+/* Sur la photo, les leviers cachaient des lettres : la retouche (disques) les a coupées.
+ * Textes de la photo p. 21 réécrits à leur place : [texte, centre x, centre y, largeur max, fond x0, y0, x1, y1, couleur du fond].
+ * Coordonnées en pixels de la photo redressée (2048 x 880). */
+const FOND_FACE = '#2a2c30', BLEU_FACE = '#378ed1';
+const RETOUCHES_FACE = [
+  ['PTS AUTO', 762, 372, 128, 690, 354, 832, 392, FOND_FACE],
+  ['ENR', 1262, 364, 48, 1226, 346, 1300, 382, FOND_FACE],
+  ['SOUS TENSION', 216, 635, 186, 116, 617, 318, 653, FOND_FACE],
+  ['KLAXON', 574, 629, 92, 508, 611, 640, 647, FOND_FACE],
+  ['AUX 1', 1480, 616, 66, 1432, 599, 1530, 633, FOND_FACE],
+  ['TRAVAIL AV', 1662, 614, 138, 1586, 597, 1744, 631, FOND_FACE],
+  ['DÉP. LENTE', 1845, 613, 132, 1772, 596, 1920, 631, FOND_FACE],
+  ['POIGNET', 1690, 152, 150, 1566, 112, 1882, 192, BLEU_FACE],
+];
+function retoucherFace(ctx, W, H) {
+  const k = W / 2048;
+  for (const [s, x, y, w, x0, y0, x1, y1, fond] of RETOUCHES_FACE) {
+    ctx.fillStyle = fond; ctx.fillRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
+    ctx.fillStyle = fond === FOND_FACE ? '#c9cbce' : '#e8f1f8';
+    ctx.font = `bold ${Math.round((fond === FOND_FACE ? 25 : 27) * k)}px "Arial Narrow", Arial, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, x * k, y * k, w * k);
+  }
 }
 function drawFace(ctx, W, H) {
-  const X = (x) => (x / 0.33 + 0.5) * W, Z = (z) => (z / 0.15 + 0.5) * H, S = W / 0.33;
-  ctx.fillStyle = '#17181a'; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = '#3a3c40'; ctx.lineWidth = 3; rr(ctx, 4, 4, W - 8, H - 8, 14); ctx.stroke();
-  const tag = (x, z, w, h, col, txt, fg = '#ffffff', size = 0.62) => {
+  const X = (x) => (x / FACE.w + 0.5) * W, Z = (z) => (z / FACE.d + 0.5) * H, S = W / FACE.w;
+  ctx.fillStyle = '#1e1f22'; ctx.fillRect(0, 0, W, H);
+  const tag = (x, z, w, h, col, txt, fg = '#ffffff', size = 0.62, rot = 0) => {
     ctx.fillStyle = col; rr(ctx, X(x - w / 2), Z(z - h / 2), w * S, h * S, 4); ctx.fill();
-    if (txt) { ctx.fillStyle = fg; ctx.font = `bold ${h * S * size}px "Arial Narrow", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, X(x), Z(z), w * S * 0.92); }
+    if (!txt) return;
+    ctx.save(); ctx.translate(X(x), Z(z)); ctx.rotate(rot);
+    const L = rot ? h : w, E = rot ? w : h;
+    ctx.fillStyle = fg; ctx.font = `bold ${E * S * size}px "Arial Narrow", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, 0, 0, L * S * 0.92); ctx.restore();
   };
   const txt = (x, z, s, col = '#f2f2f2', size = 0.0046, maxW = 0.034) => { ctx.fillStyle = col; ctx.font = `bold ${size * S}px "Arial Narrow", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, X(x), Z(z), maxW * S); };
-  // zone verte de JS2 (bascule de la pince)
-  tag(RC.js2[0], RC.js2[1] + 0.002, 0.05, 0.05, '#62b34f'); tag(RC.js2[0], RC.js2[1] + 0.022, 0.044, 0.008, '#3f8a30', 'PINCE OUVRIR', '#ffffff', 0.7);
-  // étiquettes de couleur autour de JS1 (inclinaison, linéaire) et de JS3 (poignet, linéaire)
-  const [j1x, j1z] = RC.js1, [j3x, j3z] = RC.js3;
-  tag(j1x + 0.034, j1z - 0.036, 0.04, 0.011, '#e5862b', 'LINÉAIRE');
-  tag(j1x - 0.04, j1z, 0.011, 0.04, '#e5862b'); tag(j1x + 0.04, j1z + 0.006, 0.011, 0.034, '#e5862b');
-  tag(j1x - 0.02, j1z + 0.034, 0.04, 0.01, '#2d6fd2', 'HAUT INCLIN.'); tag(j1x + 0.024, j1z + 0.034, 0.044, 0.01, '#e5862b', 'HAUT LINÉAIRE');
-  tag(j3x - 0.022, j3z - 0.036, 0.04, 0.011, '#2d6fd2', 'POIGNET'); tag(j3x + 0.034, j3z - 0.026, 0.022, 0.011, '#e5862b', 'MAG');
-  tag(j3x - 0.04, j3z + 0.004, 0.011, 0.036, '#e5862b'); tag(j3x + 0.04, j3z + 0.004, 0.011, 0.036, '#d6402b');
-  tag(j3x, j3z + 0.034, 0.05, 0.01, '#2d6fd2', 'POIGNET HAUT');
-  ctx.save(); for (const [x, z, s] of [[j1x - 0.04, j1z, 'LINÉAIRE G'], [j1x + 0.04, j1z + 0.006, 'LINÉAIRE D'], [j3x - 0.04, j3z + 0.004, 'LIN. RENT.'], [j3x + 0.04, j3z + 0.004, 'LIN. SORT.']]) {
-    ctx.save(); ctx.translate(X(x), Z(z)); ctx.rotate(-Math.PI / 2); ctx.fillStyle = '#ffffff'; ctx.font = `bold ${0.0068 * S}px "Arial Narrow", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, 0, 0, 0.034 * S); ctx.restore();
-  } ctx.restore();
+  const OR = '#e0602e', BL = '#3a95d5', JA = '#d8cc3a', V = -Math.PI / 2;
+  // zone verte de JS2
+  tag(RC.js2[0], RC.js2[1] - 0.003, 0.04, 0.054, '#6fae3f'); txt(RC.js2[0], RC.js2[1] - 0.026, 'PINCE OUVRIR', '#101010', 0.0042, 0.038);
+  // étiquettes de couleur autour de JS1 et de JS3 (texte caché sur la photo : non écrit)
+  const [a, b] = RC.js1, [c, d] = RC.js3;
+  tag(a + 0.017, b - 0.036, 0.026, 0.011, OR, 'LINÉAIRE BAS', '#101010', 0.42);
+  tag(a + 0.037, b - 0.02, 0.011, 0.028, BL, 'PIVOT H', '#ffffff', 0.5, -V); tag(a + 0.037, b + 0.0135, 0.011, 0.03, OR, 'LINÉAIRE D', '#101010', 0.5, -V);
+  tag(a - 0.035, b - 0.0105, 0.011, 0.028, BL); tag(a - 0.035, b + 0.015, 0.011, 0.03, OR, 'LINÉAIRE G', '#101010', 0.5, V);
+  tag(a - 0.014, b + 0.035, 0.026, 0.01, BL, 'HAUT INCLIN.', '#ffffff', 0.5); tag(a + 0.012, b + 0.035, 0.026, 0.01, OR, 'HAUT LINÉAIRE', '#101010', 0.5);
+  tag(c - 0.008, d - 0.04, 0.045, 0.011, BL, 'POIGNET', '#ffffff', 0.6);
+  tag(c - 0.034, d - 0.02, 0.011, 0.018, BL, 'EXT. RENT.', '#ffffff', 0.45, V); tag(c - 0.035, d - 0.002, 0.011, 0.018, JA, 'FOREUSE', '#101010', 0.45, V); tag(c - 0.034, d + 0.014, 0.011, 0.016, OR, 'LIN. RENT.', '#101010', 0.45, V);
+  tag(c + 0.038, d - 0.02, 0.011, 0.018, BL); tag(c + 0.038, d - 0.002, 0.011, 0.016, JA, 'MAG', '#101010', 0.5, -V); tag(c + 0.038, d + 0.013, 0.011, 0.016, OR, 'LIN. SORT.', '#101010', 0.45, -V);
+  tag(c, d + 0.036, 0.051, 0.01, BL, 'POIGNET HAUT', '#ffffff', 0.6);
   // interrupteurs : texte au-dessus (vers l'écran) et au-dessous (vers l'opérateur)
-  const up = ['SOUS TENSION', 'RAPIDE', 'KLAXON', 'AUX 1', 'TRAVAIL AV', 'DÉP. LENTE'], dn = ['ARRÊT AIMANT', 'LENT', 'GYROPHARE', 'AUX 2', 'TRAVAIL AR', 'MÂT'];
-  RC.tgl.forEach((x, i) => { txt(x, RC.tglZ - 0.0135, up[i]); txt(x, RC.tglZ + 0.016, dn[i]); });
-  txt(RC.pts[0], RC.pts[1] - 0.016, 'PTS AUTO'); txt(RC.pts[0] + 0.012, RC.pts[1] - 0.004, '⇧', '#f2f2f2', 0.008); txt(RC.pts[0] + 0.012, RC.pts[1] + 0.008, '⇩', '#f2f2f2', 0.008);
+  const up = ['SOUS TENSION', '', 'KLAXON', 'AUX 1', 'TRAVAIL AV', 'DÉP. LENTE'], dn = ['ARRÊT AIMANT', '', 'GYROPHARE', 'AUX 2', 'TRAVAIL AR', 'MÂT'];
+  RC.tgl.forEach(([x, z], i) => { txt(x, z - 0.015, up[i]); txt(x, z + 0.017, dn[i]); });
+  txt(RC.pts[0], RC.pts[1] - 0.016, 'PTS AUTO'); txt(RC.pts[0] - 0.014, RC.pts[1] - 0.007, '⬆', '#f2f2f2', 0.008); txt(RC.pts[0] - 0.014, RC.pts[1] + 0.007, '⇩', '#f2f2f2', 0.008);
   txt(RC.enr[0], RC.enr[1] - 0.016, 'ENR'); txt(RC.enr[0], RC.enr[1] + 0.017, 'SUPPRIMER');
-  // boutons ronds et arrêt d'urgence
-  ctx.strokeStyle = '#efb000'; ctx.lineWidth = 0.0016 * S; ctx.beginPath(); ctx.arc(X(RC.traj[0]), Z(RC.traj[1]), 0.0175 * S, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = '#62b34f'; ctx.beginPath(); ctx.arc(X(RC.grip[0]), Z(RC.grip[1]), 0.0175 * S, 0, Math.PI * 2); ctx.stroke();
-  tag(RC.traj[0], RC.traj[1] + 0.023, 0.026, 0.008, '#efb000', 'TRAJ', '#101010');
-  tag(RC.grip[0], RC.grip[1] + 0.023, 0.026, 0.008, '#62b34f', 'PINCE', '#101010');
-  txt(RC.estop[0] - 0.03, RC.estop[1] - 0.023, 'GSS', '#efb000', 0.0062); txt(RC.estop[0] + 0.03, RC.estop[1] - 0.023, 'GSS', '#efb000', 0.0062);
+  // boutons ronds : liseré de couleur jusqu'à l'étiquette
+  for (const [p, col, s] of [[RC.traj, '#d8cc3a', 'TRAJ'], [RC.grip, '#8fbf3a', 'PINCE']]) {
+    ctx.strokeStyle = col; ctx.lineWidth = 0.0016 * S; ctx.beginPath(); ctx.arc(X(p[0]), Z(p[1]), 0.016 * S, 0, Math.PI * 2); ctx.stroke();
+    tag(p[0], p[1] + 0.022, 0.026, 0.008, col, s, '#101010');
+  }
+  for (const s of [-1, 1]) { ctx.save(); ctx.translate(X(RC.estop[0] + s * 0.024), Z(RC.estop[1] + 0.008)); ctx.rotate(-s * V); ctx.fillStyle = '#d4c52c'; ctx.font = `bold ${0.0062 * S}px "Arial Narrow", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('GSS', 0, 0); ctx.restore(); }
+  // étiquettes des boutons de côté, sur les bandes du bord
+  const xl = -FACE.w / 2 + 0.006, xr = FACE.w / 2 - 0.006;
+  tag(xl, RC.cg.deplent, 0.009, 0.03, '#c9ced3', 'DÉP. LENTE', '#101010', 0.55, V); tag(xl, RC.cg.stabs, 0.009, 0.03, '#c9ced3', 'STABS', '#101010', 0.55, V); tag(xl, RC.cg.start, 0.009, 0.03, '#2f9a57', 'COMMENCER', '#ffffff', 0.55, V);
+  tag(xr, RC.cd.standby, 0.009, 0.03, '#c9ced3', 'ATTENTE', '#101010', 0.55, -V); tag(xr, RC.cd.direct, 0.009, 0.03, '#3d97d8', 'DIRECT', '#ffffff', 0.55, -V); tag(xr, RC.cd.linear, 0.009, 0.03, '#e0602e', 'LINÉAIRE', '#101010', 0.55, -V);
+  txt(0.136, 0.067, 'P005486-01', '#d4c52c', 0.0026);
 }
 function drawCap(lines, bg, fg, letters) {
   return (ctx, W, H) => {
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = fg; ctx.lineWidth = W * 0.035;
-    ctx.beginPath(); ctx.arc(W / 2, H / 2, W * 0.4, -2.6, -0.55); ctx.stroke(); ctx.beginPath(); ctx.arc(W / 2, H / 2, W * 0.4, 0.55, 2.6); ctx.stroke();
-    ctx.fillStyle = fg; ctx.font = `bold ${H * 0.16}px "Arial Narrow", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    lines.forEach((s, i) => ctx.fillText(s, W / 2, H * (0.42 + 0.18 * i)));
-    if (letters) { ctx.font = `bold ${H * 0.12}px "Arial Narrow", Arial, sans-serif`; ctx.fillText(letters[0], W * 0.27, H * 0.16); ctx.fillText(letters[1], W * 0.73, H * 0.16); }
+    ctx.strokeStyle = fg; ctx.fillStyle = fg; ctx.lineWidth = W * 0.03;
+    // flèches en arc à gauche et à droite, pointe en bas (torsion du pommeau)
+    for (const s of [-1, 1]) {
+      const a0 = s < 0 ? Math.PI * 1.22 : -Math.PI * 0.22, a1 = s < 0 ? Math.PI * 0.72 : Math.PI * 0.28;
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, W * 0.36, a0, a1, s < 0); ctx.stroke();
+      const px = W / 2 + Math.cos(a1) * W * 0.36, py = H / 2 + Math.sin(a1) * W * 0.36;
+      ctx.beginPath(); ctx.moveTo(px - W * 0.05, py - H * 0.04); ctx.lineTo(px + W * 0.05, py - H * 0.04); ctx.lineTo(px, py + H * 0.05); ctx.fill();
+    }
+    ctx.font = `bold ${H * 0.13}px "Arial Narrow", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    lines.forEach((s, i) => ctx.fillText(s, W / 2, H * (0.44 + 0.15 * i)));
+    if (letters) { ctx.font = `bold ${H * 0.11}px "Arial Narrow", Arial, sans-serif`; ctx.fillText(letters[0], W * 0.3, H * 0.17); ctx.fillText(letters[1], W * 0.7, H * 0.17); }
   };
 }
-function drawScreen(ctx, W, H) {
-  ctx.fillStyle = '#0d1114'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#9aa3aa'; ctx.font = `bold ${H * 0.075}px "Arial Narrow", Arial, sans-serif`; ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left'; ['AIMANT', 'TRAJ', 'LINÉAIRE'].forEach((s, i) => ctx.fillText(s, W * 0.04, H * (0.26 + 0.17 * i)));
-  ctx.textAlign = 'right'; ['DIRECT', 'STABS', 'DÉP. LENTE'].forEach((s, i) => ctx.fillText(s, W * 0.96, H * (0.26 + 0.17 * i)));
-  ctx.fillStyle = '#d6b400'; ctx.fillRect(W * 0.04, H * 0.86, W * 0.05, H * 0.06); ctx.fillRect(W * 0.86, H * 0.86, W * 0.08, H * 0.06);
+/** Cadre de l'écran (repli sans photo) : inscriptions de part et d'autre de la vitre. */
+function drawBezel(ctx, W, H) {
+  ctx.fillStyle = '#16171a'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#0a0c0e'; ctx.fillRect(W * 0.11, H * 0.085, W * 0.775, H * 0.775);
+  ctx.fillStyle = '#c8c8c8'; ctx.font = `bold ${H * 0.05}px "Arial Narrow", Arial, sans-serif`; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center'; ['AIMANT', 'TRAJ', 'LINÉAIRE'].forEach((s, i) => ctx.fillText(s, W * 0.055, H * (0.16 + 0.15 * i), W * 0.1));
+  ['DIRECT', 'STABS', 'DÉP. LENTE'].forEach((s, i) => ctx.fillText(s, W * 0.945, H * (0.14 + 0.15 * i), W * 0.1));
+  ctx.fillStyle = '#d8cc3a'; for (let i = 0; i < 5; i++) ctx.fillRect(W * (0.145 + i * 0.173), H * 0.01, W * 0.004, H * 0.045);
+  ctx.fillRect(W * 0.08, H * 0.81, W * 0.035, H * 0.03); ctx.fillRect(W * 0.9, H * 0.81, W * 0.035, H * 0.03);
 }
-function toggle(x, z) {
+/** Vitre de l'écran, éteinte (le simulateur y dessine le contenu de l'écran de la télécommande). */
+function drawGlass(ctx, W, H) {
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0d1013'); g.addColorStop(0.5, '#07090b'); g.addColorStop(1, '#0b0e11');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+/** Cadre et vitre de l'écran (fichier photo) : pour redessiner l'écran en direct dans le simulateur. */
+export const ECRAN_TELE = { fond: TEXTURES_TELE.ecran, vitre: [121, 48, 902, 482], taille: [1024, 560] };
+
+/** Balayage d'une section en rectangle arrondi (superellipse a x b) le long d'une boucle fermée.
+ *  La section garde son « haut » vers +Y (poignée en caoutchouc). */
+function sweepSection(pts, a, b, { n = 16, seg = 180, p = 4 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+  const sec = []; for (let j = 0; j < n; j++) { const t = j / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); sec.push([a * Math.sign(c) * Math.abs(c) ** (2 / p), b * Math.sign(s) * Math.abs(s) ** (2 / p)]); }
+  const pos = [], idx = [], up = V(0, 1, 0), S = V(), U = V();
+  for (let i = 0; i < seg; i++) {
+    const P = curve.getPointAt(i / seg), T = curve.getTangentAt(i / seg);
+    S.crossVectors(T, up).normalize(); U.crossVectors(S, T).normalize();
+    for (const [x, y] of sec) pos.push(P.x + S.x * x + U.x * y, P.y + S.y * x + U.y * y, P.z + S.z * x + U.z * y);
+  }
+  for (let i = 0; i < seg; i++) { const i2 = (i + 1) % seg; for (let j = 0; j < n; j++) { const j2 = (j + 1) % n; idx.push(i * n + j, i2 * n + j, i * n + j2, i * n + j2, i2 * n + j, i2 * n + j2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const HANDLE_X = 0.93;   // largeur hors tout de la poignée : rapport face / poignée de la photo (0,73)
+/** Grande poignée en arceau (vue de dessus : stade, barre arrière dans le module de l'écran, pare-chocs avant bas). */
+function handlePts() {
+  const half = [[0, 0.172, -0.133], [0.08, 0.172, -0.133], [0.15, 0.168, -0.116], [0.194, 0.158, -0.087], [0.213, 0.142, -0.043], [0.218, 0.12, 0.006],
+    [0.213, 0.095, 0.047], [0.197, 0.072, 0.08], [0.166, 0.057, 0.099], [0.12, 0.052, 0.106], [0.068, 0.044, 0.11], [0, 0.04, 0.112]];
+  const pts = half.map(([x, y, z]) => V((z < 0.02 ? x * 1.07 : x) * HANDLE_X, y, z));   // flancs et arrière plus larges que l'avant (photo)
+  for (let i = half.length - 2; i > 0; i--) pts.push(pts[i].clone().setX(-pts[i].x));
+  return pts;
+}
+/** Interrupteur à levier : écrou hexagonal, bague et capuchon (fixes) ; le levier est un segment mobile. */
+function toggleBase(x, z) {
   return grp([
-    m(G.hex(0.014, 0.004), 'chrome', { p: [0, 0.002, 0] }),
-    m(G.cyl(0.0058, 0.006, 16), 'chrome', { p: [0, 0.007, 0] }),
-    grp([m(G.cyl(0.0019, 0.017, 10, 0.0026), 'chrome', { p: [0, 0.0085, 0] }), m(G.sphere(0.0032, 10), 'chrome', { p: [0, 0.018, 0] })], { p: [0, 0.009, 0], r: [16, 0, 0] }),
+    m(G.hex(0.018, 0.003), 'chrome', { p: [0, 0.0015, 0] }),
+    m(G.cyl(0.0056, 0.006, 20), 'chrome', { p: [0, 0.006, 0] }),
+    m(G.lathe([[0.0052, 0.009], [0.0047, 0.0105], [0.003, 0.0125], [0.0019, 0.013]], 16), 'rubber'),
   ], { p: [x, RM.h, z] });
 }
-function pushButton(mk) {
-  return [m(G.tube(0.0145, 0.0112, 0.006, 24), 'black', { p: [0, 0.003, 0] }), m(G.disc(0.011, 0.009, 24, 0.002), mk, { p: [0, 0.0045, 0] })];
+function toggleLever(id, x, z) {
+  const k = [m(G.cyl(0.0021, 0.016, 10, 0.0016), 'chrome', { p: [0, 0.018, 0] }), m(G.sphere(0.0032, 12), 'chrome', { p: [0, 0.027, 0] })];
+  return seg({ seg: 'levier-' + id, joint: { id: 'tgl:' + id, type: 'rot', pivot: [x, RM.h + 0.01, z], axis: [-1, 0, 0], scale: 18 } }, [grp(k, { p: [x, RM.h, z] })]);
 }
-/** Manette à pommeau rond (JS1, JS3), pommeau incliné vers l'opérateur. */
-function joystick(cap) {
-  const k = [
-    m(G.lathe([[0.028, 0], [0.026, 0.006], [0.02, 0.009], [0.024, 0.014], [0.017, 0.018], [0.02, 0.023], [0.013, 0.027], [0.015, 0.031], [0.009, 0.036], [0, 0.037]], 28), 'rubber'),
-    m(G.cyl(0.0065, 0.032, 16), 'black', { p: [0, 0.052, 0] }),
-  ];
-  const top = [
-    m(G.lathe([[0, 0], [0.0225, 0], [0.024, 0.003], [0.024, 0.024], [0.0225, 0.026], [0, 0.026]], 32), cap.mat),
-    m(G.disc(0.0205, 0.003, 32), cap.ring, { p: [0, 0.0275, 0] }),
-    decal({ text: '', w: 0.029, h: 0.029, px: 256, bg: cap.bg, key: 'cap:' + cap.lines.join(' '), draw: drawCap(cap.lines, cap.bg, cap.fg, cap.letters), p: [0, 0.0296, 0], r: [-90, 0, 0] }),
-  ];
-  k.push(grp(top, { p: [0, 0.058, 0], r: [24, 0, 0] }));
-  return k;
+/** Bouton rond à bague de caoutchouc (TRAJ, PINCE) : bague fixe. */
+function pushRing(x, z) {
+  return grp([m(G.lathe([[0.0094, 0.004], [0.0094, 0.0085], [0.0108, 0.0098], [0.0135, 0.0098], [0.0148, 0.0075], [0.015, 0.002], [0.0152, 0]], 32), 'remoteRubber')], { p: [x, RM.h, z] });
 }
-/** Bascule JS2 : palette noire au-dessus de la zone verte. */
-function paddle() {
-  const k = [
-    m(G.lathe([[0.02, 0], [0.018, 0.005], [0.013, 0.008], [0.016, 0.012], [0.011, 0.016], [0.0075, 0.02], [0, 0.021]], 24), 'rubber'),
-    m(G.cyl(0.0055, 0.022, 14), 'black', { p: [0, 0.028, 0] }),
-    m(G.box(0.03, 0.062, 0.014, 0.006, 3), 'rubber', { p: [0, 0.066, 0] }),
-  ];
-  for (const y of [0.05, 0.062, 0.074]) k.push(m(G.box(0.031, 0.003, 0.0155, 0.001), 'black', { p: [0, y, 0] }));
-  return k;
+const pushCap = (mk, x, z) => grp([m(G.disc(0.0088, 0.006, 32, 0.0012), mk, { p: [0, 0.006, 0] })], { p: [x, RM.h, z] });
+/** Embase carrée à 4 vis et soufflet plissé d'une manette (fixes). */
+function stickBase(x, z) {
+  const k = [m(G.box(0.05, 0.004, 0.05, 0.006), 'remoteShell', { p: [0, 0.002, 0] }),
+    m(G.lathe([[0.0235, 0.004], [0.0245, 0.0075], [0.0195, 0.0105], [0.022, 0.0145], [0.0165, 0.0175], [0.0185, 0.0215], [0.0135, 0.0245], [0.015, 0.028], [0.0105, 0.0305], [0.0112, 0.0335], [0.0068, 0.0345]], 36), 'rubber')];
+  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.push(m(G.disc(0.0021, 0.0018, 12, 0.0005), 'blackOxide', { p: [a * 0.0195, 0.0045, b * 0.0195] }));
+  return grp(k, { p: [x, RM.h, z] });
 }
-/** Bouton de côté : touche rectangulaire dans la paroi, normale (sx, 0,4, 0). */
-function sideKey(sx, z, mk) {
-  const n = V(sx, 0.4, 0).normalize();
-  return aim(grp([m(G.box(0.022, 0.004, 0.016, 0.0015), 'black', { p: [0, 0.002, 0] }), m(G.box(0.017, 0.004, 0.011, 0.0015), mk, { p: [0, 0.005, 0] })]), V(sx * (RM.w / 2 - 0.004), 0.062, z), n);
+/** Pommeau de manette (mobile) : tige, pommeau cylindrique, capuchon imprimé (photo). */
+function stickTop(cap, x, z) {
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.0188, 48), labelMat({ w: 1, h: 1, px: 256, bg: cap.bg, key: 'cap:' + cap.lines.join(' '), draw: drawCap(cap.lines, cap.bg, cap.fg, cap.letters) }));
+  disc.position.set(0, 0.0889, 0); disc.rotation.set(-Math.PI / 2, 0, 0); photoSur(disc, cap.photo);
+  disc.material.roughness = 0.35; disc.material.clearcoat = 0.5;
+  return grp([
+    m(G.cyl(0.0055, 0.022, 16), 'remoteKnob', { p: [0, 0.039, 0] }),
+    m(G.lathe([[0, 0.046], [0.016, 0.046], [0.0195, 0.0495], [0.0212, 0.056], [0.0222, 0.084], [0.0214, 0.0875], [0.0195, 0.0886], [0, 0.0886]], 40), 'remoteKnob'),
+    m(G.torus(0.0192, 0.0009, Math.PI * 2, 6, 40), cap.ring, { p: [0, 0.0884, 0], r: [90, 0, 0] }),
+    disc,
+  ], { p: [x, RM.h, z] });
 }
-/** Étiquette d'un bouton de côté, sur la bande plate du dessus, le long du bord (texte selon Z). */
-function sideLabel(sx, z, text, bg, fg = '#ffffff') {
-  return decal({ text, w: 0.024, h: 0.0085, px: 256, bg, fg, p: [sx * 0.1705, RM.h + 0.0008, z], r: [-90, 0, sx * 90] });
+/** Palette JS2 (mobile) : tige et palette noire à 6 nervures côté opérateur. */
+function paddleTop(x, z) {
+  const k = [m(G.cyl(0.005, 0.02, 14), 'remoteKnob', { p: [0, 0.02, 0] }),
+    m(G.box(0.037, 0.066, 0.017, 0.0075, 3), 'remoteRubber', { p: [0, 0.059, 0] }),
+    m(G.box(0.024, 0.012, 0.004, 0.002), 'remoteKnob', { p: [0, 0.084, 0.0075], r: [-20, 0, 0] })];   // creux du pouce
+  for (let i = 0; i < 6; i++) k.push(m(G.box(0.031, 0.0018, 0.0024, 0.0006), 'remoteRubber', { p: [0, 0.035 + i * 0.0068, 0.0088] }));
+  return grp(k, { p: [x, RM.h, z] });
 }
+/** Champignon d'arrêt d'urgence (mobile) : flanc moleté, deux flèches de réarmement en relief. */
+function estopHead(x, z) {
+  const g = G.lathe([[0, 0.006], [0.0172, 0.006], [0.0188, 0.0085], [0.019, 0.0185], [0.0172, 0.0222], [0.0125, 0.0242], [0, 0.0247]], 120);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), r = Math.hypot(p.getX(i), p.getZ(i)); if (r < 0.0185 || y < 0.0084 || y > 0.0187) continue;
+    const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 - 0.035 * (Math.cos(a * 30) > 0.2 ? 1 : 0);
+    p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  const k = [m(g, 'estopRed')];
+  for (const s of [0, 1]) {
+    k.push(m(G.torus(0.0098, 0.0008, 2.0, 6, 24), 'estopRed', { p: [0, 0.0247, 0], r: [90, 0, s * 180 + 20] }));
+    const a = (s * 180 + 20) * D2R;   // pointe au bout de l'arc (sens horaire vu de dessus)
+    k.push(aim(grp([m(G.cyl(0.0018, 0.0035, 8, 0.0001), 'estopRed', { p: [0, 0.00175, 0] })]), [Math.cos(a) * 0.0098, 0.0249, Math.sin(a) * 0.0098], [Math.sin(a), 0, -Math.cos(a)]));
+  }
+  return grp(k, { p: [x, RM.h, z] });
+}
+/** Bouton de côté : dôme rond en caoutchouc noir dans la paroi (normale ±X), avec sa collerette fixe. */
+const SIDE_Y = 0.05, SIDE_X = RM.w / 2 + 0.006;
+const sideRing = (sx, z) => aim(grp([m(G.tube(0.0098, 0.0076, 0.002, 24), 'remoteRubber', { p: [0, 0.001, 0] })]), V(sx * SIDE_X, SIDE_Y, z), V(sx, 0, 0));
+const sideDome = (sx, z) => aim(grp([m(G.lathe([[0, 0.0045], [0.0035, 0.0041], [0.006, 0.0028], [0.0073, 0.001], [0.0074, -0.002]], 24), 'remoteRubber')]), V(sx * SIDE_X, SIDE_Y, z), V(sx, 0, 0));
 /** Pièces de la télécommande (repère local de la télécommande). */
 function remoteParts() {
   const P = (id, fr, en, kids, o = {}) => part({ id, sec: '7', item: '4', pn: '279174', fr, en, qty: '1', page: 36, explode: o.explode || [0, 0.08, 0], ...o.meta }, kids);
+  const face = decal({ text: '', w: FACE.w, h: FACE.d, px: 1024, bg: '#1e1f22', key: 'remote-face', draw: drawFace, p: [0, RM.h + 0.0006, 0], r: [-90, 0, 0] });
+  face.material.roughness = 0.7; face.material.clearcoat = 0; face.material.specularIntensity = 0.35; face.material.color.setScalar(0.8);   // mat : reste noir sous la lampe frontale
+  photoSur(face, TEXTURES_TELE.face, retoucherFace);
   const body = [
-    m(G.box(RM.w, RM.h, RM.d, 0.015, 3), 'plastic', { p: [0, RM.h / 2, 0] }),
-    m(G.box(RM.w + 0.004, 0.012, RM.d + 0.004, 0.005), 'polymer', { p: [0, 0.028, 0] }), // joint de boîtier
-    decal({ text: '', w: 0.33, h: 0.15, px: 1024, bg: '#17181a', key: 'remote-face', draw: drawFace, p: [0, RM.h + 0.0008, 0], r: [-90, 0, 0] }),
-    m(G.cyl(0.0032, 0.003, 16), 'green', { p: [RC.led[0], RM.h + 0.0015, RC.led[1]] }),   // voyant d'état
-    m(G.tube(0.025, 0.0125, 0.007, 36), 'black', { p: [RC.estop[0], RM.h + 0.0035, RC.estop[1]] }),   // collerette de l'arrêt d'urgence
+    m(G.box(RM.w - 0.02, RM.h, RM.d, 0.008, 3), 'remoteShell', { p: [0, RM.h / 2, 0] }),
+    face,
+    // parois de caoutchouc arrondies des flancs (boutons de côté)
+    ...[-1, 1].map(s => m(G.box(0.024, RM.h - 0.012, RM.d - 0.012, 0.0105, 3), 'remoteRubber', { p: [s * (RM.w / 2 - 0.012), (RM.h - 0.012) / 2 + 0.002, 0] })),
+    m(G.box(RM.w - 0.03, 0.03, 0.02, 0.008, 2), 'remoteRubber', { p: [0, 0.02, RM.d / 2] }),          // rebord avant bas
+    m(G.sphere(0.0025, 14), 'remoteLed', { p: [RC.led[0], RM.h + 0.0009, RC.led[1]], s: [1.15, 0.7, 1] }),   // voyant d'état (éteint : noir)
+    m(G.lathe([[0.0125, 0], [0.0128, 0.006], [0.0118, 0.0075], [0, 0.0075]], 32), 'remoteKnob', { p: [RC.estop[0], RM.h, RC.estop[1]] }),   // embase de l'arrêt d'urgence
+    stickBase(...RC.js1), stickBase(...RC.js3),
+    grp([m(G.lathe([[0.0165, 0], [0.0165, 0.003], [0.013, 0.006], [0.0145, 0.009], [0.0095, 0.012], [0.0105, 0.015], [0.0062, 0.017]], 28), 'rubber')], { p: [RC.js2[0], RM.h, RC.js2[1]] }),
+    pushRing(...RC.traj), pushRing(...RC.grip),
   ];
-  // cadre de protection en caoutchouc (anse)
-  const lp = []; for (let i = 0; i < 48; i++) lp.push(loopPt(i / 48 * Math.PI * 2));
-  body.push(m(G.sweep(lp, 0.013, { closed: true, radial: 12, seg: 120 }), 'rubber'));
-  for (const th of [35, 145, 215, 325]) {
-    const Pq = loopPt(th * D2R), B = V(Pq.x * 0.86, RM.h - 0.004, Pq.z * 0.72);
-    body.push(barBetween(B.toArray(), Pq.toArray(), 0.026, 0.018, 'rubber', 0.005, V(Pq.x, 0, Pq.z)));
+  for (const s of [-1, 1]) for (const z of Object.values(s < 0 ? RC.cg : RC.cd)) body.push(sideRing(s, z));
+  // grande poignée en arceau (caoutchouc), pattes avant en crochet et pont sous le bord avant
+  body.push(m(sweepSection(handlePts(), 0.018, 0.02), 'remoteRubber'));
+  for (const s of [-1, 1]) {
+    body.push(barBetween([s * 0.158, RM.h - 0.016, RM.d / 2 - 0.006], [s * 0.197 * HANDLE_X, 0.07, 0.081], 0.022, 0.02, 'remoteRubber', 0.008, V(0, 1, 0)));
+    body.push(m(G.box(0.055, 0.004, 0.012, 0.0015), 'remotePad', { p: [s * 0.106 * HANDLE_X, 0.0665, 0.108], r: [18, 0, 0] }));   // patins du pare-chocs
   }
-  for (const s of [-1, 1]) body.push(m(G.box(0.05, 0.01, 0.014, 0.004), 'yellow', { p: [s * 0.085, 0.092, 0.116] })); // patins jaunes
+  body.push(m(G.box(0.25, 0.022, 0.034, 0.008), 'remoteRubber', { p: [0, 0.036, RM.d / 2 + 0.012] }));
   // anneaux de bandoulière (arrière) et prise de charge (dos)
-  for (const s of [-1, 1]) body.push(m(G.torus(0.011, 0.0028, Math.PI * 2, 8, 20), 'zinc', { p: [s * (RM.w / 2 + 0.008), 0.03, -0.075], r: [0, 90, 0] }));
-  body.push(m(G.cyl(0.0095, 0.012, 20), 'zinc', { p: [0.12, 0.042, -RM.d / 2 - 0.006], r: [90, 0, 0] }), m(G.disc(0.0105, 0.006, 20), 'plastic', { p: [0.12, 0.042, -RM.d / 2 - 0.014], r: [90, 0, 0] }));
-  // étiquettes des boutons de côté
-  body.push(sideLabel(-1, -0.05, 'DÉP. LENTE', '#2d6fd2'), sideLabel(-1, -0.022, 'STABS', '#2b2c2e'), sideLabel(-1, 0.006, 'BALAYAGE', '#2b2c2e'), sideLabel(-1, 0.045, 'COMMENCER', '#3f8a30'));
-  body.push(sideLabel(1, -0.05, 'ATTENTE', '#2b2c2e'), sideLabel(1, -0.022, 'DIRECT', '#2d6fd2'), sideLabel(1, 0.006, 'LINÉAIRE', '#e5862b'));
-  // écran d'état (non tactile), incliné vers l'opérateur, deux touches sur le dessus
-  const screen = grp([m(G.box(0.16, 0.1, 0.028, 0.006), 'plastic'),
-    decal({ text: '', w: 0.13, h: 0.072, px: 512, bg: '#0d1114', key: 'remote-screen', draw: drawScreen, p: [0, 0.006, 0.0145] }),
-    m(G.box(0.006, 0.006, 0.002, 0.001), 'ledWhite', { p: [0.07, -0.042, 0.0145] }),
-    m(G.box(0.014, 0.004, 0.008, 0.0015), 'plasticGrey', { p: [-0.062, 0.051, 0] }), m(G.box(0.014, 0.004, 0.008, 0.0015), 'plasticGrey', { p: [0.062, 0.051, 0] })],
-  { p: [0, RM.h + 0.046, -0.07], r: [-18, 0, 0] });
-  const tg = (x, z) => toggle(x, z);
+  for (const s of [-1, 1]) body.push(m(G.torus(0.011, 0.0028, Math.PI * 2, 8, 20), 'zinc', { p: [s * (RM.w / 2 + 0.004), 0.028, -0.062], r: [0, 90, 0] }));
+  body.push(m(G.cyl(0.0095, 0.012, 20), 'zinc', { p: [0.12, 0.04, -RM.d / 2 - 0.006], r: [90, 0, 0] }), m(G.disc(0.0105, 0.006, 20), 'plastic', { p: [0.12, 0.04, -RM.d / 2 - 0.014], r: [90, 0, 0] }));
+  // module de l'écran : profil de côté, face inclinée de 37° vers l'opérateur, pris dans la barre arrière de la poignée
+  const zf = -FACE.d / 2 + 0.015, prof = [[zf, RM.h], [-0.121, 0.165], [-0.117, 0.195], [-0.153, 0.195], [-0.155, 0.07], [-RM.d / 2 + 0.004, 0.05], [-RM.d / 2 + 0.004, RM.h - 0.004]];
+  const housing = m(G.plate(prof.map(([z, y]) => [-z, y]), 0.176, { bevel: 0.004, curve: 4 }), 'remoteShell', { r: [0, 90, 0] });
+  const ang = Math.atan2(-0.121 - zf, 0.165 - RM.h), mid = [0, (RM.h + 0.165) / 2, (zf - 0.121) / 2];
+  const bezel = decal({ text: '', w: 0.15, h: 0.082, px: 1024, bg: '#16171a', key: 'remote-bezel', draw: drawBezel, p: [0, 0, 0.0046] });   // devant le chanfrein de 4 mm du boîtier
+  bezel.material.color.setScalar(0.45); bezel.material.roughness = 0.7; bezel.material.clearcoat = 0; bezel.material.specularIntensity = 0.2; photoSur(bezel, TEXTURES_TELE.ecran);
+  const [vx0, vy0, vx1, vy1] = ECRAN_TELE.vitre, vw = (vx1 - vx0) / 1024 * 0.15, vh = (vy1 - vy0) / 560 * 0.082;
+  const glass = decal({ text: '', w: vw, h: vh, px: 512, bg: '#0a0c0e', key: 'remote-screen', draw: drawGlass, p: [((vx0 + vx1) / 2 / 1024 - 0.5) * 0.15, (0.5 - (vy0 + vy1) / 2 / 560) * 0.082, 0.0052] });
+  glass.material.roughness = 0.5; glass.material.clearcoat = 0; glass.material.specularIntensity = 0.15;   // vitre antireflet : la lampe frontale ne l'éblouit pas
+  const screen = [housing, grp([bezel, glass], { p: mid, r: [-Math.abs(ang) / D2R, 0, 0] })];
+  // 5 touches sur le dessus du module (luminosité à gauche, aide à droite)
+  [-0.048, -0.024, 0, 0.0245, 0.049].forEach(x => screen.push(m(G.box(0.021, 0.004, 0.009, 0.0015), 'remotePad', { p: [x, 0.2, -0.135] })));   // dessus du module : y 0,199
   const [j1x, j1z] = RC.js1, [j2x, j2z] = RC.js2, [j3x, j3z] = RC.js3;
-  const jy = RM.h + 0.008;
-  const at = (kids, x, z) => grp(kids, { p: [x, RM.h, z] });
+  const jy = RM.h + 0.03;   // pivot des manettes, au haut du soufflet
+  const TG = ['aimant', 'vitesse', 'klaxon', 'aux', 'trav', 'mat'];
   return [
-    P('acc-remote-body', 'Boîtier et anse de la télécommande', 'Remote housing and guard', body, { explode: [0, 0, 0] }),
-    P('acc-remote-screen', "Écran d'état (non tactile)", 'Status display', [screen], { explode: [0, 0.07, -0.05], meta: { note: 'Témoins de mode et de batterie faible. Touches luminosité et aide (photo du manuel p. 21).' } }),
-    P('acc-remote-js1', 'Manette JS1 (gauche) : inclinaison de la pince', 'JS1 joystick (left): gripper tilt', [at(joystick({ mat: 'plastic', ring: 'plasticLight', bg: '#d9d9d4', fg: '#1a1a1a', lines: ['INCL', 'PINCE'], letters: ['G', 'D'] }), j1x, j1z)],
-      { explode: [0, 0.12, 0], meta: { joints: [{ id: 'ctl:js1x', type: 'rot', pivot: [j1x, jy, j1z], axis: [0, 0, -1], scale: 18 }, { id: 'ctl:js1y', type: 'rot', pivot: [j1x, jy, j1z], axis: [-1, 0, 0], scale: 18 }] } }),
-    P('acc-remote-js2', 'Manette JS2 (centre) : bascule de la pince', 'JS2 paddle (centre): gripper open and close', [at(paddle(), j2x, j2z)],
-      { explode: [0, 0.12, 0], meta: { note: 'Avec le bouton vert PINCE maintenu (manuel opérateur p. 55).', joint: { id: 'ctl:js2', type: 'rot', pivot: [j2x, RM.h + 0.006, j2z], axis: [-1, 0, 0], scale: 18 } } }),
-    P('acc-remote-js3', 'Manette JS3 (droite) : rotation de la pince', 'JS3 joystick (right): gripper rotation', [at(joystick({ mat: 'plastic', ring: 'plastic', bg: '#2b2c2e', fg: '#e6e6e6', lines: ['ROTATION', 'PINCE'], letters: ['B', 'H'] }), j3x, j3z)],
-      { explode: [0, 0.12, 0], meta: { joints: [{ id: 'ctl:js3x', type: 'rot', pivot: [j3x, jy, j3z], axis: [0, 0, -1], scale: 18 }, { id: 'ctl:js3y', type: 'rot', pivot: [j3x, jy, j3z], axis: [-1, 0, 0], scale: 18 }] } }),
-    P('acc-remote-estop', "Arrêt d'urgence de la télécommande", 'Remote e-stop', [at([m(G.cyl(0.0115, 0.014, 24), 'plastic', { p: [0, 0.009, 0] }), m(G.lathe([[0, 0], [0.021, 0], [0.0218, 0.006], [0.0195, 0.014], [0, 0.0165]], 36), 'redLens', { p: [0, 0.015, 0] })], RC.estop[0], RC.estop[1])],
-      { explode: [0, 0.1, 0.03], meta: { note: 'Actif seulement en mode À DISTANCE (manuel opérateur p. 12).', joint: { id: 'btn:u2', type: 'slide', axis: [0, -1, 0], scale: 0.006 } } }),
-    P('acc-remote-grip', 'Bouton vert PINCE', 'Green GRIP button', [at(pushButton('green'), RC.grip[0], RC.grip[1])],
-      { explode: [0, 0.08, 0.03], meta: { joint: { id: 'btn:grip', type: 'slide', axis: [0, -1, 0], scale: 0.003 } } }),
-    P('acc-remote-traj', 'Bouton jaune TRAJECTOIRE', 'Yellow PATH button', [at(pushButton('yellow'), RC.traj[0], RC.traj[1])],
-      { explode: [0, 0.08, 0.03], meta: { joint: { id: 'btn:traj', type: 'slide', axis: [0, -1, 0], scale: 0.003 } } }),
-    P('acc-remote-horn', 'Interrupteur KLAXON / GYROPHARE', 'HORN / BEACON switch', [tg(RC.tgl[2], RC.tglZ)], { explode: [0, 0.06, 0.03] }),
-    P('acc-remote-toggles', 'Interrupteurs (aimant, vitesse, trajectoire, AUX, travail, mât)', 'Switches (magnet, speed, path, AUX, work, mast)',
-      [tg(RC.tgl[0], RC.tglZ), tg(RC.tgl[1], RC.tglZ), tg(RC.tgl[3], RC.tglZ), tg(RC.tgl[4], RC.tglZ), tg(RC.tgl[5], RC.tglZ), tg(RC.pts[0], RC.pts[1]), tg(RC.enr[0], RC.enr[1])],
-      { explode: [0, 0.06, 0], meta: { note: '7 interrupteurs : sous tension / arrêt aimant, rapide / lent, AUX, travail AV / AR, déplacement lent / mât, PTS AUTO, ENR / SUPPRIMER.' } }),
-    P('acc-remote-start', 'Bouton COMMENCER (côté gauche)', 'START button (left side)', [sideKey(-1, 0.045, 'green')],
-      { explode: [-0.06, 0, 0], meta: { joint: { id: 'btn:start', type: 'slide', axis: [1, 0, 0], scale: 0.003 } } }),
-    P('acc-remote-modes-left', 'Boutons de mode MARCHE, STABS, BALAYAGE', 'Mode buttons: drive, outriggers, sweep', [sideKey(-1, -0.05, 'blue'), sideKey(-1, -0.022, 'plasticLight'), sideKey(-1, 0.006, 'plasticLight')],
-      { explode: [-0.06, 0, 0] }),
-    P('acc-remote-mode-standby', 'Bouton de mode ATTENTE (veille)', 'STANDBY mode button', [sideKey(1, -0.05, 'plasticLight')],
-      { explode: [0.06, 0, 0], meta: { joint: { id: 'btn:mode_standby', type: 'slide', axis: [-1, 0, 0], scale: 0.003 } } }),
-    P('acc-remote-mode-direct', 'Bouton de mode DIRECT', 'DIRECT mode button', [sideKey(1, -0.022, 'blue')],
-      { explode: [0.06, 0, 0], meta: { joint: { id: 'btn:mode_direct', type: 'slide', axis: [-1, 0, 0], scale: 0.003 } } }),
-    P('acc-remote-mode-linear', 'Bouton de mode LINÉAIRE', 'LINEAR mode button', [sideKey(1, 0.006, 'orange')],
-      { explode: [0.06, 0, 0], meta: { joint: { id: 'btn:mode_linear', type: 'slide', axis: [-1, 0, 0], scale: 0.003 } } }),
+    P('acc-remote-body', 'Boîtier et poignée de la télécommande', 'Remote housing and guard', body, { explode: [0, 0, 0] }),
+    P('acc-remote-screen', "Écran d'état (non tactile)", 'Status display', screen, { explode: [0, 0.07, -0.05], meta: { note: 'Témoins de mode et de batterie faible. 5 touches sur le dessus : luminosité à gauche, aide à droite (photo du manuel p. 21).' } }),
+    P('acc-remote-js1', 'Manette JS1 (gauche) : inclinaison de la pince', 'JS1 joystick (left): gripper tilt', [stickTop({ ring: 'remoteKnob', bg: '#c5cdd4', fg: '#1a1a1a', lines: ['INCL', 'PINCE'], letters: ['G', 'D'], photo: TEXTURES_TELE.incl }, j1x, j1z)],
+      { explode: [0, 0.12, 0], meta: { joints: [{ id: 'ctl:js1x', type: 'rot', pivot: [j1x, jy, j1z], axis: [0, 0, -1], scale: 20 }, { id: 'ctl:js1y', type: 'rot', pivot: [j1x, jy, j1z], axis: [-1, 0, 0], scale: 20 }, { id: 'ctl:js1tw', type: 'rot', pivot: [j1x, jy, j1z], axis: [0, -1, 0], scale: 22 }] } }),
+    P('acc-remote-js2', 'Manette JS2 (centre) : palette de la pince', 'JS2 paddle (centre): gripper open and close', [paddleTop(j2x, j2z)],
+      { explode: [0, 0.12, 0], meta: { note: 'Avec le bouton vert PINCE maintenu (manuel opérateur p. 55).', joint: { id: 'ctl:js2', type: 'rot', pivot: [j2x, RM.h + 0.012, j2z], axis: [-1, 0, 0], scale: 20 } } }),
+    P('acc-remote-js3', 'Manette JS3 (droite) : rotation de la pince', 'JS3 joystick (right): gripper rotation', [stickTop({ ring: 'chrome', bg: '#1e1f22', fg: '#e6e6e6', lines: ['ROTATION', 'PINCE'], letters: ['B', 'H'], photo: TEXTURES_TELE.rotation }, j3x, j3z)],
+      { explode: [0, 0.12, 0], meta: { joints: [{ id: 'ctl:js3x', type: 'rot', pivot: [j3x, jy, j3z], axis: [0, 0, -1], scale: 20 }, { id: 'ctl:js3y', type: 'rot', pivot: [j3x, jy, j3z], axis: [-1, 0, 0], scale: 20 }, { id: 'ctl:js3tw', type: 'rot', pivot: [j3x, jy, j3z], axis: [0, -1, 0], scale: 22 }] } }),
+    P('acc-remote-estop', "Arrêt d'urgence de la télécommande", 'Remote e-stop', [estopHead(...RC.estop)],
+      { explode: [0, 0.1, 0.03], meta: { note: 'Actif seulement en mode À DISTANCE (manuel opérateur p. 12). Tourner pour réarmer (flèches sur le champignon).', joint: { id: 'btn:u2', type: 'slide', axis: [0, -1, 0], scale: 0.006 } } }),
+    P('acc-remote-grip', 'Bouton vert PINCE', 'Green GRIP button', [pushCap('btnGreen', ...RC.grip)],
+      { explode: [0, 0.08, 0.03], meta: { joint: { id: 'btn:grip', type: 'slide', axis: [0, -1, 0], scale: 0.0025 } } }),
+    P('acc-remote-traj', 'Bouton jaune TRAJECTOIRE', 'Yellow PATH button', [pushCap('btnYellow', ...RC.traj)],
+      { explode: [0, 0.08, 0.03], meta: { joint: { id: 'btn:traj', type: 'slide', axis: [0, -1, 0], scale: 0.0025 } } }),
+    P('acc-remote-horn', 'Interrupteur KLAXON / GYROPHARE', 'HORN / BEACON switch', [toggleBase(...RC.tgl[2]), toggleLever('klaxon', ...RC.tgl[2])], { explode: [0, 0.06, 0.03] }),
+    P('acc-remote-toggles', 'Interrupteurs (aimant, vitesse, PTS AUTO, ENR, AUX, travail, mât)', 'Switches (magnet, speed, auto points, record, AUX, work, mast)',
+      [...[0, 1, 3, 4, 5].flatMap(i => [toggleBase(...RC.tgl[i]), toggleLever(TG[i], ...RC.tgl[i])]), toggleBase(...RC.pts), toggleLever('pts', ...RC.pts), toggleBase(...RC.enr), toggleLever('enr', ...RC.enr)],
+      { explode: [0, 0.06, 0], meta: { note: '7 interrupteurs : sous tension / arrêt aimant, lièvre / tortue, AUX 1 / AUX 2, travail AV / AR, déplacement lent / mât, PTS AUTO, ENR / SUPPRIMER.' } }),
+    P('acc-remote-start', 'Bouton COMMENCER (côté gauche)', 'START button (left side)', [sideDome(-1, RC.cg.start)],
+      { explode: [-0.06, 0, 0], meta: { joint: { id: 'btn:start', type: 'slide', axis: [1, 0, 0], scale: 0.0025 } } }),
+    P('acc-remote-modes-left', 'Boutons de mode DÉP. LENTE et STABS (côté gauche)', 'Mode buttons: slow drive, outriggers (left side)',
+      [seg({ seg: 'deplent', joint: { id: 'btn:mode_deplent', type: 'slide', axis: [1, 0, 0], scale: 0.0025 } }, [sideDome(-1, RC.cg.deplent)]),
+        seg({ seg: 'stabs', joint: { id: 'btn:mode_stabs', type: 'slide', axis: [1, 0, 0], scale: 0.0025 } }, [sideDome(-1, RC.cg.stabs)])], { explode: [-0.06, 0, 0] }),
+    P('acc-remote-mode-standby', 'Bouton de mode ATTENTE (veille)', 'STANDBY mode button', [sideDome(1, RC.cd.standby)],
+      { explode: [0.06, 0, 0], meta: { joint: { id: 'btn:mode_standby', type: 'slide', axis: [-1, 0, 0], scale: 0.0025 } } }),
+    P('acc-remote-mode-direct', 'Bouton de mode DIRECT', 'DIRECT mode button', [sideDome(1, RC.cd.direct)],
+      { explode: [0.06, 0, 0], meta: { joint: { id: 'btn:mode_direct', type: 'slide', axis: [-1, 0, 0], scale: 0.0025 } } }),
+    P('acc-remote-mode-linear', 'Bouton de mode LINÉAIRE', 'LINEAR mode button', [sideDome(1, RC.cd.linear)],
+      { explode: [0.06, 0, 0], meta: { joint: { id: 'btn:mode_linear', type: 'slide', axis: [-1, 0, 0], scale: 0.0025 } } }),
   ];
 }
 /* Batterie Autec 264305 : repère local, posée à plat, longueur selon X. */
@@ -610,7 +749,7 @@ function buildRemote() {
   return asm({ id: 'radioRemote', sec: '7', item: '12', pn: '278245', fr: 'Télécommande radio', en: 'Radio remote kit', qty: '1', page: 36, explode: [0, 0, 0],
     note: 'Télécommande posée sur le trépied. Chargeur, batteries, récepteur et bandoulière posés au sol avec les articles livrés à part.' }, [
     asm({ id: 'acc-remote-unit', sec: '7', item: '4', pn: '279174', fr: 'Télécommande (française)', en: 'Remote control (French)', qty: '1', page: 36, explode: [0, 0.32, 0],
-      note: 'Trois manettes (JS1, JS2, JS3), 8 interrupteurs, arrêt d\'urgence au centre en bas, 7 boutons de côté (photo annotée du manuel opérateur p. 21).' }, [remote]),
+      note: 'Trois manettes (JS1, JS2, JS3), 8 interrupteurs, arrêt d\'urgence au centre en bas, 6 boutons de côté, écran pris dans la grande poignée (photo annotée du manuel opérateur p. 21).' }, [remote]),
     part({ id: 'acc-remote-battery-1', sec: '7', item: '3', pn: '264305', fr: 'Batterie (dans la télécommande)', en: 'Battery (in the remote)', qty: '4', page: 36, approx: true,
       explode: back.clone().multiplyScalar(0.16).add(V(0, 0.32, 0)).toArray() }, [bat1]),
     part({ id: 'acc-remote-charger', sec: '7', item: '1', pn: '264306', fr: 'Chargeur de batterie', en: 'Battery charger', qty: '1', page: 36, approx: true, explode: [0, 0, 0] }, kidsAt(charger, 0.72, 1.22)),

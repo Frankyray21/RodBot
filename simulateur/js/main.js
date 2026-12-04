@@ -13,6 +13,7 @@ import { Travailleur } from './travailleur.js';
 import { alleger, suivreCorps, inscrireFusion } from './allege.js';
 import { Qualite } from './qualite.js';
 import { VueTrajectoire } from './vuetraj.js';
+import { Telecommande3D } from './telecommande3d.js';
 
 // La version vient de l'adresse du script (index.html) : un seul endroit à incrémenter.
 // La version vient de la balise de la page. L'adresse du module ne suffit pas : hors ligne, le service worker
@@ -54,7 +55,7 @@ scene.add(camera);
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const charge = url => new Promise((ok, ko) => loader.load(url, ok, undefined, ko));
 
-let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null;
+let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null, tele3d = null;
 // panneauOuvert : la fenêtre du panneau 24 V (IHM, voyant Radio) est à l'écran (scénario 8, manuel 10.1 étape 5)
 // ecranDiag : numéro de l'écran de diagnostic affiché à l'IHM (0 codeurs, 1 valves, 2 électrique), sinon null (scénario 9)
 // ecranEtal : l'écran d'étalonnage est affiché (il montre aussi la lecture de chaque codeur, « ? » pour un codeur en défaut)
@@ -133,6 +134,7 @@ async function demarrer() {
   evalu = new Evaluation(ctx, ui);
   ctx.intrus = null;
   const els = initTelecommande();
+  tele3d = new Telecommande3D(rb);
   initUI();
   vue('op');
   $('chargement').hidden = true;
@@ -281,6 +283,7 @@ function boucle(dt, els) {
   // voyant d'état : vert dès que la télécommande est allumée (6.2), rouge pendant un arrêt
   const voy = !R.cle || !sys.teleOn ? '' : (sys.arret || sys.auActif ? 'rouge' : 'vert');
   dessinerTelecommande(els, { voyant: voy, mode: sys.mode, actif: sys.actif });
+  if (tele3d) tele3d.maj({ voyant: voy, tCommencer: sys.tCommencer });   // la télécommande 3D du poste suit les mêmes gestes
   majCamera(dt);
   controls.update();
   redim();
@@ -385,25 +388,68 @@ const FACE_POSTE = new THREE.Vector3(0.87, 0, -0.494);   // sens du regard de l'
 const REPOS = { x: 4.6, z: 2.3 };   // place du travailleur hors de la zone
 function vue(m) {
   modeVue = m;
-  $('btn-vue').textContent = t(m === 'op' ? 'vue_op' : m === 'libre' ? 'vue_orbite' : 'vue_grappin');
-  const op = m === 'op';
+  $('btn-vue').textContent = t(m === 'op' ? 'vue_op' : m === 'tele' ? 'vue_tele' : m === 'libre' ? 'vue_orbite' : 'vue_grappin');
+  const op = m === 'op' || m === 'tele';
   // vue opérateur : il reste à son poste et tourne la tête (molette = jumelles)
   controls.enableZoom = !op; controls.enablePan = m === 'libre';
   controls.minDistance = op ? 0.02 : 0.8; controls.maxDistance = op ? 0.02 : 14;
-  controls.minPolarAngle = op ? Math.PI * 0.22 : 0; controls.maxPolarAngle = op ? Math.PI * 0.72 : Math.PI * 0.495;
+  controls.minPolarAngle = m === 'tele' ? Math.PI * 0.08 : op ? Math.PI * 0.22 : 0; controls.maxPolarAngle = op ? Math.PI * 0.72 : Math.PI * 0.495;
   controls.rotateSpeed = op ? -0.3 : 0.9;
   camera.fov = 55; camera.updateProjectionMatrix();
   if (op) { camera.position.copy(OP.pos); controls.target.copy(OP.pos).addScaledVector(OP.dir, 0.02).add(new THREE.Vector3(0, -0.0016, 0)); }
+  if (m === 'tele') viserTelecommande();
   if (m === 'libre') { camera.position.set(3.3, 2.9, 3.7); controls.target.set(-0.7, 1.1, -0.7); }
   controls.update();
 }
+// Vue télécommande : l'opérateur reste à son poste et baisse les yeux sur la télécommande posée devant lui.
+// Champ resserré pour qu'elle remplisse la partie de la vue que la télécommande à l'écran (#tele) ne couvre pas.
+let pointsTele = null;
+function viserTelecommande() {
+  if (!pointsTele) {   // coins des boîtes des pièces de la télécommande (elle ne bouge pas : calculés une fois)
+    let u = null; rb.poste.traverse(o => { if (!u && o.userData && o.userData.id === 'acc-remote-unit') u = o; });
+    if (!u) return;
+    u.updateWorldMatrix(true, true); pointsTele = [];
+    u.traverse(o => {
+      if (!o.isMesh) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const { min, max } = o.geometry.boundingBox;
+      for (let k = 0; k < 8; k++) pointsTele.push(new THREE.Vector3(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z).applyMatrix4(o.matrixWorld));
+    });
+  }
+  // repère du regard vers le centre de la télécommande, étendue vue en tangentes
+  const c = new THREE.Vector3(); pointsTele.forEach(q => c.add(q)); c.divideScalar(pointsTele.length);
+  const f = c.clone().sub(OP.pos).normalize(), r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize(), u = new THREE.Vector3().crossVectors(r, f);
+  let xm = 0, y0 = Infinity, y1 = -Infinity;
+  for (const q of pointsTele) { const v = q.clone().sub(OP.pos), z = v.dot(f); xm = Math.max(xm, Math.abs(v.dot(r) / z)); const y = v.dot(u) / z; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  // partie visible du canevas : sous la barre du haut, au-dessus de la télécommande à l'écran (#tele)
+  const rc = canvas.getBoundingClientRect(), rt = $('tele').getBoundingClientRect();
+  const h = Math.max(1, rc.height), haut = 0.14, bas = Math.min(1, Math.max(haut + 0.3, (rt.top - rc.top) / h));
+  const vis = bas - haut, aspect = Math.max(0.2, rc.width / h);
+  // la télécommande entière dans 90 % de la largeur et 92 % de la partie visible
+  const tanV = Math.max(xm / (0.9 * aspect), (y1 - y0) / (1.84 * vis));
+  camera.fov = Math.min(72, Math.max(18, 2 * Math.atan(tanV) * 180 / Math.PI)); camera.updateProjectionMatrix();
+  controls.rotateSpeed = -0.3 * camera.fov / 55;
+  // milieu de la télécommande au milieu de la partie visible : on baisse (ou lève) le regard d'autant
+  const T = Math.tan(camera.fov / 2 * Math.PI / 180), yc = 1 - (haut + bas);
+  const a = Math.atan((y0 + y1) / 2) - Math.atan(yc * T);   // angle à ajouter vers le haut
+  const dir = f.clone().multiplyScalar(Math.cos(a)).addScaledVector(u, Math.sin(a)).normalize();
+  controls.target.copy(OP.pos).addScaledVector(dir, 0.02);
+}
 canvas.addEventListener('wheel', e => {
-  if (modeVue !== 'op') return;
+  if (modeVue !== 'op' && modeVue !== 'tele') return;
   e.preventDefault();
   camera.fov = Math.max(18, Math.min(60, camera.fov + Math.sign(e.deltaY) * 4)); camera.updateProjectionMatrix();
   controls.rotateSpeed = -0.3 * camera.fov / 55;
 }, { passive: false });
+const dirFrontale = new THREE.Vector3();
 function majCamera(dt) {
+  // Regard baissé sur la télécommande (à 0,8 m) : l'œil s'habitue, la lampe frontale n'éblouit pas la télécommande noire.
+  // Regard vers la machine (vue opérateur par défaut) : lampe entière.
+  if (modeVue === 'op' || modeVue === 'tele') {
+    camera.getWorldDirection(dirFrontale);
+    const k = THREE.MathUtils.smoothstep(-dirFrontale.y, Math.sin(25 * Math.PI / 180), Math.sin(40 * Math.PI / 180));
+    frontale.intensity = 14 * (1 - 0.7 * k);
+  } else frontale.intensity = 14;
   if (modeVue === 'grappin') {
     const g = rb.pointSerrage(new THREE.Vector3());
     controls.target.lerp(g, Math.min(1, dt * 4));
@@ -416,7 +462,7 @@ function majCamera(dt) {
 let lw = 0, lh = 0;
 function redim() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (w !== lw || h !== lh) { lw = w; lh = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  if (w !== lw || h !== lh) { lw = w; lh = h; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (modeVue === 'tele') vue('tele'); }
 }
 
 // ---------- sons (sons.js : ambiance synthétisée, aucun fichier son) ----------
@@ -464,7 +510,7 @@ function initUI() {
     majBoutonsIHM();
     if (!$('resultat').hidden && ui.dernierResultat) ui.resultat(...ui.dernierResultat);
   };
-  $('btn-vue').onclick = () => vue(modeVue === 'op' ? 'grappin' : modeVue === 'grappin' ? 'libre' : 'op');
+  $('btn-vue').onclick = () => vue(modeVue === 'op' ? 'tele' : modeVue === 'tele' ? 'grappin' : modeVue === 'grappin' ? 'libre' : 'op');
   // outils : sous 1280 px de large, rangés sous le bouton Menu de la barre
   const outils = $('outils'), btnOutils = $('btn-outils');
   const fermerOutils = () => { outils.classList.remove('ouvert'); btnOutils.setAttribute('aria-expanded', 'false'); };

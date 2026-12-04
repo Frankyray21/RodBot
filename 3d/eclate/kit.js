@@ -122,6 +122,16 @@ def('redLens', { color: '#e0121c', roughness: 0.15, transmission: 0.45, thicknes
 def('violet', { color: '#b7a6e8', roughness: 0.2, transmission: 0.6, thickness: 0.004 });
 def('screen', { color: '#0b0d10', roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, emissive: '#18222e', emissiveIntensity: 0.6 });
 def('ledWhite', { color: '#f5f7ff', roughness: 0.2, emissive: '#e8eeff', emissiveIntensity: 0.6 });
+// Télécommande 279174 (couleurs relevées sur la photo du manuel opérateur p. 21)
+def('remoteShell', { color: '#1e1f22', roughness: 0.6, specularIntensity: 0.3, clearcoat: 0.06, clearcoatRoughness: 0.6 }, { normal: 'grain', normalScale: 0.08 });
+def('remoteRubber', { color: '#1b1c1f', roughness: 0.82, clearcoat: 0.05, clearcoatRoughness: 0.8 }, { normal: 'grain', normalScale: 0.35 });
+def('remotePad', { color: '#4f5054', roughness: 0.85 }, { normal: 'grain', normalScale: 0.4 });
+def('remoteKnob', { color: '#16171a', roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 });
+def('btnYellow', { color: '#e2d62c', roughness: 0.35, clearcoat: 0.35, clearcoatRoughness: 0.3 });
+def('btnGreen', { color: '#8fbf3a', roughness: 0.35, clearcoat: 0.35, clearcoatRoughness: 0.3 });
+def('estopRed', { color: '#c3343a', roughness: 0.38, clearcoat: 0.45, clearcoatRoughness: 0.25 });
+// voyant d'état : capot noir ; le simulateur l'allume (couleur émise) comme le voyant de la télécommande à l'écran
+def('remoteLed', { color: '#15161a', roughness: 0.2, clearcoat: 0.9, clearcoatRoughness: 0.1, emissive: '#000000', emissiveIntensity: 1 });
 
 const BUILT = {};
 export function mat(key) {
