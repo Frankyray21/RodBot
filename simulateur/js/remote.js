@@ -12,18 +12,26 @@ export const R = {
   evts: [],
 };
 const ecran = { js1: { x: 0, y: 0, tw: 0 }, js3: { x: 0, y: 0, tw: 0 }, js2: 0, pince: false, traj: false, klaxon: null, pts: null, enr: null };
+// Gestes faits sur la télécommande 3D (tactile3d.js) : mêmes champs, fusionnés avec l'écran à chaque pas (lireEntrees)
+export const ecran3d = { js1: { x: 0, y: 0, tw: 0 }, js3: { x: 0, y: 0, tw: 0 }, js2: 0, pince: false, traj: false, klaxon: null, pts: null, enr: null };
+// Interrupteurs : [élément à l'écran, champ de R, type]. Type : maintenu (2 positions), trois (second appui du même côté = centre),
+// momentane (revient au centre au relâché). Partagé par la télécommande à l'écran et la télécommande 3D.
+export const BASCULES = [['t-aimant', 'aimant', 'maintenu'], ['t-vitesse', 'vitesse', 'maintenu'], ['t-klaxon', 'klaxon', 'momentane'],
+  ['t-aux', 'aux', 'maintenu'], ['t-trav', 'trav', 'trois'], ['t-mat', 'mat', 'trois'], ['t-pts', 'pts', 'momentane'], ['t-enr', 'enr', 'momentane']];
 const clav = new Set();
 let manette = null;
 
-function evt(e) { R.evts.push(e); }
+export function evt(e) { R.evts.push(e); }
 // Messages courts (toasts) : branchés par l'interface
 let annonce = () => {};
 export function brancherMessages(f) { annonce = f; }
+export const annoncer = m => annonce(m);
 
 // Tout ce qui est tenu à l'écran revient au neutre si le doigt est perdu (appel, autre application, fenêtre quittée)
 const remises = [];
+export const surRemise = f => remises.push(f);
 const ZONE_MORTE = 0.15;   // manettes à l'écran : plus large qu'à la manette de jeu (0,12)
-const morteDoigt = v => (Math.abs(v) < ZONE_MORTE ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - ZONE_MORTE) / (1 - ZONE_MORTE)));
+export const morteDoigt = v => (Math.abs(v) < ZONE_MORTE ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - ZONE_MORTE) / (1 - ZONE_MORTE)));
 // Souris : seulement le bouton gauche (le clic droit ne commande rien). Toucher et stylet : tous les contacts.
 const principal = e => e.pointerType !== 'mouse' || e.button === 0;
 const capter = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch (_) {} };
@@ -59,7 +67,7 @@ export function champignon(el, { enfonce, enfoncer, deverrouiller }) {
   el.addEventListener('click', e => { if (e.detail === 0) { if (enfonce()) deverrouiller(); else enfoncer(); } });
   remises.push(() => annuler());
 }
-const au = {
+export const au = {
   enfonce: () => R.au,
   enfoncer: () => { if (!R.au) { R.au = true; evt({ t: 'au' }); } },
   deverrouiller: () => { if (R.au) { R.au = false; evt({ t: 'au_reset' }); } },
@@ -142,8 +150,7 @@ export function initTelecommande() {
   remises.push(() => { clearTimeout(tPince); tPince = null; bp.classList.remove('maintenu'); ecran.pince = false; });
   tenir(document.getElementById('b-traj'), v => { ecran.traj = v; });
   const bascules = {};
-  for (const [id, cle, type] of [['t-aimant', 'aimant', 'maintenu'], ['t-vitesse', 'vitesse', 'maintenu'], ['t-klaxon', 'klaxon', 'momentane'],
-    ['t-aux', 'aux', 'maintenu'], ['t-trav', 'trav', 'trois'], ['t-mat', 'mat', 'trois'], ['t-pts', 'pts', 'momentane'], ['t-enr', 'enr', 'momentane']]) {
+  for (const [id, cle, type] of BASCULES) {
     const el = bascule(id, cle, type);
     bascules[id] = { el, cle, h: el.querySelector('.b-h'), b: el.querySelector('.b-b'), maintenu: type !== 'momentane' };
   }
@@ -255,6 +262,11 @@ export function lireEntrees() {
   const k = c => clav.has(c) ? 1 : 0;
   const s = { js1: { ...ecran.js1 }, js3: { ...ecran.js3 }, js2: ecran.js2, pince: ecran.pince, traj: ecran.traj, klaxon: ecran.klaxon, pts: ecran.pts, enr: ecran.enr };
   const fus = (a, b) => Math.abs(b) > Math.abs(a) ? b : a;
+  // télécommande 3D
+  const e3 = ecran3d;
+  for (const j of ['js1', 'js3']) for (const a of ['x', 'y', 'tw']) s[j][a] = fus(s[j][a], e3[j][a]);
+  s.js2 = fus(s.js2, e3.js2); s.pince = s.pince || e3.pince; s.traj = s.traj || e3.traj;
+  s.klaxon = s.klaxon || e3.klaxon; s.pts = s.pts || e3.pts; s.enr = s.enr || e3.enr;
   s.js1.y = fus(s.js1.y, k('KeyW') - k('KeyS')); s.js1.x = fus(s.js1.x, k('KeyD') - k('KeyA')); s.js1.tw = fus(s.js1.tw, k('KeyE') - k('KeyQ'));
   s.js3.y = fus(s.js3.y, k('KeyI') - k('KeyK')); s.js3.x = fus(s.js3.x, k('KeyL') - k('KeyJ')); s.js3.tw = fus(s.js3.tw, k('KeyO') - k('KeyU'));
   s.js2 = fus(s.js2, k('KeyR') - k('KeyF'));

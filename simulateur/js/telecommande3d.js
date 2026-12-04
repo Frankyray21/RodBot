@@ -9,7 +9,7 @@ import { R } from './remote.js';
 
 // valeur d'un interrupteur : haut (vers l'écran) = 1, centre = 0, bas (vers l'opérateur) = -1
 const bascule = v => (v === 'haut' ? 1 : v === 'bas' ? -1 : 0);
-const MODES = { 'btn:mode_deplent': 'DEPLENT', 'btn:mode_stabs': 'STABS', 'btn:mode_standby': 'VEILLE', 'btn:mode_direct': 'DIRECT', 'btn:mode_linear': 'LINEAIRE' };
+export const MODES = { 'btn:mode_deplent': 'DEPLENT', 'btn:mode_stabs': 'STABS', 'btn:mode_standby': 'VEILLE', 'btn:mode_direct': 'DIRECT', 'btn:mode_linear': 'LINEAIRE' };
 // articulation -> [lecture de R, vitesse de suivi (1/s)] ; manettes environ 20° (échelles dans accessories.js)
 const CANAUX = {
   'ctl:js1x': [() => R.js1.x, 16], 'ctl:js1y': [() => R.js1.y, 16], 'ctl:js1tw': [() => R.js1.tw, 16],

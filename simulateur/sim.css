@@ -67,7 +67,23 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #lien-retour [data-t] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .btn, .btn-lien { padding: 6px 10px; font-size: 13.5px; }
 }
-@media (max-width: 479px) { #barre .titre b { display: none; } }
+@media (max-width: 479px) {
+  #barre .titre b { display: none; }
+  /* place pour 🆘 Aide : le nom de la vue passe sur deux lignes */
+  #btn-vue { white-space: normal; max-width: 104px; padding: 3px 8px; font-size: 12.5px; line-height: 1.1; text-align: center; }
+}
+/* téléphone étroit (360, 375 px) : le Menu garde ☰ seul, son nom reste lu par le lecteur d'écran */
+@media (max-width: 399px) {
+  #btn-outils [data-t] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* très petit téléphone (320 px) : barre plus serrée */
+@media (max-width: 359px) {
+  #barre { gap: 4px; }
+  #btn-vue { max-width: 90px; padding: 3px 6px; }
+  #b-quoi { padding: 6px 8px; }
+}
+/* vue télécommande, de 480 à 1439 px : « Vue » et 🆘 Aide prennent la place, le numéro de version reste visible */
+@media (min-width: 480px) and (max-width: 1439px) { #app.vue-tele #barre .titre b { display: none; } }
 
 /* ---------- consigne du scénario (repliable) ---------- */
 #mission {
@@ -628,6 +644,44 @@ progress { width: 240px; }
   }
 }
 
+/* ---------- 🆘 Aide, repère « quoi faire », télécommande 3D manipulable ---------- */
+/* bouton Aide de la barre : toujours visible, rouge pour être trouvé vite */
+.btn.aide-vite { background: #8a1f16; border-color: #ef6a55; color: #fff; font-weight: 700; }
+@media (hover: hover) { .btn.aide-vite:hover { border-color: #ffb3a6; } }
+/* anneau autour de la commande 3D et étiquette courte : ne captent aucun toucher */
+#repere {
+  position: fixed; left: 0; top: 0; z-index: 7; pointer-events: none; border-radius: 50%;
+  border: 4px solid #ffd54a; box-shadow: 0 0 0 3px #000b, 0 0 22px 6px #ffd54a99, inset 0 0 0 2px #000b;
+  animation: repereAnneau .9s ease-in-out infinite alternate;
+}
+@keyframes repereAnneau { from { transform: scale(.82); opacity: .75; } to { transform: scale(1.08); opacity: 1; } }
+#repere-txt {
+  position: fixed; left: 0; top: 0; z-index: 14; pointer-events: none; max-width: min(320px, calc(100vw - 16px));
+  padding: 7px 12px; border-radius: 10px; background: #ffd54a; color: #111; font-weight: 700; font-size: 16px; line-height: 1.2;
+  box-shadow: 0 4px 14px #000c; white-space: normal;
+}
+/* commande à l'écran à utiliser : même pulsation */
+/* le contour ne change pas la position : la commande reste où elle est (.socle est en position absolue) */
+.repere-pulse { outline: 4px solid #ffd54a !important; outline-offset: 3px; animation: reperePulse .9s ease-in-out infinite alternate; }
+/* Menu ouvert : au-dessus des messages, pour que la ligne qui pulse se voie */
+#barre:has(.outils.ouvert) { z-index: 13; }
+@keyframes reperePulse { from { outline-color: #ffd54a66; } to { outline-color: #ffd54a; } }
+/* torsion des pommeaux de la télécommande 3D (vue télécommande) */
+#tw3d { position: absolute; top: 0; left: 0; width: 0; height: 0; }
+.tw3d {
+  position: fixed; left: 0; top: 0; z-index: 4; width: 44px; height: 44px; padding: 0; border-radius: 50%; touch-action: none;
+  background: #14181ddd; border: 2px solid #9fb2c6; color: #fff; font-size: 22px; line-height: 1; box-shadow: 0 3px 10px #000a;
+}
+.tw3d.appuye { background: #2f7fd8; border-color: #cfe6ff; }
+/* vue télécommande : la télécommande à l'écran se replie, ses boutons du bas restent (Incliner, batterie) */
+#b-rouvrir { display: none; background: #173a63; border-color: #5d9be0; font-weight: 700; }
+#app.vue-tele #b-rouvrir { display: inline-flex; }
+#tele.replie .tele-corps { display: none; }
+#tele.replie .tele-pied { display: flex !important; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
+  /* repère sans mouvement : anneau et contour pleins */
+  #repere { transform: none; opacity: 1; }
+  .repere-pulse { outline-color: #ffd54a; }
 }

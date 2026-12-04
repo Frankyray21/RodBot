@@ -14,6 +14,8 @@ import { alleger, suivreCorps, inscrireFusion } from './allege.js';
 import { Qualite } from './qualite.js';
 import { VueTrajectoire } from './vuetraj.js';
 import { Telecommande3D } from './telecommande3d.js';
+import { Tactile3D } from './tactile3d.js';
+import { Reperes } from './repere.js';
 
 // La version vient de l'adresse du script (index.html) : un seul endroit à incrémenter.
 // La version vient de la balise de la page. L'adresse du module ne suffit pas : hors ligne, le service worker
@@ -55,7 +57,7 @@ scene.add(camera);
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const charge = url => new Promise((ok, ko) => loader.load(url, ok, undefined, ko));
 
-let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null, tele3d = null;
+let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null, tele3d = null, tactile = null, reperes = null;
 // panneauOuvert : la fenêtre du panneau 24 V (IHM, voyant Radio) est à l'écran (scénario 8, manuel 10.1 étape 5)
 // ecranDiag : numéro de l'écran de diagnostic affiché à l'IHM (0 codeurs, 1 valves, 2 électrique), sinon null (scénario 9)
 // ecranEtal : l'écran d'étalonnage est affiché (il montre aussi la lecture de chaque codeur, « ? » pour un codeur en défaut)
@@ -64,6 +66,7 @@ const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden, ecranDi
 const ui = {};
 const bus = {
   toast: (m, c) => ui.toast(m, c),
+  cle: k => { if (reperes) reperes.message(k); },   // clé du message d'un geste refusé : repère « quoi faire » (repere.js)
   evt: (n, d) => { if (evalu) evalu.evt(n, d); if (n === 'au' && intrus) intrus.au = true; sons.evt(n, d); },
   faute: code => { if (evalu) evalu.faute(code); },
 };
@@ -135,6 +138,9 @@ async function demarrer() {
   ctx.intrus = null;
   const els = initTelecommande();
   tele3d = new Telecommande3D(rb);
+  // télécommande 3D manipulable (souris, doigts) et repères « quoi faire »
+  tactile = new Tactile3D({ canvas, camera, rb, tele3d, vue: $('vue'), tw: $('tw3d') });
+  reperes = new Reperes({ t, tactile, sys: () => sys, evalu: () => evalu, R, anneau: $('repere'), etiquette: $('repere-txt'), vueTele: () => modeVue === 'tele' });
   initUI();
   vue('op');
   $('chargement').hidden = true;
@@ -286,6 +292,8 @@ function boucle(dt, els) {
   if (tele3d) tele3d.maj({ voyant: voy, tCommencer: sys.tCommencer });   // la télécommande 3D du poste suit les mêmes gestes
   majCamera(dt);
   controls.update();
+  if (tactile) tactile.maj({ vueTele: modeVue === 'tele' && !teleRouverte });   // après la caméra : boutons de torsion (télécommande à l'écran repliée)
+  if (reperes) reperes.afficher();
   redim();
   rb.afficher();   // vérins, chaînes porte-câbles et boyaux : une fois par image
   suivreCorps();   // petits corps versés dans le mesh de leur porteur (allege.js) : leurs sommets suivent
@@ -324,6 +332,7 @@ function logique(dt) {
   }
   if (travailleur) travailleur.maj(dt);
   evalu.pas();
+  if (reperes) reperes.pas();   // repère « quoi faire » : geste ignoré, 12 s sans progrès, cause changée
   // feux
   const a = sys.voyantAmbre(), eclat = sys.gyro && Math.sin(sys.temps * 9) > 0 ? 1 : 0;
   allumer('ambre', a * 2.5 + eclat * 3, 0.03 + a * 4 + eclat * 4);
@@ -386,8 +395,21 @@ OP.dir.set(-0.45 - OP.pos.x, 0, -0.9 - OP.pos.z).normalize();
 const POSTE = OP.pos.clone().addScaledVector(OP.dir, 0.55).setY(0);
 const FACE_POSTE = new THREE.Vector3(0.87, 0, -0.494);   // sens du regard de l'opérateur derrière la télécommande, dans le modèle au repos
 const REPOS = { x: 4.6, z: 2.3 };   // place du travailleur hors de la zone
+// Vue télécommande : la télécommande à l'écran (#tele) se replie, la 3D sert d'interface. Un bouton la rouvre.
+let teleRouverte = false;
+function majRepli() {
+  const tele = $('tele'), repli = modeVue === 'tele' && !teleRouverte;
+  $('app').classList.toggle('vue-tele', modeVue === 'tele');
+  if (repli && tele.classList.contains('ouvert')) { tele.classList.remove('ouvert'); $('b-tiroir').setAttribute('aria-expanded', 'false'); }
+  tele.classList.toggle('replie', repli);
+  const b = $('b-rouvrir'), k = repli ? 'tele_rouvrir' : 'tele_replier';
+  if (b.dataset.t !== k) { b.dataset.t = k; b.textContent = t(k); }
+  b.setAttribute('aria-expanded', String(!repli));
+}
 function vue(m) {
+  if (m === 'tele' && modeVue !== 'tele') teleRouverte = false;
   modeVue = m;
+  majRepli();
   $('btn-vue').textContent = t(m === 'op' ? 'vue_op' : m === 'tele' ? 'vue_tele' : m === 'libre' ? 'vue_orbite' : 'vue_grappin');
   const op = m === 'op' || m === 'tele';
   // vue opérateur : il reste à son poste et tourne la tête (molette = jumelles)
@@ -423,6 +445,14 @@ function viserTelecommande() {
   for (const q of pointsTele) { const v = q.clone().sub(OP.pos), z = v.dot(f); xm = Math.max(xm, Math.abs(v.dot(r) / z)); const y = v.dot(u) / z; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   // partie visible du canevas : sous la barre du haut, au-dessus de la télécommande à l'écran (#tele)
   const rc = canvas.getBoundingClientRect(), rt = $('tele').getBoundingClientRect();
+  // écran en portrait (téléphone) : la largeur se règle sur les commandes, pas sur l'arceau ; les commandes 3D sont plus grandes au doigt
+  if (rc.width < rc.height && tactile && tactile.meshes.length) {
+    xm = 0;
+    for (const c of Object.values(tactile.cmd)) for (let k = 0; k < 8; k++) {
+      const { min, max } = c.boite, v = new THREE.Vector3(k & 1 ? max.x : min.x, k & 2 ? max.y : min.y, k & 4 ? max.z : min.z).sub(OP.pos);
+      xm = Math.max(xm, 1.06 * Math.abs(v.dot(r) / v.dot(f)));
+    }
+  }
   const h = Math.max(1, rc.height), haut = 0.14, bas = Math.min(1, Math.max(haut + 0.3, (rt.top - rc.top) / h));
   const vis = bas - haut, aspect = Math.max(0.2, rc.width / h);
   // la télécommande entière dans 90 % de la largeur et 92 % de la partie visible
@@ -543,10 +573,14 @@ function initUI() {
   $('btn-menu').onclick = () => { remplirMenu(); ui.fenetre('menu'); };
   $('btn-aide').onclick = () => { remplirAide(); ui.fenetre('aide'); };
   // 🆘 Que faire ? : pourquoi la machine ne bouge pas, et la prochaine étape (en dépannage : le guide, sans la cause)
-  $('b-quoi').onclick = () => {
+  // Le même bouton allume le repère : la commande à utiliser pulse, avec une étiquette courte (repere.js). Pas en dépannage ni en vérification.
+  appui($('b-quoi'), () => {
     const m = sys.aideCachee ? t('q_guide') : sys.messageBlocage() || t('q_rien').replace('{m}', sys.modeCourant());
     ui.toast(m, 'quoi');
-  };
+    reperes.aide();
+  });
+  // vue télécommande : rouvrir ou replier la télécommande à l'écran
+  appui($('b-rouvrir'), () => { teleRouverte = !teleRouverte; vue('tele'); });
   $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
   $('btn-zone').onclick = () => { zoneVis.visible = !zoneVis.visible; $('btn-zone').classList.toggle('actif', zoneVis.visible); $('btn-zone').setAttribute('aria-pressed', String(zoneVis.visible)); };
   document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => ui.fenetre(b.dataset.ferme, false));
@@ -606,7 +640,9 @@ function initUI() {
   const majTele = () => {
     const c = ui.compact.matches, st = document.documentElement.style;
     st.setProperty('--tele-h', Math.round($('tele').getBoundingClientRect().height) + 'px');
-    st.setProperty('--au-haut', (c ? Math.round($('b-au').getBoundingClientRect().top) : innerHeight) + 'px');
+    // télécommande repliée (vue télécommande) : pas d'arrêt d'urgence à l'écran, les messages s'arrêtent au-dessus de la barre repliée
+    const au = $('b-au').getBoundingClientRect(), haut = au.height ? au.top : $('tele').getBoundingClientRect().top;
+    st.setProperty('--au-haut', (c ? Math.round(haut) : innerHeight) + 'px');
   };
   if (window.ResizeObserver) new ResizeObserver(majTele).observe($('tele')); else addEventListener('resize', majTele);
   $('tele').addEventListener('scroll', majTele, { passive: true });   // tiroir ouvert et défilé
@@ -1302,7 +1338,7 @@ function lancerScenario(sc) {
 
 // panne : impose la cause du prochain scénario 9 (essais), ex. SIM.panne('cle')
 // defaut : impose l'arrêt d'urgence défectueux du prochain scénario 10, ex. SIM.defaut('chassis') ou SIM.defaut('aucun')
-window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, panne: id => { ctx.panneVoulue = id; }, defaut: id => { ctx.defautVoulu = id; },get rb() { return rb; }, get sys() { return sys; }, get vueTraj() { return vueTraj; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
+window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (let i = 0; i < s * 30; i++) logique(1 / 30); }, panne: id => { ctx.panneVoulue = id; }, defaut: id => { ctx.defautVoulu = id; },get rb() { return rb; }, get sys() { return sys; }, get vueTraj() { return vueTraj; }, get tactile() { return tactile; }, get reperes() { return reperes; }, get evalu() { return evalu; }, R, THREE, camera, controls, scene, foreuse, env, vue, renderer, qualite: (niveau, options) => niveau === undefined ? qualite.etat() : qualite.choisir(niveau, options) };
 demarrer().catch(e => {
   console.error(e);
   const detail = (e && e.message) || String(e);

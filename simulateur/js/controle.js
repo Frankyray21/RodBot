@@ -107,9 +107,10 @@ export class Systeme {
     this.historique = [];        // « Historique des défauts » : { code, h, efface }, le plus récent d'abord
     this.cmd = {}; this.vChen = { g: 0, d: 0 };   // dernières consignes : articulations (unités de VITESSES), chenilles (-1 à 1)
   }
-  toast(k, suffixe = '') { this.bus.toast(t(k) + suffixe); }
+  // bus.cle : la clé du message, pour le repère « quoi faire » (repere.js)
+  toast(k, suffixe = '') { this.bus.toast(t(k) + suffixe); if (this.bus.cle) this.bus.cle(k); }
   // message avec sa prochaine étape 👉, retirée en dépannage (la solution se trouve avec le guide)
-  toastAide(k) { this.bus.toast(this.aideCachee ? t(k).split(' 👉')[0] : t(k)); }
+  toastAide(k) { this.bus.toast(this.aideCachee ? t(k).split(' 👉')[0] : t(k)); if (this.bus.cle) this.bus.cle(k); }
 
   // Démarrage instantané (scénarios qui commencent machine prête)
   pretDirect() {

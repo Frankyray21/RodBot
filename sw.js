@@ -72,6 +72,8 @@ const CORE = [
   './simulateur/js/progres.js',
   './simulateur/js/vuetraj.js',
   './simulateur/js/telecommande3d.js',
+  './simulateur/js/tactile3d.js',
+  './simulateur/js/repere.js',
   './simulateur/vendor/three.module.min.js', './simulateur/vendor/three-addons.min.js'
 ];
 

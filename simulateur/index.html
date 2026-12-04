@@ -24,7 +24,9 @@
   "./js/qualite.js": "./js/qualite.js?v=1.166.0",
   "./js/progres.js": "./js/progres.js?v=1.166.0",
   "./js/vuetraj.js": "./js/vuetraj.js?v=1.166.0",
-  "./js/telecommande3d.js": "./js/telecommande3d.js?v=1.166.0"
+  "./js/telecommande3d.js": "./js/telecommande3d.js?v=1.166.0",
+  "./js/tactile3d.js": "./js/tactile3d.js?v=1.166.0",
+  "./js/repere.js": "./js/repere.js?v=1.166.0"
 } }
 </script>
 </head>
@@ -32,11 +34,18 @@
 <div id="app">
   <div id="vue">
     <canvas id="c3d"></canvas>
+    <!-- Repère « quoi faire » : anneau qui pulse sur la commande 3D, étiquette courte (repere.js). Ne capte aucun toucher. -->
+    <div id="repere" aria-hidden="true" hidden></div>
+    <div id="repere-txt" role="status" hidden></div>
+    <!-- Torsion des pommeaux de la télécommande 3D (vue télécommande) : boutons tenus ↺ ↻ (tactile3d.js) -->
+    <div id="tw3d"></div>
 
     <!-- Barre du haut, toujours sur une ligne. Sur un écran étroit, les outils se rangent sous le bouton Menu. -->
     <header id="barre">
       <a class="btn-lien" id="lien-retour" href="../"><span aria-hidden="true">◀</span> <span data-t="retour"></span></a>
       <div class="titre"><b>RodBot LP</b><span class="t-long"> · <span data-t="simulateur"></span></span> <span class="version" id="version"></span> <span class="essai" data-t="essai"></span></div>
+      <!-- 🆘 Aide : toujours visible. Il dit pourquoi rien ne bouge et montre la commande à utiliser (repere.js). -->
+      <button class="btn aide-vite" id="b-quoi" data-t="q_btn"></button>
       <button class="btn" id="btn-vue" data-t="vue_op"></button>
       <button class="btn" id="btn-son" aria-pressed="false"></button>
       <button class="btn" id="btn-outils" aria-expanded="false" aria-controls="outils"><span aria-hidden="true">☰</span> <span data-t="menu"></span></button>
@@ -285,7 +294,7 @@
       </div>
     </div>
     <div class="tele-pied">
-      <button class="btn" id="b-quoi" data-t="q_btn"></button>
+      <button class="btn" id="b-rouvrir" data-t="tele_rouvrir" aria-controls="tele" aria-expanded="false"></button>
       <button class="btn" id="b-incliner" data-t="incliner" aria-pressed="false"></button>
       <button class="btn" id="b-batterie" data-t="batterie_changer"></button>
       <span id="manette-jeu" class="petit-txt"></span>

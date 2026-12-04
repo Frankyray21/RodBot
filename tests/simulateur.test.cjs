@@ -712,3 +712,116 @@ test('limite des consignes de valve (8.5) : dans tous les modes du mât ; PINCE 
   // pavé : chiffre lu à la touche physique (AZERTY)
   assert.match(main, /const ch = \/\^\(\?:Digit\|Numpad\)\(\\d\)\$\/\.exec\(e\.code\);/);
 });
+
+test('repère « quoi faire » : chaque cause de blocage montre LA commande à utiliser, avec une étiquette courte FR et EN', async () => {
+  const { pathToFileURL } = require('node:url');
+  const M = await import(pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  const T = textes(), ctl = lire('simulateur/js/controle.js'), tac = lire('simulateur/js/tactile3d.js');
+  const e0 = { batterie: 0.8, cle: true, au: false, incline: false, teleOn: true, appaire: true, distance: true, arret: null,
+    auPanneau: false, auChassis: false, auLeviers: false, panneau: false, leviers: false, mode: 'VEILLE' };
+  const c = (k, o = {}) => { const r = M.cibleBlocage(k, { ...e0, ...o }); return r && r.cible; };
+  // table demandée
+  assert.equal(c('q_veille'), 'mode:DIRECT'); assert.equal(c('q_reglage'), 'mode:DIRECT');
+  assert.equal(c('q_allumer'), 'commencer'); assert.equal(c('q_appairer'), 'commencer');
+  assert.equal(c('q_au_tele'), 'au'); assert.equal(c('q_au'), 'au', 'arrêt de la télécommande : le champignon 3D');
+  assert.equal(c('q_local_tele', { teleOn: false, appaire: false, au: true }), 'au', 'arrêt enfoncé : le tourner d’abord');
+  assert.equal(c('q_local_tele', { teleOn: false, appaire: false }), 'commencer', 'relâché : COMMENCER');
+  assert.equal(c('q_cle'), '#b-cle'); assert.equal(c('q_batt'), '#b-batterie');
+  assert.equal(c('q_local_tele', { teleOn: false, batterie: 0 }), '#b-batterie');
+  for (const k of ['q_local', 'q_rearmer', 'q_protection', 'q_defaut']) assert.equal(c(k, { distance: k !== 'q_local' }), '#btn-panneau', k + ' : ouvrir le panneau');
+  assert.equal(c('q_local', { distance: false, panneau: true }), '#pn-commut');
+  assert.equal(c('q_local', { distance: false, panneau: true, arret: 'PROTECTION' }), '#pn-reset', 'arrêt de protection : réarmer en LOCAL');
+  assert.equal(c('q_protection', { panneau: true }), '#pn-commut'); assert.equal(c('q_rearmer', { panneau: true }), '#pn-reset');
+  assert.equal(c('q_defaut', { panneau: true }), '#hmi-alarmes');
+  assert.equal(c('q_au', { auPanneau: true, panneau: true }), '#pn-arret'); assert.equal(c('q_au', { auChassis: true, panneau: true }), '#pn-arret-chassis');
+  assert.equal(c('q_au', { auLeviers: true }), '#btn-leviers'); assert.equal(c('q_au', { auLeviers: true, leviers: true }), '#lev-arret');
+  assert.equal(c('q_neutre'), 'js3'); assert.equal(c('q_inclin_on'), '#b-incliner');
+  assert.equal(c('q_hmi'), null, 'on attend : rien à toucher'); assert.equal(M.cibleBlocage('q_hmi', e0).et, 'r_attendre');
+  assert.equal(M.CIBLE_MESSAGE.t_pince_vert.cible, 'pince'); assert.equal(M.CIBLE_MESSAGE.t_ouvrir_1s.cible, 'pince');
+  // chaque cause rendue par blocage() a sa cible ; chaque message lié existe
+  const rendues = [...ctl.match(/\n  blocage\(\) \{([\s\S]*?)\n  \}\n/)[1].matchAll(/'(q_[a-z_]+)'/g)].map(m => m[1]).filter(k => !k.startsWith('q_ou_'));
+  for (const k of new Set(rendues)) assert.ok(M.cibleBlocage(k, e0), k + ' : sans repère');
+  for (const k of Object.keys(M.CIBLE_MESSAGE)) assert.ok(T[k], k + ' : message inconnu');
+  // étapes de scénario : seulement des étapes qui existent
+  const src = lire('simulateur/js/repere.js');
+  for (const m of src.match(/export function cibleEtape[\s\S]*?\n\}/)[0].matchAll(/case '(st_[a-z_0-9]+)'/g)) assert.ok(T[m[1]], m[1]);
+  // étiquettes : FR et EN, 👉 puis 2 à 5 mots, jamais de tiret long
+  const ets = new Set([...src.matchAll(/'(r_[a-z_0-9]+)'/g)].map(m => m[1]));
+  assert.ok(ets.size >= 15);
+  for (const k of ets) {
+    assert.ok(T[k], k + ' : texte absent');
+    for (const s of T[k]) {
+      assert.ok(s.startsWith('👉 '), k + ' : 👉'); assert.ok(!/[—–]/.test(s), k + ' : tiret long');
+      const n = s.slice(2).trim().split(/\s+/).filter(w => /[\p{L}\d]/u.test(w)).length; assert.ok(n >= 2 && n <= 5, k + ' : ' + n + ' mots : ' + s);
+    }
+  }
+  // cibles : commandes de la télécommande 3D (tactile3d.js) ou boutons de la page
+  const cibles = new Set([...src.matchAll(/C\('([^']+)'/g)].map(m => m[1]));
+  for (const x of cibles) {
+    if (x.startsWith('#')) assert.ok(html.includes('id="' + x.slice(1) + '"'), x + ' : bouton absent de la page');
+    else { assert.ok(M.HTML_DE_3D[x], x + ' : sans équivalent à l’écran'); assert.ok(/^(js[123]|au|pince|traj|commencer|mode:[A-Z]+|tgl:[a-z]+)$/.test(x), x); }
+  }
+  for (const s of Object.values(M.HTML_DE_3D)) assert.ok(html.includes(s.match(/#([a-z0-9-]+)|data-mode="([A-Z]+)"/).slice(1).filter(Boolean).map(v => /^[A-Z]/.test(v) ? 'data-mode="' + v + '"' : 'id="' + v + '"')[0]), s);
+  // pas de repère qui donnerait la réponse : dépannage (s9) et vérifications (s10)
+  assert.equal(M.autoPermis({ id: 's9' }, true), false); assert.equal(M.autoPermis({ id: 's10' }, false), false);
+  assert.equal(M.autoPermis({ id: 's1' }, false), true); assert.equal(M.aidePermise({ id: 's10' }, false), false);
+  assert.equal(M.DELAI_AUTO, 12);
+  assert.match(tac, /commandeDe\(id\)/);
+});
+
+test('repère « quoi faire » : il suit la panne d’une étape à l’autre, et ne déplace aucune commande', async () => {
+  const { pathToFileURL } = require('node:url');
+  const M = await import(pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  // faux système : blocage() rend la cause courante ; document réduit à getElementById (fenêtres fermées)
+  globalThis.document = { getElementById: () => null };
+  let cause = 'q_au_tele';
+  const sys = { temps: 0, aideCachee: false, tOuvre: 0, blocage: () => cause ? { k: cause } : null, batterie: 1, teleOn: false, appaire: false, distance: true, arret: null, mode: 'VEILLE' };
+  const R = { cle: true, au: true, incline: false, pince: false };
+  const r = new M.Reperes({ t: k => k, sys: () => sys, evalu: () => ({ sc: { id: 's1' } }), R, vueTele: () => false });
+  r.pas(); r.aide(); assert.equal(r.cible().cible, 'au');
+  // champignon relâché : le repère passe à COMMENCER, puis à DIRECT, sans nouvel appui sur Aide
+  cause = 'q_allumer'; sys.temps += 0.1; r.pas(); assert.equal(r.cible().cible, 'commencer');
+  cause = 'q_veille'; sys.temps += 0.1; r.pas(); assert.equal(r.cible().cible, 'mode:DIRECT');
+  cause = null; sys.temps += 0.1; r.pas(); assert.equal(r.actif, null, 'plus rien ne bloque : éteint');
+  // geste refusé pendant un blocage (COMMENCER sans clé) : le repère montre la cause
+  cause = 'q_cle'; r.message('t_cle'); assert.equal(r.cible().cible, '#b-cle');
+  // palette sans PINCE : éteint dès que PINCE est tenu
+  cause = null; r.pas(); r.message('t_pince_vert'); assert.equal(r.cible().cible, 'pince');
+  R.pince = true; sys.temps += 0.1; r.pas(); assert.equal(r.actif, null);
+  delete globalThis.document;
+  // le contour ne change pas la position de la commande (le socle des manettes est en position absolue)
+  const css = lire('simulateur/sim.css'), regle = css.match(/\.repere-pulse \{[^}]*\}/)[0];
+  assert.ok(!/position|z-index/.test(regle), regle);
+  // barre du haut sous 400 px : ☰ seul pour le Menu
+  assert.match(css, /@media \(max-width: 399px\) \{\n  #btn-outils \[data-t\] \{ position: absolute;/);
+});
+
+test('télécommande 3D manipulable, bouton 🆘 Aide et repère : branchés sur le même état que la télécommande à l’écran', () => {
+  const main = lire('simulateur/js/main.js'), rem = lire('simulateur/js/remote.js'), tac = lire('simulateur/js/tactile3d.js'), ctl = lire('simulateur/js/controle.js'), css = lire('simulateur/sim.css');
+  const T = textes();
+  // même état : ecran3d fusionné dans R à chaque pas, mêmes événements, mêmes interrupteurs
+  assert.match(rem, /export const ecran3d = \{/);
+  assert.match(rem, /for \(const j of \['js1', 'js3'\]\) for \(const a of \['x', 'y', 'tw'\]\) s\[j\]\[a\] = fus\(s\[j\]\[a\], e3\[j\]\[a\]\);/);
+  assert.match(rem, /for \(const \[id, cle, type\] of BASCULES\)/, 'interrupteurs : une seule table');
+  assert.match(tac, /import \{ R, ecran3d, evt, au, AU_TENIR, morteDoigt, BASCULES, annoncer, surRemise \} from '\.\/remote\.js';/);
+  assert.match(tac, /evt\(\{ t: 'commencer' \}\)/); assert.match(tac, /evt\(\{ t: 'mode', mode: p\.mode \}\)/);
+  assert.match(tac, /au\.enfoncer\(\)/); assert.match(tac, /au\.deverrouiller\(\)/);
+  // la caméra ne bouge pas quand une commande est prise (capture sur le parent du canevas)
+  assert.match(tac, /vue\.addEventListener\('pointerdown', e => \{[\s\S]*?e\.stopPropagation\(\); e\.preventDefault\(\);/);
+  assert.match(main, /tactile = new Tactile3D\(\{ canvas, camera, rb, tele3d, vue: \$\('vue'\), tw: \$\('tw3d'\) \}\);/);
+  // bouton Aide : le message de 🆘, puis le repère ; dans la barre du haut, toujours visible
+  assert.match(main, /const m = sys\.aideCachee \? t\('q_guide'\) : sys\.messageBlocage\(\)[^\n]*\n    ui\.toast\(m, 'quoi'\);\n    reperes\.aide\(\);/);
+  assert.ok(/<header id="barre">[\s\S]*id="b-quoi"[\s\S]*<\/header>/.test(html), '🆘 Aide dans la barre');
+  assert.deepEqual(T.q_btn, ['🆘 Aide', '🆘 Help']);
+  // repère : geste refusé (clé du message), pas de logique, affichage
+  assert.match(ctl, /toast\(k, suffixe = ''\) \{ this\.bus\.toast\(t\(k\) \+ suffixe\); if \(this\.bus\.cle\) this\.bus\.cle\(k\); \}/);
+  assert.match(main, /cle: k => \{ if \(reperes\) reperes\.message\(k\); \}/);
+  assert.match(main, /if \(reperes\) reperes\.pas\(\);/); assert.match(main, /if \(reperes\) reperes\.afficher\(\);/);
+  for (const id of ['repere', 'repere-txt', 'tw3d', 'b-rouvrir']) assert.ok(html.includes('id="' + id + '"'), id);
+  // vue télécommande : télécommande à l'écran repliée, un bouton la rouvre
+  assert.match(main, /tele\.classList\.toggle\('replie', repli\);/);
+  assert.match(css, /#tele\.replie \.tele-corps \{ display: none; \}/);
+  for (const k of ['tele_rouvrir', 'tele_replier']) assert.ok(T[k] && T[k].every(Boolean), k);
+  // mouvement réduit : repère sans animation
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*#repere \{ transform: none; opacity: 1; \}/);
+});
