@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.167.0 (version d'essai)
+## Simulateur opérateur v1.169.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -104,6 +104,21 @@ Depuis la version 1.167.0, le simulateur aide mieux un débutant (cinq apprenant
 - Scénario 6 : la personne entre après le levage de la tige. Scénario 5 : la zone jaune accepte un arrêt en ligne droite.
 - Au doigt : la palette du grappin répond à un simple appui, 🆘 reste visible, les mots LOCAL et À DISTANCE se touchent, et les consignes ne parlent plus du clavier.
 - Sur téléphone, la vue montre mieux la machine, le bac et la foreuse.
+
+Depuis la version 1.168.0, la télécommande 3D se manipule au doigt ou à la souris :
+- On glisse les manettes, on touche les interrupteurs, on tient PINCE et COMMENCER. Les flèches ↺ ↻ tournent un pommeau.
+- En vue télécommande, la télécommande à l'écran se replie. Un bouton la rouvre.
+- Le bouton rouge 🆘 Aide, en haut, dit pourquoi la machine ne bouge pas. Un anneau jaune pulse sur la commande à utiliser, avec un mot court (👉 Touchez DIRECT).
+- Le repère s'allume seul après 12 secondes sans progrès, ou quand un geste est ignoré. Il suit l'étape suivante, puis s'éteint.
+- Jamais de repère au scénario 9 (dépannage) ni au scénario 10 (vérifications).
+
+Depuis la version 1.169.0, l'opérateur peut se déplacer autour du RodBot, télécommande en main :
+- Touchez 🚶 Se déplacer, ou la touche P. Un plan vu de dessus montre la machine, la zone du mât, vous et quatre places numérotées.
+- Places sûres : poste habituel, côté bac, côté foreuse, arrière. Toutes sont hors de la zone du mât. Vert : permis. Gris : refusé.
+- L'opérateur marche à pas normal, les yeux sur la machine. Il porte le trépied et le repose devant lui. La vue et la télécommande 3D le suivent.
+- Il ne part pas si une manette ou un levier est tenu, si le mât bouge ou si la machine roule. Une commande donnée en route l'arrête sur place.
+- Dans la zone du mât, un message rouge dit de se déplacer. Commander le mât à cet endroit est une faute.
+- En mode DÉP. LENTE, seule la place arrière est permise. Quand la machine roule, restez derrière elle.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 
