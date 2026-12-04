@@ -122,11 +122,12 @@ const activable = el => !!el && el !== document.body && !!el.matches && el.match
 
 export function initTelecommande() {
   const p1 = manetteEcran('js1'), p3 = manetteEcran('js3');
-  // palette JS2 (une seule direction), flottante elle aussi
+  // palette JS2 (une seule direction). Son centre est le milieu de la palette : un appui sur OUVRIR (moitié haute) pousse
+  // le levier vers le haut, un appui sur FERMER (moitié basse) le pousse vers le bas, sans avoir à glisser.
   const js2 = document.getElementById('js2'), pal = js2.querySelector('.pal-pom'); let a2 = null, o2 = 0;
-  const m2 = e => { const r = js2.getBoundingClientRect(); ecran.js2 = morteDoigt(Math.max(-1, Math.min(1, -(e.clientY - o2) / Math.max(28, r.height * 0.5)))); };
+  const m2 = e => { const r = js2.getBoundingClientRect(); ecran.js2 = morteDoigt(Math.max(-1, Math.min(1, -(e.clientY - o2) / Math.max(14, r.height * 0.25)))); };
   const f2 = e => { if (a2 === null || (e && e.pointerId !== a2)) return; a2 = null; ecran.js2 = 0; js2.classList.remove('tenu'); };
-  js2.addEventListener('pointerdown', e => { if (!principal(e) || a2 !== null) return; e.preventDefault(); a2 = e.pointerId; capter(js2, e); o2 = e.clientY; ecran.js2 = 0; js2.classList.add('tenu'); });
+  js2.addEventListener('pointerdown', e => { if (!principal(e) || a2 !== null) return; e.preventDefault(); a2 = e.pointerId; capter(js2, e); const r = js2.getBoundingClientRect(); o2 = r.top + r.height / 2; m2(e); js2.classList.add('tenu'); });
   js2.addEventListener('pointermove', e => { if (e.pointerId === a2) m2(e); });
   js2.addEventListener('pointerup', f2); js2.addEventListener('pointercancel', f2); js2.addEventListener('lostpointercapture', f2);
   remises.push(() => f2());
@@ -182,6 +183,9 @@ export function initTelecommande() {
     b.addEventListener('click', e => { if (e.detail === 0) evt({ t: 'mode', mode: m }); });
     remises.push(() => annuler());
   });
+  // dernier geste au doigt (ou au stylet) plutôt qu'à la souris ou au clavier : les messages disent le geste au doigt
+  addEventListener('pointerdown', e => { R.tactile = e.pointerType !== 'mouse'; }, true);
+  addEventListener('keydown', e => { if (TOUCHES.has(e.code) && !champ(e.target)) R.tactile = false; }, true);
   // ni menu ni sélection au toucher long sur la télécommande
   tele.addEventListener('contextmenu', e => e.preventDefault());
   // Après un clic ou un toucher, un bouton ne garde pas le focus : Espace ou Entrée reviennent à la télécommande.

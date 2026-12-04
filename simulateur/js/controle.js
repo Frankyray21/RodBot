@@ -109,7 +109,10 @@ export class Systeme {
   }
   toast(k, suffixe = '') { this.bus.toast(t(k) + suffixe); }
   // message avec sa prochaine étape 👉, retirée en dépannage (la solution se trouve avec le guide)
-  toastAide(k) { this.bus.toast(this.aideCachee ? t(k).split(' 👉')[0] : t(k)); }
+  toastAide(k) { k = this.cleTactile(k); this.bus.toast(this.aideCachee ? t(k).split(' 👉')[0] : t(k)); }
+  // Au doigt, sans clavier : la consigne VEILLE ne cite pas les touches 2 et 3. this.tactile() (main.js) rend
+  // 'doigt' (petit écran : modes dans le tiroir), 'tact' (écran tactile) ou null (souris, clavier).
+  cleTactile(k) { const v = (k === 't_veille' || k === 'q_veille') && this.tactile ? this.tactile() : null; return v ? k + '_' + v : k; }
 
   // Démarrage instantané (scénarios qui commencent machine prête)
   pretDirect() {
@@ -296,7 +299,7 @@ export class Systeme {
     }
     if (m === 'DEPLENT' && this.rb.mach < 0.95) { this.toast('t_ralenti_ferme'); this.bus.evt('ralenti_refuse'); return; } // 11.4.1
     if (this.config) { this.finReglage(); this.toast('t_config_fin'); }
-    this.mode = m; this.traj = null; this.bus.evt('mode', m);
+    this.mode = m; this.traj = null; this.butee = null; this.bus.evt('mode', m);
     if (m === 'VEILLE') this.toastAide('t_veille');
   }
 
@@ -329,7 +332,8 @@ export class Systeme {
     if (this.distance && !this.teleOn) this.arretUrgence('radio', 't_distance_tele');
   }
   rearmement() {
-    if (!this.hmiPret) return;
+    // l'IHM démarre (11.2, environ 30 s) : on le dit au lieu de ne rien faire
+    if (!this.hmiPret) { this.bus.toast(t('t_rearm_hmi').replace('{n}', Math.max(1, Math.ceil(HMI_DEMARRAGE - this.tHmi)))); return; }
     if (this.auActif) { this.toast('t_au_tire'); return; }
     if (this.arret === 'PROTECTION') { if (this.distance) { this.toast('t_protection_fin'); return; } this.arret = null; }
     if (this.distance) {
@@ -405,7 +409,12 @@ export class Systeme {
     if (geste > 0.6 && this.temps - (this.tIgnore || -9) > 4) { this.tIgnore = this.temps; this.bus.toast(texte || t(k)); }
   }
   // Le message de blocage, paramètres remplis
-  messageBlocage(b = this.blocage()) { return b ? t(b.k).replace(/\{(\w+)\}/g, (_, x) => b.p[x]) : null; }
+  // L'IHM qui démarre encore est dite en plus, entre parenthèses, quand la télécommande est à préparer.
+  messageBlocage(b = this.blocage()) {
+    if (!b) return null;
+    const m = t(this.cleTactile(b.k)).replace(/\{(\w+)\}/g, (_, x) => b.p[x]);
+    return b.hmi ? m + ' ' + t('q_hmi_encore').replace('{n}', b.p.n) : m;
+  }
   // Geste ignoré : la cause et la prochaine étape
   // En dépannage (aideCachee), seuls les messages d'avant la 1.156.0 restent, sans la solution : la cause se trouve avec le guide.
   aideBlocage() {
@@ -418,7 +427,12 @@ export class Systeme {
   // Rend une clé de message (cause + 👉 prochaine étape) et ses paramètres, ou null si rien ne bloque.
   blocage() {
     const ou = this.auPanneau ? 'q_ou_panneau' : this.auChassis ? 'q_ou_chassis' : this.auLeviers ? 'q_ou_leviers' : 'q_ou_tele';
-    if (!this.hmiPret) return { k: 'q_hmi', p: { n: Math.max(1, Math.ceil(HMI_DEMARRAGE - this.tHmi)) } };
+    if (!this.hmiPret) {
+      // l'IHM démarre : la télécommande se prépare pendant ce temps (11.2). Attendre n'est conseillé que s'il ne reste rien d'autre.
+      const n = Math.max(1, Math.ceil(HMI_DEMARRAGE - this.tHmi));
+      const prep = this.batterie <= 0 ? 'q_batt' : !R.cle ? 'q_cle' : R.au ? 'q_au_tele' : !this.teleOn ? 'q_allumer' : !this.appaire ? 'q_appairer' : null;
+      return prep ? { k: prep, p: { n }, hmi: true } : { k: 'q_hmi', p: { n } };
+    }
     if (this.auCable) return { k: 'q_au', p: { ou: t(ou) } };
     if (!this.distance) return { k: this.teleOn && this.appaire ? 'q_local' : 'q_local_tele' };
     if (!this.teleOn) {
@@ -439,6 +453,13 @@ export class Systeme {
     if (this.attendNeutre) return { k: 'q_neutre' };
     if (this.config) return { k: 'q_reglage' };
     if (this.codeurDefaut && this.mode === 'LINEAIRE') return { k: 'q_codeur' };
+    // la tige ou le grappin bute sur quelque chose, ou les mâchoires sur une tige voisine : le mât ne passe pas.
+    // Le grappin posé sur les tiges ou la tige posée au fond du bac (prise, rangement) sont des appuis normaux.
+    if (this.rb.coince || this.rb.contact === 'c_griffes') return { k: 'q_contact' };
+    // butée d'une articulation en mode LINÉAIRE (mémorisée par manuel())
+    if (this.mode === 'LINEAIRE' && this.butee) return { k: { tele: 'q_butee_tele', tele_max: 'q_butee_tele_max', levage: 'q_butee_levage' }[this.butee] };
+    // livraison (scénarios 2, 3 et 6) : grappin vide, une tige échappée au sol
+    if (this.livraison && !this.rb.tigeTenue && this.rb.tiges.some(x => x.etat === 'sol')) return { k: 'q_tige_sol' };
     return null;
   }
   // Un stabilisateur porte au sol quand son vérin est sorti à fond
@@ -531,18 +552,31 @@ export class Systeme {
     if (roule && !this.dejaDeplace && (Math.abs(vg) + Math.abs(vd)) > 0.02) {
       this.dejaDeplace = true;
       // 11.6.4.4 : en mode ralenti, si la machine se déplace, tous les points sont supprimés sauf PLATEAU 1
-      const p1 = this.points.PLATEAU1; this.points = p1 ? { PLATEAU1: p1 } : {}; this.destBac = 'PLATEAU1'; this.destForeuse = 'FOREUSE'; this.toast('t_points_effaces');
+      // le message n'est donné que s'il y avait d'autres points à effacer
+      const p1 = this.points.PLATEAU1, autres = Object.keys(this.points).some(n => n !== 'PLATEAU1');
+      this.points = p1 ? { PLATEAU1: p1 } : {}; this.destBac = 'PLATEAU1'; this.destForeuse = 'FOREUSE'; if (autres) this.toast('t_points_effaces');
       if (!this.enPoseTransport()) this.bus.faute('f_pose');
       this.bus.evt('deplacement');
     }
     if (!roule) this.dejaDeplace = false;
     this.roule = roule;
     if (faute) {
-      this.bus.faute(faute);
-      // la pièce du RodBot touchée, et le geste qui l'évite (au plus toutes les 4 s)
+      this.fauteContact1(faute);
+      // la pièce touchée, et le geste qui l'évite (au plus toutes les 4 s)
       if (faute === 'f_machine' && rb.pieceFaute && this.temps - (this.tPiece || -9) > 4) { this.tPiece = this.temps; this.toast('t_touche_' + rb.pieceFaute); }
+      else if (faute === 'f_foreuse' && this.temps - (this.tPiece || -9) > 4) { this.tPiece = this.temps; this.toast('t_touche_foreuse'); }
     }
+    // contact fini : 0,5 s (temps simulé) sans faute de contact, mât dégagé
+    if (rb.coince) this.tFauteContact = this.temps;
+    if (this.fauteContact && this.temps - this.tFauteContact >= 0.5) this.fauteContact = null;
     return faute;
+  }
+
+  // Une collision compte une faute par contact : tant que la pièce pousse, la même faute n'est pas recomptée à chaque pas
+  fauteContact1(code) {
+    this.tFauteContact = this.temps;
+    if (code === this.fauteContact) return;
+    this.fauteContact = code; this.bus.faute(code);
   }
 
   enPoseTransport() {
@@ -587,8 +621,10 @@ export class Systeme {
       const butLevage = (j.epaule <= LIMITES.epaule[0] + 1e-3 && cmd.epaule < 0) || (j.epaule >= LIMITES.epaule[1] - 1e-3 && cmd.epaule > 0);
       if (butTele || butLevage) {
         cmd.epaule = 0; cmd.tele = 0;
-        if (this.temps - (this.tButee || -9) > 4) { this.tButee = this.temps; this.toast(butTele ? 't_butee_tele' : 't_butee_levage'); }
-      }
+        // gardée pour 🆘 jusqu'au prochain mouvement en ligne droite réussi
+        this.butee = !butTele ? 'levage' : j.tele <= LIMITES.tele[0] + 1e-4 ? 'tele' : 'tele_max';
+        if (this.temps - (this.tButee || -9) > 4) { this.tButee = this.temps; this.toast(this.butee === 'levage' ? 't_butee_levage' : this.butee === 'tele' ? 't_butee_tele' : 't_butee_tele_max'); }
+      } else if (Math.abs(cmd.epaule) + Math.abs(cmd.tele) > 1e-6) this.butee = null;
       cmd.poignet -= cmd.epaule; // garder l'assiette du grappin
     }
   }
@@ -597,7 +633,8 @@ export class Systeme {
   // La machine fait le reste (machine.js) : l'aimant colle la tige, les mâchoires la serrent, la tige part quand plus rien ne la tient.
   grappin(dt) {
     const rb = this.rb;
-    if (Math.abs(R.js2) > 0.5 && !R.pince && this.temps - this.fautePince > 4) { this.fautePince = this.temps; this.toast('t_pince_vert'); }
+    // au doigt : deux doigts, comme sur la vraie télécommande (PINCE tenu, levier poussé)
+    if (Math.abs(R.js2) > 0.5 && !R.pince && this.temps - this.fautePince > 4) { this.fautePince = this.temps; this.toast(R.tactile ? 't_pince_doigt' : 't_pince_vert'); }
     if (R.pince && R.js2 < -0.5) rb.machCible = 0;
     if (R.pince && R.js2 > 0.5) { this.tOuvre += dt; if (this.tOuvre >= 1) rb.machCible = 1; }
     else { if (this.tOuvre > 0.05 && this.tOuvre < 1 && rb.machCible === 0) this.toast('t_ouvrir_1s'); this.tOuvre = 0; }
@@ -637,7 +674,7 @@ export class Systeme {
             this.toast('t_' + e.quoi.replace('c_', 'contact_'), conseil);
           }
           break;
-        case 'faute': this.bus.faute(e.code); break;
+        case 'faute': this.fauteContact1(e.code); break;
       }
     }
   }
@@ -657,6 +694,8 @@ export class Systeme {
     else this.points[nom] = { j: this.jLu() };
     // le scénario juge le point : s'il ne convient pas, son message (en rouge) remplace « Point enregistré »
     this.pointRefuse = false; this.bus.evt('point', nom);
+    // un point refusé reste enregistré, mais l'écran de la télécommande le montre ⚠ au lieu de ☑
+    if (this.points[nom]) this.points[nom].refuse = !!this.pointRefuse;
     if (!this.pointRefuse) this.toast('t_point_enr', t('p_' + nom));
   }
   // PLATEAU 1 par défaut (11.6.4.1.1) : le grappin y garde le sens que l'opérateur lui a donné pour prendre une tige dans le bac.
@@ -891,8 +930,27 @@ export class Systeme {
         raison = e; if (e === 't_traj_sup') trop = true;
       }
     }
-    // la LIMITE SUPÉRIEURE trop basse empêche de lever la tige au dessus des obstacles : le message le dit
+    // la LIMITE SUPÉRIEURE trop basse empêche de lever la tige au-dessus des obstacles : le message le dit
     return { refus: trop ? 't_traj_sup' : direct };
+  }
+  // Réglage des points (scénario 4) : les tronçons fixes de la trajectoire (PLATEAU 1 vers ATTENTE, puis ATTENTE vers FOREUSE
+  // tout droit, 11.6.4.1.2) passent-ils avec ces points et ces limites ? Rend la clé du refus ou null. Le mât ne bouge pas.
+  verifierLiaisons() {
+    const P = this.points;
+    if (!P.ATTENTE || !P.ATTENTE.j) return null;
+    // Le vrai trajet ne va à FOREUSE que foreuse prête (tête en haut, sans tige). Pendant le forage, la tête et la tige
+    // qu'elle descend ne sont pas où le trajet les trouvera : l'essai n'aurait pas de sens, on ne refuse rien.
+    if (this.foreuse && this.foreuse.etat !== 'attente') return null;
+    const lim = { ymin: P.LIMINF ? P.LIMINF.y : -1e9, ymax: P.LIMSUP ? P.LIMSUP.y : 1e9 };
+    return this.avecPoseLue(() => {
+      const rb = this.rb, sauve = { ...rb.j };
+      rb.appliquer(); rb.obsFiges = rb.obstacles();
+      try {
+        let r = P.PLATEAU1 && P.PLATEAU1.j ? this.relier(P.PLATEAU1.j, P.ATTENTE.j, lim).refus : null;
+        if (!r && P.FOREUSE && P.FOREUSE.j) { r = this.relier(P.ATTENTE.j, P.FOREUSE.j, lim, true).refus; if (r === 't_traj_col') r = 't_traj_col_fin'; }
+        return r || null;
+      } finally { rb.obsFiges = null; rb.j = sauve; rb.appliquer(); }
+    });
   }
   // Pose de portage : même pivot, même rotation, grappin pendant (tige de niveau), centre de serrage au rayon r et à la hauteur y
   poseHaute(p, r, y) {
@@ -1010,7 +1068,8 @@ export class Systeme {
       const fait = !!this.points[n];
       const dest = fait && (n === this.destBac || n === this.destForeuse);   // destinations actives : surbrillance verte (11.6.5)
       const sel = i === this.sel && (this.config || i < 4);                  // curseur de PTS AUTO
-      return `<li class="${fait ? 'fait' : ''}${dest ? ' dest' : ''}${sel ? ' sel' : ''}">${fait ? '☑' : '☐'} ${t('p_' + n)}</li>`;
+      const refuse = fait && this.points[n].refuse;
+      return `<li class="${fait ? 'fait' : ''}${refuse ? ' refuse' : ''}${dest ? ' dest' : ''}${sel ? ' sel' : ''}">${refuse ? '⚠' : fait ? '☑' : '☐'} ${t('p_' + n)}</li>`;
     }).join('');
     const etat = stop || (defaut && this.demarrage <= 0 && this.securite) ? 'rouge' : alerte ? 'info' : 'vert';
     const aide = this.foreuseArretee ? '🛑 ' + t('e_foreuse') : this.config ? t('ea_config') : this.traj ? t('ea_traj') : '';

@@ -286,9 +286,10 @@ test('panne « codeur » (dépannage, p. 68) : DIRECT marche, ni LINÉAIRE ni TR
   assert.equal(signaler({ f: { panne: 'codeur' } }), false, 'pas encore regardé à l’IHM');
   const c0 = { f: { panne: 'codeur', tVu: 3 } };
   assert.equal(signaler(c0), true); assert.equal(c0.f.signale, true);
-  assert.match(s9, /rien: 't_d_rien', arreter: signale, suivre: suivreCodeur,/);
+  assert.match(s9, /rien: 't_d_rien', arreter: signale, suivre: suivreDepannage,/);
+  assert.match(sc, /function suivreDepannage\(c, ev\) \{\n  suivreCodeur\(c, ev\);/);
   // signalé : « remettre au travail » et « bouger le mât » deviennent sans objet (jamais cochés avec un codeur en défaut)
-  assert.match(s9, /\{ k: 'st_d_marche', ok: c => auTravail\(c\) && !c\.sys\.codeurDefaut \}/);
+  assert.match(s9, /\{ k: 'st_d_marche', ok: c => auTravail\(c\) && !c\.sys\.codeurDefaut && zerosJustes\(c\) \}/);
   assert.match(s9, /\{ k: 'st_d_bouger', ok: c => auTravail\(c\) && !c\.sys\.codeurDefaut && c\.rb\.enMouvement \}/);
   // vu = écran des codeurs affiché ; ensuite, bouger le RodBot est une faute (2.3), une seule fois, après 2 s pour lâcher
   const GRACE = +sc.match(/const GRACE_CODEUR = ([\d.]+);/)[1];
@@ -668,7 +669,8 @@ test('🆘 Que faire ? : la cause du blocage et la prochaine étape, sans la sol
   const corps = nom => ctl.match(new RegExp('\\n  ' + nom + '\\(\\) \\{([\\s\\S]*?)\\n  \\}\\n'))[1];
   const R = { cle: true, au: false, incline: false };
   const blocage = new Function('HMI_DEMARRAGE', 'R', 't', 'return function () {' + corps('blocage') + '}')(30, R, k => k);
-  const pret = { hmiPret: true, tHmi: 30, auCable: false, auActif: false, distance: true, teleOn: true, appaire: true, batterie: 1, securite: true, arret: null, demarrage: 0, defauts: [], mode: 'DIRECT', attendNeutre: false, config: false, codeurDefaut: null };
+  const pret = { hmiPret: true, tHmi: 30, auCable: false, auActif: false, distance: true, teleOn: true, appaire: true, batterie: 1, securite: true, arret: null, demarrage: 0, defauts: [], mode: 'DIRECT', attendNeutre: false, config: false, codeurDefaut: null,
+    rb: { coince: false, contact: null, tigeTenue: null, tiges: [] }, butee: null, livraison: false };
   const k = (o = {}) => { const b = blocage.call({ ...pret, ...o }); return b && b.k; };
   assert.equal(k(), null, 'rien ne bloque');
   assert.equal(k({ mode: 'VEILLE' }), 'q_veille');
@@ -695,7 +697,8 @@ test('🆘 Que faire ? : la cause du blocage et la prochaine étape, sans la sol
   assert.match(ctl, /if \(this\.distance \|\| this\.teleOn\) this\.aideBlocage\(\);/);
   assert.match(sc, /id: 's9', titre: 's9', desc: 's9_d', aideCachee: true,/);
   assert.match(sc, /this\.ctx\.sys\.aideCachee = !!sc\.aideCachee;/);
-  assert.match(main, /const m = sys\.aideCachee \? t\('q_guide'\) : sys\.messageBlocage\(\)/);
+  assert.match(main, /if \(sys\.aideCachee\) return t\('q_guide'\);/);
+  assert.match(main, /\$\('b-quoi'\)\.onclick = \(\) => ui\.toast\(messageQuoi\(\), 'quoi'\);/);
   assert.ok(h.includes('id="b-quoi" data-t="q_btn"'));
 });
 
@@ -711,4 +714,109 @@ test('limite des consignes de valve (8.5) : dans tous les modes du mât ; PINCE 
   assert.match(rem, /const finPince = \(\) => \{ if \(a2 !== null\)/);
   // pavé : chiffre lu à la touche physique (AZERTY)
   assert.match(main, /const ch = \/\^\(\?:Digit\|Numpad\)\(\\d\)\$\/\.exec\(e\.code\);/);
+});
+
+test('🆘 Que faire ? (rapports des apprenants) : sécurité d’abord, télécommande pendant le démarrage de l’IHM, contact, butée, tige échappée, étape en cours', () => {
+  const ctl = lire('simulateur/js/controle.js'), main = lire('simulateur/js/main.js'), T = textes();
+  const corps = nom => ctl.match(new RegExp('\\n  ' + nom + '\\(\\) \\{([\\s\\S]*?)\\n  \\}\\n'))[1];
+  const R = { cle: true, au: false, incline: false };
+  const blocage = new Function('HMI_DEMARRAGE', 'R', 't', 'return function () {' + corps('blocage') + '}')(30, R, k => k);
+  const pret = { hmiPret: true, tHmi: 30, auCable: false, auActif: false, distance: true, teleOn: true, appaire: true, batterie: 1, securite: true, arret: null, demarrage: 0, defauts: [], mode: 'DIRECT', attendNeutre: false, config: false, codeurDefaut: null,
+    rb: { coince: false, contact: null, tigeTenue: null, tiges: [] }, butee: null, livraison: false };
+  const b = (o = {}) => blocage.call({ ...pret, ...o });
+  // scénario 1 au départ : IHM qui démarre, champignon enfoncé, panneau en LOCAL. On prépare la télécommande, on n'attend pas.
+  R.au = true;
+  assert.deepEqual(b({ hmiPret: false, tHmi: 5, distance: false, teleOn: false, appaire: false }), { k: 'q_au_tele', p: { n: 25 }, hmi: true });
+  R.au = false;
+  assert.equal(b({ hmiPret: false, tHmi: 5, teleOn: false, appaire: false }).k, 'q_allumer');
+  assert.equal(b({ hmiPret: false, tHmi: 5, appaire: false }).k, 'q_appairer');
+  assert.deepEqual(b({ hmiPret: false, tHmi: 5 }), { k: 'q_hmi', p: { n: 25 } }, 'rien d’autre à faire : attendre');
+  assert.match(ctl, /return b\.hmi \? m \+ ' ' \+ t\('q_hmi_encore'\)\.replace\('\{n\}', b\.p\.n\) : m;/);
+  // le réarmement pendant le démarrage de l'IHM le dit
+  assert.match(corps('rearmement'), /if \(!this\.hmiPret\) \{ this\.bus\.toast\(t\('t_rearm_hmi'\)/);
+  // contact, butée du mode LINÉAIRE, tige échappée pendant une livraison
+  assert.equal(b({ rb: { ...pret.rb, coince: true } }).k, 'q_contact');
+  assert.equal(b({ rb: { ...pret.rb, contact: 'c_griffes' } }).k, 'q_contact');
+  assert.equal(b({ rb: { ...pret.rb, contact: 'c_tiges' } }), null, 'grappin posé sur les tiges pour la prise : normal');
+  assert.equal(b({ mode: 'LINEAIRE', butee: 'tele' }).k, 'q_butee_tele');
+  assert.equal(b({ mode: 'LINEAIRE', butee: 'levage' }).k, 'q_butee_levage');
+  assert.equal(b({ mode: 'DIRECT', butee: 'tele' }), null, 'la butée ne compte qu’en LINÉAIRE');
+  assert.equal(b({ livraison: true, rb: { ...pret.rb, tiges: [{ etat: 'sol' }] } }).k, 'q_tige_sol');
+  assert.equal(b({ livraison: false, rb: { ...pret.rb, tiges: [{ etat: 'sol' }] } }), null);
+  for (const k of ['q_contact', 'q_butee_tele', 'q_butee_tele_max', 'q_butee_levage', 'q_tige_sol', 'q_personne', 'q_v_defaut', 'q_etape', 't_butee_tele', 't_butee_levage', 't_touche_foreuse', 't_contact_griffes', 't_touche_socle']) {
+    assert.ok(T[k], k); for (const x of T[k]) { assert.ok(x.includes('👉'), k + ' : geste 👉'); assert.ok(!/[—–]/.test(x), k); }
+  }
+  assert.ok(!T.q_rien[0].includes('Mode {m}'), '« Mode MODE RALENTI » évité');
+  // 🆘 dans la page : personne dans la zone, puis arrêt d'urgence défectueux (scénario 10), avant ce qui bloque la machine
+  const mq = main.match(/function messageQuoi\(\) \{([\s\S]*?)\n\}/)[1];
+  const ordre = ['q_guide', 'q_personne', 'q_v_defaut', 'sys.blocage()'].map(x => mq.indexOf(x));
+  assert.ok(ordre.every((x, i) => x >= 0 && (i === 0 || x > ordre[i - 1])), 'ordre : ' + ordre);
+  assert.match(mq, /if \(!b\) return etape \|\| t\('q_rien'\)/);
+  // scénario 8 : panneau en LOCAL pendant le changement de batterie, c'est l'étape qui est redonnée
+  const garde = new Function('return ' + main.match(/const ETAT_GARDE = (\{[\s\S]*?\n\});/)[1])();
+  for (const k of ['st_b_local', 'st_b_eteindre', 'st_b_changer', 'st_b_allumer', 'st_b_liaison']) assert.ok(garde.q_local.includes(k), k);
+  assert.ok(garde.q_reglage.includes('st_pt_attente') && !garde.q_reglage.includes('st_fermer_reglage'));
+  assert.ok(!garde.q_veille.includes('st_direct'));
+  // au doigt : VEILLE sans les touches du clavier
+  assert.ok(!T.q_veille_doigt[0].includes('touches') && T.q_veille_doigt[0].includes('Télécommande'));
+  assert.match(ctl, /cleTactile\(k\) \{ const v = \(k === 't_veille' \|\| k === 'q_veille'\)/);
+});
+
+test('une collision compte une faute par contact, jusqu’à ce que la pièce soit dégagée (0,5 s simulée)', () => {
+  const ctl = lire('simulateur/js/controle.js');
+  const f1 = new Function('return function (code) {' + ctl.match(/\n  fauteContact1\(code\) \{([\s\S]*?)\n  \}\n/)[1] + '}')();
+  const fautes = [], s = { temps: 0, fauteContact: null, bus: { faute: k => fautes.push(k) } };
+  const fin = () => { if (s.fauteContact && s.temps - s.tFauteContact >= 0.5) s.fauteContact = null; };
+  for (let i = 0; i < 600; i++) { s.temps = i / 30; f1.call(s, 'f_foreuse'); fin(); }   // 20 s contre la foreuse
+  assert.deepEqual(fautes, ['f_foreuse']);
+  s.temps += 0.6; fin(); f1.call(s, 'f_foreuse');
+  assert.deepEqual(fautes, ['f_foreuse', 'f_foreuse'], 'dégagée puis touchée de nouveau');
+  assert.match(ctl, /if \(this\.fauteContact && this\.temps - this\.tFauteContact >= 0\.5\) this\.fauteContact = null;/);
+  assert.match(ctl, /case 'faute': this\.fauteContact1\(e\.code\); break;/);
+  assert.match(ctl, /else if \(faute === 'f_foreuse' && this\.temps - \(this\.tPiece \|\| -9\) > 4\) \{ this\.tPiece = this\.temps; this\.toast\('t_touche_foreuse'\); \}/);
+});
+
+test('scénarios : 2e tige rangée dans le bac, points zéro justes, zone jaune, personne après le levage, rappel d’éloigner', () => {
+  const sc = lire('simulateur/js/scenarios.js'), main = lire('simulateur/js/main.js'), T = textes();
+  assert.match(sc, /k: 'st_r_2', ok: c => [^\n]*&& !c\.rb\.tiges\.some\(x => x\.remontee && x\.etat !== 'bac'\)\) \}/);
+  assert.match(sc, /const zerosJustes = c => CODEURS\.every\(d => Math\.abs\(c\.sys\.ecartCodeur\(d\.k\)\) <= ZERO_TOL\);/);
+  // zone jaune : un RodBot qui avance tout droit depuis son poste (z = 0) s'arrête dans le dessin
+  const Z = new Function('return ' + sc.match(/export const ZONE_JAUNE = (\{[^\n]*\});/)[1])();
+  const dansZone = new Function('ZONE_JAUNE', 'return ' + sc.match(/export function dansZone\(c\) \{[\s\S]*?\n\}/)[0].replace('export ', ''))(Z);
+  const rb = (x, z, a = 0) => ({ rb: { racine: { position: { x, z }, rotation: { y: a } } } });
+  assert.equal(dansZone(rb(-5.3, 0)), true); assert.equal(dansZone(rb(-6.2, -0.4)), true);
+  assert.equal(dansZone(rb(-3.4, 0)), false); assert.equal(dansZone(rb(-5.3, 0.3)), false); assert.equal(dansZone(rb(-5.3, 0, 0.5)), false);
+  // scénario 6 : la personne entre après l'étape « lever », pas pendant la saisie
+  assert.match(main, /const iLever = evalu\.etapes\.findIndex\(e => e\.k === 'st_lever'\), leve = iLever >= 0 && !!evalu\.etat\[iLever\];/);
+  assert.match(sc, /else if \(this\.ctx\.sys\.temps - this\.tDegage > 6\) \{ this\.tDegage = this\.ctx\.sys\.temps; this\.ui\.toast\(t\('t_eloigner'\)\); \}/);
+  assert.ok(T.st_degager[0].includes('50 cm'));
+  // noms gravés en français, traduction entre parenthèses, dans les consignes anglaises
+  for (const k of ['st_mode_travail', 'st_fermer_reglage', 'st_d_marche']) assert.ok(T[k][1].includes('LINÉAIRE (linear)'), k);
+  assert.ok(!Object.values(T).some(v => v[1].includes('PATH settings')), 'un seul nom : Point settings');
+  // scénario 4 : ATTENTE et LIMITE SUP essayées par le planificateur à l'enregistrement ; point refusé ⚠ à l'écran
+  assert.match(sc, /sys\.verifierLiaisons\(\) === 't_traj_col_fin'\) \{ f\.ptAttente = false; this\.refuserPoint\(d, 't_ptr_col'\); \}/);
+  assert.match(sc, /sys\.verifierLiaisons\(\) === 't_traj_sup'\) k = 't_sup_basse';/);
+  // pendant le forage, la tête et sa tige ne sont pas où le trajet les trouvera : aucun refus (régression du scénario 4)
+  assert.match(lire('simulateur/js/controle.js'), /verifierLiaisons\(\) \{[\s\S]{0,400}this\.foreuse\.etat !== 'attente'\) return null;/);
+  assert.match(sc, /if \(!k && sup\.y < SOUS_CONDUITES - MARGE_PORTAGE\) k = 't_sup_portage';/);
+  assert.match(lire('simulateur/js/controle.js'), /\$\{refuse \? '⚠' : fait \? '☑' : '☐'\}/);
+});
+
+test('messages, fenêtres et commandes au doigt (téléphone et tablette)', () => {
+  const main = lire('simulateur/js/main.js'), css = lire('simulateur/sim.css'), rem = lire('simulateur/js/remote.js');
+  // un même message n'est pas répété ; 2 au plus sur un petit écran, 3 ailleurs ; vidés au départ d'un scénario et au résultat
+  assert.match(main, /let el = vivants\.find\(x => x\.textContent === m\) \|\| \(c === 'quoi' \? vivants\.find\(x => x\.classList\.contains\('quoi'\)\) : null\);/);
+  assert.match(main, /const max = innerHeight < 900 \|\| innerWidth < 700 \? 2 : 3;/);
+  assert.match(main, /ui\.viderToasts\(\);   \/\/ la note reste lisible/);
+  assert.match(lire('simulateur/js/scenarios.js'), /if \(this\.ui\.viderToasts\) this\.ui\.viderToasts\(\);/);
+  assert.ok(css.includes('body:has(#resultat:not([hidden])) #toasts { display: none; }'));
+  // 🆘 reste visible tiroir fermé ; une fenêtre ne couvre pas la télécommande
+  assert.ok(css.includes('#tele:not(.ouvert) .tele-pied > :not(#b-quoi) { display: none; }'));
+  assert.ok(css.includes('.fenetre { max-height: max(96px, calc(100% - var(--tele-h, 0px))); }'));
+  // palette : un appui sur OUVRIR ou FERMER suffit (centre au milieu de la palette)
+  assert.match(rem, /const r = js2\.getBoundingClientRect\(\); o2 = r\.top \+ r\.height \/ 2; m2\(e\);/);
+  assert.match(rem, /addEventListener\('pointerdown', e => \{ R\.tactile = e\.pointerType !== 'mouse'; \}, true\);/);
+  // LOCAL et À DISTANCE se touchent ; caméra opérateur élargie sur un écran en hauteur
+  assert.match(main, /document\.querySelector\('#panneau \.sel-d'\)\.onclick = \(\) => \{ if \(!sys\.distance\) sys\.commutateur\(\); \};/);
+  assert.match(main, /camera\.fov = Math\.min\(75, 2 \* Math\.atan\(Math\.tan\(27\.5 \* Math\.PI \/ 180\) \/ b\.aspect\) \* 180 \/ Math\.PI\);/);
 });
