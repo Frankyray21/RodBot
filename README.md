@@ -19,7 +19,7 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
   - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
 - **Attestation** de fin de parcours personnalisable.
 
-## Simulateur opérateur v1.165.0 (version d'essai)
+## Simulateur opérateur v1.166.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
@@ -90,6 +90,8 @@ Depuis la version 1.163.0, la console IP67 de la Cubex est de retour (manuel, vu
 Depuis la version 1.164.0, la boue et la graisse de la tête de rotation, de la broche et des tables sont attachées à la pièce : elles suivent la tête quand elle monte au lieu de rester dans l'air de la galerie.
 
 Depuis la version 1.165.0, la télécommande 3D posée devant l'opérateur reprend la photo du manuel (p. 21) : face, écran, capuchons des manettes, grande poignée. Ses manettes, interrupteurs et boutons bougent avec les gestes de l'apprenant, son voyant et son écran suivent ceux de la télécommande à l'écran. Le bouton Vue passe par « Vue : télécommande » : l'opérateur baisse les yeux sur elle, sans quitter son poste.
+
+Depuis la version 1.166.0, la livraison des tiges marche de nouveau avec la Cubex 5200 (scénarios 2 à 7). Le volume de contact de la Cubex suit maintenant sa vraie forme : le porteur en marches, le mât en tranches avec son actionneur rotatif. Avant, une boîte trop grosse arrêtait le pivotement du mât vers 55°, loin de la machine. La tête de rotation se gare plus bas qu'avant : présentez la tige juste sous elle, puis pivotez un peu pour dégager après la livraison.
 
 Version d'essai : les courses du poignet, de la rotation et de l'inclinaison de la pince sont estimées, à confirmer sur la machine.
 

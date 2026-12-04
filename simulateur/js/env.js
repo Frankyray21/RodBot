@@ -32,7 +32,38 @@ export const FOREUSE = {
 // Boîtes des pièces de la Cubex dans ce repère (m). Tête : origine au bout du saver sub.
 const CUBEX = {
   url: 'cubex5200-v3.glb',
-  mat: { x0: 0.284, x1: 0.826, y0: 0, y1: 3.37, z: 0.423 },                // poutre, glissières, vérin d'avance, pied
+  // Pièces fixes du mât, par tranches le long du train de tiges : pied, poutre, actionneur rotatif et support.
+  // Relevées par rayons sur le modèle 3D, côté RodBot. Une seule boîte serait trop large en haut et trop courte
+  // autour de l'actionneur. Au-dessus de 2,3 m, le chariot (tête garée) couvre aussi les glissières.
+  mat: [
+    { x0: 0.284, x1: 0.826, y0: 0, y1: 0.5, z: 0.423 },     // pied et vérin d'extension
+    { x0: 0.38, x1: 0.826, y0: 0.5, y1: 1.0, z: 0.26 },     // poutre
+    { x0: 0.38, x1: 0.53, y0: 1.0, y1: 1.58, z: 0.27 },     // poutre
+    { x0: 0.53, x1: 1.25, y0: 1.0, y1: 1.58, z: 0.45 },     // actionneur rotatif
+    { x0: 0.45, x1: 0.8, y0: 1.58, y1: 1.86, z: 0.31 },     // poutre et support
+    { x0: 0.45, x1: 0.8, y0: 1.86, y1: 2.04, z: 0.34 },
+    { x0: 0.8, x1: 0.98, y0: 1.58, y1: 2.04, z: 0.21 },
+    { x0: 0.98, x1: 1.27, y0: 1.58, y1: 1.9, z: 0.43 },     // support du mât
+    { x0: 0.98, x1: 1.27, y0: 1.9, y1: 2.04, z: 0.27 },
+    { x0: 0.98, x1: 1.2, y0: 2.04, y1: 2.2, z: 0.33 },
+    { x0: 0.98, x1: 1.2, y0: 2.2, y1: 2.3, z: 0.22 },
+    { x0: 0.38, x1: 0.75, y0: 2.04, y1: 3.45, z: 0.29 },    // poutre, haut
+  ],
+  // Porteur (repère du monde, z0 -3.69 de FOREUSE.chassis) : bord côté RodBot (z1) selon la hauteur (y1) et la position
+  // le long de la galerie, relevé par rayons sur le modèle, hors volume du mât (tranches ci-dessus). FOREUSE.chassis
+  // l'englobe, mais son bord n'est juste que sous 0,75 m (chenilles, tablier) : plus haut, l'avant de la Cubex recule.
+  porteur: [
+    { x0: -0.64, x1: 4.53, y1: 0.75, z1: -1.91 },   // chenilles et tablier
+    { x0: 1.0, x1: 4.53, y1: 1.9, z1: -1.91 },      // caisse
+    { x0: 3.0, x1: 4.53, y1: 2.17, z1: -2.15 },     // caisse, haut, arrière
+    { x0: 0.0, x1: 1.0, y1: 1.0, z1: -2.05 },       // avant, bas
+    { x0: -0.64, x1: 0.0, y1: 1.3, z1: -2.6 },      // sous l'actionneur du mât
+    { x0: 0.0, x1: 0.56, y1: 1.3, z1: -2.24 },      // avant, milieu
+    { x0: 0.56, x1: 1.0, y1: 1.3, z1: -2.11 },
+    { x0: 0.0, x1: 0.4, y1: 1.36, z1: -2.32 },      // avant, haut, à côté du support du mât
+    { x0: 0.0, x1: 0.25, y1: 1.62, z1: -2.45 },
+    { x0: 0.65, x1: 1.0, y1: 1.9, z1: -2.11 },      // avant, haut, côté caisse
+  ],
   tables: { x0: -0.215, x1: 0.502, y0: 0.05, y1: 0.45, z: 0.358 },          // tables fermées
   ouverture: 0.42,                                                          // rad : tables ouvertes (24°) : mât roulé de 28°, la moitié côté sol ne doit pas entrer dans le sol
   tete: { x0: -0.226, x1: 0.263, y0: 0, y1: 0.86, z: 0.25 },                // tête (F18) et saver sub
@@ -363,7 +394,7 @@ export function construireForeuse(scene, solMat) {
   const proj = new THREE.SpotLight(0xfff3df, 22, 9, 0.7, 0.6, 1.4); proj.position.set(C.x0 + 0.5, 1.95, (C.z0 + C.z1) / 2 + 0.3);
   proj.target.position.set(F.x, 0.9, F.z - 0.5); groupe.add(proj, proj.target);
 
-  const y1 = K.mat.y1;
+  const y1 = Math.max(...K.mat.map(b => b.y1));
   groupe.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(mt.matrixWorld).invert();
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _e = new THREE.Vector3();
@@ -404,12 +435,12 @@ export function construireForeuse(scene, solMat) {
     /** Le point p (monde), de rayon r, touche-t-il la foreuse ? quoi : 'mat', 'pince', 'griffe' ou 'tige' (tige tenue par le RodBot :
      *  sphères le long de la tige, la dernière s'arrête au bout plat). */
     touche(p, r, quoi) {
-      if (p.x > C.x0 - r && p.x < C.x1 + r && p.z > C.z0 - r && p.z < C.z1 + r && p.y < C.h + r) return true;   // porteur
+      for (const b of K.porteur) if (p.x > b.x0 - r && p.x < b.x1 + r && p.z > C.z0 - r && p.z < b.z1 + r && p.y < b.y1 + r) return true;   // porteur
       const l = _a.copy(p).applyMatrix4(inv);
       if (l.y < -0.3 || l.y > y1 + 0.3 + r) return false;
       const dans = (b, y0, y1) => l.x > b.x0 - r && l.x < b.x1 + r && l.y > y0 - r && l.y < y1 + r && Math.abs(l.z) < b.z + r;
       // poutre du mât, glissières, vérin d'avance, pied
-      if (dans(K.mat, K.mat.y0, K.mat.y1)) return true;
+      for (const b of K.mat) if (dans(b, b.y0, b.y1)) return true;
       // tête de rotation et chariot ; le bout de la tige présentée va sous la tête, et le saver sub y entre
       if (dans(K.tete, this.sTete + K.tete.y0 + (quoi === 'tige' ? 0.14 : 0), this.sTete + K.tete.y1)) return true;
       if (dans(K.chariot, this.sTete + K.chariot.y0, this.sTete + K.chariot.y1)) return true;
