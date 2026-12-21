@@ -431,7 +431,7 @@ export class Systeme {
     if (!this.hmiPret) {
       // l'IHM démarre : la télécommande se prépare pendant ce temps (11.2). Attendre n'est conseillé que s'il ne reste rien d'autre.
       const n = Math.max(1, Math.ceil(HMI_DEMARRAGE - this.tHmi));
-      const prep = this.batterie <= 0 ? 'q_batt' : !R.cle ? 'q_cle' : R.au ? 'q_au_tele' : !this.teleOn ? 'q_allumer' : !this.appaire ? 'q_appairer' : null;
+      const prep = this.batterie <= 0 ? 'q_batt' : !R.cle ? 'q_cle' : R.au ? 'q_au_tele' : R.incline && !this.appaire ? 'q_inclin_on' : !this.teleOn ? 'q_allumer' : !this.appaire ? 'q_appairer' : null;
       return prep ? { k: prep, p: { n }, hmi: true } : { k: 'q_hmi', p: { n } };
     }
     if (this.auCable) return { k: 'q_au', p: { ou: t(ou) } };
@@ -443,7 +443,7 @@ export class Systeme {
       if (R.incline) return { k: 'q_inclin_on' };
       return { k: 'q_allumer' };
     }
-    if (!this.appaire) return { k: 'q_appairer' };
+    if (!this.appaire) return { k: R.incline ? 'q_inclin_on' : 'q_appairer' };   // inclinée, elle refuse aussi le 2e COMMENCER
     if (this.auActif) return { k: 'q_au', p: { ou: t('q_ou_tele') } };
     if (this.arret === 'INCLIN') return { k: 'q_inclin' };
     if (this.arret === 'PROTECTION') return { k: 'q_protection' };
@@ -825,6 +825,8 @@ export class Systeme {
   // Trajet refusé : le message dit pourquoi. La manette droite doit revenir au neutre avant un nouvel essai.
   refuserTrajet(k, suffixe = '') { this.verrouNeutre(); this.toast(k, suffixe); this.bus.evt('traj_refus', k); }
   verrouNeutre() { this.attendNeutre = true; this.tNeutre = this.temps; }
+  // La tête de la foreuse n'est pas encore en haut de son mât : elle est dans le chemin d'une tige présentée.
+  get teteEnRoute() { return !!this.foreuse && this.foreuse.teteEnHaut === false; }
   // Trajet vers la destination choisie. Rend { pts, fin, attendre } ou { refus: clé du message }.
   // Pendant le calcul, seul le mât bouge : la liste des tiges qui font obstacle est faite une fois (après une pose sans balancement).
   // Le planificateur part de la pose que les codeurs lui donnent (8.1) : avec un point zéro décalé, il voit le mât ailleurs.
@@ -844,7 +846,9 @@ export class Systeme {
     // La foreuse travaille encore sur la tige précédente : le trajet s'arrête au point d'ATTENTE (11.6.4.1.2).
     // Remontée : quand la tête présente une tige, le grappin vide va la prendre au point FOREUSE.
     const offre = !!fo && fo.etat === 'r_offre' && !rb.tigeTenue;
-    const occupee = dir === 'FOREUSE' && this.destForeuse === 'FOREUSE' && !!fo && fo.etat !== 'attente' && !saTige && !offre;
+    // Tige forée, la tête remonte encore dans son mât : la foreuse n'est pas prête non plus (sauf si le mât est déjà au point FOREUSE).
+    const auPoint = !!P.FOREUSE && !!P.FOREUSE.j && JOINTS.every(k => Math.abs(P.FOREUSE.j[k] - rb.j[k]) * (k === 'tele' ? 60 : 1) < 3);
+    const occupee = dir === 'FOREUSE' && this.destForeuse === 'FOREUSE' && !!fo && (fo.etat !== 'attente' || (this.teteEnRoute && !auPoint)) && !saTige && !offre;
     const versForeuse = dir === 'FOREUSE' && this.destForeuse === 'FOREUSE' && !occupee;
     // ordre du manuel : PLATEAU, POINT 2, POINT 1, ATTENTE, FOREUSE. Le trajet finit à ATTENTE quand elle est la destination.
     const chaine = [P[this.destBac], P.POINT2, P.POINT1, P.ATTENTE, this.destForeuse === 'FOREUSE' && !occupee ? P.FOREUSE : null].filter(Boolean).map(p => p.j);
@@ -942,6 +946,7 @@ export class Systeme {
     // Le vrai trajet ne va à FOREUSE que foreuse prête (tête en haut, sans tige). Pendant le forage, la tête et la tige
     // qu'elle descend ne sont pas où le trajet les trouvera : l'essai n'aurait pas de sens, on ne refuse rien.
     if (this.foreuse && this.foreuse.etat !== 'attente') return null;
+    if (this.teteEnRoute) return null;   // de même quand elle remonte à vide après avoir foré
     const lim = { ymin: P.LIMINF ? P.LIMINF.y : -1e9, ymax: P.LIMSUP ? P.LIMSUP.y : 1e9 };
     return this.avecPoseLue(() => {
       const rb = this.rb, sauve = { ...rb.j };
@@ -1019,9 +1024,10 @@ export class Systeme {
   }
   // Ce dont dépend un plan : pose du mât, destinations, points, foreuse, tige tenue
   // (pose lue par les codeurs, et limites de pivotement)
+  // teteEnRoute : la tête qui arrive en haut de son mât rend le trajet possible, sans que le RodBot ait bougé.
   clePlan(dir) {
     const rb = this.rb, l = this.jLu(), j = JOINTS.map(k => l[k].toFixed(k === 'tele' ? 3 : 1)).join();
-    return [dir, j, this.destBac, this.destForeuse, JSON.stringify(this.points), this.foreuse && this.foreuse.etat, rb.tigeTenue ? rb.tigeTenue.nom : '',
+    return [dir, j, this.destBac, this.destForeuse, JSON.stringify(this.points), this.foreuse && this.foreuse.etat, this.teteEnRoute, rb.tigeTenue ? rb.tigeTenue.nom : '',
       this.butees.join(), this.neutralise].join('|');
   }
   // Vérifie le tronçon a -> b par petits pas : collisions, et plans limites. Rend la clé du refus, ou null.
