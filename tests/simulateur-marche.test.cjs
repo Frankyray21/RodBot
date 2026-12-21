@@ -1,0 +1,109 @@
+// Simulateur en marche, sans navigateur : le vrai modèle, la vraie foreuse et le vrai système de commande.
+// Ici on fait jouer la machine et on regarde ce qu'elle fait (les autres essais lisent surtout le code).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const racine = path.join(__dirname, '..');
+const module_ = f => import(pathToFileURL(path.join(racine, f)).href);
+
+// Poses du mât qui présentent une tige, avant en haut, au point FOREUSE et 55 cm avant (point ATTENTE).
+const FOREUSE = { slew: 90, epaule: 3.9566, tele: 0.63021, poignet: 38.0402, rot: 90, incl: -20 };
+const ATTENTE = { slew: 90, epaule: 14.3292, tele: 0.16612, poignet: 29.7048, rot: 90, incl: -17.9661 };
+
+let base = null;
+async function charger() {
+  if (base) return base;
+  globalThis.localStorage = { m: {}, getItem(k) { return this.m[k] ?? null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
+  globalThis.window = globalThis;
+  globalThis.location = { search: '', protocol: 'http:' };
+  const { THREE } = await (await module_('outils/three-noeud.mjs')).charger();
+  const { RodBot } = await module_('simulateur/js/machine.js');
+  const { construireForeuse } = await module_('simulateur/js/env.js');
+  const { Systeme } = await module_('simulateur/js/controle.js');
+  const { R } = await module_('simulateur/js/remote.js');
+  return (base = { THREE, RodBot, construireForeuse, Systeme, R });
+}
+/** Machine neuve, foreuse avec `trou` tiges déjà forées. */
+async function monde(trou = 2) {
+  const { THREE, RodBot, construireForeuse, Systeme, R } = await charger();
+  const scene = new THREE.Scene(), rb = await RodBot.creer(scene), foreuse = construireForeuse(scene, null);
+  rb.foreuse = foreuse;
+  for (const t of rb.nouvellesTiges(trou)) foreuse.enfoncer(t);
+  const evts = [], sys = new Systeme(rb, foreuse, { toast() {}, evt() {}, faute: c => evts.push(c) });
+  const poser = j => { Object.assign(rb.j, j); rb.appliquer(); };
+  const foreuseSeule = (s, fin = () => false) => {
+    for (let i = 0; i < s * 30; i++) { const e = rb.majTiges(1 / 30, foreuse, true); if (e) evts.push(e); if (fin()) return true; }
+    return false;
+  };
+  return { rb, foreuse, sys, R, evts, poser, foreuseSeule };
+}
+
+test('scénario 4 : la tête remonte encore, le trajet vers FOREUSE dit d’attendre, puis part sans que le mât ait bougé', async () => {
+  const { rb, foreuse, sys, poser } = await monde();
+  sys.points.FOREUSE = { j: { ...FOREUSE } };
+  sys.points.ATTENTE = { j: { ...ATTENTE } };
+  sys.points.LIMSUP = { y: 3.2 };
+  sys.points.LIMINF = { y: 0.3 };
+  sys.destForeuse = 'FOREUSE';
+  poser(ATTENTE);
+  const haut = foreuse.sTete;
+  assert.equal(foreuse.teteEnHaut, true, 'au départ, la tête est garée en haut');
+  // fin de forage : la foreuse est revenue à « attente », la tête est encore en bas du mât
+  foreuse.sTete = 0.75;
+  assert.equal(foreuse.etat, 'attente');
+  const cle = sys.clePlan('FOREUSE');
+  const enRoute = sys.calculerPlan('FOREUSE');
+  assert.equal(enRoute.refus, 't_traj_attendre', 'pas un reproche sur le point ATTENTE, qui est bon');
+  foreuse.sTete = haut;
+  assert.notEqual(sys.clePlan('FOREUSE'), cle, 'la tête arrivée en haut, le plan refusé est recalculé');
+  const pret = sys.calculerPlan('FOREUSE');
+  assert.equal(pret.refus, undefined);
+  for (const k of Object.keys(FOREUSE)) assert.ok(Math.abs(pret.pts.at(-1)[k] - FOREUSE[k]) < 0.01, k);
+});
+
+test('scénario 7 : la tête ne reprend pas la dernière tige qu’elle vient de donner au grappin', async () => {
+  const { rb, foreuse, evts, poser, foreuseSeule } = await monde(1);
+  assert.equal(foreuse.tigesTrou(), 1);
+  poser({ ...ATTENTE, epaule: 35, tele: 0 });
+  foreuse.remonter(true);
+  assert.ok(foreuseSeule(90, () => foreuse.etat === 'r_offre'), 'la tête présente la tige');
+  const tige = foreuse.tige;
+  poser(FOREUSE);
+  rb.prendre(tige, 'pince');
+  assert.equal(rb.tigeTenue, tige);
+  assert.ok(foreuseSeule(20, () => evts.includes('liberee')), 'la tête lâche la tige');
+  foreuseSeule(8);
+  assert.equal(foreuse.etat, 'attente');
+  assert.equal(foreuse.tige, null, 'la tête ne tient rien');
+  assert.equal(rb.tigeTenue, tige);
+  assert.ok(!evts.includes('arrachee') && !evts.includes('approche'), evts.join());
+});
+
+test('télécommande inclinée pendant l’appairage : 🆘 dit de la remettre à plat, pas de peser sur COMMENCER', async () => {
+  const { sys, R } = await monde();
+  sys.appaire = false; sys.teleOn = true; R.cle = true; R.au = false;
+  for (const pret of [true, false]) {
+    sys.hmiPret = pret;
+    R.incline = true; assert.equal(sys.blocage().k, 'q_inclin_on', `IHM prête : ${pret}`);
+    R.incline = false; assert.equal(sys.blocage().k, 'q_appairer', `IHM prête : ${pret}`);
+  }
+});
+
+test('après la remontée (scénario 7), les scénarios sans tige à prendre ne font plus présenter de tige par la foreuse', async () => {
+  const { rb, foreuse, sys, evts, poser, foreuseSeule } = await monde(2);
+  const { SCENARIOS } = await module_('simulateur/js/scenarios.js');
+  poser({ ...ATTENTE, epaule: 35, tele: 0 });
+  for (const id of ['s5', 's8', 's9', 's10']) {
+    foreuse.remonter(true);
+    assert.ok(foreuseSeule(120, () => foreuse.etat === 'r_offre'), 'la tête présente une tige');
+    evts.length = 0;
+    const c = { rb, sys, foreuse, f: {}, panneVoulue: 'cle', defautVoulu: 'aucun' };
+    SCENARIOS.find(s => s.id === id).init(c);
+    foreuseSeule(60);
+    assert.ok(!evts.includes('offerte'), id + ' : ' + evts.join());
+    assert.equal(foreuse.etat, 'attente', id + ' : la tige est revissée, la tête est rangée');
+    assert.equal(foreuse.tigesTrou(), 2, id + ' : aucune tige perdue');
+  }
+});

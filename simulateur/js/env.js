@@ -410,6 +410,9 @@ export function construireForeuse(scene, solMat) {
     // travail de la foreuse (manuel 1 : forage et remontée). 'forage' : la tête prend les tiges présentées.
     // 'remontee' : la tête remonte le train de tiges, une tige à la fois, et la présente au RodBot.
     mode: 'forage',
+    // rendue : la tige que la tête vient de donner au grappin. Trou vide, la foreuse revient au forage : elle ne reprend pas
+    // cette tige tant que le RodBot ne l'a pas sortie du mât.
+    rendue: null,
     origine: F_O, u: F_U, n: F_N,
     // centre visé pour une tige présentée : son bout mâle 6 cm au-dessus du train de tiges
     cible: F_O.clone().addScaledVector(F_U, F.sHaut + F.sJeu + L / 2),
@@ -470,12 +473,14 @@ export function construireForeuse(scene, solMat) {
     reprendre(t) { mt.attach(t.obj); t.etat = 'foreuse'; t.offerte = true; this.etat = 'r_offre'; this.t = 0; },
     /** Remontée : la tête a lâché la tige (ou le grappin l'a arrachée). Le RodBot la tient seul ; elle se cale dans les mâchoires. */
     lacher(rb) {
-      const tg = this.tige; tg.offerte = false; this.tige = null; this.etat = 'r_attend'; this.t = 0; this.tImmobile = 0;
+      const tg = this.tige; tg.offerte = false; this.tige = null; this.rendue = this.mode === 'remontee' ? tg : null; this.etat = 'r_attend'; this.t = 0; this.tImmobile = 0;
       if (rb.tigeTenue === tg) rb.caler(tg, rb.tenuePar === 'pince');
     },
     /** Choisit le travail de la foreuse. La remontée commence quand la tête a fini son travail en cours ;
      *  si le forage reprend pendant qu'elle présente une tige, elle la revisse sur le train de tiges. */
-    remonter(oui) { this.mode = oui ? 'remontee' : 'forage'; },
+    remonter(oui) { this.mode = oui ? 'remontee' : 'forage'; if (!oui) this.rendue = null; },
+    /** La tête est-elle garée en haut du mât, hors du chemin d'une tige présentée ? (elle y remonte environ 3 s après le forage) */
+    get teteEnHaut() { return this.sTete > F.sParc - 1e-3; },
     /** Nombre de tiges du bac dans le trou (l'amorce n'en est pas une). */
     tigesTrou() { return this.train.length - 1; },
     /** Tige déjà forée au départ : elle est en haut du train de tiges, les autres descendent d'une longueur. */
@@ -544,6 +549,10 @@ export function construireForeuse(scene, solMat) {
           this.allerTete(F.sParc, dt, 0.8); this.deporter(0, 0, Math.min(1, dt * 4));
           // remontée : la tête va chercher la tige du haut du train. Trou vide : elle prend la tige présentée, comme au forage.
           if (this.mode === 'remontee' && this.train.length > 1) { this.etat = 'r_attend'; this.t = 0; this.tImmobile = 0; this.tAxe = 0; break; }
+          if (this.rendue) {
+            if (t === this.rendue && !this.voieLibre(rb)) { this.tAxe = 0; this.tImmobile = 0; break; }
+            this.rendue = null;
+          }
           const pret = e && e.ok && rb.tenuePar === 'pince' && !rb.enMouvement;
           if (pret) { this.tAxe += dt; if (this.tAxe > 0.8) { this.etat = 'approche'; ev = 'approche'; } } else this.tAxe = 0;
           // aide : la tige est près du mât, immobile, mais la tête ne vient pas. On dit pourquoi, au plus toutes les 6 s.

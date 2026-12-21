@@ -68,6 +68,8 @@ export function dansZone(c) {
 const ETAPE_POSTE = { k: 'st_poste', poste: true, ok: auPoste };
 
 // Travail de la foreuse : les livraisons la mettent au forage, le scénario 7 à la remontée (manuel 1 : forage et remontée).
+// Déplacement, batterie, dépannage et vérifications la remettent aussi au forage : laissée à la remontée par le scénario 7,
+// elle présentait une tige et disait « Venez la serrer », alors qu'il faut un grappin vide ou un RodBot qui s'en va.
 // Aucune tige n'apparaît : s'il n'y a rien à livrer ou à remonter, un message le dit au début du scénario.
 const forage = c => { c.sys.pretDirect(); c.foreuse.remonter(false); };
 const rienALivrer = c => !c.rb.tigeTenue && !c.rb.tiges.some(x => x.etat === 'bac' || x.etat === 'sol' || x.etat === 'pose');
@@ -250,7 +252,7 @@ export const SCENARIOS = [
     ],
   },
   {
-    id: 's5', titre: 's5', desc: 's5_d', zone: true, init: c => { c.sys.pretDirect(); c.f.versPoste = dansZone(c); },
+    id: 's5', titre: 's5', desc: 's5_d', zone: true, init: c => { forage(c); c.f.versPoste = dansZone(c); },
     etapes: [
       { k: 'st_pose_transport', ok: c => c.sys.enPoseTransport() },
       { k: 'st_stabs_haut', ok: c => c.rb.verins.every(v => v < 0.02) },
@@ -290,7 +292,7 @@ export const SCENARIOS = [
     // Changer la batterie de la télécommande pendant le travail (10.1) : la foreuse ne doit pas s'arrêter.
     // Au départ, la batterie est faible (8 %) : l'écran de la télécommande avertit.
     id: 's8', titre: 's8', desc: 's8_d',
-    init: c => { c.sys.pretDirect(); c.sys.batterie = 0.08; c.sys.battAverti = false; },
+    init: c => { forage(c); c.sys.batterie = 0.08; c.sys.battAverti = false; },
     // éteindre la télécommande (arrêt d'urgence ou clé) avant de passer en LOCAL : arrêt d'urgence du RodBot et de la foreuse
     surAU: source => source === 'tele' || source === 'cle' ? 'f_batt_ordre' : null,
     etapes: [
@@ -306,7 +308,7 @@ export const SCENARIOS = [
   {
     // Dépannage (section 12) : une cause tirée du guide. Le symptôme est donné au départ ; la cause et la page, au résultat.
     id: 's9', titre: 's9', desc: 's9_d', aideCachee: true,
-    init: c => { c.sys.pretDirect(); R.vitesse = 'haut'; c.f.panne = choisirPanne(c); PANNES[c.f.panne].poser(c); },
+    init: c => { forage(c); R.vitesse = 'haut'; c.f.panne = choisirPanne(c); PANNES[c.f.panne].poser(c); },
     avis: c => panne(c) && panne(c).sy,
     symptome: c => panne(c) && panne(c).sy,
     // la cause (avec l'articulation du codeur glissé), puis la page du guide
@@ -326,7 +328,7 @@ export const SCENARIOS = [
     // Vérifications du début de quart (13.2) : les essais se font dans n'importe quel ordre, RodBot réarmé à chaque fois.
     // Un défaut trouvé et signalé arrête la vérification : le RodBot reste hors service (2.3).
     id: 's10', titre: 's10', desc: 's10_d',
-    init: c => { c.sys.pretDirect(); c.f.defaut = choisirDefaut(c); c.sys.auDefaut = c.f.defaut; c.f.auOk = {}; },
+    init: c => { forage(c); c.f.defaut = choisirDefaut(c); c.sys.auDefaut = c.f.defaut; c.f.auOk = {}; },
     avis: c => c.rb.tigeTenue ? 't_v_tige' : null,
     suivre: suivreVerif, surEvt: appuiVerif, arreter: signale,
     // bouton « Signaler un problème » : accepté si un arrêt d'urgence est resté sans effet
