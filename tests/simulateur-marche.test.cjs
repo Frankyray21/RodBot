@@ -90,3 +90,20 @@ test('télécommande inclinée pendant l’appairage : 🆘 dit de la remettre �
     R.incline = false; assert.equal(sys.blocage().k, 'q_appairer', `IHM prête : ${pret}`);
   }
 });
+
+test('après la remontée (scénario 7), les scénarios sans tige à prendre ne font plus présenter de tige par la foreuse', async () => {
+  const { rb, foreuse, sys, evts, poser, foreuseSeule } = await monde(2);
+  const { SCENARIOS } = await module_('simulateur/js/scenarios.js');
+  poser({ ...ATTENTE, epaule: 35, tele: 0 });
+  for (const id of ['s5', 's8', 's9', 's10']) {
+    foreuse.remonter(true);
+    assert.ok(foreuseSeule(120, () => foreuse.etat === 'r_offre'), 'la tête présente une tige');
+    evts.length = 0;
+    const c = { rb, sys, foreuse, f: {}, panneVoulue: 'cle', defautVoulu: 'aucun' };
+    SCENARIOS.find(s => s.id === id).init(c);
+    foreuseSeule(60);
+    assert.ok(!evts.includes('offerte'), id + ' : ' + evts.join());
+    assert.equal(foreuse.etat, 'attente', id + ' : la tige est revissée, la tête est rangée');
+    assert.equal(foreuse.tigesTrou(), 2, id + ' : aucune tige perdue');
+  }
+});
