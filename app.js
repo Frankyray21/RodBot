@@ -1591,6 +1591,7 @@ class Component extends DCLogic {
     var S=this.state;
     if(this._tourStep!=null){ this.tourClose(true); return; }
     if(S.attRemind){ this.setState({ attRemind:false }); return; }
+    if(S.preQuiz){ this.setState({ preQuiz:false }); return; }
     if(S.imgView){ this.setState({ imgView:null }); return; }
     if(S.mpage!=null){ this.setState({ mpage:null }); return; }
     if(S.rrcInfoOpen){ this.setState({ rrcInfoOpen:false }); return; }
@@ -3891,6 +3892,7 @@ function bootRodbot() {
   document.addEventListener('keydown', function(e){
     if(!COMP) return;
     if(COMP._tourStep!=null){ if(e.key==='Escape') COMP.tourClose(true); return; }
+    if(COMP.state.attRemind){ if(e.key==='Escape') COMP.setState({ attRemind:false }); return; }
     if(COMP.state.apkQr){ if(e.key==='Escape') COMP.closeApkQr(); return; }
     if(COMP.state.preQuiz){ if(e.key==='Escape') COMP.closePreQuiz(); return; }
     if(COMP.state.imgView){ if(e.key==='Escape') COMP.closeImg(); return; }
