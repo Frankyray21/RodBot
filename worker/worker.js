@@ -32,7 +32,7 @@
                               PAS de champs de temps (réservés aux gestionnaires).
    • GET  /                 → page d'état { ok:true, service:"attestations-rodbot" }
    • POST / (type:"progress") → sauvegarde la progression (meilleurs scores de
-       quiz par module) dans le dossier employé, champ « Progression RodBot
+       quiz par module, fusionnés avec ceux du dossier) dans le dossier employé, champ « Progression RodBot
        (web) ». Corps JSON :
        { "type":"progress", "name":"Prénom Nom",
          "data":{ "v":1, "pq":{ "0":{ "s":90, "done":true }, ... } } }
@@ -52,7 +52,9 @@
          "date":"AAAA-MM-JJ", "langue":"Français"|"English",
          "version":"1.9.2",
          "moduleTime":"5 min 20 s", "quizTime":"2 min 10 s" (opt, texte),
-         "moduleSeconds":320, "quizSeconds":130 (opt, nombres) }
+         "moduleSeconds":320, "quizSeconds":130 (opt, nombres),
+         "reprise":true (opt : envoi repris de la file hors ligne, le Worker
+                    vérifie d'abord qu'il n'est pas déjà enregistré) }
      Une attestation est envoyée APRÈS CHAQUE QUIZ (réussi ou non, une par
      module), puis une attestation « Formation complète (8/8) » à la toute fin.
      Les temps sont mesurés côté site (temps actif, écran visible) : suivi
@@ -171,7 +173,22 @@ export default {
     if (version) fields["Version app"] = version;
     if (empId)   fields["Employé"] = [empId];
 
+    // Envoi repris depuis la file hors ligne : la première tentative a pu être
+    // enregistrée sans que la réponse revienne. Ne pas créer un doublon.
+    if (body.reprise === true) {
+      const deja = await dejaEnregistree(name, fields, env);
+      if (deja) return json({ ok: true, id: deja, linked: !!empId, doublon: true }, 200, cors);
+    }
+
     let at = await postRecord(fields, env);
+    // Fiche employé supprimée ou fusionnée depuis : Airtable refuse le lien (422).
+    // L'attestation est enregistrée quand même, à relier par un gestionnaire.
+    if (at && at.status === 422 && empId) {
+      delete fields["Employé"];
+      fields["Statut"] = "À relier";
+      empId = "";
+      at = await postRecord(fields, env);
+    }
     if (!at) {
       return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
     }
@@ -231,6 +248,33 @@ async function postRecord(fields, env) {
     );
   } catch (e) {
     return null;
+  }
+}
+
+/* Cherche une attestation identique (nom, module, date, score et temps mesurés à
+   la seconde). Renvoie son id, ou "" si aucune, ou si la vérification échoue :
+   mieux vaut un doublon qu'une attestation perdue. */
+async function dejaEnregistree(name, fields, env) {
+  const term = deburr(name.toLowerCase()).replace(/["\\]/g, " ").trim();
+  if (term.length < 2 || fields["Secondes module"] == null || fields["Secondes quiz"] == null) return "";
+  const formula = `TRIM(${stripAccentsFormula(`LOWER({Nom})`)})="${term}"`;
+  const wanted = ["Module", "Date", "Score global", "Secondes module", "Secondes quiz"];
+  const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${AIRTABLE_TABLE}`
+            + `?filterByFormula=${encodeURIComponent(formula)}&maxRecords=100`
+            + `&sort%5B0%5D%5Bfield%5D=Date&sort%5B0%5D%5Bdirection%5D=desc`
+            + wanted.map((f) => `&fields%5B%5D=${encodeURIComponent(f)}`).join("");
+  try {
+    const at = await fetch(url, { headers: { "Authorization": `Bearer ${env.AIRTABLE_TOKEN}` } });
+    if (!at.ok) return "";
+    const data = await at.json();
+    const meme = (data.records || []).find((r) => {
+      const f = r.fields || {};
+      return String(f["Date"] || "").slice(0, 10) === fields["Date"]
+        && ["Module", "Score global", "Secondes module", "Secondes quiz"].every((c) => String(f[c] ?? "") === String(fields[c] ?? ""));
+    });
+    return meme ? meme.id : "";
+  } catch (e) {
+    return "";
   }
 }
 
@@ -296,7 +340,8 @@ async function findEmployeeByName(name, env) {
 }
 
 /* Comme ci-dessus, mais renvoie { id, progress } — progress (objet ou null)
-   n'est lu que si withProgress est vrai. null si aucun employé unique. */
+   n'est lu que si withProgress est vrai. null si aucun employé unique ;
+   { id:"", progress:null, erreur:true } si Airtable n'a pas répondu. */
 async function findEmployee(name, env, withProgress) {
   const term = deburr(clean(name, 120).toLowerCase()).replace(/["\\]/g, " ").trim();
   if (term.length < 2) return null;
@@ -308,7 +353,7 @@ async function findEmployee(name, env, withProgress) {
             + (withProgress ? `&fields%5B%5D=${encodeURIComponent(PROG_FIELD)}` : "");
   try {
     const at = await fetch(url, { headers: { "Authorization": `Bearer ${env.AIRTABLE_TOKEN}` } });
-    if (!at.ok) return null;
+    if (!at.ok) return { id: "", progress: null, erreur: true };
     const data = await at.json();
     const recs = data.records || [];
     if (recs.length !== 1) return null;
@@ -318,7 +363,7 @@ async function findEmployee(name, env, withProgress) {
     }
     return { id: recs[0].id, progress };
   } catch (e) {
-    return null;
+    return { id: "", progress: null, erreur: true };
   }
 }
 
@@ -368,6 +413,7 @@ async function getProgress(name, env, cors) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
   }
   const emp = await findEmployee(name, env, true);
+  if (emp && emp.erreur) return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
   return json({ ok: true, progress: (emp && emp.progress) || null }, 200, cors);
 }
 
@@ -380,8 +426,17 @@ async function saveProgress(name, data, env, cors) {
   }
   const prog = sanitizeProgress(data);
   if (!prog) return json({ ok: false, error: "Progression invalide." }, 400, cors);
-  const emp = await findEmployee(name, env, false);
+  const emp = await findEmployee(name, env, true);
+  // Airtable en panne n'est pas « nom inconnu » : le site doit garder et réessayer.
+  if (emp && emp.erreur) return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
   if (!emp || !emp.id) return json({ ok: true, linked: false }, 200, cors);
+  // Fusion avec ce qui est déjà au dossier : un deuxième appareil, qui ne connaît
+  // qu'un module, ne doit pas effacer les autres. Le meilleur score fait foi.
+  const avant = (emp.progress && emp.progress.pq) || {};
+  for (const k of Object.keys(avant)) {
+    const a = avant[k], n = prog.pq[k];
+    prog.pq[k] = n ? { s: Math.max(a.s, n.s), done: a.done || n.done } : a;
+  }
   try {
     const at = await fetch(
       `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}/${emp.id}`,

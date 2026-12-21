@@ -44,44 +44,71 @@ try { IS_NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatfor
    (localStorage) et repart tout seul au retour du réseau : rien n'est perdu. */
 var OUTBOX_KEY = "rodbot_outbox_v1";
 function obLire(){ try { var l = JSON.parse(localStorage.getItem(OUTBOX_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
-function obEcrire(l){ try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(l)); } catch (e) {} }
-function obAjouter(payload){ var l = obLire(); l.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 8), t: Date.now(), n: 0, p: payload }); obEcrire(l); return l.length; }
+function obEcrire(l){ try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(l)); return true; } catch (e) { return false; } }
+/* Garde un envoi sur l'appareil et rend son id, ou '' si la mémoire est pleine.
+   enVol : l'envoi est écrit AVANT de partir. Si l'app se ferme ou se recharge
+   avant la réponse, il est encore là et repart au prochain passage. */
+function obAjouter(payload, enVol){
+  var l = obLire(), id = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  var e = { id: id, t: Date.now(), n: 0, p: payload };
+  if (enVol) e.vol = Date.now();
+  l.push(e);
+  return obEcrire(l) ? id : '';
+}
 function obTaille(){ return obLire().length; }
+function obRetirer(id){ if (id) obEcrire(obLire().filter(function (e) { return e.id !== id; })); }
+function obLiberer(id){ var l = obLire(); l.forEach(function (e) { if (e.id === id) delete e.vol; }); obEcrire(l); }
+/* Un envoi en vol n'est pas repris par la file tant que sa réponse peut arriver. */
+var ENVOI_DELAI_MS = 30000;
+function obEnVol(e){ var d = Date.now() - (e.vol || 0); return !!e.vol && d >= 0 && d < ENVOI_DELAI_MS + 15000; }
+/* Un POST au registre. Rend la réponse JSON, ou null si le serveur est en panne
+   (5xx). Rejette si le réseau est coupé, muet (30 s) ou la réponse illisible. */
+function envoyerRegistre(payload){
+  var arret = typeof AbortController === 'function' ? new AbortController() : null;
+  var minuterie = setTimeout(function () { if (arret) arret.abort(); }, ENVOI_DELAI_MS);
+  var options = { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) };
+  if (arret) options.signal = arret.signal;
+  return fetch(ATTEST_ENDPOINT, options)
+    .then(function (r) { return r.status >= 500 ? null : r.json(); })
+    .then(function (d) { clearTimeout(minuterie); return d; }, function (e) { clearTimeout(minuterie); throw e; });
+}
+/* Date du jour sur l'appareil. toISOString donnerait la date UTC : au Québec,
+   un quiz fait le soir serait daté du lendemain. */
+function dateLocale(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 var __obEnvoi = null;
 /* Envoie la file dans l'ordre.
    - Réponse du serveur reçue (2xx/4xx) : l'élément sort de la file, accepté ou
      refusé (réessayer un refus ne changerait rien ; le refus est signalé).
-   - Réseau coupé, réponse illisible ou panne du serveur (5xx) : on arrête et on
-     garde tout pour plus tard. Après 100 tentatives, l'envoi est abandonné pour
-     ne pas bloquer les suivants.
+   - Panne du serveur (5xx) : l'élément reste, on passe au suivant, pour qu'un
+     envoi en panne ne bloque pas les autres. Une attestation n'est jamais
+     abandonnée ; un simple avis l'est après 100 pannes.
+   - Réseau coupé ou réponse illisible : on arrête et on garde tout.
+   « reprise » dit au Worker de vérifier que l'envoi n'est pas déjà enregistré
+   (réponse perdue la première fois). Un seul onglet vide la file à la fois.
    La file est relue avant chaque écriture : un envoi ajouté pendant l'attente
    n'est jamais écrasé. */
 function obVider(){
   if (__obEnvoi) return __obEnvoi;
   if (!ATTEST_ENDPOINT || !navigator.onLine || !obTaille()) return Promise.resolve({ envoyes: 0, refuses: 0 });
-  __obEnvoi = (async function(){
-    var envoyes = 0, refuses = 0;
+  var passe = async function(){
+    var envoyes = 0, refuses = 0, vus = {};
     for (;;) {
-      var tete = obLire()[0]; if (!tete) break;
-      var d = null, transitoire = false;
-      try {
-        var r = await fetch(ATTEST_ENDPOINT, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(tete.p) });
-        transitoire = r.status >= 500;
-        if (!transitoire) d = await r.json();
-      } catch (e) { transitoire = true; }
-      var l = obLire();
-      if (!l.length || l[0].id !== tete.id) { if (transitoire) break; continue; }
-      if (transitoire) {
-        l[0].n = (l[0].n || 0) + 1;
-        if (l[0].n >= 100) l.shift();
-        obEcrire(l);
-        break;
-      }
-      l.shift(); obEcrire(l);
-      if (d && d.ok) envoyes++; else refuses++;
+      var e = obLire().find(function (x) { return !vus[x.id] && !obEnVol(x); });
+      if (!e) break;
+      vus[e.id] = true;
+      var d;
+      try { d = await envoyerRegistre(Object.assign({}, e.p, { reprise: true })); } catch (err) { break; }
+      if (d) { obRetirer(e.id); if (d.ok) envoyes++; else refuses++; continue; }
+      var l = obLire().map(function (x) { if (x.id === e.id) x.n = (x.n || 0) + 1; return x; });
+      obEcrire(l.filter(function (x) { return !(x.id === e.id && x.n >= 100 && x.p && x.p.type === 'feedback'); }));
     }
     return { envoyes: envoyes, refuses: refuses };
-  })().catch(function(){ return { envoyes: 0, refuses: 0 }; }).then(function(res){ __obEnvoi = null; return res; });
+  };
+  var verrou = navigator.locks && navigator.locks.request;
+  __obEnvoi = (verrou
+    ? navigator.locks.request('rodbot_outbox', { ifAvailable: true }, function (v) { return v ? passe() : { envoyes: 0, refuses: 0 }; })
+    : passe()
+  ).catch(function(){ return { envoyes: 0, refuses: 0 }; }).then(function(res){ __obEnvoi = null; return res; });
   return __obEnvoi;
 }
 
@@ -1288,6 +1315,9 @@ class Component extends DCLogic {
           this.state.lastScore = rz.lastScore|0;
           this.state.lastPassed = !!rz.lastPassed;
         }
+        this.state.attDone = !!rz.attDone;
+        this.state.attLinked = !!rz.attLinked;
+        this.state.attQueued = !!rz.attQueued && obTaille()>0;
         // Message honnête : si le quiz repris est verrouillé, on le dit,
         // au lieu de promettre une reprise qui n'a pas eu lieu.
         const rzDegrade = (rz.view==="quiz" && rzView!=="quiz");
@@ -1316,7 +1346,10 @@ class Component extends DCLogic {
       localStorage.setItem("rodbot_reprise_v1", JSON.stringify({
         ts:Date.now(), v:APP_VERSION, view:S.view, activeId:S.activeId, openKey:S.openKey,
         qIdx:S.qIdx, qSel:S.qSel, qChecked:S.qChecked, qResults:S.qResults,
-        graded:S.graded, lastScore:S.lastScore, lastPassed:S.lastPassed
+        graded:S.graded, lastScore:S.lastScore, lastPassed:S.lastPassed,
+        // Attestation déjà remise : ne pas la redemander après un rechargement.
+        // Un envoi en cours est déjà dans la file (voir postAttestation).
+        attDone:!!(S.attDone||S.attSending), attQueued:!!(S.attQueued||S.attSending), attLinked:!!S.attLinked
       }));
     } catch(e){}
   }
@@ -1890,8 +1923,10 @@ class Component extends DCLogic {
   openLesson = (mi,si)=>{
     if(!this.M()[mi] || !this.M()[mi].sections[si]) return;
     ptEnter(mi,'module');
+    // Autre module : l'attestation affichée repart à zéro, comme dans openModule.
+    const neuf=this.state.activeId!==mi ? { attSending:false, attDone:false, attQueued:false, attError:"" } : {};
     if(this.state.activeId!==mi) this.sigStrokes=[];
-    this.setState({view:'module',activeId:mi,openKey:mi+'-'+si,manualDetailKey:null,graded:false},()=>{
+    this.setState({view:'module',activeId:mi,openKey:mi+'-'+si,manualDetailKey:null,graded:false,...neuf},()=>{
       this.ancrerLecon(si, false);
       const item=ROOT.querySelector('[data-rb-lesson-index="'+si+'"]');
       const button=item && item.querySelector('button');
@@ -1938,6 +1973,7 @@ class Component extends DCLogic {
   setName = (e)=>{
     const v=e.target.value;
     if(v!==this.state.name || this.state.attEmpId){
+      if(this.state.attEmpId) this.progMettreEnFile();   // employé confirmé qu'on remplace
       this.invalidateIdentityRequests();
       this.sigStrokes=[];
       this.sigRefresh();
@@ -2003,6 +2039,7 @@ class Component extends DCLogic {
     this.setState({ name:sg.name, attEmpId:sg.id, attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:"" }, ()=>{
       this.persist();
       this.progPullNow(true);
+      if(this.progDirty()) this.progPushSoon();   // quiz fait avant de donner son nom
       if(this.state.view==="suivi") this.fetchSuiviHist();
     });
   };
@@ -2027,6 +2064,7 @@ class Component extends DCLogic {
      La progression sauvegardée côté serveur, elle, n'est jamais touchée :
      le prochain travailleur qui s'identifie retrouve la sienne normalement. */
   clearIdentity = ()=>{
+    this.progMettreEnFile();
     this.invalidateIdentityRequests();
     // Chrono de lecture : on coupe le compte en cours, sinon le prochain tour
     // crediterait la leçon du travailleur qui vient de partir.
@@ -2111,7 +2149,9 @@ class Component extends DCLogic {
     }
     return applied;
   }
-  progPushSoon = ()=>{ clearTimeout(this._progT); this._progT=setTimeout(this.progPush, 4000); };
+  /* Marquée « à pousser » tout de suite : si l'app se ferme avant l'envoi, ou si
+     le nom n'est choisi qu'après le quiz, la progression part plus tard. */
+  progPushSoon = ()=>{ try{ localStorage.setItem("rodbot_prog_dirty","1"); }catch(e){} clearTimeout(this._progT); this._progT=setTimeout(this.progPush, 4000); };
   progPush = ()=>{
     const token=this.identityToken(), request=this._pushRequest=(this._pushRequest||0)+1;
     const name=(this.state.name||"").trim();
@@ -2119,10 +2159,12 @@ class Component extends DCLogic {
     const data=this.progCollect();
     if(!Object.keys(data.pq).length) return;
     if(!navigator.onLine){ try{ localStorage.setItem("rodbot_prog_dirty","1"); }catch(e){} return; }
-    fetch(ATTEST_ENDPOINT,{ method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ type:"progress", name, data }) })
-      .then(r=>r.json())
-      .then(d=>{ if(this.identityCurrent(token) && request===this._pushRequest && d && d.ok) try{ localStorage.removeItem("rodbot_prog_dirty"); }catch(e){} })
-      .catch(()=>{ if(this.identityCurrent(token) && request===this._pushRequest) try{ localStorage.setItem("rodbot_prog_dirty","1"); }catch(e){} });
+    // Le drapeau ne tombe que si le registre a vraiment écrit la progression.
+    const marquer=(aPousser)=>{
+      if(!this.identityCurrent(token) || request!==this._pushRequest) return;
+      try{ if(aPousser) localStorage.setItem("rodbot_prog_dirty","1"); else localStorage.removeItem("rodbot_prog_dirty"); }catch(e){}
+    };
+    envoyerRegistre({ type:"progress", name, data }).then(d=>marquer(!(d && d.ok && d.linked!==false)), ()=>marquer(true));
   };
   /* force=true : ignore le délai de 6 h (utilisé au moment où le nom vient
      d'être identifié avec certitude, voir setName). */
@@ -2138,15 +2180,21 @@ class Component extends DCLogic {
       .then(r=>r.json())
       .then(d=>{
         if(!this.identityCurrent(token) || request!==this._pullRequest) return;
+        if(!(d && d.ok)) return;   // registre en panne : relire à la prochaine occasion, pas dans 6 h
         try{ localStorage.setItem("rodbot_prog_pull_t", String(Date.now())); }catch(e){}
-        if(d && d.ok) this.progMerge(d.progress);
+        this.progMerge(d.progress);
       })
       .catch(()=>{});
   };
-  progDirtyFlush = ()=>{
-    let dirty=false; try{ dirty=localStorage.getItem("rodbot_prog_dirty")==="1"; }catch(e){}
-    if(dirty) this.progPush();
-  };
+  /* Modules réussis pas encore envoyés (sous terre) : ils partent dans la file, au
+     nom du travailleur qui s'en va, avant que l'appareil change de mains. */
+  progMettreEnFile(){
+    const nom=(this.state.name||"").trim(), prog=this.progCollect();
+    if(nom.length<2 || !this.progDirty() || !Object.keys(prog.pq).length) return;
+    if(obAjouter({ type:"progress", name:nom, data:prog })) try{ localStorage.removeItem("rodbot_prog_dirty"); }catch(e){}
+  }
+  progDirty(){ try{ return localStorage.getItem("rodbot_prog_dirty")==="1"; }catch(e){ return false; } }
+  progDirtyFlush = ()=>{ if(this.progDirty()) this.progPush(); };
   /* ---------- Page « Mon suivi » : progression locale + attestations envoyées
      (relues du serveur pour le nom actif, comme le site Procédures). ---------- */
   openSuivi = ()=>{
@@ -2332,31 +2380,38 @@ class Component extends DCLogic {
   postAttestation(extra){
     const S=this.state;
     const token=this.identityToken(), request=this._attRequest=(this._attRequest||0)+1;
-    const view=S.view, activeId=S.activeId;
+    // Le quiz et la page du module montrent la même attestation : passer de l'un
+    // à l'autre pendant l'envoi ne doit pas en perdre le résultat.
+    const finale=S.view==="cert", activeId=S.activeId;
     const current=()=>this.identityCurrent(token) && request===this._attRequest &&
-      this.state.view===view && this.state.activeId===activeId;
+      (this.state.view==="cert")===finale && this.state.activeId===activeId;
     const name=(S.name||"").trim();
     const payload=Object.assign({ name:name, employeeId:S.attEmpId||"",
-      date:new Date().toISOString().slice(0,10),
+      date:dateLocale(),
       langue:(S.lang==="en"?"English":"Français"), version:APP_VERSION }, extra);
     if(!this.sigEmpty()) payload.signature=this.sigDataUrl();
     // Sans réseau (sous terre) ou service injoignable : l'attestation est gardée
-    // sur l'appareil et part toute seule au retour du réseau. Rien n'est perdu.
+    // sur l'appareil et part toute seule au retour du réseau. Rien n'est perdu :
+    // elle est écrite dans la file AVANT l'envoi, puis retirée à la réponse.
+    const id=obAjouter(payload, navigator.onLine);
     const garder=()=>{
-      obAjouter(payload);
-      if(!current()) return;
+      obLiberer(id);
+      if(!current()){ fin(); return; }
+      if(!id){ this.setState({ attSending:false, attError:this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network.") }); return; }
       this._sigSent=this.sigStrokes; this.sigStrokes=[];
       this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attError:"" });
     };
+    // Réponse arrivée sur un autre écran : ne rien afficher, mais ne pas rester sur « Envoi en cours ».
+    const fin=()=>{ if(request===this._attRequest) this.state.attSending=false; };
     if(!navigator.onLine){ garder(); return; }
     this.setState({ attSending:true, attError:"" });
-    fetch(ATTEST_ENDPOINT, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) })
-      .then(r=>r.json())
-      .then(d=>{
-        if(!current()) return;
-        if(d && d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; this.setState({ attSending:false, attDone:true, attQueued:false, attLinked:!!d.linked }); obVider(); }
-        else this.setState({ attSending:false, attError:(d&&d.error)||this.tr("Envoi refusé.","Submission refused.") });
-      }, garder);
+    envoyerRegistre(payload).then(d=>{
+      if(!d){ garder(); return; }
+      obRetirer(id);
+      if(!current()){ fin(); return; }
+      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; this.setState({ attSending:false, attDone:true, attQueued:false, attLinked:!!d.linked }); obVider(); }
+      else this.setState({ attSending:false, attError:d.error||this.tr("Envoi refusé.","Submission refused.") });
+    }, garder);
   }
   /* Attestation FINALE (vue « cert ») : exige les 8 modules validés. */
   submitAttestation = ()=>{
@@ -2504,9 +2559,9 @@ class Component extends DCLogic {
       name:(S.name||"").trim(),
       langue:(S.lang==="en"?"English":"Français"),
       version:APP_VERSION,
-      date:new Date().toISOString().slice(0,10) };
+      date:dateLocale() };
     if(!navigator.onLine){ obAjouter(payload); return; }
-    fetch(ATTEST_ENDPOINT, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) }).catch(()=>{ obAjouter(payload); });
+    envoyerRegistre(payload).then(d=>{ if(!d) obAjouter(payload); }, ()=>{ obAjouter(payload); });
   }
   quizNext = ()=>{
     // Dernier verrou, celui qui compte : aucun résultat ne peut être écrit
@@ -2525,6 +2580,7 @@ class Component extends DCLogic {
     const correct=this.state.qResults.filter(Boolean).length;
     const pct=Math.round(correct/list.length*100);
     const passed=pct>=70;
+    this._attRequest=(this._attRequest||0)+1;   // la réponse d'une ancienne attestation ne vaut pas pour ce résultat
     this.setState(s=>{
       const completed={...s.completed};
       if(passed) completed[s.activeId]={ score: Math.max(pct,(completed[s.activeId]&&completed[s.activeId].score)||0) };
@@ -2537,7 +2593,7 @@ class Component extends DCLogic {
   };
   goToNextModule = ()=>{
     const next=this.state.activeId+1;
-    if(next<this.M().length){ ptEnter(next,'module'); this.setState({ view:"module", activeId:next, openKey:next+'-0', graded:false, qIdx:0, qSel:null, qChecked:false, qResults:[] }); }
+    if(next<this.M().length){ ptEnter(next,'module'); this.sigStrokes=[]; this.setState({ view:"module", activeId:next, openKey:next+'-0', graded:false, qIdx:0, qSel:null, qChecked:false, qResults:[], attSending:false, attDone:false, attQueued:false, attError:"" }); }
     else if(this.allDone()){ ptEnter(null,null); this.setState({ view:"cert", attSending:false, attDone:false, attQueued:false, attError:"", pdfError:"", pdfOk:false }); }
     else this.goHome();
   };
@@ -3798,6 +3854,15 @@ function bootRodbot() {
     else if (res.refuses > 0) COMP.setState({ attQueued: false, attDone: false, attError: COMP.tr("Envoi refusé par le registre. Réessayez.", "Refused by the registry. Try again.") });
   };
   try { obVider().then(__apresVidage); } catch (e) {}
+  // Un Wi-Fi sans lien vers la surface ne déclenche jamais « online » quand le lien
+  // revient : on réessaie aussi au retour dans l'app et toutes les 2 minutes.
+  var __reprendre = function () {
+    if (document.hidden || !navigator.onLine) return;
+    try { if (obTaille()) obVider().then(__apresVidage); } catch (e) {}
+    try { if (COMP && COMP.state.attEmpId) COMP.progDirtyFlush(); } catch (e) {}
+  };
+  setInterval(__reprendre, 120000);
+  document.addEventListener('visibilitychange', __reprendre);
   // La carte « Hors ligne » est redessinée quand le réseau change : sur l'accueil
   // seulement, et pas en rafale (réseau instable pendant qu'on tape son nom).
   var __reseauMaj = null;
