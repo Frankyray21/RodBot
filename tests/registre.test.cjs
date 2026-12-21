@@ -1,0 +1,236 @@
+/* Envois vers le registre : rien ne se perd (réseau coupé, muet, panne, fermeture),
+   rien ne part deux fois, et la progression d'un appareil n'efface pas celle d'un autre.
+   Airtable et le réseau sont simulés : aucun appel réel. */
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+const lire = (f) => readFileSync(join(__dirname, '..', f), 'utf8');
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((ok) => setImmediate(ok)); };
+
+/* ---------- Site (app.js) ---------- */
+function site({ storage = new Map(), onLine = true, maintenant } = {}) {
+  const requests = [], timers = new Map();
+  let n = 0, horloge = maintenant || Date.now();
+  class Horloge extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(horloge); }
+    static now() { return horloge; }
+  }
+  const h = { storage, requests, plein: false, avancer(ms) { horloge += ms; } };
+  const context = vm.createContext({
+    console, Date: Horloge,
+    localStorage: {
+      get length() { return storage.size; },
+      getItem: (k) => storage.get(k) ?? null,
+      setItem(k, v) { if (h.plein) throw new Error('QuotaExceededError'); storage.set(k, String(v)); },
+      removeItem: (k) => storage.delete(k),
+      key: (i) => [...storage.keys()][i] ?? null
+    },
+    document: { hidden: false, readyState: 'loading', addEventListener() {}, getElementById: () => null, querySelectorAll: () => [] },
+    navigator: { onLine },
+    window: { addEventListener() {}, scrollTo() {} },
+    setTimeout(fn, ms) { timers.set(++n, { fn, ms }); return n; },
+    clearTimeout(id) { timers.delete(id); },
+    fetch: (url, options) => new Promise((ok, ko) => requests.push({
+      url, body: options && options.body ? JSON.parse(options.body) : null,
+      repondre(data, status = 200) { ok({ status, ok: status < 300, json: async () => data }); },
+      couper() { ko(new Error('réseau')); }
+    }))
+  });
+  vm.runInContext(lire('app.js'), context, { filename: 'app.js' });
+  vm.runInContext('fullRender=function(){}; softRender=function(){}; COMP=new Component({});', context);
+  h.context = context; h.app = context.COMP;
+  h.app.sigDataUrl = () => 'data:image/png;base64,AAAA';
+  h.app.renderSuggestionsUI = () => {};
+  h.file = () => JSON.parse(storage.get('rodbot_outbox_v1') || '[]');
+  h.vider = () => vm.runInContext('obVider()', context);
+  h.minuterie = (ms) => { for (const [id, t] of [...timers]) if (t.ms === ms) { timers.delete(id); t.fn(); } };
+  h.signer = () => { h.app.sigStrokes = [[...Array(9)].map((_, i) => ({ x: i, y: i }))]; };
+  h.resultat = (m = 2) => {
+    Object.assign(h.app.state, { view: 'quiz', activeId: m, graded: true, lastScore: 80, lastPassed: true, name: 'Alice', attEmpId: 'a' });
+    h.app.state.completed[m] = { score: 80 }; h.app.state.attempts[m] = 80;
+    h.signer();
+  };
+  return h;
+}
+
+test('une panne du registre (502) garde l\'attestation et elle repart toute seule', async () => {
+  const h = site(); h.resultat();
+  h.app.postAttestation({ module: '03', score: '80 %' });
+  h.requests[0].repondre({ ok: false, error: 'Airtable injoignable.' }, 502); await flush();
+  assert.equal(h.app.state.attQueued, true);
+  assert.equal(h.file().length, 1);
+  const p = h.vider(); await flush();
+  assert.equal(h.requests[1].body.reprise, true);
+  assert.equal(h.requests[1].body.module, '03');
+  h.requests[1].repondre({ ok: true }); await p;
+  assert.equal(h.file().length, 0);
+});
+
+test('app fermée pendant l\'envoi : l\'attestation est encore sur l\'appareil', async () => {
+  const h = site(); h.resultat();
+  h.app.postAttestation({ module: '03', score: '80 %' });
+  assert.equal(h.file().length, 1);
+  await h.vider();                              // réponse encore attendue : pas de double envoi
+  assert.equal(h.requests.length, 1);
+  h.app.resumeFlush();
+  const apres = site({ storage: h.storage, maintenant: Date.now() + 60000 });
+  assert.equal(apres.app.state.attDone, true);  // l'écran ne redemande pas l'attestation
+  assert.equal(apres.app.state.attQueued, true);
+  const p = apres.vider(); await flush();
+  assert.equal(apres.requests.length, 1);
+  apres.requests[0].repondre({ ok: true }); await p;
+  assert.equal(apres.file().length, 0);
+});
+
+test('une attestation acceptée ou refusée quitte la file', async () => {
+  for (const reponse of [{ ok: true, linked: true }, { ok: false, error: 'Nom manquant.' }]) {
+    const h = site(); h.resultat();
+    h.app.postAttestation({ module: '03', score: '80 %' });
+    h.requests[0].repondre(reponse, reponse.ok ? 200 : 400); await flush();
+    assert.equal(h.file().length, 0);
+    assert.equal(h.app.state.attDone, reponse.ok);
+    assert.equal(h.app.state.attError, reponse.error || '');
+  }
+});
+
+test('un envoi en panne ne bloque pas les suivants et n\'est jamais abandonné', async () => {
+  const storage = new Map([['rodbot_outbox_v1', JSON.stringify([
+    { id: 'a', t: 1, n: 400, p: { module: 'A' } }, { id: 'b', t: 2, n: 0, p: { module: 'B' } }
+  ])]]);
+  const h = site({ storage });
+  const p = h.vider(); await flush();
+  h.requests[0].repondre({}, 502); await flush();
+  assert.equal(h.requests[1].body.module, 'B');
+  h.requests[1].repondre({ ok: true }); await p;
+  assert.deepEqual(h.file().map((e) => e.id), ['a']);
+});
+
+test('mémoire pleine : le site ne prétend pas que l\'attestation est gardée', () => {
+  const h = site({ onLine: false }); h.resultat(); h.plein = true;
+  h.app.postAttestation({ module: '03', score: '80 %' });
+  assert.equal(h.app.state.attDone, false);
+  assert.match(h.app.state.attError, /pleine/);
+  assert.equal(h.app.sigStrokes.length, 1);
+});
+
+test('retour au module pendant l\'envoi : le résultat s\'affiche, rien ne reste bloqué', async () => {
+  const h = site(); h.resultat();
+  h.app.postAttestation({ module: '03', score: '80 %' });
+  h.app.backToModule();
+  h.requests[0].repondre({ ok: true, linked: true }); await flush();
+  assert.equal(h.app.state.attSending, false);
+  assert.equal(h.app.state.attDone, true);
+});
+
+test('le module suivant n\'hérite ni du reçu ni de la signature du précédent', () => {
+  for (const aller of [(a) => a.goToNextModule(), (a) => a.openLesson(3, 0)]) {
+    const h = site(); h.resultat(2);
+    h.app.ancrerLecon = () => {};
+    vm.runInContext('ROOT={querySelector(){return null}}', h.context);
+    h.app.state.attDone = true;
+    aller(h.app);
+    assert.equal(h.app.state.activeId, 3);
+    assert.equal(h.app.state.attDone, false);
+    assert.deepEqual(plain(h.app.sigStrokes), []);
+  }
+});
+
+test('la date envoyée est celle de l\'appareil, pas la date UTC', () => {
+  const tz = process.env.TZ; process.env.TZ = 'America/Toronto';
+  try {
+    const h = site({ onLine: false, maintenant: Date.UTC(2026, 11, 22, 1, 30) });   // le 21, 20 h 30 au Québec
+    h.resultat(); h.app.postAttestation({ module: '03', score: '80 %' });
+    assert.equal(h.file()[0].p.date, '2026-12-21');
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
+test('« Pas vous ? » sous terre : la progression non envoyée part au nom de son auteur', () => {
+  const h = site({ onLine: false }); h.resultat(); h.app.progPushSoon();
+  h.app.clearIdentity();
+  assert.deepEqual(h.file().map((e) => e.p), [{ type: 'progress', name: 'Alice', data: { v: 1, pq: { 2: { s: 80, done: true } } } }]);
+  assert.equal(h.storage.has('rodbot_prog_dirty'), false);
+  const b = site({ onLine: false }); b.resultat();   // déjà envoyée : rien à garder
+  b.app.clearIdentity(); assert.equal(b.file().length, 0);
+});
+
+test('nom choisi après le quiz : la progression part quand même', async () => {
+  const h = site(); h.resultat(); h.app.state.name = ''; h.app.state.attEmpId = '';
+  h.app.progPushSoon(); h.minuterie(4000);
+  assert.equal(h.requests.length, 0);
+  h.app.pickSuggestion({ id: 'a', name: 'Alice' });
+  h.minuterie(4000);
+  const envoi = h.requests.find((r) => r.body && r.body.type === 'progress');
+  assert.equal(envoi.body.name, 'Alice');
+  envoi.repondre({ ok: false }, 502); await flush();
+  assert.equal(h.storage.get('rodbot_prog_dirty'), '1');
+});
+
+test('un autre nom écrit par-dessus un employé confirmé : ses modules partent à son nom, pas au nouveau', () => {
+  const h = site(); h.resultat(); h.app.progPushSoon();
+  h.app.setName({ target: { value: 'Bob' } });
+  h.app.pickSuggestion({ id: 'b', name: 'Bob' });
+  h.minuterie(4000);
+  assert.deepEqual(h.file().map((e) => e.p.name), ['Alice']);
+  assert.equal(h.requests.some((r) => r.body && r.body.name === 'Bob'), false);
+});
+
+/* ---------- Worker (worker/worker.js) ---------- */
+const chargerWorker = () => import('data:text/javascript;base64,' + Buffer.from(lire('worker/worker.js')).toString('base64'));
+async function worker(corps, airtable) {
+  const appels = [], vrai = globalThis.fetch;
+  globalThis.fetch = async (url, o = {}) => {
+    const a = { url: decodeURIComponent(String(url)), methode: o.method || 'GET', corps: o.body ? JSON.parse(o.body) : null };
+    appels.push(a);
+    const [statut, data] = airtable(a);
+    return new Response(JSON.stringify(data), { status: statut });
+  };
+  try {
+    const { default: w } = await chargerWorker();
+    const req = typeof corps === 'string' ? new Request('https://w.test/' + corps)
+      : new Request('https://w.test/', { method: 'POST', body: JSON.stringify(corps) });
+    const r = await w.fetch(req, { AIRTABLE_TOKEN: 'essai' });
+    return { statut: r.status, data: await r.json(), appels };
+  } finally { globalThis.fetch = vrai; }
+}
+const EMP = 'rec' + 'E'.repeat(14);
+const ATTEST = { name: 'Élodie Roy', employeeId: EMP, module: '03 · X', score: '80 %', date: '2026-12-21', moduleSeconds: 320, quizSeconds: 130 };
+
+test('Worker : la progression d\'un deuxième appareil n\'efface pas les modules déjà au dossier', async () => {
+  const avant = { v: 1, pq: { 0: { s: 100, done: true }, 1: { s: 60, done: false } } };
+  const r = await worker({ type: 'progress', name: 'Élodie Roy', data: { v: 1, pq: { 1: { s: 80, done: true } } } },
+    (a) => a.methode === 'PATCH' ? [200, {}] : [200, { records: [{ id: EMP, fields: { 'Progression RodBot (web)': JSON.stringify(avant) } }] }]);
+  const ecrit = JSON.parse(r.appels.find((a) => a.methode === 'PATCH').corps.fields['Progression RodBot (web)']);
+  assert.deepEqual(ecrit.pq, { 0: { s: 100, done: true }, 1: { s: 80, done: true } });
+  assert.equal(r.data.linked, true);
+});
+
+test('Worker : Airtable en panne n\'est jamais pris pour « nom inconnu »', async () => {
+  const panne = () => [503, {}];
+  assert.equal((await worker({ type: 'progress', name: 'Élodie Roy', data: { pq: { 0: { s: 80, done: true } } } }, panne)).statut, 502);
+  assert.equal((await worker('?progress=Elodie%20Roy', panne)).statut, 502);
+  assert.deepEqual((await worker('?progress=Elodie%20Roy', () => [200, { records: [] }])).data, { ok: true, progress: null });
+});
+
+test('Worker : un envoi repris déjà enregistré ne crée pas de doublon', async () => {
+  const fiche = { Module: '03 · X', Date: '2026-12-21', 'Score global': '80 %', 'Secondes module': 320, 'Secondes quiz': 130 };
+  const base = (a) => a.methode === 'POST' ? [200, { id: 'recNEUF' }] : [200, { records: [{ id: 'recDEJA', fields: fiche }] }];
+  const r = await worker({ ...ATTEST, reprise: true }, base);
+  assert.equal(r.data.id, 'recDEJA');
+  assert.equal(r.appels.some((a) => a.methode === 'POST'), false);
+  // autre tentative du même quiz, ou premier envoi : toujours enregistré
+  assert.equal((await worker({ ...ATTEST, reprise: true, quizSeconds: 190 }, base)).data.id, 'recNEUF');
+  assert.equal((await worker(ATTEST, base)).data.id, 'recNEUF');
+  // vérification impossible : on enregistre plutôt que de perdre
+  assert.equal((await worker({ ...ATTEST, reprise: true }, (a) => a.methode === 'POST' ? [200, { id: 'recNEUF' }] : [500, {}])).data.id, 'recNEUF');
+});
+
+test('Worker : fiche employé disparue, l\'attestation est enregistrée « À relier »', async () => {
+  const r = await worker(ATTEST, (a) => a.corps.fields['Employé'] ? [422, { error: 'ROW_DOES_NOT_EXIST' }] : [200, { id: 'recOK' }]);
+  assert.equal(r.statut, 200);
+  assert.equal(r.data.linked, false);
+  assert.equal(r.appels.at(-1).corps.fields.Statut, 'À relier');
+});

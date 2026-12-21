@@ -46,7 +46,8 @@
     if (dialog) {
       dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
       var names = { manual: ['Manuel de l’opérateur', 'Operator manual'], image: ['Image agrandie', 'Enlarged image'], remote: ['Commande de la télécommande', 'Remote control command'], install: ['Installer l’application', 'Install the app'] };
-      dialog.setAttribute('aria-label', (names[nextType] || ['Information','Information'])[c.state.lang === 'en' ? 1 : 0]);
+      // Une fenêtre qui porte déjà son titre dans le gabarit (quiz, app Android, rappel) le garde.
+      if (names[nextType] || !dialog.getAttribute('aria-label')) dialog.setAttribute('aria-label', (names[nextType] || ['Information','Information'])[c.state.lang === 'en' ? 1 : 0]);
       var branch = dialog;
       while (branch && branch !== app) {
         Array.from(branch.parentElement.children).forEach(function (node) { if (node !== branch) { node.inert = true; node.setAttribute('data-rb-inert', ''); } });

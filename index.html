@@ -994,7 +994,7 @@
 
       <!-- Pop-up de rappel : attestation pas encore enregistrée -->
       <sc-if value="{{ attRemind.open }}" hint-placeholder-val="{{ false }}">
-      <div style="position:fixed;inset:0;z-index:900;background:rgba(20,20,19,.78);display:flex;align-items:center;justify-content:center;padding:20px" role="dialog" aria-modal="true">
+      <div data-rb-dialog="rappel" aria-label="{{ attRemind.title }}" style="position:fixed;inset:0;z-index:900;background:rgba(20,20,19,.78);display:flex;align-items:center;justify-content:center;padding:20px" role="dialog" aria-modal="true">
         <div style="background:#141413;color:#FAF9F5;border-top:4px solid #D92624;max-width:400px;width:100%;padding:24px 22px 20px;text-align:center;box-shadow:0 24px 60px -18px rgba(0,0,0,.6)">
           <div style="font-weight:800;font-size:18.5px;line-height:1.35;margin-bottom:8px">🎓 {{ attRemind.title }}</div>
           <p style="font-size:14.5px;line-height:1.5;color:#B8B7B2;margin:0 0 18px">{{ attRemind.msg }}</p>
@@ -2418,7 +2418,7 @@
 
       <!-- Pop-up de rappel : attestation pas encore enregistrée -->
       <sc-if value="{{ attRemind.open }}" hint-placeholder-val="{{ false }}">
-      <div style="position:fixed;inset:0;z-index:900;background:rgba(20,20,19,.78);display:flex;align-items:center;justify-content:center;padding:20px" role="dialog" aria-modal="true">
+      <div data-rb-dialog="rappel" aria-label="{{ attRemind.title }}" style="position:fixed;inset:0;z-index:900;background:rgba(20,20,19,.78);display:flex;align-items:center;justify-content:center;padding:20px" role="dialog" aria-modal="true">
         <div style="background:#141413;color:#FAF9F5;border-top:4px solid #D92624;max-width:400px;width:100%;padding:24px 22px 20px;text-align:center;box-shadow:0 24px 60px -18px rgba(0,0,0,.6)">
           <div style="font-weight:800;font-size:18.5px;line-height:1.35;margin-bottom:8px">🎓 {{ attRemind.title }}</div>
           <p style="font-size:14.5px;line-height:1.5;color:#B8B7B2;margin:0 0 18px">{{ attRemind.msg }}</p>
