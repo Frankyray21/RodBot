@@ -132,4 +132,6 @@ test('la pagination anglaise pointe sur les pages qui portent vraiment la preuve
   assert.equal(paires[11], 11, 'page 11 FR : puces de la section 2.3');
   assert.equal(paires[12], 11, 'page 12 FR : la section 2.4 commence page 11 EN');
   assert.equal(paires[13], 13, 'page 13 FR : section 3');
+  assert.equal(paires[21], 21, 'page 21 FR : façade annotée de la télécommande');
+  assert.equal(paires[50], 47, 'page 50 FR : sections 11.3 (modes) et 11.4 (leviers manuels)');
 });
