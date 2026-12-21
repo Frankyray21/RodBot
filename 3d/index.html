@@ -18,11 +18,11 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="./assets/rodbot-pm-poster.jpg">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0e17'/%3E%3Ccircle cx='32' cy='32' r='17' fill='%23d22325' stroke='%23ffffff' stroke-width='4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../fonts/fonts.css?v=1.169.0">
-  <link rel="stylesheet" href="./css/styles.css?v=1.169.0">
-  <link rel="stylesheet" href="./css/viewer.css?v=1.169.0">
-  <link rel="stylesheet" href="./css/training.css?v=1.169.0">
-  <link rel="stylesheet" href="./css/component-popup.css?v=1.169.0">
+  <link rel="stylesheet" href="../fonts/fonts.css?v=1.170.0">
+  <link rel="stylesheet" href="./css/styles.css?v=1.170.0">
+  <link rel="stylesheet" href="./css/viewer.css?v=1.170.0">
+  <link rel="stylesheet" href="./css/training.css?v=1.170.0">
+  <link rel="stylesheet" href="./css/component-popup.css?v=1.170.0">
 </head>
 <body>
   <a class="skip" href="#contenu">Aller au contenu</a>
@@ -63,7 +63,6 @@
         <span class="eyebrow">Explorer et pratiquer</span>
         <h2 class="title" id="explorerTitre">Prends les commandes du RodBot virtuel</h2>
         <p class="lead">Choisis les composants, les arrêts d’urgence ou un exercice. Touche une puce pour découvrir sa commande.</p>
-        <p class="training-title-note"><a href="./fidelite.html">Références, dimensions et fidélité du modèle ↗</a></p>
 
         <div class="mode-bar" role="group" aria-label="Choix du parcours">
           <button class="mode-btn is-on" id="modeComposants" type="button" aria-pressed="true">🔧 Composants <span class="mn">7</span></button>
@@ -189,7 +188,7 @@
       </div>
       <div class="foot-bar">
         <span>Machines Roger International : RodBot · Val-d'Or, Québec</span>
-        <span id="rbSiteVer">Version 1.169.0</span>
+        <span id="rbSiteVer">Version 1.170.0</span>
         <span>Réplique de formation. © 2026 Machines Roger International.</span>
       </div>
     </div>
@@ -724,7 +723,7 @@
 
     try {
       /* version des modules : force le rafraîchissement du cache navigateur à chaque déploiement */
-      const VER = '1.169.0';
+      const VER = '1.170.0';
       try { var _sv=document.getElementById('rbSiteVer'); if(_sv) _sv.textContent='Version '+VER; } catch(e){}
       const [{ default: RodbotViewer }, { HOTSPOTS, URGENCES, CONTROLS, VUES, hotspotById }, { createTour }] = await Promise.all([
         import('./js/viewer-v6.js?v=' + VER),
