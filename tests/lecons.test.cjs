@@ -125,7 +125,9 @@ test('en français, l’arrêt d’urgence, les manettes et la machine gardent u
   assert.doesNotMatch(modes, /e-stop|"TRAM"/i); assert.equal((modes.match(/id:"/g) || []).length, 7);
 });
 
-test('repères courts : IHM et OVERRIDE sont expliqués dès leur première apparition', () => {
+test('IHM et OVERRIDE sont expliqués dès leur première apparition', () => {
+  // Première leçon affichée qui dit IHM : la 2.4, pour trouver l'arrêt d'urgence du panneau (FR p.12).
+  assert.match(src, /"Panneau basse tension","Juste sous l'écran tactile \(IHM\)"/); assert.match(src, /"Just below the touch screen \(HMI\)"/);
   const lus = (nom) => { const d = src.indexOf('var ' + nom + ' = ['), c = vm.createContext({}); vm.runInContext(src.slice(d, src.indexOf('\n];', d) + 3), c); return textes(c[nom]); };
   const premier = (t, mot) => t.find(x => x.includes(mot));
   const fr = lus('FIELD_GUIDES_FR'), en = lus('FIELD_GUIDES_EN');
