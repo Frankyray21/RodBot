@@ -178,6 +178,23 @@ test('un autre nom écrit par-dessus un employé confirmé : ses modules partent
   assert.equal(h.requests.some((r) => r.body && r.body.name === 'Bob'), false);
 });
 
+test('attestation partie en différé : l\'écran dit si elle est reliée, comme le registre l\'a répondu', async () => {
+  for (const relie of [true, false]) {
+    const h = site({ onLine: false }); h.resultat();
+    vm.runInContext("obAjouter({ type: 'progress', name: 'Alice', data: {} })", h.context);
+    h.app.submitModuleAttestation(); await flush();
+    assert.equal(h.app.state.attQueued, true);
+    h.context.navigator.onLine = true;
+    const fini = h.vider(); await flush();
+    // La progression d'abord : elle ne dit rien de l'attestation, toujours en attente.
+    h.requests.at(-1).repondre({ ok: true }); await flush();
+    assert.equal(h.app.state.attQueued, true);
+    h.requests.at(-1).repondre({ ok: true, linked: relie }); await flush();
+    h.app.apresEnvoiDiffere(await fini);
+    assert.deepEqual([h.app.state.attQueued, h.app.state.attLinked], [false, relie]);
+  }
+});
+
 /* ---------- Worker (worker/worker.js) ---------- */
 const chargerWorker = () => import('data:text/javascript;base64,' + Buffer.from(lire('worker/worker.js')).toString('base64'));
 async function worker(corps, airtable) {

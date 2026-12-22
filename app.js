@@ -104,18 +104,18 @@ function obVider(){
   if (__obEnvoi) return __obEnvoi;
   if (!ATTEST_ENDPOINT || !navigator.onLine || !obTaille()) return Promise.resolve({ envoyes: 0, refuses: 0 });
   var passe = async function(){
-    var envoyes = 0, refuses = 0, vus = {};
+    var envoyes = 0, refuses = 0, vus = {}, attestations = 0, relie = false;   // relie : réponse du registre à la dernière attestation
     for (;;) {
       var e = obLire().find(function (x) { return !vus[x.id] && !obEnVol(x); });
       if (!e) break;
       vus[e.id] = true;
       var d;
       try { d = await envoyerRegistre(Object.assign({}, e.p, { reprise: true })); } catch (err) { break; }
-      if (d) { obRetirer(e.id); if (d.ok) envoyes++; else refuses++; continue; }
+      if (d) { obRetirer(e.id); if (d.ok) { envoyes++; if (!(e.p && e.p.type)) { attestations++; relie = !!d.linked; } } else refuses++; continue; }
       var l = obLire().map(function (x) { if (x.id === e.id) x.n = (x.n || 0) + 1; return x; });
       obEcrire(l.filter(function (x) { return !(x.id === e.id && x.n >= 100 && x.p && x.p.type === 'feedback'); }));
     }
-    return { envoyes: envoyes, refuses: refuses };
+    return { envoyes: envoyes, refuses: refuses, attestations: attestations, relie: relie };
   };
   var verrou = navigator.locks && navigator.locks.request;
   __obEnvoi = (verrou
@@ -2676,6 +2676,12 @@ class Component extends DCLogic {
     const mod=this.M()[idx];
     return (mod?mod.quiz:[]).map(q=>({ type:"qcm", text:q.text, options:q.options, correct:q.correct, page:0, fb:"" }));
   }
+  /* Une attestation gardée hors ligne vient de partir : l'écran dit ce que le registre a répondu. */
+  apresEnvoiDiffere(res){
+    if(!res || !this.state.attQueued) return;
+    if(res.attestations>0) this.setState({ attQueued:false, attLinked:res.relie }, ()=>this.persist());
+    else if(res.refuses>0) this.setState({ attQueued:false, attDone:false, attError:this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again.") });
+  }
   /* Fin d'un module, et après son quiz : les scénarios du simulateur qui font pratiquer ses gestes. */
   pratique(){
     const SCENARIOS={
@@ -4122,11 +4128,7 @@ function bootRodbot() {
   } catch (e) {}
   // File d'attente hors ligne : envoi au démarrage et au retour du réseau.
   // Un envoi accepté ferme l'attente ; un envoi refusé redonne le bouton.
-  var __apresVidage = function (res) {
-    if (!COMP || !COMP.state.attQueued || !res) return;
-    if (res.envoyes > 0) COMP.setState({ attQueued: false, attLinked: false });
-    else if (res.refuses > 0) COMP.setState({ attQueued: false, attDone: false, attError: COMP.tr("Envoi refusé par le registre. Réessayez.", "Refused by the registry. Try again.") });
-  };
+  var __apresVidage = function (res) { if (COMP) COMP.apresEnvoiDiffere(res); };
   try { obVider().then(__apresVidage); } catch (e) {}
   // Un Wi-Fi sans lien vers la surface ne déclenche jamais « online » quand le lien
   // revient : on réessaie aussi au retour dans l'app et toutes les 2 minutes.
