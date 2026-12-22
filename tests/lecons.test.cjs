@@ -82,6 +82,9 @@ test('télécommande interactive : chaque repère est posé sur la commande qu�
     assert.ok(Math.abs(x - r.x) <= w / 2 && Math.abs(y - r.y) <= h / 2, `repère ${n} « ${r.name} » à côté de sa commande`);
   }
   assert.match(fr[20].desc, /Toute la bascule est \*\*libre/); assert.match(en[20].desc, /whole toggle is \*\*free/);
+  // LINÉAIRE : la manette gauche poussée fait descendre la tige (tableau FR p.22, EN p.22). La fiche le dit comme la leçon 7.2.
+  assert.match(fr[1].desc, /\*\*LINÉAIRE\*\* : ##la pousser fait descendre la tige##\. La tirer vers soi la fait monter/);
+  assert.match(en[1].desc, /\*\*LINEAR\*\*: ##push it and the rod goes down##\. Pull it toward you and it goes up/);
   // La bascule DÉP. LENTE / MÂT allume des feux : elle ne choisit pas le mode.
   assert.match(fr[11].desc, /feux/); assert.match(en[11].desc, /lights/i);
   assert.doesNotMatch(fr[11].desc + en[11].desc, /grand mode|major mode/);
@@ -209,6 +212,7 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['6-3', /ne voit ni les conduites ni le toit.*plus bas que les conduites, les câbles et le toit/, /sees neither the pipes nor the back.*lower than the pipes, the cables and the back/, 'le logiciel ne respecte que les deux plans réglés (FR p.29, 62 et 64)'],
     ['6-3', /LIMITE INFÉRIEURE.*ENR.*LIMITE SUPÉRIEURE.*enregistrer/, /LOWER LIMIT.*ENR.*UPPER LIMIT.*save/, 'choisir la limite à l’écran avant d’enregistrer (FR p.59 et 63)'],
     ['7-0', /imprévisible Appuyer d'abord sur l'arrêt d'urgence\.\s+Ensuite, chercher un codeur/, /unexpected ways Press the emergency stop first\.\s+Then look for/, 'le mât bouge seul : arrêter la machine avant de chercher la cause (FR p.45, EN p.42)'],
+    ['6-1', /En LINÉAIRE, pousser la manette gauche : la tige descend\. La tirer vers soi : elle monte/, /In LINEAR, push the left joystick: the rod goes down\. Pull it toward you: it goes up/, 'LINÉAIRE : pousser la manette gauche = BAS (FR p.22 et 57, EN p.22)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
 });
