@@ -3144,8 +3144,8 @@ class Component extends DCLogic {
         linkedMsg:S.attQueued ? this.tr("Envoi automatique au retour du réseau.","Sent automatically when the network returns.")
                  : S.attLinked ? this.tr("Reliée à votre dossier employé.","Linked to your employee file.")
                                : this.tr("Reçue. Un gestionnaire la reliera à votre dossier.","Received. A manager will link it to your file."),
-        registryLine:S.attQueued ? this.tr("Résultat gardé sur l'appareil. Envoi au retour du réseau.","Result kept on the device. Sent when the network returns.")
-                                 : this.tr("Résultat envoyé au registre de formation.","Result sent to the training registry."),
+        // Affichée sous le bouton, donc AVANT l'envoi : elle dit ce que le bouton va faire.
+        registryLine:this.tr("Ce bouton envoie votre résultat au registre de formation.","This button sends your result to the training registry."),
         send:this.submitModuleAttestation,
         btnLabel:S.attSending ? this.tr("Envoi en cours…","Sending…") : this.tr("Enregistrer mon attestation","Save my certificate")
       };
