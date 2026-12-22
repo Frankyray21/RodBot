@@ -24,7 +24,7 @@ const CORE = [
   /* Vue éclatée (1.133.0) : modèle construit par code, three.js servi depuis le dépôt. */
   './3d/eclate/model.js', './3d/eclate/rig.js',
   /* Atelier 3D (1.133.0) : même modèle, articulé. atelier.html renvoie vers 3d/index.html. */
-  './3d/atelier.html', './3d/js/viewer-v6.js', './3d/js/galerie.js', './3d/js/hotspots-v41.js', './3d/assets/rodbot-pm-poster.jpg',
+  './3d/atelier.html', './3d/js/viewer-v6.js', './3d/js/galerie.js', './3d/js/hotspots-v41.js', './3d/assets/rodbot-galerie-poster.jpg',
   './3d/eclate.html',
   './3d/eclate/eclate.css',
   './3d/eclate/main.js',

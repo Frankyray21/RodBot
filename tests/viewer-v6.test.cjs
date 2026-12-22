@@ -184,6 +184,10 @@ test('la galerie entoure la machine sans la toucher, et ne pèse pas plus que l�
   const poids = f => fs.statSync(path.join(racine, f)).size;
   const total = poids('3d/assets/entrepot-512.hdr') + poids('simulateur/assets/tex/roc_mega_couleur_1k.jpg') + poids('simulateur/assets/tex/sol_couleur_1k.jpg');
   assert.ok(total < 1672140, 'octets : ' + total);   // l'ancien éclairage seul
+  // L'image d'attente (accueil, atelier) montre la même machine, dans la même galerie.
+  const affiche = lire('scene3d.js').match(/AFFICHE = '\.\/([^']+)'/)[1];
+  assert.ok(poids(affiche) < 150000, 'affiche : ' + poids(affiche));
+  for (const m of lire('3d/index.html').matchAll(/assets\/([\w-]+-poster\.jpg)/g)) assert.equal('3d/assets/' + m[1], affiche);
   const sw = lire('sw.js');
-  for (const f of ['3d/js/galerie.js', '3d/eclate/salete.js', '3d/assets/entrepot-512.hdr', 'simulateur/assets/tex/roc_mega_couleur_1k.jpg', 'simulateur/assets/tex/sol_couleur_1k.jpg']) assert.ok(sw.includes(`'./${f}'`), f);
+  for (const f of [affiche, '3d/js/galerie.js', '3d/eclate/salete.js', '3d/assets/entrepot-512.hdr', 'simulateur/assets/tex/roc_mega_couleur_1k.jpg', 'simulateur/assets/tex/sol_couleur_1k.jpg']) assert.ok(sw.includes(`'./${f}'`), f);
 });
