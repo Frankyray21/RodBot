@@ -2789,7 +2789,7 @@ class Component extends DCLogic {
       base.mod={
         num:mod.num, title:mod.title, intro:mod.subtitle, chapters:mod.chapters, pages:mod.pages,
         pdfHref:this.pdfAt(this.mp(firstPage)), openManual:()=>this.openManual(this.mp(firstPage)), sectionCount:nSec,
-        quizLen:mod.quiz.length, done, score:this.moduleScore(S.activeId),
+        quizLen:this.quizFor(S.activeId).length, done, score:this.moduleScore(S.activeId),
         readCount:nLu, readLeft:reste,
         readMs: fmtDuration(this.moduleReadMs(S.activeId)),
         readMsLabel: this.tr("Temps de lecture","Reading time"),
