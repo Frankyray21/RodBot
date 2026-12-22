@@ -75,6 +75,14 @@ small { font-size: max(12px, .85em); }   /* sans taille à elle, une petite lign
   /* place pour 🆘 Aide : le nom de la vue passe sur deux lignes */
   #btn-vue { white-space: normal; max-width: 104px; padding: 3px 8px; font-size: 12.5px; line-height: 1.1; text-align: center; }
 }
+/* téléphone debout : le menu ☰ en deux colonnes. Il s'arrête au-dessus de l'arrêt d'urgence (--au-haut : haut du champignon) ;
+   s'il est plus haut que cela, il défile. En une colonne, il couvrait le champignon : le doigt posé à sa place touchait « English ». */
+@media (max-width: 699px) and (orientation: portrait) {
+  .outils { grid-template-columns: 1fr 1fr; width: 348px; max-width: calc(100vw - 16px); max-height: max(96px, calc(var(--au-haut, 100vh) - var(--haut) - 12px)); }
+  .outils.ouvert { display: grid; }
+  .outils .btn { white-space: normal; text-align: left; }
+  #outils[data-version]::after { grid-column: 1 / -1; }
+}
 /* téléphone étroit (360, 375 px) : le Menu garde ☰ seul, son nom reste lu par le lecteur d'écran */
 @media (max-width: 399px) {
   #btn-outils [data-t] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

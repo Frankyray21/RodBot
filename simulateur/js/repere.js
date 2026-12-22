@@ -238,7 +238,9 @@ export class Reperes {
     }
     et.style.left = Math.round(gx) + 'px'; et.style.top = Math.round(y) + 'px';
     // jamais sur une fenêtre ouverte : elle en cachait une ligne. La commande pulse toujours ; l'étiquette revient quand la fenêtre se ferme.
-    const dessus = AUTRES.some(id => { const f = document.getElementById(id); if (!f || f.hidden || f === chez) return false; const r = f.getBoundingClientRect(); return gx < r.right + 1 && gx + w > r.left - 1 && y < r.bottom + 1 && y + h > r.top - 1; });
+    // Ni sur l'arrêt d'urgence : sous le Menu ouvert d'un petit téléphone (320 px), il n'y a pas de place pour elle.
+    const sur = f => { const r = f.getBoundingClientRect(); return gx < r.right + 1 && gx + w > r.left - 1 && y < r.bottom + 1 && y + h > r.top - 1; };
+    const dessus = AUTRES.some(id => { const f = document.getElementById(id); return !!f && !f.hidden && f !== chez && sur(f); }) || (!!menu && sur(document.getElementById('b-au')));
     if (et.hidden !== dessus) et.hidden = dessus;
   }
   pulser(el) {

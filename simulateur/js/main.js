@@ -757,7 +757,8 @@ function initUI() {
     const au = $('b-au').getBoundingClientRect(), haut = au.height ? au.top : $('tele').getBoundingClientRect().top;
     st.setProperty('--au-haut', (c ? Math.round(haut) : innerHeight) + 'px');
   };
-  if (window.ResizeObserver) new ResizeObserver(majTele).observe($('tele')); else addEventListener('resize', majTele);
+  if (window.ResizeObserver) new ResizeObserver(majTele).observe($('tele'));
+  addEventListener('resize', majTele);   // écran moins haut (barre d'adresse) : la télécommande bouge sans changer de taille
   $('tele').addEventListener('scroll', majTele, { passive: true });   // tiroir ouvert et défilé
   const changeDisposition = () => {
     majTele();

@@ -719,3 +719,25 @@ test('Retour (touche, geste, navigateur) : ferme la fenêtre, sinon demande « Q
   assert.match(main, /\n  brancherRetour\(fermerDessus\);\n/); assert.match(main, /if \(e\.key === 'Escape' && fermerDessus\(\)\) return;/);
   assert.match(main.match(/\nfunction debut\(\) \{[\s\S]*?\n\}\n/)[0], /\n  armerRetour\(\);\n/);
 });
+
+test('téléphone debout : le menu ☰ s’arrête au-dessus de l’arrêt d’urgence, l’étiquette jaune du menu aussi', async () => {
+  const css = lire('simulateur/sim.css');
+  const debout = css.match(/@media \(max-width: 699px\) and \(orientation: portrait\) \{\n  \.outils \{([^}]*)\}\n  \.outils\.ouvert \{ display: grid; \}/);
+  assert.ok(debout, 'deux colonnes sur un téléphone debout'); assert.match(debout[1], /grid-template-columns: 1fr 1fr;/);
+  assert.match(debout[1], /max-height: max\(96px, calc\(var\(--au-haut, 100vh\) - var\(--haut\) - 12px\)\);/, 'borné par le haut du champignon');
+  assert.match(css, /\n  \.outils \{[^}]*overflow: auto; touch-action: pan-y;/, 'plus haut que cela, il défile');
+  // le haut du champignon est mesuré de nouveau quand l'écran change de hauteur
+  assert.match(main, /\n  addEventListener\('resize', majTele\);/);
+  // l'étiquette d'une ligne du menu : sous le menu s'il y a de la place, jamais sur le champignon. La ligne pulse toujours.
+  const { Reperes } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top }), el = r => ({ getBoundingClientRect: () => rect(...r) });
+  for (const [l, h, menu, au, cachee] of [[320, 568, [8, 54, 312, 273], [168, 283, 230, 345], true], [375, 667, [19, 54, 367, 286], [203, 382, 265, 444], false], [360, 740, [8, 54, 352, 286], [0, 0, 0, 0], false]]) {
+    const classes = new Set(), outils = el(menu), ligne = { ...el([l / 2, 60, l - 20, 104]), closest: q => (q.startsWith('#outils') ? outils : null), classList: { add: c => classes.add(c), remove: c => classes.delete(c) } };
+    const etiquette = { hidden: true, textContent: '', style: {}, get offsetWidth() { return this.hidden ? 0 : 200; }, get offsetHeight() { return this.hidden ? 0 : 34; } };
+    const r = new Reperes({ t: k => k, sys: () => ({ temps: 0, blocage: () => ({ k: 'q_rearmer' }) }), evalu: () => null, R: {}, anneau: { hidden: true, style: {} }, etiquette });
+    r.actif = { source: 'blocage', cle: 'q_rearmer', t0: 0 };
+    Object.assign(globalThis, { document: { getElementById: id => (id === 'b-au' ? el(au) : null), querySelector: q => (q === '#btn-panneau' ? ligne : null) }, innerWidth: l, innerHeight: h });
+    try { r.afficher(); r.afficher(); } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
+    assert.deepEqual([etiquette.hidden, etiquette.style.top, classes.size], [cachee, menu[3] + 8 + 'px', 1], l + ' × ' + h);
+  }
+});
