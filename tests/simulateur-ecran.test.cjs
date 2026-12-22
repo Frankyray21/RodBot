@@ -1,0 +1,127 @@
+// Simulateur opérateur, l'écran : démarrage en une seule version, réglages, menu, fenêtres et textes au doigt.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const racine = path.join(__dirname, '..');
+const lire = nom => fs.readFileSync(path.join(racine, nom), 'utf8');
+const html = lire('simulateur/index.html');
+const version = lire('app.js').match(/var APP_VERSION = '([^']+)'/)[1];
+
+// ---------- Démarrage : tous les modules dans la même version (garde de simulateur/index.html) ----------
+const attendre = ms => new Promise(ok => setTimeout(ok, ms));
+
+/** Exécute la garde du démarrage dans une page simulée. o : { controle, caches: {version: page gardée}, enregistrement, storage, adresse } */
+async function garde(o = {}) {
+  const script = html.match(/<div id="chargement">[\s\S]*?<script>([\s\S]*?)<\/script>/)[1]
+    .replace('RESEAU = 4000, INSTALLATION = 15000', 'RESEAU = 60, INSTALLATION = 120');
+  const lances = [], ecrits = [], ecouteurs = { page: {}, sw: {} }, elements = {};
+  const el = (props = {}) => ({ hidden: false, textContent: '', style: {}, value: 0, addEventListener() {}, remove() { this.retire = true; }, after(n) { lances.push({ css: n.href }); }, ...props });
+  const gabarit = id => {
+    const brut = html.match(new RegExp('<template id="' + id + '">([\\s\\S]*?)</template>'))[1];
+    const type = brut.match(/type="(\w+)"/)[1], src = (brut.match(/ src="([^"]+)"/) || [])[1] || null, texte = brut.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1];
+    return el({ innerHTML: brut, content: { querySelector: () => ({ type, textContent: texte, getAttribute: n => (n === 'src' ? src : null) }) } });
+  };
+  elements.carte = gabarit('carte'); elements.lanceur = gabarit('lanceur');
+  elements['ch-panne'] = el({ hidden: true });
+  const titre = el(), libelle = el();
+  elements.chargement = el({ querySelector: s => (s.includes('data-t') ? libelle : titre) });
+  const css = el({ href: 'sim.css?v=' + version, getAttribute: () => 'sim.css?v=' + version, cloneNode: () => el() });
+  const document = {
+    getElementById: id => elements[id] || (elements[id] = el()),
+    createElement: () => el({ noModule: false, getContext: () => ({}) }),
+    querySelector: () => css,
+    body: { appendChild: n => lances.push({ type: n.type, src: n.src, texte: n.textContent }) },
+    open() {}, close() {}, write: t => ecrits.push(t),
+  };
+  const recharges = [];
+  const location = { search: '', href: 'https://exemple.test/RodBot/simulateur/', reload: () => recharges.push(1) };
+  const gardes = o.caches || {}, PRE = 'rodbot-formation-v';
+  const caches = {
+    keys: async () => Object.keys(gardes).map(v => PRE + v).concat('rodbot-assets-v1'),
+    match: async (url, { cacheName }) => {
+      const p = gardes[cacheName.slice(PRE.length)];
+      if (p === undefined || p === null) return undefined;   // null : installation interrompue (cache vide)
+      return { text: async () => (url.endsWith('index.html') ? p : 'module') };
+    },
+  };
+  const serviceWorker = { controller: o.controle === false ? null : {}, addEventListener: (n, f) => { ecouteurs.sw[n] = f; }, getRegistration: async () => o.enregistrement || {} };
+  const window = { HTMLScriptElement: null };
+  const minuteries = [];
+  const f = new Function('window', 'document', 'location', 'localStorage', 'navigator', 'caches', 'performance', 'addEventListener', 'setInterval', 'clearInterval', script);
+  window.caches = caches;
+  f(window, document, location, { getItem: k => (o.storage || {})[k] || null }, { serviceWorker }, caches, { getEntriesByType: () => [] },
+    (n, cb) => { ecouteurs.page[n] = cb; }, () => (minuteries.push(1), 1), () => {});
+  ecouteurs.page.DOMContentLoaded();
+  return { lances, ecrits, recharges, gardes, libelle, window,
+    change: () => ecouteurs.sw.controllerchange(),
+    versions: () => [...new Set(lances.flatMap(l => [...((l.src || '') + (l.texte || '') + (l.css || '')).matchAll(/\?v=(\d+\.\d+\.\d+)/g)].map(m => m[1])))] };
+}
+const pageDe = v => `<script type="module" src="js/main.js?v=${v}"></script>`;
+
+test('démarrage : sans service worker, ou appareil déjà à cette version, les modules partent tout de suite', async () => {
+  for (const o of [{ controle: false, caches: { '1.0.0': pageDe('1.0.0') } }, { caches: { [version]: pageDe(version) } }, { caches: {} }]) {
+    const g = await garde(o); await attendre(10);
+    assert.deepEqual(g.versions(), [version]);
+    assert.deepEqual(g.lances.map(l => l.type), ['importmap', 'module'], 'la carte avant le module');
+  }
+  // la version suivante est en train de s'installer (cache encore vide, puis complet) : rien n'attend
+  for (const suite of [null, pageDe('99.0.0')]) {
+    const g = await garde({ caches: { [version]: pageDe(version), '99.0.0': suite } }); await attendre(10);
+    assert.deepEqual(g.versions(), [version]);
+  }
+});
+
+test('démarrage après une mise à jour : la nouvelle version entière dès que le service worker a changé', async () => {
+  let g;
+  const reg = { installing: null, update: async () => { reg.installing = { state: 'installing', addEventListener() {} }; return reg; } };
+  g = await garde({ caches: { '1.0.0': pageDe(version) }, enregistrement: reg });
+  await attendre(10);
+  assert.deepEqual(g.lances, [], 'rien ne part pendant la mise à jour');
+  assert.match(g.libelle.textContent, /Mise à jour/);
+  delete g.gardes['1.0.0']; g.gardes[version] = pageDe(version); g.change(); await attendre(10);
+  assert.deepEqual(g.versions(), [version]);
+  assert.ok(g.lances.some(l => l.css), 'feuille de style redemandée');
+  await attendre(150); assert.equal(g.lances.filter(l => l.type === 'module').length, 1, 'un seul démarrage');
+});
+
+test('démarrage après une mise à jour, réseau faible ou coupé : tout dans la version de l’appareil, jamais un mélange', async () => {
+  const cas = {
+    coupe: { update: async () => { throw new TypeError('réseau'); } },
+    muet: { update: () => new Promise(() => {}) },
+    rien: { update: async function () { return this; } },
+    lent: { installing: { state: 'installing', addEventListener() {} } },
+    rate: { installing: { state: 'redundant', addEventListener: (n, f) => setTimeout(f, 5) } },
+  };
+  for (const [nom, enregistrement] of Object.entries(cas)) {
+    // l'ancien service worker a déjà remplacé sa page par la nouvelle : les modules, eux, sont tous à l'ancienne version
+    let g = await garde({ caches: { '1.0.0': pageDe(version) }, enregistrement }); await attendre(200);
+    assert.deepEqual(g.versions(), ['1.0.0'], nom);
+    assert.equal(g.lances.filter(l => l.type === 'module').length, 1, nom + ' : un seul démarrage');
+    // l'appareil a encore sa page : c'est elle qui s'affiche
+    g = await garde({ caches: { '1.0.0': pageDe('1.0.0') }, enregistrement }); await attendre(200);
+    assert.deepEqual(g.ecrits, [pageDe('1.0.0')], nom);
+    assert.deepEqual(g.lances, [], nom);
+  }
+  // page plus ancienne que l'appareil (copie du navigateur) : celle de l'appareil
+  const g = await garde({ caches: { '99.0.0': pageDe('99.0.0') } }); await attendre(10);
+  assert.deepEqual(g.ecrits, [pageDe('99.0.0')]);
+});
+
+test('démarrage : les copies de cette version partent pendant le chargement, la page se recharge ; jamais pendant l’usage', async () => {
+  let g = await garde({ caches: { [version]: pageDe(version) } }); await attendre(10);
+  g.change(); await attendre(10); assert.equal(g.recharges.length, 0, 'ses copies sont là');
+  delete g.gardes[version]; g.gardes['99.0.0'] = pageDe('99.0.0'); g.change(); await attendre(10);
+  assert.equal(g.recharges.length, 1);
+  g.window.simGarde.demarre = true; g.change(); await attendre(10);
+  assert.equal(g.recharges.length, 1, 'le simulateur tourne : on n’y touche pas');
+});
+
+test('les modules partagés avec la vue éclatée sont demandés dans la version du simulateur', () => {
+  const carte = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  const ensembles = lire('3d/eclate/asm/index.js').match(/\[([^\]]+)\]/)[1].match(/'([^']+)'/g).map(x => 'asm/' + x.slice(1, -1) + '.js');
+  for (const f of ['model.js', 'kit.js', 'rig.js', 'layout.js', 'asm/index.js', ...ensembles]) {
+    assert.equal(carte['../3d/eclate/' + f], '../3d/eclate/' + f + '?v=' + version, f);
+  }
+});

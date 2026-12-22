@@ -490,6 +490,28 @@ test('le simulateur opérateur démarre hors ligne dès l\'installation, en fran
   assert.equal((await h.request('simulateur/js/absent.js')).type, 'error');
 });
 
+test('simulateur : la page, le style et les modules d\'une autre version sont servis sans remplacer les copies d\'ici', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  const page = (v) => `<script type="module" src="js/main.js?v=${v}"></script>`;
+  // nouvelle version publiée, l'ancien service worker répond encore : l'appareil garde sa version entière
+  h.network.set(BASE + 'simulateur/', new Response(page('99.0.0')));
+  h.network.set(BASE + 'simulateur/sim.css?v=99.0.0', new Response('nouveau style'));
+  assert.equal(await (await h.request('simulateur/', { mode: 'navigate' })).text(), page('99.0.0'));
+  assert.equal(await (await h.request('simulateur/sim.css?v=99.0.0')).text(), 'nouveau style');
+  h.network.clear();
+  assert.equal(await (await h.request('simulateur/', { mode: 'navigate' })).text(), 'core:./simulateur/index.html');
+  assert.equal(await (await h.request(`simulateur/sim.css?v=${VERSION}`)).text(), 'core:./simulateur/sim.css');
+  // la page de cette version est gardée ; le moteur 3D (?v=187, sans rapport avec la version) aussi
+  h.network.set(BASE + 'simulateur/', new Response(page(VERSION)));
+  h.network.set(BASE + 'simulateur/vendor/three.module.min.js?v=187', new Response('moteur'));
+  await h.request('simulateur/', { mode: 'navigate' });
+  await h.request('simulateur/vendor/three.module.min.js?v=187');
+  h.network.clear();
+  assert.equal(await (await h.request('simulateur/?lang=en', { mode: 'navigate' })).text(), page(VERSION));
+  assert.equal(await (await h.request('simulateur/vendor/three.module.min.js?v=187')).text(), 'moteur');
+});
+
 test('les modèles et textures du simulateur sont gardés à leur premier chargement', async () => {
   const h = harness();
   await h.lifecycle('install');

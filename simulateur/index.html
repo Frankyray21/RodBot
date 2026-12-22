@@ -7,7 +7,9 @@
 <title>Simulateur opérateur RodBot LP</title>
 <link rel="icon" href="../icon-192.png">
 <link rel="stylesheet" href="sim.css?v=1.171.0">
-<script type="importmap">
+<!-- Les modules attendent dans deux gabarits (#carte ici, #lanceur en bas de page) : la garde du démarrage les lance
+     quand tous les fichiers viennent de la même version. -->
+<template id="carte"><script type="importmap">
 { "imports": {
   "three": "./vendor/three.module.min.js?v=187",
   "three-addons": "./vendor/three-addons.min.js?v=187",
@@ -27,9 +29,21 @@
   "./js/telecommande3d.js": "./js/telecommande3d.js?v=1.171.0",
   "./js/tactile3d.js": "./js/tactile3d.js?v=1.171.0",
   "./js/repere.js": "./js/repere.js?v=1.171.0",
-  "./js/operateur.js": "./js/operateur.js?v=1.171.0"
+  "./js/operateur.js": "./js/operateur.js?v=1.171.0",
+  "../3d/eclate/model.js": "../3d/eclate/model.js?v=1.171.0",
+  "../3d/eclate/kit.js": "../3d/eclate/kit.js?v=1.171.0",
+  "../3d/eclate/rig.js": "../3d/eclate/rig.js?v=1.171.0",
+  "../3d/eclate/layout.js": "../3d/eclate/layout.js?v=1.171.0",
+  "../3d/eclate/asm/index.js": "../3d/eclate/asm/index.js?v=1.171.0",
+  "../3d/eclate/asm/frame.js": "../3d/eclate/asm/frame.js?v=1.171.0",
+  "../3d/eclate/asm/pedestal.js": "../3d/eclate/asm/pedestal.js?v=1.171.0",
+  "../3d/eclate/asm/crane.js": "../3d/eclate/asm/crane.js?v=1.171.0",
+  "../3d/eclate/asm/gripper.js": "../3d/eclate/asm/gripper.js?v=1.171.0",
+  "../3d/eclate/asm/hoses.js": "../3d/eclate/asm/hoses.js?v=1.171.0",
+  "../3d/eclate/asm/electrical.js": "../3d/eclate/asm/electrical.js?v=1.171.0",
+  "../3d/eclate/asm/accessories.js": "../3d/eclate/asm/accessories.js?v=1.171.0"
 } }
-</script>
+</script></template>
 </head>
 <body>
 <div id="app">
@@ -175,6 +189,7 @@
       try { EN = (new URLSearchParams(location.search).get('lang') || localStorage.getItem('rodbot-sim-lang')) === 'en'; } catch (e) {}
       var T = {
         chargement: ['Chargement de la machine…', 'Loading the machine…'],
+        maj: ['Mise à jour du simulateur…', 'Updating the simulator…'],
         ancien: ['⚠️ Ce navigateur est trop ancien pour le simulateur. Mettez Chrome à jour, puis réessayez.', '⚠️ This browser is too old for the simulator. Update Chrome, then try again.'],
         webgl: ['⚠️ Cet appareil ne peut pas afficher la 3D (WebGL). Essayez Chrome à jour ou un autre appareil.', '⚠️ This device cannot show 3D (WebGL). Try an updated Chrome or another device.'],
         fichier: ['⚠️ Un fichier du simulateur n’a pas pu être chargé. 👉 Réessayez en surface, avec le réseau.', '⚠️ A simulator file could not be loaded. 👉 Try again above ground, with network.'],
@@ -241,6 +256,88 @@
         if (n !== avant) { avant = n; calme = 0; if (cle === 'bloque') { cle = ''; panne.hidden = true; } return; }
         if (++calme >= 40) garde.echec('bloque');
       }, 1000);
+
+      /* Une seule version à la fois. Après une mise à jour, la nouvelle page arrive parfois seule : l'ancien service
+         worker répond encore et, dès que le réseau traîne, il mêle ses copies aux nouveaux fichiers (un module sans
+         l'export attendu : le simulateur ne démarre plus). Les modules attendent donc ici, dans leurs gabarits :
+         soit l'appareil finit sa mise à jour, soit le simulateur démarre tout entier dans la version de l'appareil. */
+      var PREFIXE = 'rodbot-formation-v', RESEAU = 4000, INSTALLATION = 15000;   // cache de coquille (sw.js) ; attentes au plus
+      var sw = navigator.serviceWorker, lance = '', attente = null;
+      var ICI = /\?v=(\d+\.\d+\.\d+)/.exec($('carte').innerHTML)[1];          // version de cette page
+      var rang = function (v) { return v.split('.').reduce(function (s, n) { return s * 1000 + Number(n); }, 0); };
+      var copie = function (fichier, v) { return caches.match(new URL(fichier, location.href).href, { cacheName: PREFIXE + v }); };
+      // Versions entières sur l'appareil, la plus récente d'abord (une installation écrit tous ses fichiers, ou aucun).
+      var versions = function () {
+        return caches.keys().then(function (noms) {
+          var v = noms.filter(function (n) { return n.indexOf(PREFIXE) === 0; }).map(function (n) { return n.slice(PREFIXE.length); });
+          return Promise.all(v.map(function (x) { return copie('js/main.js', x); })).then(function (r) {
+            return v.filter(function (x, i) { return r[i]; }).sort(function (a, b) { return rang(b) - rang(a); });
+          });
+        });
+      };
+      // Lance les modules dans la version v : « ?v=<version de l'appareil> » sort de sa copie, sans réseau.
+      var charger = function (v) {
+        if (lance) return;
+        var attendue = attente !== null;
+        clearTimeout(attente); lance = v;
+        libelle.textContent = tr('chargement');
+        var servi = function (s) { return s.split('?v=' + ICI).join('?v=' + v); };
+        if (v !== ICI || attendue) {   // la feuille de style est arrivée par l'ancien service worker
+          var css = document.querySelector('link[href^="sim.css"]'), neuve = css.cloneNode();
+          neuve.href = servi(css.getAttribute('href')) + '&maj';
+          neuve.onload = neuve.onerror = function () { css.remove(); };
+          css.after(neuve);
+        }
+        ['carte', 'lanceur'].forEach(function (id) {
+          var m = $(id).content.querySelector('script'), n = document.createElement('script');
+          n.type = m.type;
+          if (m.getAttribute('src')) n.src = servi(m.getAttribute('src')); else n.textContent = servi(m.textContent);
+          document.body.appendChild(n);
+        });
+      };
+      // Toute la version de l'appareil : sa page si elle est encore là, sinon celle-ci avec les modules de l'appareil.
+      var revenir = function (v) {
+        if (lance) return;
+        copie('index.html', v).then(function (r) { return r ? r.text() : ''; }).catch(function () { return ''; }).then(function (page) {
+          if (lance) return;
+          if (page.indexOf('js/main.js?v=' + v + '"') < 0) { charger(v); return; }
+          lance = v; clearInterval(minuterie);
+          document.open(); document.write(page); document.close();
+        });
+      };
+      var mettreAJour = function (ancienne) {
+        var abandon = function () { revenir(ancienne); };
+        libelle.textContent = tr('maj');
+        clearTimeout(attente); attente = setTimeout(abandon, RESEAU);
+        sw.getRegistration().then(function (r) {
+          return r.installing || r.waiting ? r : r.update().then(function (x) { return x || r; });
+        }).then(function (r) {
+          var w = r.installing || r.waiting;
+          if (lance) return;
+          // Rien à installer : le serveur n'a pas encore tout, ou l'installation vient de finir (« controllerchange » suit).
+          if (!w) return versions().then(function (v) { if (v.indexOf(ICI) < 0) abandon(); });
+          clearTimeout(attente); attente = setTimeout(abandon, INSTALLATION);
+          w.addEventListener('statechange', function () { if (w.state === 'redundant') abandon(); });
+        }).catch(abandon);
+      };
+      var choisir = function () {
+        versions().then(function (v) {
+          var autre = v.filter(function (x) { return x !== ICI; })[0];
+          if (!autre || (v.indexOf(ICI) >= 0 && rang(v[v.length - 1]) >= rang(ICI))) charger(ICI);   // rien de plus ancien ici
+          else if (rang(autre) > rang(ICI)) revenir(autre);   // page gardée par le navigateur, plus ancienne que l'appareil
+          else mettreAJour(autre);
+        }).catch(function () { charger(ICI); });
+      };
+      addEventListener('DOMContentLoaded', function () {
+        if (cle === 'ancien') return;
+        if (!sw || !sw.controller || !window.caches) { charger(ICI); return; }   // première visite, application Android
+        sw.addEventListener('controllerchange', function () {
+          if (window.simGarde.demarre) return;   // le simulateur tourne (ici, ou dans la page de l'appareil réaffichée) : on n'y touche pas
+          if (!lance) choisir();   // la mise à jour est faite
+          else versions().then(function (v) { if (v.indexOf(lance) < 0) location.reload(); });   // ses copies viennent de partir
+        });
+        choisir();
+      });
     })();
     </script>
   </div>
@@ -317,6 +414,6 @@
     </div>
   </div>
 </div>
-<script type="module" src="js/main.js?v=1.171.0"></script>
+<template id="lanceur"><script type="module" src="js/main.js?v=1.171.0"></script></template>
 </body>
 </html>
