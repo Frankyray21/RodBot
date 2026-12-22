@@ -299,6 +299,49 @@ test('après plus de 30 min de veille, on demande qui est là avant toute écrit
   assert.equal(h.storage.has('rodbot_activite_v1'), false);
 });
 
+/* Démarre la vraie page (bootRodbot) sans écran : minuteries et événements réels du fichier. */
+function demarrer(h, donnees) {
+  for (const [cle, valeur] of Object.entries(donnees)) h.storage.set(cle, valeur);
+  const ecouteurs = {};
+  Object.assign(h.context, {
+    setInterval() {}, clearInterval() {},
+    DOMParser: function () { this.parseFromString = () => ({ getElementById: () => ({}) }); }
+  });
+  h.context.window.addEventListener = (nom, cb) => { (ecouteurs[nom] ||= []).push(cb); };
+  h.context.document.documentElement = { setAttribute() {} };
+  h.context.document.getElementById = (id) => (id.startsWith('rb-template') ? { textContent: '' } : null);
+  vm.runInContext('bootRodbot()', h.context);
+  return { app: vm.runInContext('COMP', h.context), envoyer: (nom) => (ecouteurs[nom] || []).forEach((cb) => cb({})) };
+}
+
+test('écran allumé, 30 min sans toucher : la question est posée, rien n\'est effacé en silence', () => {
+  for (const nom of ['', 'Nom Inconnu', 'Alice']) {
+    const h = harness();
+    const { app, envoyer } = demarrer(h, {
+      rodbot_formation_v3: JSON.stringify({ name: nom, completed: { 2: { score: 80 } }, attempts: { 2: 80 }, read: { '2-0': 1, '2-1': 1 } })
+    });
+    if (nom === 'Alice') app.state.attEmpId = 'alice-id';
+    envoyer('pointerdown');                          // dernier toucher avant la pause
+    app._activite = Date.now() - 31 * MIN;           // 31 minutes passent, écran allumé
+    h.runDelay(30 * MIN);
+    assert.equal(app.state.quiEst, 'retour', `question posée (${nom || 'sans nom'})`);
+    assert.deepEqual(plain(app.state.read), { '2-0': 1, '2-1': 1 });
+    app.renderVals().quiEst.moi();                   // « Oui »
+    assert.equal(app.state.quiEst, '');
+    assert.equal(app.state.name, nom);
+    assert.deepEqual(plain(app.state.completed), { 2: { score: 80 } });
+    assert.deepEqual(plain(app.state.read), { '2-0': 1, '2-1': 1 });
+    // Nouvelle pause, autre personne : « Non » remet tout à zéro.
+    envoyer('pointerdown');
+    app._activite = Date.now() - 31 * MIN;
+    h.runDelay(30 * MIN);
+    app.renderVals().quiEst.autre();
+    assert.equal(app.state.name, '');
+    assert.deepEqual(plain(app.state.completed), {});
+    assert.deepEqual(plain(app.state.read), {});
+  }
+});
+
 test('« Oui, c\'est moi » : rien n\'est perdu ; « Non » : le suivant repart à zéro', () => {
   const h = harness(); inscrire(h);
   h.app._activite = Date.now() - 45 * MIN; h.app.verifierVeille();

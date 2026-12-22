@@ -30,9 +30,9 @@ l'application, l'atelier 3D, la vue éclatée et le simulateur.
 
 - Un nom confirmé dans le registre ne s'efface plus en écrivant par-dessus. **« Pas vous ? »**
   demande d'abord : corriger mon nom (mes modules restent) ou autre personne (tout repart à zéro).
-- Écran allumé, 30 minutes sans toucher : le nom et les modules à l'écran sont effacés.
-- Tablette en veille ou app fermée plus de 30 minutes : au retour, l'app demande
-  **« Êtes-vous toujours … ? »** avant de montrer quoi que ce soit.
+- 30 minutes sans toucher, écran allumé, en veille ou app fermée : l'app demande
+  **« Êtes-vous toujours … ? »** avant de montrer quoi que ce soit. « Oui » : rien n'est perdu.
+  « Non » : le nom et les modules à l'écran sont effacés.
 - Une attestation envoyée sans réseau reste dans la file de l'appareil et part au retour du
   réseau, au nom de la personne qui l'a faite.
 

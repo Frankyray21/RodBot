@@ -3878,17 +3878,18 @@ function bootRodbot() {
     window.addEventListener('online', function () { COMP.progDirtyFlush(); COMP.progPullNow(false); });
   } catch (e) {}
   // Appareil partagé (tablette de chantier) : après 30 min sans aucune
-  // interaction, écran allumé, efface l'identité active et ses modules, pour que
-  // le travailleur suivant ne voie pas la progression du précédent. Appareil en
-  // veille ou app en arrière-plan : la minuterie dort aussi, alors on compare
-  // l'heure au réveil et on demande « Êtes-vous toujours … ? » (voir verifierVeille).
+  // interaction, on demande « Êtes-vous toujours … ? » (voir verifierVeille). La
+  // question couvre tout l'écran : le travailleur suivant ne voit pas les modules du
+  // précédent, et celui qui revient de sa pause ne perd rien. Écran allumé, c'est la
+  // minuterie qui la pose. Appareil en veille ou app en arrière-plan : la minuterie
+  // dort aussi, alors on compare l'heure au réveil.
   try {
     var idleTimer = null;
     var idleArmer = function () {
       clearTimeout(idleTimer);
       idleTimer = setTimeout(function () {
         if (document.hidden) return;
-        try { if (COMP && COMP.hasLocalProgress && COMP.hasLocalProgress()) COMP.clearIdentity(); } catch (e) {}
+        try { if (COMP) COMP.verifierVeille(); } catch (e) {}
       }, veilleMs());
     };
     // La question passe AVANT l'interaction : au réveil, le premier toucher ne compte
@@ -3899,7 +3900,7 @@ function bootRodbot() {
     };
     // Même règle que pour le chrono : 'scroll' est exclu, car un défilement
     // provoqué par le navigateur lui-même relancerait ce minuteur sans fin
-    // et la tablette partagée ne s'effacerait plus jamais.
+    // et la question ne serait plus jamais posée.
     ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (evt) {
       window.addEventListener(evt, idleKick, { passive: true, capture: true });
     });
