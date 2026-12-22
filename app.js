@@ -186,7 +186,20 @@ function dlDemander(){
     navigator.serviceWorker.ready.then(function (r) {
       if (r.active) r.active.postMessage({ type: 'PRECACHE' });
     });
+    // Installation refusée (place, réseau coupé) : le navigateur a retiré le service worker, « ready » ne viendrait jamais.
+    navigator.serviceWorker.getRegistration().then(function (r) { if (!r) return dlInstaller(); })
+      .catch(function () { if (COMP && dlPhase(COMP.state.dl || {}) === 'encours') dlMaj({ enCours: false }); });
   } catch (e) {}
+}
+/* Première visite : une installation refusée laissait la carte sur « Vérification du contenu… », sans bouton. */
+function dlInstaller(){
+  return navigator.serviceWorker.register('sw.js').then(function (reg) {
+    var w = reg && !reg.active && reg.installing;
+    if (w) w.addEventListener('statechange', function () {
+      if (w.state === 'redundant' && !reg.active && COMP && !(COMP.state.dl || {}).plein) dlMaj({ enCours: false });
+    });
+    return reg;
+  });
 }
 /* Nouvelle version prête : la page se recharge une seule fois, jamais sous une signature ou un texte en cours (RA-B16). */
 function rechargerQuandLibre(){
@@ -196,11 +209,11 @@ function rechargerQuandLibre(){
   try { sessionStorage.setItem('rb_reloading', '1'); } catch (e) {}
   location.reload();
 }
-function dlPhase(d){ return !d.connu ? 'inconnu' : d.enCours ? 'encours' : (d.total > 0 && d.prets >= d.total) ? 'pret' : 'afaire'; }
+function dlPhase(d){ return !d.connu ? 'inconnu' : d.enCours ? 'encours' : (d.total > 0 && d.prets >= d.total) ? 'pret' : d.plein ? 'plein' : 'afaire'; }
 function dlMaj(etat){
   if (!COMP) return;
   var avant = COMP.state.dl || {};
-  var apres = { prets: etat.prets|0, total: etat.total|0, enCours: !!etat.enCours, connu: true, sansSW: false };
+  var apres = { prets: etat.prets|0, total: etat.total|0, enCours: !!etat.enCours, connu: true, sansSW: false, plein: !!etat.plein };
   COMP.state.dl = apres;
   if (dlPhase(avant) !== dlPhase(apres)) { COMP.setState({ dl: apres }); return; }
   // Même phase : mise à jour douce du compteur et de la barre, sans re-rendu.
@@ -1718,7 +1731,7 @@ class Component extends DCLogic {
   /* Carte « Hors ligne » (accueil, Documents) : relance le téléchargement, ou
      ajoute le modèle 3D (27 Mo) au contenu gardé sur l'appareil. */
   dlRelancer = ()=>{
-    const dl=Object.assign({}, this.state.dl||{}, { enCours:true, connu:true });
+    const dl=Object.assign({}, this.state.dl||{}, { enCours:true, connu:true, plein:false });
     this.setState({ dl }, ()=>dlDemander());
   };
   manualPrev = ()=> this.setState(s=>({ mpage: Math.max(1, (s.mpage||1)-1) }));
@@ -3794,21 +3807,24 @@ class Component extends DCLogic {
     const dlPret=!!dl.connu && !dl.sansSW && dl.total>0 && dl.prets>=dl.total;
     const dlEnCours=!!dl.connu && !!dl.enCours;
     const dlAFaire=!!dl.connu && !dl.sansSW && !dlPret && !dlEnCours;
+    const dlPlein=dlAFaire && !!dl.plein;   // l'appareil a refusé l'écriture : plus de place
     let dlHors=false; try { dlHors=!navigator.onLine; } catch(e){}
     base.dl={
       web:!IS_NATIVE, natif:IS_NATIVE,
       pret:dlPret, enCours:dlEnCours,
       aFaire:!IS_NATIVE && dlAFaire && !dlHors,
       pct:dl.total ? Math.round(dl.prets/dl.total*100) : 0,
-      count:dl.connu && !dl.sansSW ? (dl.prets+" / "+dl.total) : "…",
+      count:dl.connu && !dl.sansSW && dl.total ? (dl.prets+" / "+dl.total) : "…",
       unite:this.tr("fichiers","files"),
-      picto:(IS_NATIVE || dlPret) ? "✅" : dlEnCours ? "⏳" : dl.sansSW ? "⚠️" : "⬇️",
+      picto:(IS_NATIVE || dlPret) ? "✅" : dlEnCours ? "⏳" : (dl.sansSW || dlPlein) ? "⚠️" : "⬇️",
+      bouton:dlPlein ? this.tr("Réessayer","Try again") : this.tr("Tout télécharger ↓","Download everything ↓"),
       couleur:(IS_NATIVE || dlPret) ? "#2F7D48" : dlEnCours ? "#E8A33A" : "#D92624",
       titre:IS_NATIVE ? this.tr("Tout est dans l'application","Everything is in the app")
            : dl.sansSW ? this.tr("Hors ligne indisponible ici","Offline not available here")
            : dlPret ? this.tr("Prêt pour le terrain","Ready for the field")
            : dlEnCours ? this.tr("Téléchargement en cours…","Downloading…")
            : !dl.connu ? this.tr("Vérification du contenu…","Checking content…")
+           : dlPlein ? this.tr("Pas assez de place sur l'appareil","Not enough space on the device")
            : dlHors ? this.tr("Téléchargement incomplet","Download incomplete")
            : this.tr("Contenu à télécharger","Content to download"),
       detail:IS_NATIVE ? this.tr("Leçons, manuel, quiz, modèle 3D et simulateur : aucun réseau requis. Les attestations partent au retour du réseau.",
@@ -3819,6 +3835,8 @@ class Component extends DCLogic {
                                "Lessons, manual, PDFs, 3D model and simulator are on the device. You can go underground.")
             : dlEnCours ? this.tr("Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable. Gardez la page ouverte. Si le réseau coupe, le téléchargement reprend tout seul.",
                                   "About "+DL_TAILLE.replace("Mo","MB")+", once. Wi-Fi is best. Keep the page open. If the network drops, the download resumes by itself.")
+            : dlPlein ? this.tr("La formation prend environ "+DL_TAILLE+". Effacez des photos, des vidéos ou des applications. "+(dlHors ? "Revenez ensuite avec du réseau." : "Touchez ensuite « Réessayer »."),
+                                "The training takes about "+DL_TAILLE.replace("Mo","MB")+". Delete photos, videos or apps. "+(dlHors ? "Then come back with network." : "Then tap « Try again »."))
             : dlHors ? this.tr("Il manque des fichiers. Revenez avec du réseau : le téléchargement reprendra.",
                                "Some files are missing. Come back with network: the download will resume.")
             : this.tr("Téléchargez tout avant de descendre sous terre. Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable.",
@@ -4318,7 +4336,7 @@ function bootRodbot() {
         if (!__hadController || __reloaded) return; __reloaded = true;
         rechargerQuandLibre();
       });
-      navigator.serviceWorker.register('sw.js').then(function (reg) {
+      dlInstaller().then(function (reg) {
         // sans réseau, la vérification échoue : c'est normal sous terre, on ne le signale pas
         try { var u = reg.update(); if (u && u.catch) u.catch(function () {}); } catch (e) {}
       }).catch(function () {});

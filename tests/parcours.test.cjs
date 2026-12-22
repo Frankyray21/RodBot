@@ -110,6 +110,63 @@ test('mise à jour pendant une signature ou un texte : la recharge attend, puis 
   assert.match(source, /addEventListener\('controllerchange', function \(\) \{\s*if \(!__hadController \|\| __reloaded\) return; __reloaded = true;\s*rechargerQuandLibre\(\);/);
 });
 
+test('carte « Hors ligne » : place qui manque, dite en clair avec quoi faire et un bouton (RA-F08)', async () => {
+  for (const [lang, titre, quoi, bouton] of [
+    ['fr', 'Pas assez de place sur l\'appareil', /environ 120 Mo\. Effacez des photos, des vidéos ou des applications\. Touchez ensuite « Réessayer »\./, 'Réessayer'],
+    ['en', 'Not enough space on the device', /about 120 MB\. Delete photos, videos or apps\. Then tap « Try again »\./, 'Try again']]) {
+    const h = harness({ lang });
+    const carte = () => h.app.renderVals().dl;
+    h.context.dlMaj({ type: 'PRECACHE_ETAT', prets: 67, total: 400, enCours: false, plein: true });
+    assert.deepEqual([carte().titre, carte().bouton, carte().aFaire, carte().count, carte().picto], [titre, bouton, true, '67 / 400', '⚠️']);
+    assert.match(carte().detail, quoi);
+    // Sans réseau : pas de bouton, donc aucune phrase qui y renvoie.
+    h.context.navigator.onLine = false;
+    assert.equal(carte().aFaire, false);
+    assert.equal(carte().titre, titre);
+    assert.doesNotMatch(carte().detail, /Réessayer|Try again/);
+    h.context.navigator.onLine = true;
+    // « Réessayer » : le téléchargement repart. Le cas normal ne change pas.
+    carte().relancer();
+    assert.equal(carte().enCours, true);
+    assert.equal(carte().aFaire, false);
+    h.context.dlMaj({ prets: 70, total: 400, enCours: false });
+    assert.equal(carte().titre, lang === 'fr' ? 'Contenu à télécharger' : 'Content to download');
+    assert.equal(carte().bouton, lang === 'fr' ? 'Tout télécharger ↓' : 'Download everything ↓');
+    h.context.dlMaj({ prets: 400, total: 400, enCours: false });
+    assert.equal(carte().pret, true);
+  }
+  const html = lire('index.html');
+  assert.equal(html.split('>{{ dl.bouton }}</button>').length - 1, 2);
+});
+
+test('installation refusée à la première visite : la carte offre de réessayer, et « Réessayer » redemande le service worker (RA-F08)', async () => {
+  const h = harness();
+  const vider = async () => { for (let i = 0; i < 4; i++) await new Promise((ok) => setImmediate(ok)); };
+  const inscriptions = [], surEtat = [];
+  const essai = { refuse: false };
+  h.context.navigator.serviceWorker = {
+    ready: new Promise(() => {}), getRegistration: async () => undefined,
+    register: async (u) => { inscriptions.push(u); if (essai.refuse) throw new TypeError('réseau'); const w = { state: 'installing', addEventListener: (_, f) => surEtat.push([w, f]) }; return { active: null, installing: w }; }
+  };
+  const carte = () => h.app.renderVals().dl;
+  h.context.dlDemander(); await vider();
+  assert.deepEqual(inscriptions, ['sw.js']);
+  assert.equal(carte().titre, 'Vérification du contenu…');
+  const refuser = () => { const [w, f] = surEtat.pop(); w.state = 'redundant'; f(); };
+  refuser();
+  assert.deepEqual([carte().titre, carte().aFaire, carte().count], ['Contenu à télécharger', true, '…']);
+  carte().relancer(); await vider();
+  assert.equal(inscriptions.length, 2, 'le service worker est redemandé');
+  assert.equal(carte().enCours, true);
+  // Le motif arrive (place) : il n'est pas remplacé par le message général.
+  h.context.dlMaj({ prets: 0, total: 400, enCours: false, plein: true });
+  refuser();
+  assert.equal(carte().titre, 'Pas assez de place sur l\'appareil');
+  essai.refuse = true;
+  carte().relancer(); await vider();
+  assert.equal(carte().aFaire, true, 'inscription impossible : le bouton revient');
+});
+
 test('double toucher sur « Question suivante » : l\'écran attend une demi-seconde', () => {
   const h = harness();
   h.lireModule(1);

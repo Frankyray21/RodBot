@@ -62,8 +62,8 @@ const CORE = [
   './3d/vendor/three/addons/shaders/SMAAShader.js',
   './3d/vendor/three/addons/utils/BufferGeometryUtils.js',
   './3d/vendor/three/addons/geometries/RoundedBoxGeometry.js',
-  /* Simulateur opérateur (1.135.0) : le code est précaché. Ses modèles et ses textures
-     sont gardés à leur premier chargement (cache de contenu). */
+  /* Simulateur opérateur (1.135.0) : le code est précaché. Ses modèles et ses textures sont
+     téléchargés avec le reste du contenu (cache stable, voir SIMULATEUR). */
   './simulateur/index.html', './simulateur/sim.css',
   './simulateur/js/sons.js',
   './simulateur/js/main.js', './simulateur/js/i18n.js', './simulateur/js/env.js', './simulateur/js/machine.js',
@@ -241,6 +241,10 @@ async function telecharger(url) {
   finally { clearTimeout(minuterie); }
 }
 
+/* Appareil presque plein : le navigateur refuse l'écriture. On le dit aux pages (« plein »), au lieu de redescendre
+   en vain tous les fichiers qui suivent, à chaque ouverture. */
+const placeManque = (erreur) => !!erreur && erreur.name === 'QuotaExceededError';
+
 let precacheEnCours = null;
 function precacherTout() {
   if (precacheEnCours) return precacheEnCours;
@@ -265,6 +269,10 @@ function precacherTout() {
         return false;
       }));
       prets += resultats.filter((x) => x.status === 'fulfilled' && x.value).length;
+      if (resultats.some((x) => placeManque(x.reason))) {
+        await diffuser({ type: 'PRECACHE_ETAT', prets, total, enCours: false, plein: true });
+        return;
+      }
       await diffuser({ type: 'PRECACHE_ETAT', prets, total, enCours: i + LOT < manquants.length });
     }
   })().catch(() => {}).finally(() => { precacheEnCours = null; });
@@ -288,7 +296,14 @@ async function purgerRetires() {
    ?v=<cette version> sortent ensuite de ce cache sans passer par le réseau : ils doivent être les bons. */
 self.addEventListener('install', (e) => {
   const coquille = CORE.map((u) => new Request(new URL(u, self.location.href), { cache: 'reload' }));
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(coquille)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(coquille)).then(() => self.skipWaiting(), async (erreur) => {
+    // Première visite sur un appareil plein : même le code n'entre pas, et sans service worker personne d'autre ne le dirait.
+    // Pendant une mise à jour, l'ancienne version reste en place et complète : rien à dire.
+    if (placeManque(erreur) && !(self.registration && self.registration.active)) {
+      await diffuser({ type: 'PRECACHE_ETAT', prets: 0, total: PRECACHE.length, enCours: false, plein: true });
+    }
+    throw erreur;
+  }));
 });
 
 self.addEventListener('activate', (e) => {
