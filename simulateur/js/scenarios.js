@@ -353,7 +353,7 @@ export class Evaluation {
   constructor(ctx, ui) { this.ctx = ctx; this.ui = ui; this.sc = null; this.etapes = []; this.etat = []; this.fautes = []; }
   demarrer(sc) {
     clearTimeout(this.tFin);   // la fin différée du scénario précédent ne doit pas clore celui-ci
-    this.sc = sc; this.debut = performance.now(); this.fautes = []; this.fini = false;
+    this.sc = sc; this.debut = this.ctx.sys.temps; this.fautes = []; this.fini = false;
     // les messages du scénario précédent ne restent pas à l'écran
     if (this.ui.viderToasts) this.ui.viderToasts();
     // étapes sans objet : la vérification s'est arrêtée sur un défaut signalé (scénario 10)
@@ -376,6 +376,8 @@ export class Evaluation {
     const avis = sc.avis && !sc.libre ? sc.avis(this.ctx) : null;
     if (avis) this.ui.toast(t(avis));
   }
+  // Durée du scénario, à l'horloge de la simulation : elle s'arrête quand la page est cachée (appel, écran éteint).
+  get duree() { return this.ctx.sys.temps - this.debut; }
   evt(nom, d) {
     const f = this.ctx.f; if (!this.sc) return;
     // chaque saisie ouvre une nouvelle livraison : les drapeaux de la tige précédente ne comptent plus
@@ -457,9 +459,9 @@ export class Evaluation {
   }
   // tige : une tige est tenue. Elle ne compte plus pour la livraison : il faut la reposer et la reprendre dans le bon mode.
   signalerHorsMode(tige) {
-    const f = this.ctx.f, now = performance.now();
+    const f = this.ctx.f, now = this.ctx.sys.temps;
     if (tige) { if (f.horsMode) return; f.horsMode = true; f.prise = false; }
-    else if (now - this.tHorsMode < 6000) return;
+    else if (now - this.tHorsMode < 6) return;
     this.tHorsMode = now;
     this.ui.toast('⚠️ ' + t('t_hors_mode_' + this.sc.mode) + (tige ? ' ' + t('t_tige_hors_mode') : ''), 'faute');
   }
@@ -493,11 +495,11 @@ export class Evaluation {
   }
   faute(code) {
     if (!this.sc || this.fini) return;
-    const now = performance.now();
+    const s = this.duree;
     const dern = this.fautes.filter(x => x.code === code).pop();
-    if (dern && now - dern.t < 4000) return;
+    if (dern && s - dern.s < 4) return;
     const [grav, pts] = GRAVITE[code] || ['mineure', 5];
-    this.fautes.push({ code, grav, pts, t: now, s: (now - this.debut) / 1000 });
+    this.fautes.push({ code, grav, pts, s });
     this.ui.toast('⚠️ ' + t(code), 'faute');
     this.ui.majFautes(this);
   }
@@ -552,7 +554,7 @@ export class Evaluation {
     // dépannage : la cause et la page du guide, montrées au résultat
     const bilan = this.sc && this.sc.bilan ? this.sc.bilan(this.ctx) || null : null;
     // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique
-    return { score, faites, n, sautees: so.size, critique, manque, bilan, reussi: score >= 70 && !critique && faites === n, temps: (performance.now() - this.debut) / 1000 };
+    return { score, faites, n, sautees: so.size, critique, manque, bilan, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
   }
   terminer() {
     if (this.fini || !this.sc) return; this.fini = true;

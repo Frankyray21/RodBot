@@ -374,7 +374,7 @@ function logique(dt) {
     if (bi.dataset.t !== ki) { bi.dataset.t = ki; bi.textContent = t(ki); }
     bi.classList.toggle('actif', R.incline);
     if ((ui.tPostes = (ui.tPostes || 0) + 1) % 2 === 0 && !$('deplacer').hidden) remplirPostes();   // 4 fois par seconde
-    if (evalu.sc && !evalu.sc.libre && !evalu.fini) $('m-temps').textContent = fmt((performance.now() - evalu.debut) / 1000);
+    if (evalu.sc && !evalu.sc.libre && !evalu.fini) $('m-temps').textContent = fmt(evalu.duree);
   }
 }
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

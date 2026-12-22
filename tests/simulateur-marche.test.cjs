@@ -107,3 +107,23 @@ test('après la remontée (scénario 7), les scénarios sans tige à prendre ne 
     assert.equal(foreuse.tigesTrou(), 2, id + ' : aucune tige perdue');
   }
 });
+
+test('chronomètre et fautes : à l’horloge de la simulation, arrêtée quand la page est cachée', async t => {
+  const { rb, foreuse, sys } = await monde(2);
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js');
+  const ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast() {}, mission() {}, majEtapes() {}, majFautes() {} });
+  let reel = 1000; t.mock.method(performance, 'now', () => reel);
+  sys.temps = 500;   // séance déjà commencée : un scénario repart de zéro
+  ev.demarrer(SCENARIOS.find(s => s.id === 's1'));
+  sys.temps += 30; reel += 30000;
+  ev.faute('f_mur'); sys.temps += 2; ev.faute('f_mur');
+  assert.equal(ev.fautes.length, 1, 'même contact : une seule faute en 4 s');
+  reel += 600000;   // page cachée 10 minutes (appel, écran éteint) : la machine ne bouge pas, le temps non plus
+  ev.faute('f_mur');
+  assert.equal(ev.fautes.length, 1, 'la page cachée ne fait pas compter la même faute deux fois');
+  assert.ok(Math.abs(ev.duree - 32) < 1e-6 && Math.abs(ev.note().temps - 32) < 1e-6, 'temps du résultat : ' + ev.note().temps);
+  sys.temps += 4; ev.faute('f_mur');
+  assert.deepEqual(ev.fautes.map(f => Math.round(f.s)), [30, 36], 'moment des fautes');
+  // l'affichage lit la même horloge
+  assert.match(require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8'), /\$\('m-temps'\)\.textContent = fmt\(evalu\.duree\);/);
+});
