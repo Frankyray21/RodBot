@@ -2335,12 +2335,15 @@ class Component extends DCLogic {
     try{ localStorage.setItem(ACTIVITE_KEY, String(t)); }catch(e){}
   }
   veilleDepassee(){
+    // Une heure gardée par une autre page (atelier 3D, vue éclatée, autre onglet) : l'appareil a servi là-bas.
+    try{ const t=parseInt(localStorage.getItem(ACTIVITE_KEY),10)||0; if(t!==this._activiteEcrite && t>this._activite && t<=Date.now()) this._activite=t; }catch(e){}
     return !!this._activite && Date.now()-this._activite >= veilleMs() && this.hasLocalProgress();
   }
   /* Rend vrai si la question est posée. */
   verifierVeille(){
     if(this.state.quiEst==="retour") return true;
     if(!this.veilleDepassee()) return false;
+    if(this._tourStep!=null) this.tourClose(false);   // la visite guidée couvrirait la question
     this.setState({ quiEst:"retour" });
     this.reposEcran();   // le doigt qui réveille l'écran ne doit pas répondre à la question, à la même place
     return true;
@@ -3483,7 +3486,7 @@ class Component extends DCLogic {
     } : {
       titre:nomLa ? this.tr("Êtes-vous toujours "+nomLa+" ?","Are you still "+nomLa+"?")
                   : this.tr("Est-ce votre formation ?","Is this your training?"),
-      texte:nomLa ? this.tr("L'appareil n'a pas servi depuis plus de 30 minutes.","The device has not been used for more than 30 minutes.")
+      texte:nomLa ? this.tr("Personne n'a touché la formation depuis plus de 30 minutes.","Nobody has touched the training for more than 30 minutes.")
                   : this.tr("Une formation est déjà commencée sur cet appareil.","A training session was already started on this device."),
       moi:this.garderIdentite, moiLabel:nomLa ? this.tr("Oui, c'est moi","Yes, it's me") : this.tr("Oui, je continue","Yes, continue"),
       autre:this.clearIdentity, autreLabel:nomLa ? this.tr("Non, je suis une autre personne","No, I am someone else") : this.tr("Non, repartir à zéro","No, start from zero"),

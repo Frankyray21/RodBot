@@ -366,6 +366,40 @@ test('écran allumé, 30 min sans toucher : la question est posée, rien n\'est 
   }
 });
 
+test('une heure de pratique dans l\'atelier 3D n\'est pas une veille : au retour, aucune question', () => {
+  const h = harness();
+  const { app, envoyer } = demarrer(h, { rodbot_formation_v3: JSON.stringify({ name: 'Alice', read: { '2-0': 1 } }) });
+  envoyer('pointerdown');
+  app._activite = Date.now() - 60 * MIN;                               // formation laissée ouverte il y a une heure
+  h.storage.set('rodbot_activite_v1', String(Date.now() - 2 * MIN));   // l'atelier a noté le dernier toucher
+  envoyer('pageshow');
+  assert.equal(app.state.quiEst, '');
+  app._activite = Date.now() - 60 * MIN;                               // et l'atelier laissé seul depuis 40 min : on demande
+  h.storage.set('rodbot_activite_v1', String(Date.now() - 40 * MIN));
+  envoyer('pageshow');
+  assert.equal(app.state.quiEst, 'retour');
+});
+
+test('l\'atelier 3D et la vue éclatée notent l\'heure du dernier toucher, sauf après 30 min d\'absence', () => {
+  for (const page of ['3d/index.html', '3d/eclate.html']) {
+    const html = readFileSync(join(__dirname, '..', page), 'utf8');
+    const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('rodbot_activite_v1'));
+    assert.ok(script, page);
+    const garde = new Map(), sur = {};
+    vm.runInNewContext(script, {
+      Date, window: { addEventListener: (nom, cb) => { sur[nom] = cb; } },
+      localStorage: { getItem: (k) => garde.get(k) ?? null, setItem: (k, v) => garde.set(k, String(v)) }
+    });
+    sur.pointerdown();
+    assert.equal(garde.size, 0, 'formation jamais ouverte ici : rien à noter');
+    const vieille = String(Date.now() - 40 * MIN);
+    garde.set('rodbot_activite_v1', vieille); sur.pointerdown();
+    assert.equal(garde.get('rodbot_activite_v1'), vieille, 'après 40 min, un autre a pu prendre la tablette');
+    garde.set('rodbot_activite_v1', String(Date.now() - 20 * MIN)); sur.wheel();
+    assert.ok(Date.now() - Number(garde.get('rodbot_activite_v1')) < 5000, page);
+  }
+});
+
 test('le titre de l\'onglet suit la langue', () => {
   const h = harness(); const pose = {};
   h.context.document.documentElement = { setAttribute(k, v) { pose[k] = v; } };
@@ -379,6 +413,16 @@ test('quitter un quiz raté sans l\'enregistrer : on parle du résultat, pas d\'
   const h = harness(); h.answerModule(); h.app.state.lastPassed = false; h.app.state.lastScore = 0;
   h.app.state.attRemind = true;
   assert.equal(h.app.renderVals().attRemind.msg, 'Sinon, votre résultat ne sera pas au registre.');
+});
+
+test('la question de la veille ferme la visite guidée et dit la durée juste', () => {
+  const h = harness(); inscrire(h);
+  h.app._tourStep = 1; h.app._activite = Date.now() - 45 * MIN;
+  assert.equal(h.app.verifierVeille(), true);
+  assert.equal(h.app._tourStep, null);
+  assert.match(h.app.renderVals().quiEst.texte, /plus de 30 minutes/);
+  h.app.state.lang = 'en';
+  assert.match(h.app.renderVals().quiEst.texte, /more than 30 minutes/);
 });
 
 test('« Oui, c\'est moi » : rien n\'est perdu ; « Non » : le suivant repart à zéro', () => {
