@@ -179,6 +179,8 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['1-2', /capots de sécurité quand le système est sous tension et en marche/, /covers while the system is powered and running/, 'capots : la condition entière (FR p.11)'],
     ['1-3', /marche seulement si le panneau est sur À DISTANCE/, /only works? .*REMOTE/, 'l’arrêt de la télécommande est sans effet en LOCAL (FR p.17)'],
     ['3-1', /ON.*voyant.*vert.*À DISTANCE/, /ON.*green.*REMOTE/, 'allumer d’abord, puis passer à distance (FR p.18)'],
+    ['3-8', /LOCAL.*Rallumer la télécommande.*liaison radio.*À DISTANCE/, /LOCAL.*Turn the remote back on.*radio link.*REMOTE/, 'batterie changée : rallumer, vérifier la liaison, puis passer à distance (FR p.44)'],
+    ['7-0', /Télécommande allumée après le sélecteur : l'allumer avant/, /Remote turned on after the selector: turn it on first/, 'passer à distance avant d’allumer arrête la machine (FR p.67)'],
     ['4-5', /deux cas/i, /two cases/i, 'contournement permis dans deux cas seulement (FR p.32)'],
     ['4-6', /mode DIRECT/, /DIRECT/, 'limites de valve : mode DIRECT seulement (FR p.34)'],
     ['5-4', /Jamais pour rouler/, /Never to travel/, 'les leviers ne servent pas à rouler (FR p.51)'],
