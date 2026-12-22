@@ -3290,7 +3290,7 @@ class Component extends DCLogic {
       send:this.submitAttestation,
       btnLabel: S.attSending ? this.tr("Envoi en cours…","Sending…") : this.tr("Enregistrer mon attestation","Save my certificate")
     };
-    base.certDate=new Date().toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"});
+    base.certDate=new Date().toLocaleDateString(S.lang==="en"?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
     // ===== Visionneur intégré du manuel (fiable sur tout appareil) =====
     base.manual = S.mpage ? {
       page:S.mpage, total:this.manualTotal(), src:this.manualImg(S.mpage), pdfHref:this.pdfAt(S.mpage),
