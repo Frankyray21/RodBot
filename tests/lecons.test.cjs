@@ -160,3 +160,31 @@ test('en français, la deuxième articulation du mât n’a qu’un nom : épaul
   const atelier = fs.readFileSync(path.join(__dirname, '../3d/js/training-ui.js'), 'utf8');
   assert.doesNotMatch(atelier, /levage haut|Levage et pivotement/i);
 });
+
+test('dépannage : chaque panne dit quoi faire en phrases, sans flèche ni sigle (FR p.67 à 69, EN p.63 à 65)', () => {
+  for (const [t, remise, codeurs] of [[ENRICH, /réinitialiser\.\nEnsuite, toujours : bouton SAFETY RESET/, /codeur/], [ENRICH_EN, /reset it\.\nThen, always: SAFETY RESET/, /encoder/]]) {
+    const pannes = t['7-0'].blocks.find((b) => b.t === 'specs').rows;
+    assert.equal(pannes.length, 10);
+    for (const [panne, geste] of pannes) assert.doesNotMatch(panne + geste, /→|·|\bRRC\b|e-stop/i, panne);
+    assert.match(pannes[0][1], remise, 'les deux causes finissent par le bouton de sécurité du panneau');
+    assert.equal(pannes.filter((p) => codeurs.test(p[1])).length, 4, 'les quatre pannes de codeur');
+    const patins = textes(t['7-5'].blocks).join(' ');
+    assert.match(patins, /3 (?:à|to) 6/); assert.match(patins, /contre-écrou|jam nut/);
+  }
+});
+
+test('en français, le bac de la machine n’a qu’un nom : bac à tiges', () => {
+  const dit = textes(Object.values(ENRICH)).join('\n').replace(/la figure dit « [^»]+ »/gi, '');
+  assert.doesNotMatch(dit, /bac à tubes|râtelier|plateau à tiges/i);
+});
+
+test('sur un téléphone, une ponctuation, une page ou une unité ne passe jamais seule à la ligne', () => {
+  const bout = (nom) => { const d = src.indexOf('function ' + nom); return src.slice(d, src.indexOf('\n}\n', d) + 3); };
+  const c = vm.createContext({});
+  vm.runInContext(lignes.find((l) => l.startsWith('function esc(')) + '\n' + bout('insec') + bout('richHtml'), c);
+  assert.equal(c.insec('sur « LOCAL » : 24 V, p. 12 (± 2 po) ?'), 'sur «\u00a0LOCAL\u00a0»\u00a0: 24\u00a0V, p.\u00a012 (±\u00a02\u00a0po)\u00a0?');
+  assert.equal(c.insec('3 points, 30 secondes'), '3 points, 30 secondes');
+  assert.match(c.richHtml('coupée : ##NON##'), /^coupée\u00a0: <strong/);
+  // Les trois chemins du texte affiché passent par là : texte fixe, texte calculé, mise à jour douce.
+  assert.equal(src.match(/createTextNode\(insec\(|nodeValue = insec\(/g).length, 3);
+});
