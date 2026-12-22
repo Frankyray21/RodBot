@@ -1,0 +1,51 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { test } = require('node:test');
+
+/* Leçons (ENRICH / ENRICH_EN dans app.js) : renvois au manuel et texte français affichés tels quels.
+   Les champs `page` sont traduits à l'affichage (PAGE_MAP_EN) ; une page écrite DANS le texte ne
+   l'est pas : la version anglaise doit donc citer la page du manuel anglais (82 pages). */
+const src = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+const lignes = src.split('\n');
+const contexte = vm.createContext({});
+const ligne = debut => lignes.find(l => l.startsWith(debut));
+vm.runInContext(ligne('var PAGE_MAP_EN = ') + '\n' + ligne('var ENRICH = ') + '\n' + ligne('var ENRICH_EN = '), contexte);
+const i = lignes.indexOf(ligne('var ENRICH_EN = ')) + 1, f = lignes.findIndex(l => l.startsWith('var QUIZ2_EN'));
+vm.runInContext(lignes.slice(i, f).join('\n'), contexte);
+const { ENRICH, ENRICH_EN, PAGE_MAP_EN } = contexte;
+
+const textes = (v, suivre = []) => {
+  if (typeof v === 'string') suivre.push(v);
+  else if (Array.isArray(v)) v.forEach(x => textes(x, suivre));
+  else if (v && typeof v === 'object') for (const k of Object.keys(v)) if (!['t', 'w', 'src'].includes(k)) textes(v[k], suivre);
+  return suivre;
+};
+const pages = v => textes(v).flatMap(t => [...t.matchAll(/\b(?:p\.|page) ?(\d{1,2})(?:-(\d{1,2}))?/g)].flatMap(m => m[2] ? [+m[1], +m[2]] : [+m[1]]));
+
+test('une page citée dans le texte anglais est celle du manuel anglais', () => {
+  assert.deepEqual(Object.keys(ENRICH_EN).sort(), Object.keys(ENRICH).sort());
+  let vues = 0;
+  for (const cle of Object.keys(ENRICH)) {
+    const fr = pages(ENRICH[cle].blocks), en = pages(ENRICH_EN[cle].blocks);
+    assert.deepEqual(en, fr.map(p => PAGE_MAP_EN[p]), `leçon ${cle} : pages FR ${fr} et EN ${en}`);
+    vues += fr.length;
+  }
+  assert.ok(vues >= 10, 'citations lues : ' + vues);
+});
+
+test('les textes français des leçons gardent leurs accents', () => {
+  // Mots du manuel qui n'existent pas sans accent. Les « Notions liées » s'affichaient sans aucun accent.
+  const fautes = /(?<![\p{L}])(?:arrets?|telecommande|securite|securitaire|systeme|operateur|depannage|demarrage|deplacement|reglages?|ecrans?|selecteurs?|electrique|telescope|vehicule|desengager|reinitialisation|caracteristiques|specifications|temoins|degres|cles?|role|procedure|parametres|barriere|capacites?|facade|icone|lineaire)(?![\p{L}])/iu;
+  for (const [cle, lecon] of Object.entries(ENRICH)) for (const t of textes(lecon)) assert.doesNotMatch(t, fautes, `leçon ${cle}`);
+  for (const lecon of Object.values(ENRICH)) for (const b of lecon.blocks) if (b.t === 'links')
+    for (const l of b.items) assert.doesNotMatch(l.label, /(?:^| )a /, 'préposition « à » : ' + l.label);
+});
+
+test('la leçon des chenilles montre la chenille, pas les patins du télescope', () => {
+  for (const source of [ENRICH, ENRICH_EN]) {
+    assert.deepEqual(Array.from(source['7-6'].figures, x => x.page), [76]);
+    assert.ok(Array.from(source['7-5'].figures, x => x.page).includes(75), 'la page 75 montre les patins du télescope');
+  }
+});
