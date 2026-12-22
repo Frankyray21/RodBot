@@ -98,6 +98,19 @@ test('les trois dangers que l’évaluation des risques confie à la formation s
   dit('6-0', /Si un bout frappe le toit/, /If one end hits the back/);
 });
 
+test('l’arrêt d’urgence lâche une tige tenue par l’aimant seul : dit en 4.7, en 7.1 et sur la fiche AIMANT (autocollant du panneau, OM p.14 ; évaluation 10.4)', () => {
+  const dit = (t, cle) => textes(t[cle].blocks).join(' ').replace(/[*#]/g, '');
+  for (const cle of ['3-6', '6-0']) {
+    assert.match(dit(ENRICH, cle), /L'arrêt d'urgence coupe l'aimant.*fermer le grappin.*avant de/i, 'leçon ' + cle);
+    assert.match(dit(ENRICH_EN, cle), /The emergency stop cuts the magnet.*close the gripper.*before you move/i, 'lesson ' + cle);
+  }
+  assert.match(src, /name:"Électroaimant[^}]*L'arrêt d'urgence coupe l'aimant## : une tige tenue par l'aimant seul tombe\. Fermer la pince avant/);
+  assert.match(src, /name:"Electromagnet[^}]*The emergency stop cuts the magnet##: a rod held by the magnet alone falls\. Close the gripper before/);
+  // Deux règles qui n'étaient que dans les repères courts, jamais affichés.
+  assert.match(dit(ENRICH, '2-2'), /Ne jamais réarmer avant d'avoir trouvé la cause/); assert.match(dit(ENRICH_EN, '2-2'), /Never reset before you find the cause/);
+  assert.match(dit(ENRICH, '6-0'), /Ne jamais manipuler une tige à la main/); assert.match(dit(ENRICH_EN, '6-0'), /Never handle a rod by hand/);
+});
+
 test('chaque figure demandée par une leçon existe, en français et en anglais, et part dans la liste hors ligne', () => {
   const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
   let vues = 0;
