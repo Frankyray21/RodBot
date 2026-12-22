@@ -1086,7 +1086,8 @@ test('se déplacer : place où l’on est recalculée, zone du mât de l’opér
   assert.ok(!/'STABS'/.test(main.match(/const commandeBras = [^\n]*/)[0]));
   // une commande 3D tenue arrête aussi la marche
   assert.match(main, /const arret = manettes\(\) \|\| levierTenu\(\) \|\| !!\(tactile && tactile\.prises\.size\);/);
-  assert.match(main, /if \(!derriere\(OP\.pos, sens\)\) ui\.toast\(t\('dp_roule_avert'\)\);/);
+  // la machine part, opérateur devant ou à côté : une faute (DANGER, page 53) dès qu'une place sûre existe derrière elle
+  assert.match(main, /if \(derriere\(OP\.pos, sens\)\) return;\n  if \(placeDerriere\(sens\)\) bus\.faute\('f_a_cote'\); else ui\.toast\(t\('dp_roule_avert'\)\);/);
   // zone dessinée jusqu'à l'enveloppe
   assert.match(main, /anneau\(3\.2, ENV\.rayon, 0xffffff, 0\.35\)/);
   // dansZone : le corps ou le trépied

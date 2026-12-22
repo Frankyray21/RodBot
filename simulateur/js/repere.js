@@ -82,6 +82,7 @@ export function cibleEtape(k, e) {
     case 'st_traj_2': return C('traj', 'r_traj');
     case 'st_stabs_haut': case 'st_stabs_bas': return e.mode === 'STABS' ? null : C('mode:STABS', 'r_stabs');
     case 'st_deplacer': case 'st_deplacer_poste': case 'st_poste': return e.mode === 'DEPLENT' ? null : C('mode:DEPLENT', 'r_deplent');
+    case 'st_derriere': return C('#btn-deplacer', 'r_derriere');
     case 'st_b_local': return panneau(e, '#pn-commut', 'r_local');
     case 'st_b_eteindre': return C('au', 'r_au_enfoncer');
     case 'st_b_changer': return C('#b-batterie', 'r_batterie');

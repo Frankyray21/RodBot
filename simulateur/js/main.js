@@ -63,7 +63,8 @@ let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null, tele3d = 
 // ecranDiag : numéro de l'écran de diagnostic affiché à l'IHM (0 codeurs, 1 valves, 2 électrique), sinon null (scénario 9)
 // ecranEtal : l'écran d'étalonnage est affiché (il montre aussi la lecture de chaque codeur, « ? » pour un codeur en défaut)
 const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden, ecranDiag: () => !$('panneau').hidden && ihm.page === 'diag' ? diag.page : null,
-  ecranEtal: () => !$('panneau').hidden && ihm.page === 'etal' && !reglage.pave };
+  ecranEtal: () => !$('panneau').hidden && ihm.page === 'etal' && !reglage.pave,
+  derriere: () => !marche && derriere(OP.pos) };   // l'opérateur est arrêté derrière la machine (scénario 5)
 const ui = {};
 const bus = {
   toast: (m, c) => ui.toast(m, c),
@@ -807,8 +808,10 @@ function majMarche(dt) {
   if (!$('deplacer').hidden) remplirPostes();
 }
 // Mode DÉP. LENTE (manuel) : ne jamais se tenir devant ou à côté de la machine pendant le déplacement.
-// Quand la machine part (ou change de sens) et que l'opérateur n'est pas derrière elle : un avertissement, une fois.
+// Quand la machine part (ou change de sens) et que l'opérateur n'est pas derrière elle : une faute, une fois (DANGER, page 53).
+// Aucune place sûre derrière (elle recule de la zone jaune, la galerie est fermée de ce côté) : un avertissement seulement.
 let sensAverti = 0, tSansRouler = 0;
+const placeDerriere = sens => postesMonde(poseMachine(), pivotSol(), CADRE, autresPersonnes()).some(P => !P.refus && derriere(P.p, sens));
 function surveillerRoulage(dt) {
   const v = (rb.chenilles.g + rb.chenilles.d) / 2;
   if (!chenillesTournent() || Math.abs(v) < 0.02) { if ((tSansRouler += dt) > 2) sensAverti = 0; return; }
@@ -816,7 +819,8 @@ function surveillerRoulage(dt) {
   const sens = Math.sign(v);
   if (sens === sensAverti) return;
   sensAverti = sens;
-  if (!derriere(OP.pos, sens)) ui.toast(t('dp_roule_avert'));
+  if (derriere(OP.pos, sens)) return;
+  if (placeDerriere(sens)) bus.faute('f_a_cote'); else ui.toast(t('dp_roule_avert'));
 }
 // Anneaux au sol, un par place, avec son numéro (le même que sur la carte) : vert permis, gris refusé.
 // Un disque montre où l'on est : blanc, rouge dans la zone du mât, orange en DÉP. LENTE hors de l'arrière. Affichage seulement.

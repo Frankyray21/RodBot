@@ -10,7 +10,7 @@ import { garder } from './progres.js';
 export const GRAVITE = {
   f_chute: ['critique', 30], f_personne: ['critique', 30], f_op_zone: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30],
   f_services: ['majeure', 15], f_foreuse: ['majeure', 10], f_machine: ['majeure', 10], f_sol: ['majeure', 10], f_mur: ['majeure', 10], f_toit: ['majeure', 10],
-  f_pose: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
+  f_pose: ['majeure', 10], f_a_cote: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
   // batterie de la télécommande (10.1) : le RodBot et la foreuse s'arrêtent
   f_batt_au: ['majeure', 10], f_batt_vide: ['majeure', 10], f_batt_ordre: ['majeure', 10],
   // vérifications du début de quart (13.2) : un RodBot qui ne marche pas bien ne doit pas être utilisé (2.3)
@@ -23,7 +23,7 @@ export const GRAVITE = {
 export const CONSEILS = {
   f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11],
   f_poste: ['cs_poste', 45, 42], f_services: ['cs_services', 55, 52], f_foreuse: ['cs_foreuse', 60, 56], f_machine: ['cs_machine', 60, 56],
-  f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur', 61, 57], f_toit: ['cs_toit', 62, 59], f_pose: ['cs_pose', 52, 49],
+  f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur', 61, 57], f_toit: ['cs_toit', 62, 59], f_pose: ['cs_pose', 52, 49], f_a_cote: ['cs_a_cote', 53, 49],
   f_protection: ['cs_protection', 50, 47], f_hors_centre: ['cs_hors_centre', 60, 57],
   f_batt_au: ['cs_batt', 44, 41], f_batt_ordre: ['cs_batt', 44, 41], f_batt_vide: ['cs_batt_vide', 44, 41],
   f_v_defaut: ['cs_defaut', 12, 11], f_c_defaut: ['cs_defaut', 12, 11],
@@ -266,6 +266,9 @@ export const SCENARIOS = [
     etapes: [
       { k: 'st_pose_transport', ok: c => c.sys.enPoseTransport() },
       { k: 'st_stabs_haut', ok: c => c.rb.verins.every(v => v < 0.02) },
+      // « Ne vous tenez jamais devant ou à côté de la machine pendant le déplacement » (page 53). Au retour, elle recule :
+      // aucune place sûre derrière elle dans la galerie, donc pas d'étape.
+      { k: 'st_derriere', aller: true, ok: c => !!c.derriere && c.derriere() },
       { k: 'st_deplacer', kPoste: 'st_deplacer_poste', ok: c => arretee(c) && (c.f.versPoste ? auPoste(c, true) : dansZone(c)) },
       { k: 'st_stabs_bas', ok: c => c.rb.verins.every(v => v > STAB_SOL) },
     ],
@@ -379,6 +382,7 @@ export class Evaluation {
     this.ctx.sys.aideCachee = !!sc.aideCachee;
     sc.init(this.ctx);
     this.etapes = sc.libre ? [] : [...(sc.poste && !auPoste(this.ctx) ? [ETAPE_POSTE] : []), ...sc.etapes]
+      .filter(e => !(e.aller && this.ctx.f.versPoste))
       .map(e => e.kPoste && this.ctx.f.versPoste ? { ...e, k: e.kPoste } : e);
     this.tHorsMode = -9; this.tDegage = null;
     this.etat = this.etapes.map(() => false);
