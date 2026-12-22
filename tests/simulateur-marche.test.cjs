@@ -283,3 +283,15 @@ test('pose de transport (page 52) : grappin ouvert et vide ; une tige pendue à 
   assert.equal(sys.mode, 'DEPLENT', 'le manuel ne refuse le mode que grappin fermé');
   assert.ok(dits.includes(t('t_ralenti_tige')), 'le message dit de ranger la tige : ' + dits.join(' | '));
 });
+
+test('scénario 6 : le RodBot ne se remet pas en marche tant que la personne est dans la zone (page 11)', async () => {
+  const { rb, foreuse, sys } = await monde(2);
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js');
+  const ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast() {}, mission() {}, majEtapes() {}, majFautes() {} });
+  const essai = suite => { ev.demarrer(SCENARIOS.find(s => s.id === 's6')); ctx.intrus = { dansZone: true }; ctx.f.arretPersonne = true; suite(); return ev.fautes.map(f => f.code); };
+  assert.deepEqual(essai(() => ev.evt('rearm')), ['f_rearme_zone'], 'réarmé trop tôt');
+  assert.deepEqual(essai(() => ev.evt('mode', 'DIRECT')), ['f_rearme_zone'], 'mode choisi trop tôt');
+  assert.deepEqual(essai(() => { ev.evt('rearm'); sys.temps += 10; ev.evt('mode', 'DIRECT'); }), ['f_rearme_zone'], 'une faute, pas deux');
+  assert.deepEqual(essai(() => ev.evt('mode', 'VEILLE')), [], 'VEILLE arrête : pas une faute');
+  assert.deepEqual(essai(() => { ctx.intrus.dansZone = false; ev.evt('rearm'); ev.evt('mode', 'DIRECT'); }), [], 'personne sortie : aucune faute');
+});

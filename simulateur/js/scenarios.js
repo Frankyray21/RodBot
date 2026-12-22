@@ -8,7 +8,7 @@ import { STAB_SOL, CODEURS, CODEUR, ZERO_TOL, BUTEES_USINE } from './controle.js
 import { garder } from './progres.js';
 
 export const GRAVITE = {
-  f_chute: ['critique', 30], f_personne: ['critique', 30], f_op_zone: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30],
+  f_chute: ['critique', 30], f_personne: ['critique', 30], f_op_zone: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30], f_rearme_zone: ['majeure', 10],
   f_services: ['majeure', 15], f_foreuse: ['majeure', 10], f_machine: ['majeure', 10], f_sol: ['majeure', 10], f_mur: ['majeure', 10], f_toit: ['majeure', 10],
   f_pose: ['majeure', 10], f_a_cote: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
   // batterie de la télécommande (10.1) : le RodBot et la foreuse s'arrêtent
@@ -21,7 +21,7 @@ export const GRAVITE = {
 // Écran de résultat : le geste qui évite chaque faute, tiré du manuel. [texte, page du manuel FR, page du manuel EN]
 // Sans page sûre au manuel, pas de conseil : stabilisateurs au sol, tige bougée dans la tête, tige posée hors du bac.
 export const CONSEILS = {
-  f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11],
+  f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11], f_rearme_zone: ['cs_rearme_zone', 11, 11],
   f_poste: ['cs_poste', 45, 42], f_services: ['cs_services', 55, 52], f_foreuse: ['cs_foreuse', 60, 56], f_machine: ['cs_machine', 60, 56],
   f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur', 61, 57], f_toit: ['cs_toit', 62, 59], f_pose: ['cs_pose', 52, 49], f_a_cote: ['cs_a_cote', 53, 49],
   f_protection: ['cs_protection', 50, 47], f_hors_centre: ['cs_hors_centre', 60, 57],
@@ -438,6 +438,8 @@ export class Evaluation {
     if (nom === 'inclin_fin' && f.inclin) f.inclinFin = true;
     if (nom === 'config') f.config = true;
     if (nom === 'au' && this.ctx.intrus && this.ctx.intrus.dansZone) { f.auPersonne = true; }
+    // scénario 6 : arrêté pour la personne, on réarme ou on choisit un mode avant qu'elle soit sortie (page 11). Une faute, pas deux.
+    if ((nom === 'rearm' || (nom === 'mode' && d !== 'VEILLE')) && this.ctx.intrus && this.ctx.intrus.dansZone && f.arretPersonne && !f.rearmeTot) { f.rearmeTot = true; this.faute('f_rearme_zone'); }
     if (nom === 'veille' && f.auPersonne) f.rearmeApres = true;
     if (nom === 'point') this.controlePoint(d);
     if (nom === 'point_sup') {

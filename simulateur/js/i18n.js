@@ -418,6 +418,7 @@ const T = {
   f_stabs_sol: ['Déplacement commandé avec les stabilisateurs au sol', 'Crawl commanded with the jacks on the ground'],
   f_hors_centre: ['Tige saisie loin du centre', 'Rod gripped off center'],
   f_protection: ['Levier manuel utilisé en mode À DISTANCE', 'Manual lever used in REMOTE mode'],
+  f_rearme_zone: ['RodBot remis en marche avec une personne dans la zone', 'RodBot restarted with a person in the zone'],
   f_reaction: ['Réaction trop lente (plus de 2 s)', 'Reaction too slow (more than 2 s)'],
   critique: ['critique', 'critical'], majeure: ['majeure', 'major'], mineure: ['mineure', 'minor'],
   // écran de résultat : le geste qui évite la faute, tiré du manuel (pages : CONSEILS, scenarios.js), 15 mots au plus
@@ -425,6 +426,7 @@ const T = {
   cs_chute: ['Ouvrez le grappin seulement dans le bac, ou quand la foreuse tient la tige.', 'Open the gripper only in the rack, or when the drill holds the rod.'],
   cs_personne: ['Regardez la zone avant chaque mouvement. Gardez les gens dehors avec des barrières.', 'Check the zone before each move. Keep people out with barricades.'],
   cs_op_zone: ['Restez de l’autre côté de la barrière quand le RodBot bouge.', 'Stay on the other side of the barrier while the RodBot moves.'],
+  cs_rearme_zone: ['Attendez que la zone soit vide. Ensuite seulement, réarmez ou choisissez un mode.', 'Wait until the zone is clear. Only then, reset or choose a mode.'],
   cs_reaction: ['Quelqu’un entre ? Lâchez les manettes ou appuyez sur l’arrêt d’urgence, tout de suite.', 'Someone enters? Release the joysticks or press the e-stop, right away.'],
   cs_poste: ['Gardez le mât de son côté de la barrière, loin de votre poste.', 'Keep the arm on its side of the barrier, away from your station.'],
   cs_services: ['Repérez les câbles, conduites et tuyaux au toit avant de lever le mât.', 'Spot the cables, lines and vent tubing overhead before you raise the arm.'],
