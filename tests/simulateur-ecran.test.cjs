@@ -505,7 +505,8 @@ test('tablette partagée : « tout effacer » arrête aussi le scénario, le son
   assert.match(lire('simulateur/js/scenarios.js'), /id: 'libre'[^\n]*init: c => \{ c\.sys\.pretDirect\(\); \}/);
   assert.match(lire('simulateur/js/controle.js').match(/\n  pretDirect\(\) \{\n    this\.remiseAZero\(\);/)[0], /remiseAZero/);
   // chaque clé gardée sur l'appareil : effacée, remise, ou gardée exprès (langue, qualité d'image, qui joue)
-  const cles = new Set(); for (const f of fs.readdirSync(path.join(racine, 'simulateur/js'))) for (const m of lire('simulateur/js/' + f).matchAll(/'(rodbot[-_][a-z0-9_-]+)'/g)) cles.add(m[1]);
+  const cles = new Set(), modules = fs.readdirSync(path.join(racine, 'simulateur/js'), { withFileTypes: true }).filter(f => f.isFile() && /^[^.].*\.js$/.test(f.name));   // un outil peut y laisser un dossier caché
+  for (const { name: f } of modules) for (const m of lire('simulateur/js/' + f).matchAll(/'(rodbot[-_][a-z0-9_-]+)'/g)) cles.add(m[1]);
   assert.deepEqual([...cles].filter(k => !/^rodbot-formation-/.test(k)).sort(), ['rodbot-sim-courbe', 'rodbot-sim-meilleurs', 'rodbot-sim-qualite', 'rodbot-sim-qui', 'rodbot-sim-resultats', 'rodbot-sim-son', 'rodbot-sim-valves', 'rodbot_activite_v1', 'rodbot_formation_v3', 'rodbot_lang'],
     'nouvelle clé : dire ici si elle est à la personne (nouvelOperateur) ou à l’appareil');
   // rien ne s'efface sans le dire : le second toucher prévient que le scénario s'arrête, le message dit ce qui est parti
