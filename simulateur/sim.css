@@ -648,6 +648,9 @@ progress { width: 240px; }
     #tele.ouvert .tele-corps {
       grid-template-areas: "cg cg cg cle" "cd cd cd cd" "pts enr aim vit" "kla aux trav mat" "ecran ecran ecran tir" "traj js2 au pince" "j1 j1 j3 j3";
     }
+    /* vue opérateur : la télécommande 3D est juste derrière celle de l'écran. Un fond plein la cache et prend le toucher :
+       une seule télécommande sous les pouces, un seul arrêt d'urgence. */
+    #app.vue-op #tele { background: #14171b; border-top: 1px solid #2a2d31; pointer-events: auto; }
     #b-cle { grid-area: cle; justify-self: center; align-self: center; }
     #t-pts { grid-area: pts; } #t-enr { grid-area: enr; } #t-aimant { grid-area: aim; } #t-vitesse { grid-area: vit; }
     #t-klaxon { grid-area: kla; } #t-aux { grid-area: aux; } #t-trav { grid-area: trav; } #t-mat { grid-area: mat; }

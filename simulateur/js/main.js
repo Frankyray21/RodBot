@@ -424,7 +424,7 @@ const REPOS = { x: 4.6, z: 2.3 };   // place du travailleur hors de la zone
 let teleRouverte = false;
 function majRepli() {
   const tele = $('tele'), repli = modeVue === 'tele' && !teleRouverte;
-  $('app').classList.toggle('vue-tele', modeVue === 'tele');
+  $('app').classList.toggle('vue-tele', modeVue === 'tele'); $('app').classList.toggle('vue-op', modeVue === 'op');
   if (repli && tele.classList.contains('ouvert')) { tele.classList.remove('ouvert'); $('b-tiroir').setAttribute('aria-expanded', 'false'); }
   tele.classList.toggle('replie', repli);
   const b = $('b-rouvrir'), k = repli ? 'tele_rouvrir' : 'tele_replier';

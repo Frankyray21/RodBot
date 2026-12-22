@@ -298,3 +298,13 @@ test('au doigt, aucun message ne cite une touche du clavier', () => {
   for (const k of ['t_veille', 'q_veille']) for (const v of ['doigt', 'tact']) for (const i of [0, 1]) assert.doesNotMatch(T[k + '_' + v][i], touche[i], k + '_' + v);
   assert.match(lire('simulateur/sim.css'), /@media \(pointer: coarse\) \{ \.clav \{ display: none; \} \}/);
 });
+
+test('téléphone debout, vue opérateur : un fond plein cache la télécommande 3D et prend le toucher', () => {
+  const css = lire('simulateur/sim.css');
+  assert.match(main, /classList\.toggle\('vue-op', modeVue === 'op'\)/);
+  const debout = css.match(/@media \(orientation: portrait\) \{([\s\S]*?)\n  \}\n/)[1];
+  const regle = debout.match(/#app\.vue-op #tele \{([^}]*)\}/)[1];
+  assert.match(regle, /background: #[0-9a-f]{6};/, 'fond plein'); assert.match(regle, /pointer-events: auto;/);
+  // 🆘 : une commande 3D couverte n'a pas d'anneau, la commande de l'écran pulse
+  assert.match(lire('simulateur/js/repere.js'), /if \(h === this\.tactile\.canvas\) p3 = q;/);
+});
