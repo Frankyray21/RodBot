@@ -353,6 +353,8 @@ export class Systeme {
     }
     if (this.arret === 'AU') this.arret = null;
     this.securite = true; this.foreuseArretee = false;
+    // au redémarrage, le système ne sait pas si une tige est dans le grappin (évaluation des risques, réf. 4.9 ; leçon 5.2) : l'opérateur regarde
+    if (this.rb.tigeTenue) this.toast('t_rearm_tige');
     this.bus.evt('rearm');
   }
   // Boutons d'arrêt d'urgence câblés (2.4) : panneau, chassis ou leviers

@@ -460,6 +460,7 @@ test('boue du RodBot : sur les matières pleines, dans le repère de la machine,
 });
 
 test('arrêt d’urgence : il coupe l’aimant (autocollant du panneau, page 14) ; une tige non serrée tombe, une tige serrée reste', async () => {
+  await charger();
   const { t } = await module_('simulateur/js/i18n.js'), { SCENARIOS, Evaluation, conseilDe } = await module_('simulateur/js/scenarios.js');
   const essai = async (quel, par) => {
     const { rb, foreuse, sys } = await monde(2), dits = [], ctx = { f: {}, rb, sys, foreuse };
@@ -489,4 +490,18 @@ test('arrêt d’urgence : il coupe l’aimant (autocollant du panneau, page 14)
   assert.deepEqual(k.slice(1, 5), ['st_saisir', 'st_serrer', 'st_lever', 'st_arret_personne']);
   const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
   assert.match(main, /L’arrêt d’urgence coupe l’aimant : une tige non serrée tombe\./); assert.match(main, /The e-stop cuts the magnet: a rod that is not clamped falls\./);
+});
+
+test('redémarrer avec une tige dans le grappin : l’étape et le réarmement disent de regarder le grappin, avec les mots de la formation', async () => {
+  const { rb, sys, R } = await monde(2), { t } = await module_('simulateur/js/i18n.js'), dits = [], app = require('node:fs').readFileSync(path.join(racine, 'app.js'), 'utf8');
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute() {} };
+  const redemarrer = () => { dits.length = 0; sys.arretUrgence('tele'); R.au = false; sys.teleOn = sys.appaire = true; sys.rearmement(); assert.ok(sys.securite && !sys.arret, 'réarmé'); return dits.includes(t('t_rearm_tige')); };
+  sys.pretDirect();
+  assert.equal(redemarrer(), false, 'grappin vide : rien à dire');
+  tenir(rb, rb.tiges.find(x => x.etat === 'bac').nom);
+  assert.equal(redemarrer(), true, 'tige serrée : on le dit');
+  const [, fr, en] = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/i18n.js'), 'utf8').match(/ st_redemarrer: \['([^']*)', '([^']*)'\]/);
+  assert.match(fr, /^Regarder d’abord le grappin : une tige peut y être\./); assert.match(en, /^Look at the gripper first: a rod may be in it\./);
+  // mêmes mots que la leçon 5.2 (app.js, DANGER)
+  assert.ok(app.includes('Regarder d\'abord le grappin : une tige qui tombe peut tuer.') && app.includes('Look at the gripper first: a falling rod can kill.'));
 });
