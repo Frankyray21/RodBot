@@ -182,12 +182,13 @@ test('chargement et panne dans la langue de l’opérateur : même clé que le r
 test('scénario noté en cours : ◀ ou une carte de scénario pose une question ; rien de tel en pratique libre', () => {
   const corps = main.match(/\nconst scenarioNote = [\s\S]*?\nfunction quitterScenario\(suite\) \{[\s\S]*?\n\}\n/)[0];
   const el = {}, $ = id => el[id] || (el[id] = { focus() { this.vise = true; } }), ouvertes = [];
-  const quitter = evalu => new Function('evalu', '$', 'ui', corps + 'return quitterScenario;')(evalu, $, { fenetre: (id, o) => ouvertes.push([id, o]) });
-  let parti = 0;
+  const quitter = evalu => new Function('evalu', '$', 'ui', corps + 'return quitterScenario;')(evalu, $, { fenetre: (id, o) => ouvertes.push([id, o]), viderToasts() { vides++; } });
+  let parti = 0, vides = 0;
   for (const evalu of [null, { sc: { libre: true }, fini: false }, { sc: { id: 's2' }, fini: true }]) quitter(evalu)(() => { parti++; });
   assert.deepEqual([parti, ouvertes.length], [3, 0], 'pratique libre, scénario fini : aucune question');
   quitter({ sc: { id: 's2' }, fini: false })(() => { parti++; });
   assert.deepEqual([parti, ouvertes], [3, [['quitter', true]]], 'la question, sans rien perdre');
+  assert.equal(vides, 1, 'aucun message ne cache la question');
   assert.ok(el['qt-continuer'].vise, '« Continuer » sous le doigt et sous Entrée');
   el['qt-quitter'].onclick(); assert.equal(parti, 4);
   assert.match(main, /el\.onclick = \(\) => quitterScenario\(\(\) => \{ ui\.fenetre\('menu', false\); lancerScenario\(/, 'cartes du menu');
@@ -271,8 +272,8 @@ test('scénario 7 : trou vide, la consigne et 🆘 le disent et mènent au scén
   assert.equal(dire({ trou: 1, libre: false, bloc: { k: 'q_local' } }), 'q_local', 'un RodBot arrêté passe avant');
   for (const [i, m] of [[0, /scénario 2 ou 3/], [1, /scenario 2 or 3/]]) assert.match(T.q_trou_vide[i], m);
   // la consigne : la même phrase, et un bouton qui lance le scénario 2
-  assert.match(main, /const vide = sc\.id === 's7' && !sc\.libre && !ev\.fini && rienARemonter\(\);\n  if \(vide\) \{[^\n]*t\('q_trou_vide'\)/);
-  assert.match(main, /const suite = vide \? SCENARIOS\.find\(s => s\.id === 's2'\)/);
+  const vide = main.match(/const vide = sc\.id === 's7' && !sc\.libre && !ev\.fini && rienARemonter\(\);\n  if \(vide\) \{([\s\S]*?)\n  \}\n/)[1];
+  assert.match(vide, /SCENARIOS\.find\(s => s\.id === 's2'\)/); assert.match(vide, /t\('q_trou_vide'\)/); assert.match(vide, /onclick = \(\) => lancerScenario\(s2\)/);
 });
 
 test('grappin sur la tige offerte par la tête : « fermez le grappin », jamais « aimant » ; sur les tiges du bac, l’aimant', () => {

@@ -1046,14 +1046,19 @@ ui.mission = (sc, ev, garder) => {
   if (!sc.libre && ev.symptome) { const b = document.createElement('b'); b.className = 'm-symptome'; b.textContent = t(ev.symptome); $('m-desc').append(b); }
   // scénario 7, trou vide : on le dit sous la consigne, avec un bouton vers le scénario qui livre une tige
   const vide = sc.id === 's7' && !sc.libre && !ev.fini && rienARemonter();
-  if (vide) { const b = document.createElement('b'); b.className = 'm-symptome'; b.textContent = t('q_trou_vide'); $('m-desc').append(b); }
+  if (vide) {
+    const b = document.createElement('b'), q = document.createElement('button'), s2 = SCENARIOS.find(s => s.id === 's2');
+    b.className = 'm-symptome'; b.textContent = t('q_trou_vide');
+    q.className = 'btn m-vers'; q.textContent = '👉 ' + t(s2.titre); q.onclick = () => lancerScenario(s2);
+    $('m-desc').append(b, q);
+  }
   $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li value="${i + 1}" data-i="${i}">${t(e.k)}</li>`).join('');
   // vérifications du début de quart : « Signaler un problème » reste visible, même la consigne repliée ; en dépannage, le guide aussi
   const signal = !sc.libre && !!sc.signaler, guide = !sc.libre && !!sc.aideCachee;
   // pratique libre : le scénario à faire ensuite, à un toucher ; à la première visite, la consigne s'ouvre et dit par où commencer
   const faits = progres.lire(NOTES), premiere = sc.libre && !Object.keys(faits).length;
-  const suite = vide ? SCENARIOS.find(s => s.id === 's2') : sc.libre && SCENARIOS.find(s => s.id === progres.bilan(faits, NOTES).suivant);
-  $('m-act').innerHTML = sc.libre ? (suite ? `<button class="btn" id="m-suite">👉 ${t(premiere ? 'commencer_ici' : 'prochain').replace('{s}', t(suite.titre))}</button>` : '') : `${vide ? `<button class="btn" id="m-suite">👉 ${t(suite.titre)}</button>` : ''}${guide ? `<button class="btn petit m-signaler" id="m-guide">${t('guide_titre')}</button>` : ''}${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
+  const suite = sc.libre && SCENARIOS.find(s => s.id === progres.bilan(faits, NOTES).suivant);
+  $('m-act').innerHTML = sc.libre ? (suite ? `<button class="btn" id="m-suite">👉 ${t(premiere ? 'commencer_ici' : 'prochain').replace('{s}', t(suite.titre))}</button>` : '') : `${guide ? `<button class="btn petit m-signaler" id="m-guide">${t('guide_titre')}</button>` : ''}${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
   $('mission').classList.toggle('a-signal', signal);
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
   const s = $('m-signaler'); if (s) s.onclick = () => ev.signaler();
@@ -1583,7 +1588,7 @@ function remplirGuide() {
   }));
 }
 const agrandirGuide = oui => { $('gd-pages').classList.toggle('zoom', oui); $('gd-zoom').setAttribute('aria-pressed', String(oui)); };
-function ouvrirGuide() { ui.fenetre('guide', true); remplirGuide(); agrandirGuide($('gd-pages').clientWidth < 520); }
+function ouvrirGuide() { ui.viderToasts(); ui.fenetre('guide', true); remplirGuide(); agrandirGuide($('gd-pages').clientWidth < 520); }
 
 // Fenêtre « Commandes » : une partie par tâche, repliée sous un titre court. Le clavier et la manette de jeu viennent
 // d'abord, ouverts, pour qui s'en sert ; au doigt, ils passent en dernier.
@@ -1706,6 +1711,7 @@ const scenarioNote = () => !!evalu && !!evalu.sc && !evalu.sc.libre && !evalu.fi
 function quitterScenario(suite) {
   if (!scenarioNote()) { suite(); return; }
   $('qt-quitter').onclick = () => { ui.fenetre('quitter', false); suite(); };
+  ui.viderToasts();   // au téléphone, un message encore affiché cacherait la question
   ui.fenetre('quitter', true); $('qt-continuer').focus({ preventScroll: true });
 }
 
