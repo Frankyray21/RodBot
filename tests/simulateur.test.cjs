@@ -968,7 +968,8 @@ const cadreEnv = () => {
   const env = lire('simulateur/js/env.js'), obj = re => new Function('return ' + env.match(re)[1])();
   const g = obj(/export const GALERIE = (\{[^}]*\})/), c = obj(/chassis: (\{[^}]*\})/), x = +env.match(/x: (-?[\d.]+), z: -?[\d.]+,\s+\/\/ collet/)[1], z = +env.match(/x: -?[\d.]+, z: (-?[\d.]+),\s+\/\/ collet/)[1];
   const cons = env.match(/console: \{ pos: \[(-?[\d.]+), 0, (-?[\d.]+)\]/);
-  return { galerie: g, cubex: c, collet: { x, z }, console: { x: +cons[1], z: +cons[2] } };
+  const barrieres = new Function('return ' + env.match(/export const BARRIERES = (\[[\s\S]*?\n\]);/)[1])();
+  return { galerie: g, cubex: c, collet: { x, z }, console: { x: +cons[1], z: +cons[2] }, barrieres };
 };
 const POSE0 = { x: 0, z: 0, ry: 0 }, PIVOT0 = { x: -1.2, z: 0 };
 
@@ -1032,6 +1033,28 @@ test('se déplacer : chaque chemin reste hors de l’enveloppe, à 1,3 m/s (1,5 
     for (let i = 0; i <= 50; i++) { const s = i / 50, q = O.pointChemin(c, s), r = O.regard(q, a.vise, b.vise, s);
       assert.ok(r.x * (PIVOT0.x - q.x) + r.z * (PIVOT0.z - q.z) > 0, a.id + ' → ' + b.id + ' : regard vers la machine'); }
   }
+});
+
+test('se déplacer : une barrière sépare l’opérateur du RodBot et de la foreuse à chaque place offerte (page 45)', async () => {
+  const O = await operateur(), C = cadreEnv(), main = lire('simulateur/js/main.js'), env = lire('simulateur/js/env.js'), T = textes();
+  assert.ok(C.barrieres.length >= 2);
+  for (const [pose, piv] of [[POSE0, PIVOT0], [{ x: -5.3, z: -0.5, ry: 0 }, { x: -6.5, z: -0.5 }]]) {
+    const offertes = O.postesMonde(pose, piv, C, []).filter(P => !P.refus);
+    assert.ok(offertes.length >= 3);
+    for (const P of offertes) for (const q of [pose, piv, C.collet]) for (const o of [P.p, P.tri]) assert.ok(O.separe(o, q, C.barrieres), P.id + ' : aucune barrière vers ' + JSON.stringify(q));
+    for (const P of offertes) for (const b of C.barrieres) assert.ok(O.distBarriere(P.tri, b) >= 0.4, P.id + ' : trépied sur la barrière');
+  }
+  // sans barrière devant elle, la place n'est pas offerte
+  const sans = O.postesMonde(POSE0, PIVOT0, { ...C, barrieres: [C.barrieres[0]] }, []);
+  assert.equal(sans.find(P => P.id === 'foreuse').refus, 'barriere'); assert.equal(sans.find(P => P.id === 'habituel').refus, null);
+  // le RodBot va à la zone jaune (châssis : 0,80 m de chaque côté) sans toucher une barrière
+  for (let x = 0; x >= -5.3; x -= 0.1) for (const z of [0.8, -0.8, -1.3]) for (const b of C.barrieres) assert.ok(O.distBarriere({ x: x - 1.56, z }, b) > 0.2, 'barrière sur la route du RodBot');
+  // dans la scène (aucun mot dessus), sur le plan, dans les textes avec la page, et obstacle pour le mât et le châssis
+  assert.match(env, /const barrieres = construireBarrieres\(scene\);/); assert.ok(!/fillText/.test(env.match(/function construireBarrieres[\s\S]*?\n\}/)[0]));
+  assert.match(main, /barrieres: BARRIERES \};/); assert.match(main, /for \(const \{ a, b \} of BARRIERES\) el\('line'/);
+  assert.ok(T.dp_aide[0].includes('barrière') && T.dp_aide[0].includes('page 45') && T.dp_aide[1].includes('barrier') && T.dp_aide[1].includes('page 42'));
+  assert.ok(T.dp_r_barriere && T.f_poste[0].includes('barrière'));
+  assert.match(lire('simulateur/js/machine.js'), /if \(contreBarriere\(p, r\)\) return 'f_poste';/);
 });
 
 test('se déplacer : machine dans la zone jaune, la place côté foreuse est refusée (paroi)', async () => {

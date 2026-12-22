@@ -7,7 +7,7 @@ import { buildModel, KIT_ITEMS } from '../../3d/eclate/model.js';
 import { buildRig, COURSES } from '../../3d/eclate/rig.js';
 import { L as COTES } from '../../3d/eclate/layout.js';
 import { buildRodAlone, rodSlots, ROD_DIM, TUB_DIM } from '../../3d/eclate/asm/accessories.js';
-import { GALERIE, SERVICES, FOREUSE } from './env.js';
+import { GALERIE, SERVICES, FOREUSE, BARRIERE, BARRIERES } from './env.js';
 
 const D2R = Math.PI / 180;
 // Butées (degrés, mètres), comptées depuis la pose de repos du modèle : flèche à l'horizontale, pince pendante.
@@ -558,9 +558,13 @@ export class RodBot {
     for (const [x, z] of [[-1.55, -0.78], [-1.55, 0.78], [1.55, -0.78], [1.55, 0.78], [0, -0.78], [0, 0.78], [-1.55, 0], [1.55, 0]]) {
       const p = _a.set(x, 0.3, z).applyMatrix4(this.racine.matrixWorld);
       if (p.z < G.z0 + 0.3 || p.z > G.z1 - 0.3 || p.x < G.x0 + 0.3 || p.x > G.x1 - 0.3) return 'f_mur';
+      if (contreBarriere(p, 0)) return 'f_poste';
       if (p.x > C.x0 - 0.05 && p.x < C.x1 + 0.05 && p.z > C.z0 - 0.05 && p.z < C.z1 + 0.05) return 'f_foreuse';
       if (Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z) < 0.45 || Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z + 0.45) < 0.4) return 'f_foreuse';
     }
+    // bout d'une barrière entre deux de ces points
+    const inv = _m.copy(this.racine.matrixWorld).invert();
+    for (const s of LISSES) for (const e of [s.a, s.b]) { const l = _a.copy(e).applyMatrix4(inv); if (Math.abs(l.x) < 1.55 + BARRIERE.e && Math.abs(l.z) < 0.78 + BARRIERE.e) return 'f_poste'; }
     return null;
   }
 
@@ -685,6 +689,7 @@ export class RodBot {
       if (p.y > G.h - 0.2 - marge) return 'f_toit';
       if (p.y + r > BAS_SERVICES) for (const s of SERVICES) if (distSeg(p, s.a, s.b) < s.r + r) return 'f_services';
       if (this.foreuse && this.foreuse.touche(p, r, quoi)) return 'f_foreuse';
+      if (contreBarriere(p, r)) return 'f_poste';   // barrière qui sépare l'opérateur de la machine (page 45)
       const op = this.obstaclePoste;   // poste de l'opérateur : télécommande (boîte) et trépied (cône)
       if (op && (op.boite.distanceToPoint(p) < r || (p.y < op.yHaut + r && Math.hypot(p.x - op.cx, p.z - op.cz) < op.rBase * Math.max(0, 1 - p.y / op.yHaut) + 0.04 + r))) return 'f_poste';
       const l = _c.copy(p).applyMatrix4(inv);
@@ -716,6 +721,7 @@ export class RodBot {
       const c = this.centreTige(tenue.obj, _sa), ax = this.axeTige(tenue.obj, _sb);
       const a = _sc.copy(c).addScaledVector(ax, -L_TIGE / 2), b = _sd.copy(c).addScaledVector(ax, L_TIGE / 2);
       for (const s of SERVICES) if (distSegSeg(a, b, s.a, s.b) < s.r + R_TIGE + marge) return 'f_services';
+      for (const s of LISSES) if (distSegSeg(a, b, s.a, s.b) < BARRIERE.e + R_TIGE + marge) return 'f_poste';
       a.applyMatrix4(inv); b.applyMatrix4(inv);
       // point où la tige coupe le plan axe = v (repère de la machine), ou null
       const coupe = (axe, v) => { const d = b[axe] - a[axe]; if (Math.abs(d) < 1e-9) return null; const k = (v - a[axe]) / d; return k < 0 || k > 1 ? null : _se.copy(a).lerp(b, k); };
@@ -911,6 +917,14 @@ export class RodBot {
   }
 }
 
+// Barrières de l'opérateur (env.js) : lisse du haut, en segments. Un point plus bas qu'elle touche la barrière à toute hauteur.
+const LISSES = BARRIERES.map(({ a, b }) => ({ a: new THREE.Vector3(a[0], BARRIERE.h, a[1]), b: new THREE.Vector3(b[0], BARRIERE.h, b[1]) }));
+const _pb = new THREE.Vector3();
+function contreBarriere(p, r) {
+  if (p.y > BARRIERE.h + BARRIERE.e + r) return false;
+  _pb.set(p.x, Math.max(p.y, BARRIERE.h), p.z);
+  return LISSES.some(s => distSeg(_pb, s.a, s.b) < BARRIERE.e + r);
+}
 function distSeg(p, a, b) {
   _v.copy(b).sub(a); const l2 = _v.lengthSq();
   const t = l2 > 0 ? Math.max(0, Math.min(1, _w.copy(p).sub(a).dot(_v) / l2)) : 0;

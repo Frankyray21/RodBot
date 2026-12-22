@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, OrbitControls, RoomEnvironment, MeshoptDecoder, SkeletonUtils } from 'three-addons';
 import { t, lang, setLang, appliquer } from './i18n.js';
-import { construireGalerie, construireForeuse, FOREUSE, GALERIE, CONSOLE_POS } from './env.js';
+import { construireGalerie, construireForeuse, FOREUSE, GALERIE, CONSOLE_POS, BARRIERES } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
 import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE, CODEUR, BUTEES_USINE, BUTEE_MIN, BUTEE_MAX } from './controle.js';
@@ -265,7 +265,7 @@ const chenillesTournent = () => sys.roule && Math.abs(rb.chenilles.g) + Math.abs
 function destinationIntrus() {
   const piv = rb.racine.worldToLocal(rb.axePivot(new THREE.Vector3()));
   const cote = Math.sign(rb.racine.worldToLocal(new THREE.Vector3(REPOS.x, 0, REPOS.z)).z) || 1;
-  const p = rb.racine.localToWorld(new THREE.Vector3(piv.x + 1.21, 0, cote * 2.2));
+  const p = rb.racine.localToWorld(new THREE.Vector3(piv.x + 1.21, 0, cote * 2.0));   // entre la machine et la barrière de l'opérateur
   return { x: p.x, z: p.z };
 }
 function majIntrus(dt) {
@@ -729,7 +729,7 @@ function majZone() {
 // L'opérateur marche vers une place sûre, hors de l'enveloppe de travail du mât, pour mieux voir la prise ou la livraison.
 // Il porte le poste (trépied et télécommande) et le repose devant lui. Il s'arrête sur place si une commande est donnée.
 let marche = null, dpMsg = null;
-const CADRE = { galerie: GALERIE, cubex: FOREUSE.chassis, collet: { x: FOREUSE.x, z: FOREUSE.z }, console: { x: CONSOLE_POS[0], z: CONSOLE_POS[2] } };
+const CADRE = { galerie: GALERIE, cubex: FOREUSE.chassis, collet: { x: FOREUSE.x, z: FOREUSE.z }, console: { x: CONSOLE_POS[0], z: CONSOLE_POS[2] }, barrieres: BARRIERES };
 function poseMachine() {
   rb.racine.updateMatrixWorld(true);
   const e = rb.racine.matrixWorld.elements;
@@ -739,7 +739,7 @@ const pivotSol = () => { const p = rb.axePivot(new THREE.Vector3()); return { x:
 const autresPersonnes = () => travailleur ? [{ x: travailleur.position.x, z: travailleur.position.z }] : [];
 // derrière la machine, dans le sens où elle roule (1 : elle avance, -1 : elle recule)
 const derriere = (p, sens = 1) => !interditDeplacement(rb.racine.worldToLocal(new THREE.Vector3(p.x, 0, p.z)), GABARIT, PRES_CHASSIS, sens);
-const REFUS = { zone: 'dp_r_zone', mur: 'dp_r_mur', personne: 'dp_r_personne' };
+const REFUS = { zone: 'dp_r_zone', mur: 'dp_r_mur', personne: 'dp_r_personne', barriere: 'dp_r_barriere' };
 // Places, avec la raison d'un refus (clé de message) et le chemin depuis l'opérateur.
 // La place où l'on est se calcule à chaque fois : bac, foreuse et arrière suivent la machine qui roule.
 function postes() {
@@ -849,7 +849,7 @@ function marquesPostes() {
   return g;
 }
 // Plan vu de dessus dans la fenêtre (mètres ; x vers la droite, z vers le bas : l'opérateur au poste habituel est en bas).
-// Galerie, Cubex, machine, zone du mât, les 4 places numérotées et l'opérateur.
+// Galerie, Cubex, machine, zone du mât, barrières (orange), les 4 places numérotées et l'opérateur.
 const SVG = 'http://www.w3.org/2000/svg';
 function planFait() {
   const sv = $('dp-plan'); if (sv.childNodes.length) return sv;
@@ -859,6 +859,7 @@ function planFait() {
   el('rect', { x: C.x0, y: C.z0, width: C.x1 - C.x0, height: C.z1 - C.z0, class: 'pl-equip' });
   el('circle', { cx: FOREUSE.x, cy: FOREUSE.z, r: 0.5, class: 'pl-equip' });
   el('circle', { id: 'pl-zone', r: ENV.rayon, class: 'pl-zone' });
+  for (const { a, b } of BARRIERES) el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: '#d9581a', 'stroke-width': 0.16, 'stroke-linecap': 'round' });   // barrières de l'opérateur
   const m = el('g', { id: 'pl-mach' });
   el('rect', { x: GABARIT.x0, y: -GABARIT.z, width: GABARIT.x1 - GABARIT.x0, height: 2 * GABARIT.z, class: 'pl-mach' }, m);
   el('path', { d: `M${GABARIT.x0} -0.45 L${GABARIT.x0 - 0.55} 0 L${GABARIT.x0} 0.45 Z`, class: 'pl-avant' }, m);   // l'avant (-X)

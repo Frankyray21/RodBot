@@ -11,6 +11,14 @@ export const SERVICES = [
   { a: new THREE.Vector3(-9, 3.95, -1.6), b: new THREE.Vector3(9, 3.95, -1.6), r: 0.06 },   // air
   { a: new THREE.Vector3(-9, 3.95, -1.35), b: new THREE.Vector3(9, 3.95, -1.35), r: 0.035 }, // eau
 ];
+// Barrières entre l'opérateur et la machine (manuel 11, page 45 : « une barrière sépare l'opérateur du LP Rodbot et de la
+// foreuse »). Le manuel ne donne ni modèle ni distance : barrières de chantier simples, posées à demeure, sans aucun mot.
+// La 1re longe les places du côté de l'opérateur, la 2e protège la place côté foreuse. Bouts [x, z] ; h : hauteur ; e : demi-épaisseur.
+export const BARRIERE = { h: 1.0, e: 0.04 };
+export const BARRIERES = [
+  { a: [-4.95, 2.58], b: [4.2, 2.58] },
+  { a: [-3.75, -1.78], b: [-2.87, -3.34] },
+];
 /* Foreuse : Cubex MRI 5200 (modèle du livre de pièces, site pieces-3d), à côté du RodBot. Elle fore en éventail :
  * son actionneur rotatif roule le mât de 28°, qui se trouve incliné à 62° sur l'horizontale, penché du côté opposé au
  * RodBot (manuel de l'opérateur p. 59, « vue latérale »). L'avance d'extension pose le pied du mât au sol.
@@ -124,6 +132,29 @@ function treillisTexture() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(18, 7); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+/** Barrières de chantier (BARRIERES) : deux lisses rayées orange et blanc sur des pieds, un peu de boue en bas. Trois maillages en tout. */
+function construireBarrieres(scene) {
+  const H = BARRIERE.h, LISSE = 0.15, PAS = 1.5;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32;
+  const x = cv.getContext('2d'); x.fillStyle = '#d9d6cf'; x.fillRect(0, 0, 256, 32);
+  x.fillStyle = '#d9581a'; for (let i = -32; i < 288; i += 64) { x.beginPath(); x.moveTo(i, 32); x.lineTo(i + 32, 32); x.lineTo(i + 64, 0); x.lineTo(i + 32, 0); x.fill(); }
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+  const lisses = [], poteaux = [], pieds = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), un = new THREE.Vector3(1, 1, 1);
+  for (const { a, b } of BARRIERES) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / PAS)), l = L / n, ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-uz, ux));
+    for (let i = 0; i < n; i++) for (const y of [H - LISSE / 2, H * 0.55]) lisses.push(m.compose(new THREE.Vector3(a[0] + ux * l * (i + 0.5), y, a[1] + uz * l * (i + 0.5)), q, new THREE.Vector3(l - 0.03, 1, 1)).clone());
+    for (let i = 0; i <= n; i++) {
+      const s = Math.min(L - 0.06, Math.max(0.06, i * l)), p = new THREE.Vector3(a[0] + ux * s, 0, a[1] + uz * s);
+      poteaux.push(m.compose(p.clone().setY(H / 2), q, un).clone()); pieds.push(m.compose(p.clone().setY(0.03), q, un).clone());
+    }
+  }
+  const serie = (geo, mat, M, nom) => { const o = new THREE.InstancedMesh(geo, mat, M.length); M.forEach((k, i) => o.setMatrixAt(i, k)); o.name = nom; o.castShadow = o.receiveShadow = true; o.raycast = () => {}; scene.add(o); return o; };
+  return [serie(new THREE.BoxGeometry(1, LISSE, 0.025), new THREE.MeshStandardMaterial({ map: tx, roughness: 0.65 }), lisses, 'BarriereLisses'),
+    serie(new THREE.CylinderGeometry(0.02, 0.02, H, 10), new THREE.MeshStandardMaterial({ color: 0x55585c, metalness: 0.4, roughness: 0.6 }), poteaux, 'BarrierePoteaux'),
+    serie(new THREE.BoxGeometry(0.1, 0.06, 0.28), new THREE.MeshStandardMaterial({ color: 0x2b2926, roughness: 1 }), pieds, 'BarrierePieds')];
+}
+
 export function construireGalerie(scene, base) {
   const L = new THREE.TextureLoader();
   const G = GALERIE, W = G.x1 - G.x0, D = G.z1 - G.z0;
@@ -216,7 +247,8 @@ export function construireGalerie(scene, base) {
   const poste = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.5), new THREE.MeshStandardMaterial({ map: pt, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
   poste.name = 'zonePoste'; poste.rotation.x = -Math.PI / 2; poste.position.set(-0.2, 0.012, 0); poste.receiveShadow = true; poste.visible = false; scene.add(poste);
 
-  return { sol: msol, zoneJaune: zone, zonePoste: poste, princ, lampes };
+  const barrieres = construireBarrieres(scene);
+  return { sol: msol, zoneJaune: zone, zonePoste: poste, princ, lampes, barrieres };
 }
 
 /* ------------------------------------------------------------------ */
