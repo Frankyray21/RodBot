@@ -3060,13 +3060,13 @@ class Component extends DCLogic {
     base.simModes = this.simModesData().map(m=>{
       const on = m.id===S.simMode;
       return {
-        name:m.id, tag:m.tag, pick:()=>this.pickMode(m.id),
+        name:m.name||m.id, tag:m.tag, on:on, pick:()=>this.pickMode(m.id),
         bg: on?"rgba(217,38,36,.06)":"#FFFFFF", fg: on?"#1D1E1B":"#535252",
         border: on?"#D92624":"rgba(29,30,27,.16)",
         tagFg: on?"#D92624":"#989898"
       };
     });
-    base.simModeName = curMode.id;
+    base.simModeName = curMode.name||curMode.id;
     base.simModeDesc = curMode.desc;
     base.beaconState = curMode.beacon; // voyant ambre du simulateur : "on" | "blink" | "off"
     // Renvois vers le manuel (page exacte) sur l'accueil : chaque « P. XX » ouvre la visionneuse
@@ -3078,9 +3078,10 @@ class Component extends DCLogic {
     base.pgKlaxon = { n:this.mp(16), open:()=>this.openManual(this.mp(16)) };
     base.pgValves = { n:this.mp(50), open:()=>this.openManual(this.mp(50)) };
     base.klaxonOn = S.klaxon;
-    base.valveTracks = curMode.tracks ? "OUVERTE" : "FERMÉE";
+    const ouverte=this.tr("OUVERTE","OPEN"), fermee=this.tr("FERMÉE","CLOSED");
+    base.valveTracks = curMode.tracks ? ouverte : fermee;
     base.valveTracksFg = curMode.tracks ? "#2F7D48" : "#535252";
-    base.valveMast = curMode.mast ? "OUVERTE" : "FERMÉE";
+    base.valveMast = curMode.mast ? ouverte : fermee;
     base.valveMastFg = curMode.mast ? "#2F7D48" : "#535252";
 
     // Pop-up de rappel d'attestation (écran de résultat du quiz)
@@ -3832,13 +3833,13 @@ var RRC_SPOTS_EN = [
 ];
 
 var SIM_MODES_EN = [
-  { id:"VEILLE",   tag:"SAFETY", desc:"No command is processed. E-Stop, tilt switch and lights remain active. Safe mode for pairing the remote.", beacon:"on",    tracks:false, mast:false },
-  { id:"RALENTI",  tag:"TRAM",     desc:"Machine movement, tracks only. Prohibited if the gripper jaws are closed. The beacon flashes to warn personnel.", beacon:"blink", tracks:true, mast:false },
-  { id:"STABILISATEURS", tag:"TRAM", desc:"Controls the 4 stabilizer cylinders only.", beacon:"on", tracks:true, mast:false },
-  { id:"DIRECT",   tag:"MAST",      desc:"Each mast joint is controlled individually with the joystick, like a conventional crane (white markings).", beacon:"on", tracks:false, mast:true },
-  { id:"LINÉAIRE", tag:"MAST",      desc:"The end effector follows straight X-Y-Z lines: the system coordinates several valves simultaneously (orange labels). The simplest for most operators.", beacon:"on", tracks:false, mast:true },
-  { id:"TRAJECTOIRE", tag:"MAST",   desc:"The mast moves automatically between the recorded points while avoiding collisions. Prerequisites: DRILL, WAIT and defined limits. The beacon flashes.", beacon:"blink", tracks:false, mast:true },
-  { id:"LOCAL",    tag:"PANEL",  desc:"Control by manual levers only. Radio signals are ignored, and the remote's e-Stop DOES NOT WORK. Beacon off.", beacon:"off", tracks:false, mast:false }
+  { id:"VEILLE", name:"STANDBY", tag:"SAFETY", desc:"No command is processed. E-Stop, tilt switch and lights remain active. Safe mode for pairing the remote.", beacon:"on",    tracks:false, mast:false },
+  { id:"RALENTI", name:"CRAWL", tag:"TRAM",     desc:"Machine movement, tracks only. Prohibited if the gripper jaws are closed. The beacon flashes to warn personnel.", beacon:"blink", tracks:true, mast:false },
+  { id:"STABILISATEURS", name:"STABILIZERS", tag:"TRAM", desc:"Controls the 4 stabilizer cylinders only.", beacon:"on", tracks:true, mast:false },
+  { id:"DIRECT", name:"DIRECT", tag:"MAST",      desc:"Each mast joint is controlled individually with the joystick, like a conventional crane (white markings).", beacon:"on", tracks:false, mast:true },
+  { id:"LINÉAIRE", name:"LINEAR", tag:"MAST",      desc:"The end effector follows straight X-Y-Z lines: the system coordinates several valves simultaneously (orange labels). The simplest for most operators.", beacon:"on", tracks:false, mast:true },
+  { id:"TRAJECTOIRE", name:"TRAJECTORY", tag:"MAST",   desc:"The mast moves automatically between the recorded points while avoiding collisions. Prerequisites: DRILL, WAIT and defined limits. The beacon flashes.", beacon:"blink", tracks:false, mast:true },
+  { id:"LOCAL", name:"LOCAL", tag:"PANEL",  desc:"Control by manual levers only. Radio signals are ignored, and the remote's e-Stop DOES NOT WORK. Beacon off.", beacon:"off", tracks:false, mast:false }
 ];
 
 /* --------- Démarrage --------- */
