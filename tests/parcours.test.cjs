@@ -136,6 +136,23 @@ test('mémoire de l\'appareil pleine : l\'app le dit, puis se tait quand elle ga
   assert.equal(lire('index.html').split('class="rb-nongarde">{{ nonGarde }}<').length - 1, 2);
 });
 
+test('la recherche comprend « panne », « réarmer », « coincée », « JS 1 » et une phrase entière', () => {
+  const { searchLessons, phrases } = require('../interface.js');
+  const chercher = (lang) => { const { app } = harness({ lang }), memo = {};
+    const contenu = (mi, si) => (memo[mi + '-' + si] ||= phrases([...app.lessonPhrases(mi, si)]));
+    return (mot) => searchLessons(app.M(), mot, (p) => p, contenu).map((r) => `${r.module + 1}.${r.lesson + 1}`); };
+  const fr = chercher('fr'), en = chercher('en');
+  // Le premier résultat est la bonne leçon ; « panneau » ne passe pas avant le dépannage.
+  for (const [mot, lecon] of [['panne', '8.1'], ['pannes', '8.1'], ['réarmer', '3.3'], ['remorquer', '8.8'], ['estop', '2.4'], ['e-stop', '2.4'], ['panneau', '3.4']]) assert.equal(fr(mot)[0], lecon, mot);
+  assert.ok(!fr('panne').slice(0, 5).includes('3.4'));
+  assert.ok(fr('coincée').includes('8.6'));
+  assert.deepEqual(fr('JS 1'), fr('js1')); assert.ok(fr('JS 1').includes('4.7'));
+  assert.ok(fr('quoi faire si le robot ne bouge plus').slice(0, 3).includes('8.1'), 'le guide de dépannage est en tête');
+  assert.ok(!fr('eau').includes('3.4'), '« eau » n\'est pas « panneau », même dans un titre');
+  for (const [mot, lecon] of [['breakdown', '8.1'], ['stuck', '8.6'], ['tow', '8.8'], ['reset', '3.3'], ['e-stop', '2.4']]) assert.equal(en(mot)[0], lecon, mot);
+  assert.ok(en('my robot does not move').length > 0);
+});
+
 test('la recherche trouve les mots du terrain dans les vraies leçons, jamais dans les quiz', () => {
   const { searchLessons, phrases } = require('../interface.js');
   for (const [lang, mots] of [

@@ -7,39 +7,69 @@
     ['boyau', 'flexible', 'tuyau', 'hose', 'tether'], ['jack', 'stabilisateur', 'stabilizer'],
     ['pince', 'grappin', 'machoire', 'gripper', 'jaw'], ['panier', 'bac', 'basket', 'tub'],
     ['bras', 'mat', 'fleche', 'boom', 'mast'], ['klaxon', 'avertisseur', 'horn'],
-    ['pile', 'batterie', 'battery'], ['chenille', 'track', 'tram', 'crawl']
+    ['pile', 'batterie', 'battery'], ['chenille', 'track', 'tram', 'crawl'],
+    ['panne', 'depannage', 'depanner', 'defaut', 'probleme', 'breakdown', 'troubleshooting', 'troubleshoot', 'fault', 'problem'],
+    ['rearmer', 'rearmement', 'reinitialiser', 'reinitialisation', 'reset'], ['remorquer', 'remorquage', 'tow', 'towing'],
+    ['coince', 'coincer', 'bloque', 'bloquer', 'jam', 'stuck'], ['estop', 'arrets d urgence', 'arret d urgence', 'emergency stop'],
+    ['robot', 'rodbot', 'machine'], ['bouger', 'bouge', 'mouvement', 'move', 'motion']
   ];
+  /* Petits mots d'une phrase, laissés de côté : « quoi faire si le robot ne bouge plus » cherche « robot » et « bouge ». */
+  var PETITS = ' a ai au aux ce ces comment d dans de des du elle en est et faire il ils j je l la le les ma me mes mon n ne on ou pas plus pour quand que qu quoi s sa se ses si sur un une votre vous and are do does for how i if in is it my not of or that the this to what when why with you your ';
+  function motsCherches(query) {
+    var tous = normalize(query).replace(/\b(js|j|u) (\d)\b/g, '$1$2').replace(/\be stop\b/g, 'estop').split(' ').filter(Boolean);
+    var utiles = tous.filter(function (w) { return PETITS.indexOf(' ' + w + ' ') === -1; });
+    return utiles.length ? utiles : tous;
+  }
   /* Phrases d'une leçon, prêtes pour la recherche. */
   function phrases(liste) { return liste.map(function (t) { return { texte: t, mots: ' ' + normalize(t) + ' ' }; }); }
-  /* Le pluriel ne compte pas. Plus un mot est court, plus il doit être exact : « eau » n'est pas « panneau ». */
-  function contient(mots, w) {
-    if (w.length >= 5) return mots.indexOf(w) !== -1;
-    if (w.length === 4) return mots.indexOf(' ' + w) !== -1;
-    return ['', 's', 'x'].some(function (fin) { return mots.indexOf(' ' + w + fin + ' ') !== -1; });
+  /* Le mot lui-même : le pluriel et le féminin ne comptent pas. « eau » et « panne » ne sont pas « panneau ». */
+  function exact(mots, w) { return ['', 's', 'x', 'e', 'es'].some(function (fin) { return mots.indexOf(' ' + w + fin + ' ') !== -1; }); }
+  /* Un morceau de mot, ou un mot de la même famille : « remorquer » trouve « remorquage ». Court, il doit commencer le mot. */
+  function partiel(mots, w) {
+    var racine = w.replace(/(er|e)$/, '');
+    if (racine.length < 5) racine = w;
+    return mots.indexOf(racine.length >= 5 ? racine : ' ' + racine) !== -1;
   }
-  function phraseAvec(liste, word) {
-    var w = word.length > 3 ? word.replace(/[sx]$/, '') : word;
-    var groupe = PAREILS.find(function (g) { return g.indexOf(w) !== -1; }) || [];
-    return [w].concat(groupe).reduce(function (vu, x) { return vu || liste.find(function (p) { return contient(p.mots, x); }); }, null);
+  /* Où est le mot ? 0 : titre de la leçon ; 1 : son texte ; 2 : titre du module, ou morceau d'un titre ; 3 : morceau du texte. */
+  function chercherMot(word, titre, module, liste) {
+    var w = (word.length > 3 ? word.replace(/[sx]$/, '') : word).replace(/ee$/, 'e');
+    var formes = [w].concat(PAREILS.find(function (g) { return g.indexOf(w) !== -1; }) || []);
+    // Dans une famille, le mot le plus proche d'abord : « panne » donne le guide de dépannage avant les défauts.
+    function dans(mots, test) { return formes.findIndex(function (f) { return test(mots, f); }); }
+    function phrase(rang, test) {
+      for (var i = 0; i < formes.length; i++) {
+        var vue = liste.find(function (p) { return test(p.mots, formes[i]); });
+        if (vue) return { rang: rang + i / 100, phrase: vue };
+      }
+      return null;
+    }
+    var place = dans(titre, exact);
+    if (place !== -1) return { rang: place / 100 };
+    var vue = phrase(1, exact);
+    if (vue) return vue;
+    if (dans(module, exact) !== -1 || partiel(titre, w) || partiel(module, w)) return { rang: 2 };
+    return w.length > 3 ? phrase(3, partiel) : null;
   }
-  /* contenu(mi, si), facultatif : phrases affichées dans la leçon. Les titres passent en premier. */
+  /* contenu(mi, si), facultatif : phrases affichées dans la leçon. Les réponses les plus justes passent en premier. */
   function searchLessons(modules, query, mapPage, contenu) {
-    var words = normalize(query).split(' ').filter(Boolean);
+    var words = motsCherches(query);
     if (!words.length) return [];
-    var results = [], dansLeTexte = [], pageSeule = /^p(age)? ?\d+$/.test(words.join(' '));
+    var results = [], pageSeule = /^p(age)? ?\d+$/.test(words.join(' '));
     modules.forEach(function (module, mi) {
+      var titreModule = ' ' + normalize(module.title + ' ' + (module.short || '')) + ' ';
       module.sections.forEach(function (lesson, si) {
         var page = mapPage ? mapPage(lesson.page) : lesson.page;
-        var haystack = normalize(module.title + ' ' + (module.short || '') + ' ' + lesson.title + ' page ' + page);
-        var reste = words.filter(function (word) { return haystack.indexOf(word) === -1; });
+        var titre = ' ' + normalize(lesson.title + ' page ' + page) + ' ', liste = contenu && !pageSeule ? contenu(mi, si) : [];
+        var vus = words.map(function (word) { return chercherMot(word, titre, titreModule, liste); });
+        if (!vus.every(Boolean)) return;
         var result = { module: mi, lesson: si, title: lesson.title, moduleTitle: module.title, page: page };
-        if (!reste.length) { results.push(result); return; }
-        if (!contenu || pageSeule) return;
-        var liste = contenu(mi, si), vues = reste.map(function (word) { return phraseAvec(liste, word); });
-        if (vues.every(Boolean)) { result.extrait = vues[0].texte; dansLeTexte.push(result); }
+        // La phrase montrée : celle du mot trouvé le plus exactement.
+        var extrait = vus.filter(function (v) { return v.phrase; }).sort(function (a, b) { return a.rang - b.rang; })[0];
+        if (extrait) result.extrait = extrait.phrase.texte;
+        results.push({ rang: Math.max.apply(null, vus.map(function (v) { return v.rang; })), result: result });
       });
     });
-    return results.concat(dansLeTexte);
+    return results.map(function (r, i) { r.i = i; return r; }).sort(function (a, b) { return a.rang - b.rang || a.i - b.i; }).map(function (r) { return r.result; });
   }
   var before = null, view = '', modalType = '', modalReturns = {}, component = null, panelOpen = false, panelReturn = null;
   function viewKey(c) { return [c.state.view, c.state.activeId, c.state.lang].join('|'); }
