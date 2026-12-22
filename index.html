@@ -248,7 +248,7 @@
               <div style="height:5px;background: {{ m.bar }}"></div>
               <div style="padding:20px 20px 18px;flex:1;display:flex;flex-direction:column">
                 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px">
-                  <span style="font-weight:900;font-size:38px;line-height:.8;color:rgba(29,30,27,.14)">{{ m.num }}</span>
+                  <span style="font-weight:900;font-size:38px;line-height:.8;color:#8A8985">{{ m.num }}</span>
                   <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:12px;letter-spacing:.02em;padding:5px 10px;background: {{ m.statusBg }};color: {{ m.statusFg }}">{{ m.statusLabel }}</span>
                 </div>
                 <h3 style="font-weight:800;font-size:16.5px;line-height:1.2;text-transform:uppercase;margin:0 0 8px;color:#1D1E1B">{{ m.title }}</h3>
@@ -352,7 +352,7 @@
               <span style="font-size:36px;line-height:1;flex:none">🛑</span>
               <div style="font-weight:900;font-size:17px;letter-spacing:.02em;text-transform:uppercase;color:#FFFFFF;line-height:1.25">Aucun système de vision</div>
             </div>
-            <button onClick="{{ pgVision.open }}" title="Ouvrir la page {{ pgVision.n }} du manuel" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:12px;letter-spacing:.04em;color:#FFFFFF;background:rgba(255,255,255,.14);border:1.5px solid #FFFFFF;padding:8px 14px;cursor:pointer;white-space:nowrap" style-hover="background:rgba(255,255,255,.26)"><span style="font-weight:800;font-size:13px">📖</span>Voir la page {{ pgVision.n }} du manuel</button>
+            <button onClick="{{ pgVision.open }}" title="Ouvrir la page {{ pgVision.n }} du manuel" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:12px;letter-spacing:.04em;color:#FFFFFF;background:rgba(20,20,19,.24);border:1.5px solid #FFFFFF;min-height:44px;padding:8px 14px;cursor:pointer;white-space:nowrap" style-hover="background:rgba(20,20,19,.42)"><span style="font-weight:800;font-size:13px">📖</span>Voir la page {{ pgVision.n }} du manuel</button>
           </div>
           <div style="font-size:14.5px;line-height:1.6;color:#FFFFFF">Le RodBot ne voit <strong>ni les travailleurs ni les équipements</strong> dans sa zone.</div>
         </div>
@@ -431,7 +431,7 @@
               </div>
             </div>
 
-            <div style="background:#EFEEE9;border:1px solid rgba(29,30,27,.1);padding:16px 18px;font-size:13px;line-height:1.55;color:#535252">Le klaxon sonne au passage entre le déplacement et le mât. Les valves normalement fermées ne s'ouvrent que pour le mode choisi. Voyant : <strong style="color:#1D1E1B">fixe</strong> = à distance · <strong style="color:#1D1E1B">clignotant</strong> = trajectoire ou déplacement · <strong style="color:#1D1E1B">éteint</strong> = local. Manuel <button onClick="{{ pgKlaxon.open }}" title="Ouvrir la page {{ pgKlaxon.n }} du manuel" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgKlaxon.n }}</button>, <button onClick="{{ pgBeacon.open }}" title="Ouvrir la page {{ pgBeacon.n }} du manuel" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgBeacon.n }}</button> et <button onClick="{{ pgValves.open }}" title="Ouvrir la page {{ pgValves.n }} du manuel" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgValves.n }}</button>.</div>
+            <div style="background:#EFEEE9;border:1px solid rgba(29,30,27,.1);padding:16px 18px;font-size:13px;line-height:1.55;color:#535252">Le klaxon sonne au passage entre le déplacement et le mât. Les valves normalement fermées ne s'ouvrent que pour le mode choisi. Voyant : <strong style="color:#1D1E1B">fixe</strong> = à distance · <strong style="color:#1D1E1B">clignotant</strong> = trajectoire ou déplacement · <strong style="color:#1D1E1B">éteint</strong> = local.<span class="rb-liens-page">Manuel : <button onClick="{{ pgKlaxon.open }}" title="Ouvrir la page {{ pgKlaxon.n }} du manuel" class="rb-lien-page">p. {{ pgKlaxon.n }}</button> <button onClick="{{ pgBeacon.open }}" title="Ouvrir la page {{ pgBeacon.n }} du manuel" class="rb-lien-page">p. {{ pgBeacon.n }}</button> <button onClick="{{ pgValves.open }}" title="Ouvrir la page {{ pgValves.n }} du manuel" class="rb-lien-page">p. {{ pgValves.n }}</button></span></div>
           </div>
         </div>
       </section>
@@ -566,7 +566,7 @@
       <footer style="background:#141413;color:#8A8985">
         <div style="max-width:1180px;margin:0 auto;padding:30px 28px 46px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;font-weight:600;font-size:12px;letter-spacing:.02em">
           <span>BM260024 · MANUEL DE L'OPÉRATEUR OM 10667 R0 · BORTERRA RODBOT LP</span>
-          <span style="color:#6E6D69">APP DE FORMATION · VERSION {{ appVersion }} · MàJ {{ appVersionDate }}</span>
+          <span>APP DE FORMATION · VERSION {{ appVersion }} · MàJ {{ appVersionDate }}</span>
           <button onClick="{{ tourReplay }}" style="min-height:44px;background:transparent;border:1px solid rgba(255,255,255,.22);color:#B8B7B2;padding:8px 14px;font-weight:800;font-size:12px;letter-spacing:.02em;cursor:pointer;transition:border-color .15s,color .15s" style-hover="border-color:#D92624;color:#FAF9F5">🎓 REVOIR LE TOUR GUIDÉ</button>
         </div>
       </footer>
@@ -690,7 +690,7 @@
               </div>
             </div>
 
-            <div style="background:#EFEEE9;border:1px solid rgba(29,30,27,.1);padding:16px 18px;font-size:13px;line-height:1.55;color:#535252">Le klaxon sonne au passage entre le déplacement et le mât. Les valves normalement fermées ne s'ouvrent que pour le mode choisi. Voyant : <strong style="color:#1D1E1B">fixe</strong> = à distance · <strong style="color:#1D1E1B">clignotant</strong> = trajectoire ou déplacement · <strong style="color:#1D1E1B">éteint</strong> = local. Manuel <button onClick="{{ pgKlaxon.open }}" title="Ouvrir la page {{ pgKlaxon.n }} du manuel" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgKlaxon.n }}</button>, <button onClick="{{ pgBeacon.open }}" title="Ouvrir la page {{ pgBeacon.n }} du manuel" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgBeacon.n }}</button> et <button onClick="{{ pgValves.open }}" title="Ouvrir la page {{ pgValves.n }} du manuel" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgValves.n }}</button>.</div>
+            <div style="background:#EFEEE9;border:1px solid rgba(29,30,27,.1);padding:16px 18px;font-size:13px;line-height:1.55;color:#535252">Le klaxon sonne au passage entre le déplacement et le mât. Les valves normalement fermées ne s'ouvrent que pour le mode choisi. Voyant : <strong style="color:#1D1E1B">fixe</strong> = à distance · <strong style="color:#1D1E1B">clignotant</strong> = trajectoire ou déplacement · <strong style="color:#1D1E1B">éteint</strong> = local.<span class="rb-liens-page">Manuel : <button onClick="{{ pgKlaxon.open }}" title="Ouvrir la page {{ pgKlaxon.n }} du manuel" class="rb-lien-page">p. {{ pgKlaxon.n }}</button> <button onClick="{{ pgBeacon.open }}" title="Ouvrir la page {{ pgBeacon.n }} du manuel" class="rb-lien-page">p. {{ pgBeacon.n }}</button> <button onClick="{{ pgValves.open }}" title="Ouvrir la page {{ pgValves.n }} du manuel" class="rb-lien-page">p. {{ pgValves.n }}</button></span></div>
           </div>
         </div>
       </section>
@@ -710,7 +710,7 @@
             <button onClick="{{ mod.openManual }}" style="display:inline-flex;align-items:center;gap:7px;background:none;border:none;font-weight:700;font-size:12px;letter-spacing:.02em;color:#FAF9F5;cursor:pointer;min-height:44px;padding:0 0 0 14px" style-hover="color:#E8534F">📖 MANUEL p. {{ mod.pages }}</button>
           </div>
           <div style="display:flex;align-items:flex-start;gap:20px">
-            <span style="font-weight:900;font-size:64px;line-height:.8;color:rgba(250,249,245,.16)">{{ mod.num }}</span>
+            <span style="font-weight:900;font-size:64px;line-height:.8;color:rgba(250,249,245,.4)">{{ mod.num }}</span>
             <div style="flex:1">
               <div style="display:inline-block;background:#D92624;color:#FFFFFF;font-weight:800;font-size:12px;letter-spacing:.03em;padding:4px 10px;margin-bottom:10px">MODULE {{ mod.num }} / {{ totalModules }} · CHAPITRES {{ mod.chapters }}</div>
               <h1 style="font-weight:900;font-size:32px;line-height:1.15;letter-spacing:.005em;text-transform:uppercase;margin:0 0 10px;color:#FAF9F5">{{ mod.title }}</h1>
@@ -862,7 +862,7 @@
                       <button onClick="{{ s.markRead }}" style="width:100%;min-height:52px;margin-top:2px;background:#141413;color:#FFFFFF;border:none;padding:14px 18px;font-weight:800;font-size:14px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px;transition:background .15s" style-hover="background:#2B2C26"><span aria-hidden="true" style="width:20px;height:20px;flex:none;border:2px solid rgba(255,255,255,.9);display:inline-block"></span>J'ai lu cette leçon</button>
                     </sc-if>
                     <sc-if value="{{ s.isRead }}" hint-placeholder-val="{{ false }}">
-                      <div style="margin-top:2px;display:flex;align-items:center;gap:10px;background:rgba(62,156,90,.12);border-left:5px solid #2F7D48;padding:13px 16px;font-weight:800;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#2F7D48">✓ Leçon lue</div>
+                      <div style="margin-top:2px;display:flex;align-items:center;gap:10px;background:rgba(62,156,90,.12);border-left:5px solid #2F7D48;padding:13px 16px;font-weight:800;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#286C3E">✓ Leçon lue</div>
                     </sc-if>
                     </div>
                   </div>
@@ -1099,7 +1099,7 @@
             <div style="font-size:13.5px;line-height:1.55;color:#2A2B28;margin-bottom:10px">{{ quiz.fb.text }}</div>
             <div style="font-weight:700;font-size:12.5px;line-height:1.5;color:#1D1E1B;margin-bottom:12px">{{ quiz.fb.answerText }}</div>
             <sc-if value="{{ quiz.fb.hasPage }}" hint-placeholder-val="{{ true }}">
-              <button onClick="{{ quiz.fb.open }}" style="display:inline-flex;align-items:center;gap:8px;background:none;font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:7px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.07)"><span style="font-weight:800;font-size:12px;background:#D92624;color:#FFFFFF;padding:2px 5px">PROCÉDURE</span>Voir la page {{ quiz.fb.page }} du manuel 🔍</button>
+              <button onClick="{{ quiz.fb.open }}" style="display:inline-flex;align-items:center;gap:8px;background:none;font-weight:700;font-size:12px;letter-spacing:.02em;color:#B71F1D;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:7px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.07)"><span style="font-weight:800;font-size:12px;background:#D92624;color:#FFFFFF;padding:2px 5px">PROCÉDURE</span>Voir la page {{ quiz.fb.page }} du manuel 🔍</button>
             </sc-if>
           </div>
         </sc-if>
@@ -1148,7 +1148,7 @@
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px">
         <sc-for list="{{ suivi.rows }}" as="r" hint-placeholder-count="8">
           <button onClick="{{ r.open }}" style="text-align:left;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:14px;transition:border-color .15s" style-hover="border-color:#1D1E1B">
-            <span style="font-weight:900;font-size:18px;color:rgba(29,30,27,.25);min-width:34px">{{ r.num }}</span>
+            <span style="font-weight:900;font-size:18px;color:#666560;min-width:34px">{{ r.num }}</span>
             <span style="flex:1;min-width:0">
               <span style="display:block;font-weight:800;font-size:14px;color:#1D1E1B">{{ r.title }}</span>
               <span style="display:block;height:5px;background:rgba(29,30,27,.08);margin-top:7px"><span style="display:block;height:100%;width: {{ r.barPct }}%;background: {{ r.barBg }}"></span></span>
@@ -1762,7 +1762,7 @@
               <div style="height:5px;background: {{ m.bar }}"></div>
               <div style="padding:20px 20px 18px;flex:1;display:flex;flex-direction:column">
                 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px">
-                  <span style="font-weight:900;font-size:38px;line-height:.8;color:rgba(29,30,27,.14)">{{ m.num }}</span>
+                  <span style="font-weight:900;font-size:38px;line-height:.8;color:#8A8985">{{ m.num }}</span>
                   <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:12px;letter-spacing:.02em;padding:5px 10px;background: {{ m.statusBg }};color: {{ m.statusFg }}">{{ m.statusLabel }}</span>
                 </div>
                 <h3 style="font-weight:800;font-size:16.5px;line-height:1.2;text-transform:uppercase;margin:0 0 8px;color:#1D1E1B">{{ m.title }}</h3>
@@ -1866,7 +1866,7 @@
               <span style="font-size:36px;line-height:1;flex:none">🛑</span>
               <div style="font-weight:900;font-size:17px;letter-spacing:.02em;text-transform:uppercase;color:#FFFFFF;line-height:1.25">No vision system</div>
             </div>
-            <button onClick="{{ pgVision.open }}" title="Open manual page {{ pgVision.n }}" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:12px;letter-spacing:.04em;color:#FFFFFF;background:rgba(255,255,255,.14);border:1.5px solid #FFFFFF;padding:8px 14px;cursor:pointer;white-space:nowrap" style-hover="background:rgba(255,255,255,.26)"><span style="font-weight:800;font-size:13px">📖</span>View manual page {{ pgVision.n }}</button>
+            <button onClick="{{ pgVision.open }}" title="Open manual page {{ pgVision.n }}" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:12px;letter-spacing:.04em;color:#FFFFFF;background:rgba(20,20,19,.24);border:1.5px solid #FFFFFF;min-height:44px;padding:8px 14px;cursor:pointer;white-space:nowrap" style-hover="background:rgba(20,20,19,.42)"><span style="font-weight:800;font-size:13px">📖</span>View manual page {{ pgVision.n }}</button>
           </div>
           <div style="font-size:14.5px;line-height:1.6;color:#FFFFFF">The RodBot does not see <strong>workers or equipment</strong> in its area.</div>
         </div>
@@ -1945,7 +1945,7 @@
               </div>
             </div>
 
-            <div style="background:#EFEEE9;border:1px solid rgba(29,30,27,.1);padding:16px 18px;font-size:13px;line-height:1.55;color:#535252">The horn sounds when you switch between tramming and the mast. The normally closed valves open only for the selected mode. Beacon: <strong style="color:#1D1E1B">steady</strong> = remote · <strong style="color:#1D1E1B">flashing</strong> = trajectory or travel · <strong style="color:#1D1E1B">off</strong> = local. Manual <button onClick="{{ pgKlaxon.open }}" title="Open manual page {{ pgKlaxon.n }}" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgKlaxon.n }}</button>, <button onClick="{{ pgBeacon.open }}" title="Open manual page {{ pgBeacon.n }}" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgBeacon.n }}</button> and <button onClick="{{ pgValves.open }}" title="Open manual page {{ pgValves.n }}" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgValves.n }}</button>.</div>
+            <div style="background:#EFEEE9;border:1px solid rgba(29,30,27,.1);padding:16px 18px;font-size:13px;line-height:1.55;color:#535252">The horn sounds when you switch between tramming and the mast. The normally closed valves open only for the selected mode. Beacon: <strong style="color:#1D1E1B">steady</strong> = remote · <strong style="color:#1D1E1B">flashing</strong> = trajectory or travel · <strong style="color:#1D1E1B">off</strong> = local.<span class="rb-liens-page">Manual: <button onClick="{{ pgKlaxon.open }}" title="Open manual page {{ pgKlaxon.n }}" class="rb-lien-page">p. {{ pgKlaxon.n }}</button> <button onClick="{{ pgBeacon.open }}" title="Open manual page {{ pgBeacon.n }}" class="rb-lien-page">p. {{ pgBeacon.n }}</button> <button onClick="{{ pgValves.open }}" title="Open manual page {{ pgValves.n }}" class="rb-lien-page">p. {{ pgValves.n }}</button></span></div>
           </div>
         </div>
       </section>
@@ -2080,7 +2080,7 @@
       <footer style="background:#141413;color:#8A8985">
         <div style="max-width:1180px;margin:0 auto;padding:30px 28px 46px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;font-weight:600;font-size:12px;letter-spacing:.02em">
           <span>OPERATOR'S MANUAL OM 10631 R0 · BORTERRA RODBOT LP</span>
-          <span style="color:#6E6D69">TRAINING APP · VERSION {{ appVersion }} · UPD. {{ appVersionDate }}</span>
+          <span>TRAINING APP · VERSION {{ appVersion }} · UPD. {{ appVersionDate }}</span>
           <button onClick="{{ tourReplay }}" style="min-height:44px;background:transparent;border:1px solid rgba(255,255,255,.22);color:#B8B7B2;padding:8px 14px;font-weight:800;font-size:12px;letter-spacing:.02em;cursor:pointer;transition:border-color .15s,color .15s" style-hover="border-color:#D92624;color:#FAF9F5">🎓 REPLAY THE GUIDED TOUR</button>
         </div>
       </footer>
@@ -2204,7 +2204,7 @@
               </div>
             </div>
 
-            <div style="background:#EFEEE9;border:1px solid rgba(29,30,27,.1);padding:16px 18px;font-size:13px;line-height:1.55;color:#535252">The horn sounds when you switch between tramming and the mast. The normally closed valves open only for the selected mode. Beacon: <strong style="color:#1D1E1B">steady</strong> = remote · <strong style="color:#1D1E1B">flashing</strong> = trajectory or travel · <strong style="color:#1D1E1B">off</strong> = local. Manual <button onClick="{{ pgKlaxon.open }}" title="Open manual page {{ pgKlaxon.n }}" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgKlaxon.n }}</button>, <button onClick="{{ pgBeacon.open }}" title="Open manual page {{ pgBeacon.n }}" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgBeacon.n }}</button> and <button onClick="{{ pgValves.open }}" title="Open manual page {{ pgValves.n }}" style="font:inherit;font-weight:700;color:#1D1E1B;background:none;border:none;padding:0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px" style-hover="color:#D92624">p. {{ pgValves.n }}</button>.</div>
+            <div style="background:#EFEEE9;border:1px solid rgba(29,30,27,.1);padding:16px 18px;font-size:13px;line-height:1.55;color:#535252">The horn sounds when you switch between tramming and the mast. The normally closed valves open only for the selected mode. Beacon: <strong style="color:#1D1E1B">steady</strong> = remote · <strong style="color:#1D1E1B">flashing</strong> = trajectory or travel · <strong style="color:#1D1E1B">off</strong> = local.<span class="rb-liens-page">Manual: <button onClick="{{ pgKlaxon.open }}" title="Open manual page {{ pgKlaxon.n }}" class="rb-lien-page">p. {{ pgKlaxon.n }}</button> <button onClick="{{ pgBeacon.open }}" title="Open manual page {{ pgBeacon.n }}" class="rb-lien-page">p. {{ pgBeacon.n }}</button> <button onClick="{{ pgValves.open }}" title="Open manual page {{ pgValves.n }}" class="rb-lien-page">p. {{ pgValves.n }}</button></span></div>
           </div>
         </div>
       </section>
@@ -2224,7 +2224,7 @@
             <button onClick="{{ mod.openManual }}" style="display:inline-flex;align-items:center;gap:7px;background:none;border:none;font-weight:700;font-size:12px;letter-spacing:.02em;color:#FAF9F5;cursor:pointer;min-height:44px;padding:0 0 0 14px" style-hover="color:#E8534F">📖 MANUAL p. {{ mod.pages }}</button>
           </div>
           <div style="display:flex;align-items:flex-start;gap:20px">
-            <span style="font-weight:900;font-size:64px;line-height:.8;color:rgba(250,249,245,.16)">{{ mod.num }}</span>
+            <span style="font-weight:900;font-size:64px;line-height:.8;color:rgba(250,249,245,.4)">{{ mod.num }}</span>
             <div style="flex:1">
               <div style="display:inline-block;background:#D92624;color:#FFFFFF;font-weight:800;font-size:12px;letter-spacing:.03em;padding:4px 10px;margin-bottom:10px">MODULE {{ mod.num }} / {{ totalModules }} · CHAPTERS {{ mod.chapters }}</div>
               <h1 style="font-weight:900;font-size:32px;line-height:1.15;letter-spacing:.005em;text-transform:uppercase;margin:0 0 10px;color:#FAF9F5">{{ mod.title }}</h1>
@@ -2376,7 +2376,7 @@
                       <button onClick="{{ s.markRead }}" style="width:100%;min-height:52px;margin-top:2px;background:#141413;color:#FFFFFF;border:none;padding:14px 18px;font-weight:800;font-size:14px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px;transition:background .15s" style-hover="background:#2B2C26"><span aria-hidden="true" style="width:20px;height:20px;flex:none;border:2px solid rgba(255,255,255,.9);display:inline-block"></span>I have read this lesson</button>
                     </sc-if>
                     <sc-if value="{{ s.isRead }}" hint-placeholder-val="{{ false }}">
-                      <div style="margin-top:2px;display:flex;align-items:center;gap:10px;background:rgba(62,156,90,.12);border-left:5px solid #2F7D48;padding:13px 16px;font-weight:800;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#2F7D48">✓ Lesson read</div>
+                      <div style="margin-top:2px;display:flex;align-items:center;gap:10px;background:rgba(62,156,90,.12);border-left:5px solid #2F7D48;padding:13px 16px;font-weight:800;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#286C3E">✓ Lesson read</div>
                     </sc-if>
                     </div>
                   </div>
@@ -2613,7 +2613,7 @@
             <div style="font-size:13.5px;line-height:1.55;color:#2A2B28;margin-bottom:10px">{{ quiz.fb.text }}</div>
             <div style="font-weight:700;font-size:12.5px;line-height:1.5;color:#1D1E1B;margin-bottom:12px">{{ quiz.fb.answerText }}</div>
             <sc-if value="{{ quiz.fb.hasPage }}" hint-placeholder-val="{{ true }}">
-              <button onClick="{{ quiz.fb.open }}" style="display:inline-flex;align-items:center;gap:8px;background:none;font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:7px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.07)"><span style="font-weight:800;font-size:12px;background:#D92624;color:#FFFFFF;padding:2px 5px">PROCEDURE</span>View manual page {{ quiz.fb.page }} 🔍</button>
+              <button onClick="{{ quiz.fb.open }}" style="display:inline-flex;align-items:center;gap:8px;background:none;font-weight:700;font-size:12px;letter-spacing:.02em;color:#B71F1D;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:7px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.07)"><span style="font-weight:800;font-size:12px;background:#D92624;color:#FFFFFF;padding:2px 5px">PROCEDURE</span>View manual page {{ quiz.fb.page }} 🔍</button>
             </sc-if>
           </div>
         </sc-if>
@@ -2663,7 +2663,7 @@
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px">
         <sc-for list="{{ suivi.rows }}" as="r" hint-placeholder-count="8">
           <button onClick="{{ r.open }}" style="text-align:left;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:14px;transition:border-color .15s" style-hover="border-color:#1D1E1B">
-            <span style="font-weight:900;font-size:18px;color:rgba(29,30,27,.25);min-width:34px">{{ r.num }}</span>
+            <span style="font-weight:900;font-size:18px;color:#666560;min-width:34px">{{ r.num }}</span>
             <span style="flex:1;min-width:0">
               <span style="display:block;font-weight:800;font-size:14px;color:#1D1E1B">{{ r.title }}</span>
               <span style="display:block;height:5px;background:rgba(29,30,27,.08);margin-top:7px"><span style="display:block;height:100%;width: {{ r.barPct }}%;background: {{ r.barBg }}"></span></span>

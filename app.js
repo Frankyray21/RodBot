@@ -735,7 +735,7 @@ function esc(s) { return String(s).replace(/[<>&]/g, function (c) { return { '<'
    On échappe d'abord le HTML, puis on convertit nos marqueurs, contenu maison, sûr. */
 function richHtml(s) {
   s = esc(insec(s));
-  s = s.replace(/##([^#]+)##/g, '<strong style="color:#D92624">$1</strong>');
+  s = s.replace(/##([^#]+)##/g, '<strong style="color:#C8211F">$1</strong>');
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#1D1E1B;font-weight:800">$1</strong>');
   return s;
 }
@@ -3100,13 +3100,13 @@ class Component extends DCLogic {
         lessonsFg: (this.lessonsRead(i)>=m.sections.length) ? "#2F7D48" : "#666560",
         bar: done ? "#3E9C5A" : "#1D1E1B",
         statusLabel: done ? (this.tr("VALIDÉ ","PASSED ")+this.moduleScore(i)+"%") : this.tr("À FAIRE","TO DO"),
-        statusBg: done ? "#3E9C5A" : "#1D1E1B",
+        statusBg: done ? "#2F7D48" : "#1D1E1B",
         statusFg: done ? "#FFFFFF" : "#FFFFFF",
         tocBg: active ? "#141413" : "#FFFFFF",
         tocFg: active ? "#FFFFFF" : "#1D1E1B",
         tocSubFg: active ? "#B8B7B2" : "#535252",
         tocBorder: active ? "#D92624" : "rgba(29,30,27,.14)",
-        tocNumBg: done ? "#3E9C5A" : (active ? "#D92624" : "#1D1E1B"),
+        tocNumBg: done ? "#2F7D48" : (active ? "#D92624" : "#1D1E1B"),
         tocNumFg: "#FFFFFF",
         tocAriaCurrent:active?"page":"false",
         tocStatus:active?(S.view==="quiz"?"QUIZ":this.tr("LEÇON 1/","LESSON 1/")+m.sections.length):"",
@@ -3396,7 +3396,7 @@ class Component extends DCLogic {
     base.rodDropped = S.jawOpen;
     base.toggleJaw = this.toggleJaw;
     base.jawBtnLabel = S.jawOpen ? "✊ FERMER le grappin (saisir la tige)" : "🖐 OUVRIR le grappin (bouton vert + bascule ≥ 1 s)";
-    base.jawBtnBg = S.jawOpen ? "#3E9C5A" : "#1D1E1B";
+    base.jawBtnBg = S.jawOpen ? "#2F7D48" : "#1D1E1B";
     base.jawBtnFg = S.jawOpen ? "#FFFFFF" : "#FFFFFF";
     base.mastReadout = "J2 "+S.hoist+"° · J3 "+base.extPct+"% · J6 "+S.tilt+"°";
 
