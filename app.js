@@ -947,7 +947,7 @@ class Component extends DCLogic {
 
   MODULES = [
     {
-      num:"01", title:"Connaître le RodBot", short:"Présentation", chapters:"1", pages:"6-9",
+      num:"01", title:"Connaître le RodBot", short:"Présentation", chapters:"Chapitre 1", pages:"6-9",
       subtitle:"Voir le travail, les pièces et les limites de la machine.",
       intro:"Ce module garde les repères utiles pour travailler avec le RodBot : commande, alimentation, limites et arrêts d'urgence.",
       sections:[
@@ -975,7 +975,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"02", title:"Travailler en sécurité", short:"Sécurité", chapters:"2", pages:"10-12",
+      num:"02", title:"Travailler en sécurité", short:"Sécurité", chapters:"Chapitre 2", pages:"10-12",
       subtitle:"Se préparer, éviter les dangers et trouver les quatre arrêts.",
       intro:"La liste des consignes couvre l'ajout de la télécommande radio et la planification de trajectoire. Seul un personnel formé et habilité peut mettre en service ou utiliser ce système.",
       sections:[
@@ -1008,7 +1008,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"03", title:"Trouver les commandes", short:"Commandes", chapters:"3 : 5", pages:"13-16",
+      num:"03", title:"Trouver les commandes", short:"Commandes", chapters:"Chapitres 3 à 5", pages:"13-16",
       subtitle:"Trouver J1-J6, LOCAL/REMOTE, RÉARMEMENT et les valves.",
       intro:"Chaque actionneur du mât porte un numéro et un nom de référence. Le panneau de commande basse tension et les valves d'isolement hydraulique déterminent qui commande la machine, et quand rien ne peut bouger.",
       sections:[
@@ -1032,7 +1032,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"04", title:"Utiliser la télécommande", short:"Télécommande", chapters:"6 · 10", pages:"17-24 · 44",
+      num:"04", title:"Utiliser la télécommande", short:"Télécommande", chapters:"Chapitres 6 et 10", pages:"17-24 · 44",
       subtitle:"Repérer chaque commande et changer la batterie en sécurité.",
       intro:"La RRC est conçue pour résister aux chocs, à la saleté et à l'eau. Manettes proportionnelles à rappel au zéro ; l'arrêt d'urgence fonctionne en série avec ceux du RodBot et de la foreuse mère.",
       sections:[
@@ -1078,7 +1078,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"05", title:"Lire l'écran et les alarmes", short:"IHM & réglages", chapters:"7 : 9", pages:"25-43",
+      num:"05", title:"Lire l'écran et les alarmes", short:"IHM & réglages", chapters:"Chapitres 7 à 9", pages:"25-43",
       subtitle:"Lire les couleurs, les alarmes et les diagnostics.",
       intro:"L'IHM du panneau électrique donne accès à l'état du système, aux alarmes et aux paramètres d'étalonnage. Certains réglages exigent la connexion administrateur et une vigilance particulière.",
       sections:[
@@ -1121,7 +1121,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"06", title:"Démarrer et déplacer", short:"Mise en route", chapters:"11.1 : 11.5", pages:"45-54",
+      num:"06", title:"Démarrer et déplacer", short:"Mise en route", chapters:"Chapitres 11.1 à 11.5", pages:"45-54",
       subtitle:"Brancher, démarrer, choisir un mode et déplacer par radio.",
       intro:"Le RodBot n'a aucune source d'énergie embarquée : tout passe par les câbles de liaison de 10 m vers la foreuse. Ce module couvre le branchement, le démarrage et le déplacement de la machine.",
       sections:[
@@ -1158,7 +1158,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"07", title:"Déplacer les tiges", short:"Manutention", chapters:"11.6 : 11.7", pages:"54-66",
+      num:"07", title:"Déplacer les tiges", short:"Manutention", chapters:"Chapitres 11.6 et 11.7", pages:"54-66",
       subtitle:"Prendre une tige et utiliser DIRECT, LINÉAIRE ou TRAJECTOIRE.",
       intro:"Le cœur du métier : déplacer les tiges entre le plateau et la foreuse. DIRECT ou LINÉAIRE au choix de l'opérateur ; TRAJECTOIRE pour les déplacements automatisés, à condition de définir correctement points et limites.",
       sections:[
@@ -1192,7 +1192,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"08", title:"Entretenir et dépanner", short:"Entretien", chapters:"12 : 13 · annexes", pages:"67-87",
+      num:"08", title:"Entretenir et dépanner", short:"Entretien", chapters:"Chapitres 12 et 13, annexes", pages:"67-87",
       subtitle:"Vérifier, cadenasser, nettoyer, graisser et transporter.",
       intro:"Un entretien régulier garantit un fonctionnement sécuritaire et fiable. Cette section s'adresse au personnel qualifié : et le dépannage commence toujours par les causes simples.",
       sections:[
@@ -3797,7 +3797,7 @@ class Component extends DCLogic {
 /* ===== Données anglaises (EN) : générées par traduction, sélectionnées via this.state.lang ===== */
 var MODULES_EN = [
   {
-    num:"01", title:"Know the RodBot", short:"Overview", chapters:"1", pages:"6-9",
+    num:"01", title:"Know the RodBot", short:"Overview", chapters:"Chapter 1", pages:"6-9",
     subtitle:"See the machine's job, parts and limits.",
     intro:"This module keeps the work cues that matter for the RodBot: control, power, limits and emergency stops.",
     sections:[
@@ -3825,7 +3825,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"02", title:"Work Safely", short:"Safety", chapters:"2", pages:"10-12",
+    num:"02", title:"Work Safely", short:"Safety", chapters:"Chapter 2", pages:"10-12",
     subtitle:"Get ready, avoid hazards and find all four stops.",
     intro:"The list of instructions covers adding the radio remote and trajectory planning. Only trained and authorized personnel may commission or operate this system.",
     sections:[
@@ -3858,7 +3858,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"03", title:"Find the Controls", short:"Controls", chapters:"3 : 5", pages:"13-16",
+    num:"03", title:"Find the Controls", short:"Controls", chapters:"Chapters 3 to 5", pages:"13-16",
     subtitle:"Find J1-J6, LOCAL/REMOTE, SAFETY RESET and the valves.",
     intro:"Each mast actuator carries a reference number and name. The low-voltage control panel and the hydraulic isolation valves determine who controls the machine, and when nothing can move.",
     sections:[
@@ -3882,7 +3882,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"04", title:"Use the Radio Remote", short:"Remote", chapters:"6 · 10", pages:"17-24 · 44",
+    num:"04", title:"Use the Radio Remote", short:"Remote", chapters:"Chapters 6 and 10", pages:"17-24 · 44",
     subtitle:"Find every control and change the battery safely.",
     intro:"The RRC is built to withstand impacts, dirt and water. Proportional, self-centering joysticks; the emergency stop works in series with those of the RodBot and the parent drill.",
     sections:[
@@ -3928,7 +3928,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"05", title:"Read the Screen and Alarms", short:"HMI & settings", chapters:"7 : 9", pages:"25-43",
+    num:"05", title:"Read the Screen and Alarms", short:"HMI & settings", chapters:"Chapters 7 to 9", pages:"25-43",
     subtitle:"Read colours, alarms and diagnostics.",
     intro:"The electrical panel's HMI provides access to system status, alarms and calibration settings. Some settings require administrator login and particular vigilance.",
     sections:[
@@ -3971,7 +3971,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"06", title:"Start and Move", short:"Startup", chapters:"11.1 : 11.5", pages:"45-54",
+    num:"06", title:"Start and Move", short:"Startup", chapters:"Chapters 11.1 to 11.5", pages:"45-54",
     subtitle:"Connect, start, choose a mode and travel by radio.",
     intro:"The RodBot has no onboard power source: everything passes through the 10 m connection cables to the drill. This module covers connecting, starting and tramming the machine.",
     sections:[
@@ -4008,7 +4008,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"07", title:"Move the Rods", short:"Handling", chapters:"11.6 : 11.7", pages:"54-66",
+    num:"07", title:"Move the Rods", short:"Handling", chapters:"Chapters 11.6 and 11.7", pages:"54-66",
     subtitle:"Pick up a rod and use DIRECT, LINEAR or TRAJECTORY.",
     intro:"The core of the job: moving rods between the basket and the drill. DIRECT or LINEAR at the operator's choice; TRAJECTORY for automated movements, provided points and limits are set correctly.",
     sections:[
@@ -4042,7 +4042,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"08", title:"Maintain and Troubleshoot", short:"Maintenance", chapters:"12 : 13 · appendices", pages:"67-87",
+    num:"08", title:"Maintain and Troubleshoot", short:"Maintenance", chapters:"Chapters 12 and 13, appendices", pages:"67-87",
     subtitle:"Check, lock out, clean, grease and transport.",
     intro:"Regular maintenance ensures safe, reliable operation. This section is for qualified personnel, and troubleshooting always starts with the simple causes.",
     sections:[

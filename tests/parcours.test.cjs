@@ -136,6 +136,20 @@ test('mémoire de l\'appareil pleine : l\'app le dit, puis se tait quand elle ga
   assert.equal(lire('index.html').split('class="rb-nongarde">{{ nonGarde }}<').length - 1, 2);
 });
 
+test('les chapitres du manuel se lisent en mots : « Chapitre 1 », « Chapitres 3 à 5 »', () => {
+  for (const [lang, un, plusieurs, liens] of [['fr', 'Chapitre', 'Chapitres', / (à|et) /], ['en', 'Chapter', 'Chapters', / (to|and) /]]) {
+    const { app } = harness({ lang });
+    app.M().forEach((m) => {
+      const nombres = m.chapters.match(/\d+(\.\d+)?/g);
+      assert.ok(m.chapters.startsWith((nombres.length > 1 ? plusieurs : un) + ' '), m.chapters);
+      if (nombres.length > 1) assert.match(m.chapters, liens);
+      assert.ok(!/ : | · /.test(m.chapters), m.chapters);
+    });
+    assert.equal(app.M().map((m) => m.chapters.match(/\d+(\.\d+)?/g).join('-')).join(' '), '1 2 3-5 6-10 7-9 11.1-11.5 11.6-11.7 12-13');
+  }
+  assert.ok(!/CHAPITRES|CHAPTERS/.test(lire('index.html')), 'le mot vient du module, au singulier ou au pluriel');
+});
+
 test('la recherche comprend « panne », « réarmer », « coincée », « JS 1 » et une phrase entière', () => {
   const { searchLessons, phrases } = require('../interface.js');
   const chercher = (lang) => { const { app } = harness({ lang }), memo = {};
