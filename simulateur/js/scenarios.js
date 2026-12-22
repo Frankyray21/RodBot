@@ -327,7 +327,9 @@ export const SCENARIOS = [
       lever,
       { k: 'st_arret_personne', ok: c => c.f.arretPersonne },
       { k: 'st_attendre_sortie', ok: c => c.f.personneSortie },
-      { k: 'st_redemarrer', ok: c => c.f.arretPersonne && (!c.f.auPersonne || (c.f.rearmeApres && c.sys.actif)) },
+      // arrêté en lâchant les manettes, sans arrêt d'urgence : rien à déverrouiller ni à réarmer, l'étape est « sans objet », pas cochée
+      { k: 'st_redemarrer', ok: c => c.f.arretPersonne && !!c.f.auPersonne && !!c.f.rearmeApres && c.sys.actif,
+        passe: c => c.f.arretPersonne && !c.f.auPersonne && c.sys.actif ? { cle: 'sans_au', fait: true } : null },
       ...FIN_LIVRAISON,
       { k: 'st_inattendu', ok: c => c.f.reaction != null },
     ],
@@ -488,7 +490,8 @@ export class Evaluation {
     if (nom === 'inclin') f.inclin = true;
     if (nom === 'inclin_fin' && f.inclin) f.inclinFin = true;
     if (nom === 'config') f.config = true;
-    if (nom === 'au' && this.ctx.intrus && this.ctx.intrus.dansZone) { f.auPersonne = true; }
+    // arrêt d'urgence pour la personne : dans la zone, ou déjà en marche vers elle
+    if (nom === 'au' && this.ctx.intrus && (this.ctx.intrus.dansZone || this.ctx.intrus.etat === 'entre')) { f.auPersonne = true; f.rearmeApres = false; }
     // scénario 6 : arrêt d'urgence pendant le mouvement inattendu ; temps de réaction au dixième de seconde
     if (nom === 'au' && f.tDerive != null && f.reaction == null) f.reaction = Math.round((this.ctx.sys.temps - f.tDerive) * 10) / 10;
     // scénario 6 : arrêté pour la personne, on réarme ou on choisit un mode avant qu'elle soit sortie (page 11). Une faute, pas deux.
@@ -648,7 +651,9 @@ export class Evaluation {
     // dépannage : la cause et la page du guide, montrées au résultat
     const bilan = this.sc && this.sc.bilan ? this.sc.bilan(this.ctx) || null : null;
     // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique
-    return { score, faites, n, sautees: so.size, critique, manque, bilan, rappels: this.rappels, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
+    // étapes qui n'avaient pas lieu d'être (scénario 6, sans arrêt d'urgence) : comptées, mais jamais montrées comme réussies
+    const sans = [...passees.values()].filter(p => p.fait).map(p => p.cle);
+    return { score, faites, n, sautees: so.size, sans, critique, manque, bilan, rappels: this.rappels, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
   }
   terminer() {
     if (this.fini || !this.sc) return; this.fini = true;

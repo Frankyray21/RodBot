@@ -783,3 +783,24 @@ test('scénario 5 : pose de transport et place derrière la machine, avant de ro
   debut(-5.3, LEVE, false); assert.ok(!('st_derriere' in etapes())); rouler(0); assert.equal(etapes().st_pose_transport, null); assert.equal(etapes().st_deplacer_poste, true);
   assert.deepEqual([GRAVITE.f_pose, GRAVITE.f_a_cote], [['majeure', 10], ['majeure', 10]], 'poids inchangés');
 });
+
+test('scénario 6 : « redémarrer » se coche seulement après un vrai arrêt d’urgence ; manettes lâchées, l’étape est sans objet', async () => {
+  const { rb, foreuse, sys } = await monde(2), { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), T = textesSim();
+  const dits = [], ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+  // la personne vient, l'opérateur arrête, elle ressort ; ensuite seule l'étape « redémarrer » est regardée
+  const debut = (arret, intrus) => {
+    ev.demarrer(SCENARIOS.find(s => s.id === 's6')); clearTimeout(ev.tFin); dits.length = 0; const i = ev.etapes.findIndex(e => e.k === 'st_redemarrer');
+    ctx.intrus = intrus; if (arret) { sys.arretUrgence('tele'); ev.evt('au', 'tele'); }
+    ctx.f.arretPersonne = ctx.f.personneSortie = true; ctx.intrus.dansZone = false; ev.etat = ev.etat.map((x, j) => j < i); ev.pas(); return i;
+  };
+  let i = debut(false, { dansZone: true, etat: 'dans' });
+  assert.equal(ev.etat[i], null, 'pas cochée'); assert.deepEqual(dits, [], 'aucun reproche');
+  ev.etat = ev.etat.map((x, j) => (j === i ? null : true)); const n = ev.note();
+  assert.deepEqual([n.score, n.reussi, n.manque.length, n.sans], [100, true, 0, ['sans_au']]);
+  for (const [k, l] of ['fr', 'en'].entries()) { const e = await ecranResultat(l, ev.sc, n, []); assert.ok(e.includes(`${n.n - 1} / ${n.n} · 1 ${T.sans_au[k]}`), e); assert.ok(!e.includes(T.refaire[k]) && !/hors service|out of service/.test(e), e); }
+  // arrêt d'urgence, la personne déjà dans la zone ou encore en marche vers elle : il faut réarmer
+  for (const intrus of [{ dansZone: true, etat: 'dans' }, { dansZone: false, etat: 'entre' }]) {
+    i = debut(true, intrus); assert.equal(ev.etat[i], false, 'pas encore réarmé'); assert.ok(!ev.passees.size);
+    assert.ok(!sys.actif); sys.pretDirect(); assert.ok(sys.actif); ev.evt('veille'); ev.pas(); assert.equal(ev.etat[i], true, 'réarmé');
+  }
+});

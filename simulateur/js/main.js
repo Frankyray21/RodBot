@@ -1165,7 +1165,7 @@ ui.resultat = (sc, r, fautes) => {
   ui.dernierResultat = [sc, r, fautes];
   ui.viderToasts();   // la note reste lisible
   const el = $('resultat'), en = lang() === 'en', dp = en ? ':' : ' :', pc = en ? '%' : ' %';
-  const manque = r.manque || [], rappels = r.rappels || [];
+  const manque = r.manque || [], rappels = r.rappels || [], sans = r.sans || [];
   // le conseil du manuel vient avec la première faute de sa sorte ; les rappels, sans point en moins, suivent les fautes
   const cles = [...fautes, ...rappels].map(x => (conseilDe(x) || [])[0]);
   const conseil = (f, i) => { const c = conseilDe(f); return c && cles.indexOf(c[0]) === i ? `<div class="conseil">👉 ${t(c[0])}${c[1] ? ` <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small>` : ''}</div>` : ''; };
@@ -1174,7 +1174,7 @@ ui.resultat = (sc, r, fautes) => {
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
     ${raisons.length ? `<ul class="raisons">${raisons.map(k => `<li>👉 ${t(k)}</li>`).join('')}</ul>` : ''}
     ${r.bilan ? `<p class="res-bilan">ℹ️ ${t(r.bilan.cle).replace('{j}', r.bilan.j ? t(r.bilan.j) : '').replace('{v}', r.bilan.v != null ? decimale(r.bilan.v) : '')} ${t(r.bilan.page).replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
-    <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0)} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
+    <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0) - sans.length} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''}${sans.map(k => ' · 1 ' + t(k)).join('')} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
     ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}${m.passe ? ` <small>(${t(m.passe)})</small>` : ''}</li>`).join('')}</ol>` : ''}
     <p class="note">ℹ️ ${t('seuil')}</p>
     <h4>${t('fautes')}</h4>${fautes.length ? fautes.map((f, i) => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small>${conseil(f, i)}</div>`).join('') : `<p>${t('aucune_faute')}</p>`}
