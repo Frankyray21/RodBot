@@ -349,6 +349,22 @@ test('Worker : un nom tapé sans trait d\'union, avec une apostrophe d\'iPad ou 
   }
 });
 
+test('Worker : au registre, un point ou un trait d\'union entouré d\'espaces, ou deux espaces, ne cache pas la personne', async () => {
+  const noms = ['J. Tremblay', 'St. Pierre, Marc', 'Marie - Eve Roy', 'Paul  Gagnon', 'Jean-Marc St-Onge Jr.', 'Bob O’Neil'];
+  const seuls = (a) => {
+    const formule = /filterByFormula=(.*?)&(?:maxRecords|sort)/.exec(a.url);
+    if (!formule) return [200, { records: [] }];
+    return [200, { records: noms.filter((n) => formuleSur(n, formule[1])).map((n) => ({ id: 'rec' + String(noms.indexOf(n)).repeat(14),
+      fields: { Name: n, Nom: n, Module: '01', Date: '2026-12-22', 'Score global': '100 %',
+        'Progression RodBot (web)': '{"v":1,"pq":{"0":{"s":100,"done":true}}}' } })) }];
+  };
+  for (const n of noms) for (const frappe of [n, n.toLowerCase(), n.replace(/\s+/g, ' ')]) {
+    assert.equal((await worker('?progress=' + encodeURIComponent(frappe), seuls)).data.progress?.pq[0].s, 100, frappe);
+    assert.equal((await worker('?hist=' + encodeURIComponent(frappe), seuls)).data.results.length, 1, frappe);
+  }
+  assert.equal((await worker('?progress=' + encodeURIComponent('Tremblay J.'), seuls)).data.progress, null, 'à l\'envers : une autre personne');
+});
+
 test('Worker : sans choix touché, seule une orthographe équivalente relie ; un nom à l\'envers ne relie jamais', async () => {
   const relie = async (name) => {
     let ecrit = null;

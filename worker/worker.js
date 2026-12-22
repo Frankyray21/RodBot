@@ -356,8 +356,7 @@ async function findEmployee(name, env, withProgress) {
   // Même ordre des mots exigé : « Martin Simon » et « Simon Martin » sont deux personnes.
   const term = cleNom(clean(name, 120));
   if (term.length < 2) return null;
-  const field = cleNomFormula(EMP_NAME_FIELD);
-  const formula = `TRIM(${field})="${term}"`;
+  const formula = memeNomFormula(EMP_NAME_FIELD, term);
   const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}`
             + `?filterByFormula=${encodeURIComponent(formula)}`
             + `&maxRecords=2&fields%5B%5D=${encodeURIComponent(EMP_NAME_FIELD)}`
@@ -387,8 +386,7 @@ async function listAttestations(name, env, cors) {
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
   }
-  const field = cleNomFormula("Nom");
-  const formula = `TRIM(${field})="${term}"`;
+  const formula = memeNomFormula("Nom", term);
   const wanted = ["Module", "Date", "Score global"];
   const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${AIRTABLE_TABLE}`
             + `?filterByFormula=${encodeURIComponent(formula)}`
@@ -599,6 +597,12 @@ function cleNomFormula(champ) {
   let f = stripAccentsFormula(`LOWER({${champ}})`);
   for (const s of SIGNES_NOM) f = `SUBSTITUTE(${f},"${s}"," ")`;
   return f;
+}
+
+/* Le nom entier, comparé sans ses espaces : au registre, un point ou un trait d'union entouré d'espaces
+   en laisse deux ou trois de suite (« J. Tremblay », « Marie - Eve Roy »), que la clé tapée n'a pas. */
+function memeNomFormula(champ, cle) {
+  return `SUBSTITUTE(${cleNomFormula(champ)}," ","")="${cle.replace(/ /g, "")}"`;
 }
 
 function stripAccentsFormula(expr) {
