@@ -740,7 +740,7 @@ var FIELD_GUIDES_FR = [
   [
     {title:"Comprendre le travail du RodBot", items:["Câble de liaison : branché et protégé.","Zone des tiges : personne dedans.","Arrêt d'urgence : repéré et accessible."], stop:"Ne jamais manipuler une tige à la main quand le RodBot travaille."},
     {title:"Choisir le bon mode", items:["DIRECT : une articulation à la fois.","LINÉAIRE : déplacement droit en X, Y ou Z.","TRAJECTOIRE : déplacement entre des points enregistrés."], stop:"Arrêter si la zone ou la trajectoire n'est pas sûre."},
-    {title:"Repérer les pièces principales", items:["Montrer le mât et le grappin.","Montrer les chenilles et les stabilisateurs.","Montrer le bac, l'IHM et la télécommande."]},
+    {title:"Repérer les pièces principales", items:["Montrer le mât et le grappin.","Montrer les chenilles et les stabilisateurs.","Montrer le bac, l'écran du panneau (IHM) et la télécommande."]},
     {title:"Respecter les capacités", items:["Aimant : 120 lb maximum.","Bac : 35 tiges maximum.","Tige prévue : 5 po par 6 pi."], stop:"Ne jamais dépasser une limite du manuel."},
     {title:"Vérifier l'alimentation et la pente", items:["Brancher l'électricité et l'hydraulique à la foreuse.","Mettre le bras en pose de déplacement.","Respecter la limite de pente affichée."], stop:"Un bras mal placé rend la machine moins stable."}
   ],
@@ -773,7 +773,7 @@ var FIELD_GUIDES_FR = [
     {title:"Traiter toutes les alarmes", items:["Lire la cause.","Corriger le problème.","Effacer les défauts actifs et inactifs."], stop:"Ne pas reprendre tant que les défauts ne sont pas traités."},
     {title:"Comparer l'écran à la vraie machine", items:["Regarder la position 3D.","Comparer avec la position réelle du mât.","Ajouter des points pour contourner les obstacles."], stop:"L'écran ne montre pas tous les objets de la mine."},
     {title:"Calibrer un codeur correctement", items:["Travail administrateur ou technicien.","Placer une articulation à sa position d'origine.","Mettre sa valeur à zéro et vérifier."], stop:"Un mauvais zéro donne une fausse position au système."},
-    {title:"Garder le pivot dans ses limites", items:["Course mécanique : 330°.","Utiliser les limites logicielles normales.","Quitter l'écran après un contournement."], stop:"OVERRIDE libère la course jusqu'aux butées."},
+    {title:"Garder le pivot dans ses limites", items:["Course mécanique : 330°.","Utiliser les limites logicielles normales.","Quitter l'écran remet les limites."], stop:"Le bouton OVERRIDE (neutraliser) libère la course jusqu'aux butées."},
     {title:"Éviter le contournement de valve", items:["Réservé à un opérateur expérimenté.","Identifier un défaut connu et non critique.","Retirer le contournement après le besoin."], stop:"Le contournement ignore tous les défauts de la valve."},
     {title:"Régler la réponse des manettes", items:["Choisir une courbe adaptée au geste.","Réduire la vitesse maximale au besoin.","Vérifier le réglage avant de bouger."], stop:"Demander MEDATech pour un réglage hors plage normale."},
     {title:"Étalonner une articulation", items:["Libérer tout le rayon de mouvement.","Lancer un seul étalonnage à la fois.","Tenir la manette; la relâcher pour arrêter."], stop:"Le mât bouge seul pendant cet étalonnage."},
@@ -814,7 +814,7 @@ var FIELD_GUIDES_EN = [
   [
     {title:"Understand the RodBot's job", items:["Link cable: connected and protected.","Rod zone: nobody inside.","Emergency stop: located and reachable."], stop:"Never handle a rod by hand while the RodBot is working."},
     {title:"Choose the right mode", items:["DIRECT: one joint at a time.","LINEAR: straight movement in X, Y or Z.","TRAJECTORY: movement between saved points."], stop:"Stop if the area or path is not safe."},
-    {title:"Find the main parts", items:["Point to the mast and gripper.","Point to the tracks and stabilizers.","Point to the basket, HMI and remote."]},
+    {title:"Find the main parts", items:["Point to the mast and gripper.","Point to the tracks and stabilizers.","Point to the basket, the panel screen (HMI) and the remote."]},
     {title:"Stay within capacity", items:["Magnet: 120 lb maximum.","Basket: 35 rods maximum.","Designed rod: 5 in by 6 ft."], stop:"Never exceed a limit in the manual."},
     {title:"Check power and slope", items:["Connect electrical and hydraulic power to the drill.","Put the arm in the travel pose.","Stay within the posted slope limit."], stop:"A misplaced arm makes the machine less stable."}
   ],
@@ -847,7 +847,7 @@ var FIELD_GUIDES_EN = [
     {title:"Clear every alarm", items:["Read the cause.","Correct the problem.","Clear active and inactive faults."], stop:"Do not resume until all faults are handled."},
     {title:"Compare the screen to the machine", items:["Look at the 3D position.","Compare it with the real mast.","Add points around obstacles."], stop:"The screen does not show every mine object."},
     {title:"Calibrate an encoder correctly", items:["Administrator or technician task.","Move one joint to its home position.","Set it to zero and verify."], stop:"A wrong zero gives the system a false position."},
-    {title:"Keep slew within its limits", items:["Mechanical travel: 330°.","Use the normal software limits.","Leave the screen after an override."], stop:"OVERRIDE releases travel up to the stops."},
+    {title:"Keep slew within its limits", items:["Mechanical travel: 330°.","Use the normal software limits.","Leaving the screen restores the limits."], stop:"The OVERRIDE button releases travel up to the stops."},
     {title:"Avoid valve fault override", items:["Experienced operator only.","Identify a known non-critical fault.","Remove the override after use."], stop:"The override ignores every fault on that valve."},
     {title:"Set joystick response", items:["Choose a curve that fits the move.","Reduce maximum speed when needed.","Check the setting before movement."], stop:"Ask MEDATech about settings outside the normal range."},
     {title:"Calibrate a joint", items:["Clear the full movement area.","Run one calibration at a time.","Hold the joystick; release it to stop."], stop:"The mast moves by itself during calibration."},

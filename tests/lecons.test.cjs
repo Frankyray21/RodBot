@@ -116,6 +116,14 @@ test('leçon 4.8 : les mots anglais de l’écran et les étiquettes françaises
   for (const m of ['COMMENCER', 'ATTENTE', 'DÉP. LENTE', 'STABS', 'PINCE', 'AIMANT', 'Staging Point']) assert.ok(mots(ENRICH_EN).includes(m), m);
 });
 
+test('repères courts : IHM et OVERRIDE sont expliqués dès leur première apparition', () => {
+  const lus = (nom) => { const d = src.indexOf('var ' + nom + ' = ['), c = vm.createContext({}); vm.runInContext(src.slice(d, src.indexOf('\n];', d) + 3), c); return textes(c[nom]); };
+  const premier = (t, mot) => t.find(x => x.includes(mot));
+  const fr = lus('FIELD_GUIDES_FR'), en = lus('FIELD_GUIDES_EN');
+  assert.match(premier(fr, 'IHM'), /écran du panneau \(IHM\)/); assert.match(premier(en, 'HMI'), /panel screen \(HMI\)/);
+  assert.match(premier(fr, 'OVERRIDE'), /OVERRIDE \(neutraliser\)/);   // manuel p.32 : NEUTRALISER LES LIMITES D'ARTICULATION
+});
+
 test('les figures de sécurité montrent l’objet que la légende nomme (pages relues dans les deux manuels)', () => {
   const page = (t, cle) => t[cle].figures.map(f => f.page);
   // Leviers des chenilles : FR p.52, EN p.48. Bac et fourreaux à fourches : FR p.66, EN p.62.
