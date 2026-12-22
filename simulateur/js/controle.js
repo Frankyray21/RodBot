@@ -682,6 +682,7 @@ export class Systeme {
           }
           break;
         case 'faute': this.fauteContact1(e.code); break;
+        case 'route': if (this.temps - (this.tRoute ?? -9) > 4) { this.tRoute = this.temps; this.toast('t_route_tige'); } break;
       }
     }
   }

@@ -248,3 +248,23 @@ test('contact dur : la tige s’arrête au même endroit à toutes les vitesses,
   const P = [[{ x: -1 }, 4, 0.5], [{ x: -0.2 }, 12, 1.5]].map(([c, s, r]) => essai(cote, c, s, 100, 'slew', r));
   for (const x of P) { assert.equal(x.faute, 'f_foreuse'); assert.equal(x.aide, 'q_contact'); assert.ok(Math.abs(x.arret - P[0].arret) < 0.1, 'arrêt à ' + x.arret); }
 });
+
+test('tiges au sol : jamais l’une dans l’autre, et le RodBot s’arrête avant d’en écraser une', async () => {
+  const { rb, foreuse, sys, R, evts } = await monde();
+  const { THREE } = base, messages = []; sys.bus.toast = m => messages.push(m);
+  const pas = s => { for (let i = 0; i < s * 30; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); rb.majTiges(1 / 30, foreuse, true); sys.evenementsMachine(); } };
+  const reserve = rb.tiges.filter(t => t.etat === 'bac');
+  const lacher = (x, y, z, cap) => { const t = reserve.pop(); rb.cases[t.cas].occupee = null; t.cas = -1; rb.scene.attach(t.obj); t.obj.position.set(x, y, z); t.obj.quaternion.setFromEuler(new THREE.Euler(0, -cap, 0)); t.etat = 'chute'; t.chute = { v: 0, y0: y }; pas(3); assert.equal(t.etat, 'sol'); return t; };
+  const bouts = t => { const c = rb.centreTige(t.obj, new THREE.Vector3()), a = rb.axeTige(t.obj, new THREE.Vector3()); return [-0.9144, 0.9144].map(k => c.clone().addScaledVector(a, k)); };
+  const ecart = (s, t) => { const [a, b] = bouts(s), [c, d] = bouts(t); let m = 9; for (let i = 0; i <= 50; i++) for (let j = 0; j <= 50; j++) m = Math.min(m, a.clone().lerp(b, i / 50).distanceTo(c.clone().lerp(d, j / 50))); return m; };
+  // trois tiges lâchées au même endroit, une en croix : côte à côte, couchées au sol
+  const L = [lacher(-1.2, 0.8, 2, 0), lacher(-1.2, 0.8, 2, 0), lacher(-1.2, 0.8, 2, 0), lacher(-1.2, 0.8, 2, 1.4)];
+  for (const [i, s] of L.entries()) { assert.ok(s.obj.position.y < 0.07, 'couchée au sol : ' + s.obj.position.y); for (const t of L.slice(i + 1)) assert.ok(ecart(s, t) >= 0.126, 'tiges confondues : ' + ecart(s, t)); }
+  // une tige en travers de la route : la machine s'arrête devant, le dit, et peut reculer
+  const t = lacher(-2.5, 0.5, -0.5, 1.3), p = t.obj.position.clone();
+  sys.pretDirect(); rb.mach = rb.machCible = 1; rb.verins = [0, 0, 0, 0]; Object.assign(rb.j, { slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 }); rb.appliquer();
+  R.evts.push({ t: 'mode', mode: 'DEPLENT' }); pas(0.2); R.js2 = 1; pas(8); const x = rb.racine.position.x;
+  assert.ok(x < -0.5 && x > -1.7, 'arrêtée devant la tige : ' + x); assert.equal(t.obj.position.distanceTo(p), 0);
+  assert.ok(messages.some(m => /tige au sol/i.test(m)), 'message : ' + messages.slice(-3));
+  R.js2 = -1; pas(2); R.js2 = 0; assert.ok(rb.racine.position.x > x + 0.3, 'elle peut reculer'); assert.ok(!evts.includes('f_mur'));
+});

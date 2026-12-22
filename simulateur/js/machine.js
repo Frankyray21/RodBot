@@ -73,6 +73,9 @@ const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui
 // Tige échappée dans la foreuse (mât, tables, porteur) : elle glisse du côté du RodBot et se couche en travers, dans l'allée entre
 // les deux machines, là où le grappin peut la reprendre. z : ses places dans l'allée ; x0, x1 : la portée du grappin au sol ;
 // v (m/s) : glissade ; tour (rad/s) : elle se met dans l'axe de l'allée ; frein (m/s) : chute retenue le long du mât.
+// Chenilles au sol (manuel 1.1, page 9) : 71 po de long, 12 po de large, 46 po d'axe en axe. x, z : demi-longueur et axe (m).
+const CHENILLE = { x: 71 * 0.0254 / 2, z: COTES.track.gaugeHalf, demi: 12 * 0.0254 / 2 };
+const PAS_SOL = 2 * ROD_DIM.R + 0.004;   // deux tiges couchées côte à côte au sol
 const ALLEE = { z: [-1.3, -1.15, -1.45, -1.0], x0: -2.6, x1: 0.2, v: 1.2, tour: 2.6, frein: 1.1 };
 
 const VY = new THREE.Vector3(0, 1, 0);
@@ -575,6 +578,14 @@ export class RodBot {
     // l'avant du RodBot est vers -X
     r.position.x += -Math.cos(a0) * v * dt; r.position.z += Math.sin(a0) * v * dt; r.rotation.y += w * dt;
     this.appliquer();
+    // une tige au sol sous une chenille arrête la machine : on ne roule pas dessus (« trajectoire exempte d'obstacles », page 53)
+    const n1 = this.sousChenille();
+    if (n1 > 1e-4) {
+      const x1 = r.position.x, z1 = r.position.z, a1 = r.rotation.y;
+      r.position.x = x0; r.position.z = z0; r.rotation.y = a0; this.appliquer();
+      if (n1 > this.sousChenille() + 1e-5) { ch.g = 0; ch.d = 0; this.evts.push({ t: 'route' }); return false; }
+      r.position.x = x1; r.position.z = z1; r.rotation.y = a1; this.appliquer();   // elle s'en écarte
+    }
     const h = this.heurtChassis(), c = h || this.collision();
     if (contactDur(c)) {
       // la machine s'arrête contre l'obstacle ; un mât déjà en contact peut seulement s'en écarter
@@ -590,6 +601,21 @@ export class RodBot {
     this.tours.g += ch.g * dt; this.tours.d += ch.d * dt;
     this.depl += Math.abs(v * dt) + Math.abs(w * dt) * 0.6;
     return true;
+  }
+  /** De combien (m, vue de dessus) une chenille mord sur une tige couchée au sol ; 0 si le sol est libre. Entre les chenilles, la tige passe dessous. */
+  sousChenille() {
+    let m = 0; const inv = _m.copy(this.racine.matrixWorld).invert();
+    for (const t of this.tiges) {
+      if (t.etat !== 'sol') continue;
+      const c = this.centreTige(t.obj, _a), ax = this.axeTige(t.obj, _b);
+      _c.copy(c).addScaledVector(ax, -L_TIGE / 2).applyMatrix4(inv).setY(0); _d.copy(c).addScaledVector(ax, L_TIGE / 2).applyMatrix4(inv).setY(0);
+      for (const s of [-1, 1]) {
+        // chenille : un segment, large de sa demi-largeur (bouts arrondis)
+        _g.set(-CHENILLE.x + CHENILLE.demi, 0, s * CHENILLE.z); _h.set(CHENILLE.x - CHENILLE.demi, 0, s * CHENILLE.z);
+        m = Math.max(m, CHENILLE.demi + R_TIGE - distSegSeg(_c, _d, _g, _h));
+      }
+    }
+    return m;
   }
   /** Le châssis touche-t-il un mur ou la foreuse ? (gabarit : chenilles, pattes de levage, stabilisateurs) */
   heurtChassis() {
@@ -886,8 +912,49 @@ export class RodBot {
   /** Place libre dans l'allée devant la foreuse, pour la tige t : pas sur une tige déjà au sol. */
   placeAllee(t) {
     const x = Math.max(ALLEE.x0, Math.min(ALLEE.x1, t.obj.position.x));
-    const prise = z => this.tiges.some(o => o !== t && (o.etat === 'sol' || (o.etat === 'chute' && o.chute.allee)) && Math.abs((o.chute ? o.chute.allee.z : o.obj.position.z) - z) < 2 * R_TIGE && Math.abs(o.obj.position.x - x) < L_TIGE);
-    return { x, z: ALLEE.z.find(z => !prise(z)) ?? ALLEE.z[0] };
+    // rangées pleines à cette hauteur de l'allée : l'autre bout
+    for (const q of [x, ALLEE.x0, ALLEE.x1]) for (const z of ALLEE.z) if (!this.solPris(t, q, z, 0)) return { x: q, z, cap: 0 };
+    return { x, z: ALLEE.z[0], cap: 0 };
+  }
+  /** Une tige couchée au sol, centre (x, z), cap (rad) : en toucherait-elle une autre, déjà au sol ou qui va s'y coucher ? */
+  solPris(t, x, z, cap) {
+    _sa.set(x - Math.cos(cap) * L_TIGE / 2, 0, z - Math.sin(cap) * L_TIGE / 2); _sb.set(x + Math.cos(cap) * L_TIGE / 2, 0, z + Math.sin(cap) * L_TIGE / 2);
+    return this.tiges.some(o => {
+      if (o === t || !(o.etat === 'sol' || (o.etat === 'chute' && o.chute.allee))) return false;
+      const A = o.etat === 'sol' ? null : o.chute.allee, ax = this.axeTige(o.obj, _sc), c = A ? A.cap || 0 : Math.atan2(ax.z, ax.x), p = A || o.obj.position;
+      _sd.set(p.x - Math.cos(c) * L_TIGE / 2, 0, p.z - Math.sin(c) * L_TIGE / 2); _se.set(p.x + Math.cos(c) * L_TIGE / 2, 0, p.z + Math.sin(c) * L_TIGE / 2);
+      return distSegSeg(_sa, _sb, _sd, _se) < 2 * R_TIGE;
+    });
+  }
+  /** Tige au sol sous la tige t qui tombe, couchée dans le sens plat : { s, h }, h : ce que son dos ajoute à la hauteur du sol. */
+  surTige(t, plat) {
+    const c = t.obj.position; let r = null;
+    _sa.copy(c).addScaledVector(plat, -L_TIGE / 2).setY(0); _sb.copy(c).addScaledVector(plat, L_TIGE / 2).setY(0);
+    for (const s of this.tiges) {
+      if (s === t || s.etat !== 'sol') continue;
+      const ax = this.axeTige(s.obj, _sc);
+      _sd.copy(s.obj.position).addScaledVector(ax, -L_TIGE / 2).setY(0); _se.copy(s.obj.position).addScaledVector(ax, L_TIGE / 2).setY(0);
+      const d = distSegSeg(_sa, _sb, _sd, _se);
+      if (d >= 2 * R_TIGE) continue;
+      const h = Math.sqrt(4 * R_TIGE * R_TIGE - d * d) + s.obj.position.y - R_TIGE;
+      if (!r || h > r.h) r = { s, h };
+    }
+    return r;
+  }
+  /** Où roule une tige tombée sur la tige s : couchée à côté d'elle, du côté où elle penche, là où le sol est libre. */
+  placeCote(t, s) {
+    const G = GALERIE, C = FOREUSE.chassis, ax = this.axeTige(s.obj, _a), cap = Math.atan2(ax.z, ax.x), ux = Math.cos(cap), uz = Math.sin(cap), o = s.obj.position, p = t.obj.position;
+    const long = (p.x - o.x) * ux + (p.z - o.z) * uz, cote = -(p.x - o.x) * uz + (p.z - o.z) * ux >= 0 ? 1 : -1, inv = _m.copy(this.racine.matrixWorld).invert();
+    for (let k = 1; k <= 8; k++) for (const d of [cote * k, -cote * k]) {
+      const x = o.x + ux * long - uz * d * PAS_SOL, z = o.z + uz * long + ux * d * PAS_SOL;
+      const gene = [-0.5, -0.25, 0, 0.25, 0.5].some(f => {
+        const q = _b.set(x + ux * f * L_TIGE, 0, z + uz * f * L_TIGE), l = _d.copy(q).applyMatrix4(inv);
+        return q.x < G.x0 + 0.4 || q.x > G.x1 - 0.4 || q.z < G.z0 + 0.4 || q.z > G.z1 - 0.4 || (q.x > C.x0 - 0.1 && q.x < C.x1 + 0.1 && q.z > C.z0 - 0.1 && q.z < C.z1 + 0.1)
+          || Math.hypot(q.x - FOREUSE.x, q.z - FOREUSE.z) < 0.6 || (Math.abs(l.x) < 1.6 && Math.abs(l.z) < 0.85) || contreBarriere(q, R_TIGE);
+      });
+      if (!gene && !this.solPris(t, x, z, cap)) return { x, z, cap };
+    }
+    return this.placeAllee(t);
   }
   /** Le grappin peut-il reprendre la tige t là où elle est, sans rouler ? On essaie les poses au-dessus d'elle, du centre vers les bouts
    *  (30 cm au plus). Le mât ne bouge pas. */
@@ -922,17 +989,25 @@ export class RodBot {
       const hs = POINTS_APPUI.map(s => this.appui(_d.copy(o.position).addScaledVector(plat, s * L_TIGE)));
       hs.forEach(a => { if (a.h > h) { h = a.h; machine = a.machine; } });
       ch.t = (ch.t || 0) + dt;
+      // elle tombe sur une tige déjà au sol : elle s'y appuie, puis elle roule à côté (jamais l'une dans l'autre)
+      const dessous = h < 2 * R_TIGE ? this.surTige(t, plat) : null;
+      if (dessous && dessous.h > h) {
+        h = dessous.h; machine = false;
+        if (!ch.allee && o.position.y <= h + R_TIGE + 0.02) ch.allee = this.placeCote(t, dessous.s);
+      }
       const accroche = !!this.foreuse && [-0.5, ...POINTS_APPUI, 0.5].some(s => this.foreuse.touche(_d.copy(o.position).addScaledVector(ax, s * L_TIGE), R_TIGE, 'tige'));
       // dans la foreuse, sur son porteur, ou en pont entre deux appuis (elle ne trouve pas où se poser) : elle va dans l'allée
       if (!ch.allee && (accroche || hs.some(a => a.h > 0 && !a.machine) || ch.t > 4)) ch.allee = this.placeAllee(t);
       if (ch.allee && !ch.allee.fait) {
-        const a = Math.atan2(plat.z, plat.x), d = (Math.abs(a) > Math.PI / 2 ? Math.sign(a) * Math.PI : 0) - a, tour = Math.max(-ALLEE.tour * dt, Math.min(ALLEE.tour * dt, d));
+        let d = (ch.allee.cap || 0) - Math.atan2(plat.z, plat.x); while (d > Math.PI / 2) d -= Math.PI; while (d < -Math.PI / 2) d += Math.PI;   // un demi-tour ne change rien
+        const tour = Math.max(-ALLEE.tour * dt, Math.min(ALLEE.tour * dt, d));
         const vers = (v, but) => v + Math.max(-ALLEE.v * dt, Math.min(ALLEE.v * dt, but - v));
         o.quaternion.premultiply(_q.setFromAxisAngle(VY, -tour));
         o.position.x = vers(o.position.x, ch.allee.x); o.position.z = vers(o.position.z, ch.allee.z);
         ch.v = Math.min(ch.v + 9.81 * dt, accroche ? ALLEE.frein : 9); o.position.y = Math.max(h + R_TIGE, o.position.y - ch.v * dt);
         if (Math.abs(d) > 1e-3 || Math.abs(o.position.x - ch.allee.x) + Math.abs(o.position.z - ch.allee.z) > 1e-3 || Math.abs(ax.y) > 0.03 || o.position.y > h + R_TIGE + 1e-6) continue;
         ch.allee.fait = true;
+        if (dessous) continue;   // elle vient de descendre de l'autre tige : le pas suivant la pose au sol
       }
       // Portée d'un seul côté de son milieu (bord du socle, du châssis, de la foreuse) : elle bascule.
       // Elle glisse du côté du vide jusqu'à ce que plus rien ne la porte, puis elle tombe sur ce qui est dessous.
