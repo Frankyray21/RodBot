@@ -295,6 +295,12 @@ test('suggestions de nom : redessinées après chaque rendu, et une liste coupé
     assert.equal(vus.length, 9);
     assert.match(vus[8], attendu);
     assert.deepEqual(apresRendu([]), []);
+    // Deux employés du même nom : la liste les distingue et dit quoi faire en cas de doute.
+    h.app.state.attSug = [{ id: 'a', name: 'Marc Roy', modules: 3 }, { id: 'b', name: 'Marc Roy', modules: 0 }];
+    boite.enfants = []; h.context.vraiRendu();
+    assert.deepEqual(boite.enfants.map((x) => x.textContent), lang === 'fr'
+      ? ['✓ Marc Roy · 3 modules réussis', '✓ Marc Roy · aucun module réussi', 'ℹ️ Plusieurs employés portent ce nom. Un doute ? Demandez à votre gestionnaire.']
+      : ['✓ Marc Roy · 3 modules passed', '✓ Marc Roy · no module passed', 'ℹ️ Several employees have this name. Not sure? Ask your manager.']);
   }
 });
 

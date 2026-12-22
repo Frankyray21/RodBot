@@ -2147,7 +2147,7 @@ class Component extends DCLogic {
         const b=document.createElement("button");
         b.type="button";
         b.className="rb-name-chip";
-        b.textContent="✓ "+sg.name;
+        b.textContent="✓ "+sg.name+this.sugModules(sg.modules);
         b.style.cssText="background:#FFFFFF;border:1px solid rgba(29,30,27,.22);color:#1D1E1B;min-height:44px;padding:7px 14px;font-weight:700;font-size:14px;cursor:pointer;transition:border-color .15s,background .15s";
         b.addEventListener("click", ()=>self.pickSuggestion(sg));
         box.appendChild(b);
@@ -2159,10 +2159,16 @@ class Component extends DCLogic {
       });
     });
   }
+  /* Employés du même nom : le registre dit combien de modules chacun a réussis (voir le Worker, ?q=). */
+  sugModules(n){
+    if(n==null) return "";
+    return " · "+(n ? n+this.tr(n>1?" modules réussis":" module réussi", n>1?" modules passed":" module passed") : this.tr("aucun module réussi","no module passed"));
+  }
   /* Ce que la liste ne dit pas d'elle-même : le registre ne connaît pas ce nom (sans bloquer la personne),
-     ou il connaît plus de noms que la liste n'en montre. */
+     plusieurs employés le portent, ou il connaît plus de noms que la liste n'en montre. */
   sugNotes(){
-    const notes=[];
+    const notes=[], noms=(this.state.attSug||[]).map(sg=>sg.name.toLowerCase());
+    if(noms.some((n,i)=>noms.indexOf(n)!==i)) notes.push(this.tr("Plusieurs employés portent ce nom. Un doute ? Demandez à votre gestionnaire.","Several employees have this name. Not sure? Ask your manager."));
     if(this._sugInconnu) notes.push(this.tr("Nom pas trouvé au registre. Vérifiez l'orthographe ou continuez.","Name not found in the register. Check the spelling, or continue."));
     if((this.state.attSug||[]).length>=SUG_MAX) notes.push(this.tr("Pas votre nom ? Écrivez aussi votre prénom.","Not your name? Type your first name too."));
     return notes;
@@ -2191,6 +2197,10 @@ class Component extends DCLogic {
       if(this.state.view==="suivi") this.fetchSuiviHist();
     });
   };
+  /* Fiche touchée au registre : elle seule distingue deux employés du même nom. Vide si le nom n'est pas confirmé. */
+  idRegistre(){ return /^rec[A-Za-z0-9]{14}$/.test(this.state.attEmpId||"") ? this.state.attEmpId : ""; }
+  idAdresse(){ const id=this.idRegistre(); return id ? "&id="+id : ""; }
+  progEnvoi(data){ const id=this.idRegistre(); return { type:"progress", name:(this.state.name||"").trim(), ...(id ? { employeeId:id } : {}), data }; }
   // Les réponses réseau appartiennent à l'identité qui les a demandées.
   // Une génération distingue aussi deux sessions successives du même nom.
   identityToken(){
@@ -2371,7 +2381,7 @@ class Component extends DCLogic {
       if(!this.identityCurrent(token) || request!==this._pushRequest) return;
       try{ if(aPousser) localStorage.setItem("rodbot_prog_dirty","1"); else localStorage.removeItem("rodbot_prog_dirty"); }catch(e){}
     };
-    envoyerRegistre({ type:"progress", name, data }).then(d=>marquer(!(d && d.ok && d.linked!==false)), ()=>marquer(true));
+    envoyerRegistre(this.progEnvoi(data)).then(d=>marquer(!(d && d.ok && d.linked!==false)), ()=>marquer(true));
   };
   /* force=true : ignore le délai de 6 h (utilisé au moment où le nom vient
      d'être identifié avec certitude, voir setName). */
@@ -2383,7 +2393,7 @@ class Component extends DCLogic {
       let last=0; try{ last=parseInt(localStorage.getItem("rodbot_prog_pull_t"),10)||0; }catch(e){}
       if(Date.now()-last < 6*3600*1000) return;
     }
-    fetch(ATTEST_ENDPOINT+"?progress="+encodeURIComponent(name))
+    fetch(ATTEST_ENDPOINT+"?progress="+encodeURIComponent(name)+this.idAdresse())
       .then(r=>r.json())
       .then(d=>{
         if(!this.identityCurrent(token) || request!==this._pullRequest) return;
@@ -2398,7 +2408,7 @@ class Component extends DCLogic {
   progMettreEnFile(){
     const nom=(this.state.name||"").trim(), prog=this.progCollect();
     if(nom.length<2 || !this.progDirty() || !Object.keys(prog.pq).length) return;
-    if(obAjouter({ type:"progress", name:nom, data:prog })) try{ localStorage.removeItem("rodbot_prog_dirty"); }catch(e){}
+    if(obAjouter(this.progEnvoi(prog))) try{ localStorage.removeItem("rodbot_prog_dirty"); }catch(e){}
   }
   progDirty(){ try{ return localStorage.getItem("rodbot_prog_dirty")==="1"; }catch(e){ return false; } }
   progDirtyFlush = ()=>{ if(this.progDirty()) this.progPush(); };
@@ -2416,7 +2426,7 @@ class Component extends DCLogic {
     if(name.length<2 || !ATTEST_ENDPOINT){ if(!frappe) this.setState({ suiviHist:null, suiviHistState:"" }); return; }
     if(!navigator.onLine){ this.setState({ suiviHist:null, suiviHistState:"offline" }); return; }
     if(!frappe) this.setState({ suiviHistState:"loading" });
-    fetch(ATTEST_ENDPOINT+"?hist="+encodeURIComponent(name))
+    fetch(ATTEST_ENDPOINT+"?hist="+encodeURIComponent(name)+this.idAdresse())
       .then(r=>r.json())
       .then(d=>{
         if(!this.identityCurrent(token) || request!==this._histRequest) return;

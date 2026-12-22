@@ -11,6 +11,8 @@ const lire = (f) => readFileSync(join(__dirname, '..', f), 'utf8');
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((ok) => setImmediate(ok)); };
 
+const EMP = 'rec' + 'E'.repeat(14);
+
 /* ---------- Site (app.js) ---------- */
 function site({ storage = new Map(), onLine = true, maintenant } = {}) {
   const requests = [], timers = new Map();
@@ -236,6 +238,18 @@ test('attestation finale rouverte plus tard : elle garde sa date de délivrance,
   assert.deepEqual([plusTard.app.certPdfPayload().date, plusTard.app.certPdfPayload().heure], ['22 décembre 2026', '']);
 });
 
+test('deux employés du même nom : la fiche touchée part avec la progression, et sert à la relire', () => {
+  const h = site(); h.resultat(); h.app.state.name = 'Marc Roy'; h.app.state.attEmpId = '';
+  h.app.pickSuggestion({ id: EMP, name: 'Marc Roy' });
+  assert.match(h.requests.at(-1).url, new RegExp('\\?progress=Marc%20Roy&id=' + EMP + '$'));
+  h.app.progPush();
+  assert.deepEqual([h.requests.at(-1).body.employeeId, h.requests.at(-1).body.name], [EMP, 'Marc Roy']);
+  h.app.openSuivi();
+  assert.match(h.requests.at(-1).url, new RegExp('\\?hist=Marc%20Roy&id=' + EMP + '$'));
+  h.app.progPushSoon(); h.app.clearIdentity();                       // sous terre, au changement de personne : la file la garde aussi
+  assert.equal(h.file().at(-1).p.employeeId, EMP);
+});
+
 /* ---------- Worker (worker/worker.js) ---------- */
 const chargerWorker = () => import('data:text/javascript;base64,' + Buffer.from(lire('worker/worker.js')).toString('base64'));
 async function worker(corps, airtable) {
@@ -255,7 +269,6 @@ async function worker(corps, airtable) {
     return { statut: r.status, data: await r.json(), appels };
   } finally { globalThis.fetch = vrai; }
 }
-const EMP = 'rec' + 'E'.repeat(14);
 const ATTEST = { name: 'Élodie Roy', employeeId: EMP, module: '03 · X', score: '80 %', date: '2026-12-21', moduleSeconds: 320, quizSeconds: 130 };
 
 test('Worker : la progression d\'un deuxième appareil n\'efface pas les modules déjà au dossier', async () => {
@@ -265,6 +278,32 @@ test('Worker : la progression d\'un deuxième appareil n\'efface pas les modules
   const ecrit = JSON.parse(r.appels.find((a) => a.methode === 'PATCH').corps.fields['Progression RodBot (web)']);
   assert.deepEqual(ecrit.pq, { 0: { s: 100, done: true }, 1: { s: 80, done: true } });
   assert.equal(r.data.linked, true);
+});
+
+test('Worker : deux employés du même nom, chacun garde sa progression et ses attestations', async () => {
+  const A = 'rec' + 'A'.repeat(14), B = 'rec' + 'B'.repeat(14);
+  const fiches = { [A]: { Name: 'Marc Roy' }, [B]: { Name: 'Marc Roy' } };
+  const attest = [['01', [A]], ['02', [B]], ['03', undefined]].map(([Module, lien]) => ({ id: Module, createdTime: '2026-12-22T15:00:00.000Z', fields: { Module, Date: '2026-12-22', 'Score global': '90 %', 'Employé': lien } }));
+  const base = (a) => {
+    if (a.methode === 'PATCH') { Object.assign(fiches[a.url.split('/').pop()], a.corps.fields); return [200, {}]; }
+    return [200, { records: a.url.includes('tbla1k6GBJMr2afmH') ? attest : Object.entries(fiches).map(([id, fields]) => ({ id, fields })) }];
+  };
+  const envoyer = async (employeeId, pq) => (await worker({ type: 'progress', name: 'Marc Roy', employeeId, data: { v: 1, pq } }, base)).data.linked;
+  const lireSur = async (q) => (await worker(q, base)).data;
+  assert.equal(await envoyer(undefined, { 0: { s: 90, done: true } }), false, 'sans fiche touchée, on ne devine pas');
+  assert.equal(await envoyer(A, { 0: { s: 90, done: true } }), true);
+  assert.equal(await envoyer(B, { 1: { s: 100, done: true }, 2: { s: 60, done: false } }), true);
+  assert.deepEqual((await lireSur('?progress=Marc%20Roy&id=' + A)).progress.pq, { 0: { s: 90, done: true } });
+  assert.deepEqual(Object.keys((await lireSur('?progress=Marc%20Roy&id=' + B)).progress.pq), ['1', '2']);
+  assert.equal((await lireSur('?progress=Marc%20Roy')).progress, null);
+  for (const [id, module] of [[A, '01'], [B, '02']]) {
+    const d = await lireSur('?hist=Marc%20Roy&id=' + id);
+    assert.deepEqual(d.results, [{ module, date: '2026-12-22', score: '90 %', quand: '2026-12-22T15:00:00.000Z' }]);
+  }
+  assert.deepEqual((await lireSur('?q=marc%20roy')).results, [{ id: A, name: 'Marc Roy', modules: 1 }, { id: B, name: 'Marc Roy', modules: 1 }]);
+  delete fiches[B];                                                  // plus d'homonyme : une attestation sans lien est la sienne
+  assert.deepEqual((await lireSur('?hist=Marc%20Roy&id=' + A)).results.map((r) => r.module), ['01', '03']);
+  assert.equal('modules' in (await lireSur('?q=marc%20roy')).results[0], false);
 });
 
 test('Worker : Airtable en panne n\'est jamais pris pour « nom inconnu »', async () => {
