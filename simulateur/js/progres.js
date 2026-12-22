@@ -55,8 +55,12 @@ export function effacer(s = stockage()) {
   try { s.removeItem(CLE); s.removeItem(HISTO); } catch (e) {}
 }
 
-/** Nombre de scénarios réussis, sur combien, et le premier qui reste à réussir (dans l'ordre du menu). */
+// Ordre conseillé : les vérifications du début de quart (s10) juste après la mise en marche (s1), avant toute tige
+// (manuel français, p. 20 et 72). Le menu, lui, garde l'ordre des numéros.
+const conseille = ids => ids.includes('s1') && ids.includes('s10') ? ['s1', 's10', ...ids.filter(id => id !== 's1' && id !== 's10')] : ids;
+
+/** Nombre de scénarios réussis, sur combien, et le premier qui reste à réussir (dans l'ordre conseillé). */
 export function bilan(m, ids) {
   const reussis = ids.filter(id => m[id] && m[id].reussi).length;
-  return { reussis, total: ids.length, suivant: ids.find(id => !(m[id] && m[id].reussi)) || null };
+  return { reussis, total: ids.length, suivant: conseille(ids).find(id => !(m[id] && m[id].reussi)) || null };
 }
