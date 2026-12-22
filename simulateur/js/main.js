@@ -586,7 +586,7 @@ function initUI() {
   $('btn-langue').onclick = () => {
     setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue);
     if (evalu.sc) ui.mission(evalu.sc, evalu, true);
-    remplirMenu(); remplirAide(); ui.majLeviers(); remplirPostes();
+    remplirMenu(); remplirAide(); remplirGuide(); ui.majLeviers(); remplirPostes();
     if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes(); else if (ihm.page === 'diag') remplirDiag(); else if (ihm.page === 'traj') remplirTraj();
     else if (ihm.page === 'etal') remplirEtal(); else if (ihm.page === 'connexion') { const n = $('cx-nom'); if (n) cx.nom = n.value; remplirConnexion(); }
     majBoutonsIHM();
@@ -641,6 +641,7 @@ function initUI() {
     e.preventDefault(); quitterScenario(() => { location.href = $('lien-retour').href; });
   });
   $('qt-continuer').onclick = () => ui.fenetre('quitter', false);
+  $('gd-zoom').onclick = () => agrandirGuide($('gd-zoom').getAttribute('aria-pressed') !== 'true');
   $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
   $('btn-zone').onclick = () => { const v = $('btn-zone').getAttribute('aria-pressed') !== 'true'; $('btn-zone').classList.toggle('actif', v); $('btn-zone').setAttribute('aria-pressed', String(v)); majZone(); };
   document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => ui.fenetre(b.dataset.ferme, false));
@@ -1001,7 +1002,7 @@ ui.toast = (m, c) => {
 ui.viderToasts = () => $('toasts').replaceChildren();
 // Fenêtres : petit écran, une seule à la fois ; ailleurs, une seule grande (scénarios, résultat, commandes) à la fois.
 ui.compact = matchMedia('(max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px)');
-ui.LARGES = ['menu', 'resultat', 'quitter', 'aide', 'qr'];
+ui.LARGES = ['menu', 'resultat', 'quitter', 'guide', 'aide', 'qr'];
 ui.BOUTONS = { deplacer: 'btn-deplacer', panneau: 'btn-panneau', leviers: 'btn-leviers', aide: 'btn-aide', menu: 'btn-menu', qr: 'btn-qr' };
 ui.pile = [];   // fenêtres ouvertes, la dernière en haut (Échap la ferme)
 ui.fenetre = (id, ouvrir) => {
@@ -1036,15 +1037,16 @@ ui.mission = (sc, ev, garder) => {
   // dépannage : le symptôme, en gras sous la consigne
   if (!sc.libre && ev.symptome) { const b = document.createElement('b'); b.className = 'm-symptome'; b.textContent = t(ev.symptome); $('m-desc').append(b); }
   $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li value="${i + 1}" data-i="${i}">${t(e.k)}</li>`).join('');
-  // vérifications du début de quart : « Signaler un problème » reste visible, même la consigne repliée
-  const signal = !sc.libre && !!sc.signaler;
+  // vérifications du début de quart : « Signaler un problème » reste visible, même la consigne repliée ; en dépannage, le guide aussi
+  const signal = !sc.libre && !!sc.signaler, guide = !sc.libre && !!sc.aideCachee;
   // pratique libre : le scénario à faire ensuite, à un toucher ; à la première visite, la consigne s'ouvre et dit par où commencer
   const faits = progres.lire(NOTES), premiere = sc.libre && !Object.keys(faits).length;
   const suite = sc.libre && SCENARIOS.find(s => s.id === progres.bilan(faits, NOTES).suivant);
-  $('m-act').innerHTML = sc.libre ? (suite ? `<button class="btn" id="m-suite">👉 ${t(premiere ? 'commencer_ici' : 'prochain').replace('{s}', t(suite.titre))}</button>` : '') : `${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
+  $('m-act').innerHTML = sc.libre ? (suite ? `<button class="btn" id="m-suite">👉 ${t(premiere ? 'commencer_ici' : 'prochain').replace('{s}', t(suite.titre))}</button>` : '') : `${guide ? `<button class="btn petit m-signaler" id="m-guide">${t('guide_titre')}</button>` : ''}${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
   $('mission').classList.toggle('a-signal', signal);
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
   const s = $('m-signaler'); if (s) s.onclick = () => ev.signaler();
+  const g = $('m-guide'); if (g) g.onclick = () => ouvrirGuide();
   const s1 = $('m-suite'); if (s1) s1.onclick = () => lancerScenario(suite);
   if (!garder) { ui.plier(ui.compact.matches && !premiere); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
   ui.majEtapes(ev); ui.majFautes(ev);
@@ -1555,6 +1557,23 @@ function remplirAide() {
   // au doigt : PINCE et le levier du grappin se tiennent à deux doigts, comme sur la vraie télécommande
   if (geste()) $('aide-corps').insertAdjacentHTML('afterbegin', `<p>👉 ${t('t_pince_doigt')}</p>`);
 }
+// Guide de dépannage du manuel (section 12) : ses trois pages, gardées sur l'appareil avec celles de la formation (sw.js).
+// Sur un écran étroit, elles s'ouvrent agrandies (texte lisible, on glisse) ; « Agrandir » montre la page entière.
+const PAGES_GUIDE = { fr: [67, 68, 69], en: [63, 64, 65] };
+function remplirGuide() {
+  if ($('guide').hidden) return;
+  const en = lang() === 'en';
+  $('gd-pages').replaceChildren(...PAGES_GUIDE[en ? 'en' : 'fr'].map(n => {
+    const p = document.createElement('div'), i = document.createElement('img');
+    p.className = 'gd-p'; i.width = 1275; i.height = 1650; i.alt = t('guide_page').replace('{p}', n);
+    i.onerror = () => { p.textContent = t('guide_absent').replace('{p}', n); };
+    i.src = `../img/manual${en ? '-en' : ''}/p${n}.jpg`; p.append(i);
+    return p;
+  }));
+}
+const agrandirGuide = oui => { $('gd-pages').classList.toggle('zoom', oui); $('gd-zoom').setAttribute('aria-pressed', String(oui)); };
+function ouvrirGuide() { ui.fenetre('guide', true); remplirGuide(); agrandirGuide($('gd-pages').clientWidth < 520); }
+
 // Fenêtre « Commandes » : une partie par tâche, repliée sous un titre court. Le clavier et la manette de jeu viennent
 // d'abord, ouverts, pour qui s'en sert ; au doigt, ils passent en dernier.
 function remplirAideCorps() {
@@ -1606,6 +1625,7 @@ function remplirAideCorps() {
         <p>🛑 An e-stop that does not stop the RodBot: stop using it. Press 📋 Report a problem.</p>`],
     ['🔧 Nothing moves? Troubleshooting (scenario 9)', `<p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
         <p>👉 Troubleshooting (scenario 9): read the symptom. Look it up in the troubleshooting guide of the manual (section 12). Fix the cause, then get the RodBot working again.</p>
+        <p><button class="btn" data-guide>${t('guide_titre')}</button></p>
         <p>🛑 An encoder is red on the 📊 Diagnostics screen: stop moving the RodBot. Press 📋 Report a problem.</p>`],
     ['⚙️ Speed and HMI screens', `<p>⚙️ Moves too quick? Open the 24 V panel, then System Settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
         <p>⚙️ A joint still too fast? Press ▶ in System Settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
@@ -1657,6 +1677,7 @@ function remplirAideCorps() {
         <p>🛑 Un arrêt d’urgence n’arrête pas le RodBot : ne l’utilisez plus. Appuyez sur 📋 Signaler un problème.</p>`],
     ['🔧 Rien ne bouge ? Dépannage (scénario 9)', `<p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
         <p>👉 Dépannage (scénario 9) : lisez le symptôme. Cherchez-le dans le guide de dépannage du manuel (section 12). Corrigez la cause, puis remettez le RodBot au travail.</p>
+        <p><button class="btn" data-guide>${t('guide_titre')}</button></p>
         <p>🛑 Un codeur est rouge à l’écran 📊 Diagnostics : ne bougez plus le RodBot. Appuyez sur 📋 Signaler un problème.</p>`],
     ['⚙️ Vitesse et écrans de l’IHM', `<p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Paramètres système. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
         <p>⚙️ Une articulation encore trop rapide ? Touchez ▶ dans Paramètres système. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
@@ -1666,6 +1687,7 @@ function remplirAideCorps() {
   ];
   if (doigt) parties.push(clavier); else parties.unshift(clavier);
   $('aide-corps').innerHTML = intro + parties.map(p => `<details class="aide-p"${p === clavier && !doigt ? ' open' : ''}><summary>${p[0]}</summary>${p[1]}</details>`).join('');
+  document.querySelectorAll('[data-guide]').forEach(b => { b.onclick = () => ouvrirGuide(); });
 }
 
 // Un scénario noté en cours ne se perd pas d'un seul toucher : la question d'abord, « Continuer » sous le doigt.

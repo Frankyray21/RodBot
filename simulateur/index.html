@@ -112,6 +112,12 @@
         <div id="aide-corps"></div>
       </section>
 
+      <!-- Guide de dépannage du manuel (section 12), lu sans quitter le scénario 9 : la panne reste là. Pages mises par main.js. -->
+      <section id="guide" class="fenetre large" role="dialog" aria-labelledby="gd-t" tabindex="-1" hidden>
+        <div class="f-tete"><b id="gd-t" data-t="guide_titre"></b><button class="btn" id="gd-zoom" data-t="guide_zoom" aria-pressed="false"></button><button class="fermer" data-ferme="guide" data-ta="fermer_f"><span aria-hidden="true">✕</span></button></div>
+        <div class="gd-pages" id="gd-pages"></div>
+      </section>
+
       <!-- Code QR : ouvrir le simulateur sur une autre tablette. Toujours l'adresse publique. -->
       <section id="qr" class="fenetre large" role="dialog" aria-labelledby="qr-t" tabindex="-1" hidden>
         <div class="f-tete"><b id="qr-t" data-t="qr_titre"></b><button class="fermer" data-ferme="qr" data-ta="fermer_f"><span aria-hidden="true">✕</span></button></div>

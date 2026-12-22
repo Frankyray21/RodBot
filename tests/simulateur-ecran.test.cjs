@@ -225,7 +225,7 @@ test('fenêtre Commandes : une partie par tâche, repliée ; au doigt, le clavie
   const corps = main.match(/\nfunction remplirAideCorps\(\) \{([\s\S]*?)\n\}\n/)[1];
   const lireAide = (langue, tact) => {
     const el = {};
-    new Function('lang', 'geste', '$', corps)(() => langue, () => tact, () => el);
+    new Function('lang', 'geste', '$', 't', 'document', corps)(() => langue, () => tact, () => el, k => T[k][langue === 'en' ? 1 : 0], { querySelectorAll: () => [] });
     return [...el.innerHTML.matchAll(/<details class="aide-p"( open)?><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)].map(m => ({ ouvert: !!m[1], titre: m[2], corps: m[3] }));
   };
   const mots = s => s.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(m => /[\p{L}\p{N}]/u.test(m)).length;
@@ -238,4 +238,22 @@ test('fenêtre Commandes : une partie par tâche, repliée ; au doigt, le clavie
   }
   const forme = l => lireAide(l, 'doigt').map(p => (p.corps.match(/<(p|li|tr)>/g) || []).filter(x => x !== '<p>').length);
   assert.deepEqual(forme('fr'), forme('en'), 'mêmes listes et mêmes lignes');
+});
+
+test('scénario 9 : le guide de dépannage du manuel s’ouvre dans la page, hors ligne aussi, et 🆘 le nomme', () => {
+  const pages = new Function('return ' + main.match(/const PAGES_GUIDE = (\{[^\n]*\});/)[1])();
+  assert.deepEqual(pages, { fr: [67, 68, 69], en: [63, 64, 65] }, 'section 12 des deux manuels');
+  const sw = lire('sw.js'), contenu = sw.match(/const PRECACHE = \[([\s\S]*?)\n\]/)[1];
+  for (const [l, d] of [['fr', 'manual'], ['en', 'manual-en']]) for (const n of pages[l]) {
+    assert.ok(fs.existsSync(path.join(racine, `img/${d}/p${n}.jpg`)), d + ' ' + n);
+    assert.ok(contenu.includes(`'./img/${d}/p${n}.jpg'`), d + ' ' + n + ' : téléchargée avec le contenu');
+  }
+  // le bouton : dans la consigne du scénario 9 (visible repliée), et dans la partie « Dépannage » des Commandes
+  assert.match(main, /guide = !sc\.libre && !!sc\.aideCachee;/);
+  assert.match(lire('simulateur/js/scenarios.js'), /id: 's9'[^\n]*aideCachee: true/);
+  assert.match(main, /<button class="btn petit m-signaler" id="m-guide">\$\{t\('guide_titre'\)\}<\/button>/);
+  assert.equal(main.split('data-guide>').length - 1, 2, 'Commandes, FR et EN');
+  // la fenêtre ne touche ni au scénario ni à la machine
+  assert.doesNotMatch(main.match(/\nfunction ouvrirGuide\(\) \{([^\n]*)\}/)[1] + main.match(/\nfunction remplirGuide\(\) \{([\s\S]*?)\n\}/)[1], /evalu|sys\.|lancerScenario/);
+  for (const i of [0, 1]) assert.ok(T.q_guide[i].includes(T.guide_titre[i]), 'le nom du bouton');
 });

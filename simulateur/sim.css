@@ -204,6 +204,12 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 .a-refaire { margin: 2px 0 8px; padding-left: 22px; }
 .a-refaire li { margin: 3px 0; }
 .r-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+/* guide de dépannage : pages du manuel sans leurs marges blanches ; agrandies, on les glisse de côté */
+.gd-pages { overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+.gd-p { overflow: hidden; width: 100%; margin-bottom: 8px; background: #fff; color: #111; }
+.gd-pages.zoom .gd-p { width: max(165%, 560px); }
+.gd-p img { display: block; width: 126%; max-width: none; height: auto; margin: 0 0 0 -13%; }
+#guide .f-tete b { margin-right: auto; }
 .aide-p { border: 1px solid var(--bord); border-radius: 10px; margin: 8px 0; padding: 0 12px; background: #1b1f25; }
 .aide-p[open] { padding-bottom: 8px; }
 .aide-p > summary { min-height: 48px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15.5px; line-height: 1.2; cursor: pointer; list-style: none; }
@@ -632,6 +638,7 @@ progress { width: 240px; }
   .fenetre { max-height: max(96px, calc(100% - var(--tele-h, 0px))); }
   /* résultat : le scénario est fini, la télécommande ne sert plus. La note et les conseils prennent toute la hauteur. */
   #resultat.fenetre { max-height: 100%; }
+  #guide.fenetre { max-height: 100%; }   /* on lit, puis on revient à la machine */
   #mission { max-height: max(88px, calc(100% - var(--haut) - var(--tele-h, 0px) - 16px)); font-size: 13.5px; }
   @media (orientation: portrait) {
     .tele-corps {
