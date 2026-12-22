@@ -908,9 +908,14 @@
             <p style="font-size:13.5px;line-height:1.55;color:#989898;margin:0">ℹ️ {{ modAtt.noTryMsg }}</p>
           </sc-if>
           <sc-if value="{{ modAtt.hasTry }}" hint-placeholder-val="{{ false }}">
-            <datalist id="rb-emp-list"></datalist>
-            <input value="{{ traineeName }}" onInput="{{ setName }}" list="rb-emp-list" placeholder="{{ modAtt.placeholder }}" style="font-weight:800;font-size:18px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:2px 0 8px;max-width:100%;outline:none">
-            <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:14px"></div>
+            <sc-if value="{{ nomFixe }}" hint-placeholder-val="{{ false }}">
+              <div class="rb-nom-fixe est-centre"><span class="rb-nom-fixe-nom">{{ traineeName }}</span><button type="button" onClick="{{ clearIdentity }}">{{ clearIdentityLabel }}</button></div>
+            </sc-if>
+            <sc-if value="{{ nomLibre }}" hint-placeholder-val="{{ true }}">
+              <datalist id="rb-emp-list"></datalist>
+              <input value="{{ traineeName }}" aria-label="{{ nomLabel }}" autocomplete="off" onInput="{{ setName }}" list="rb-emp-list" placeholder="{{ modAtt.placeholder }}" style="font-weight:800;font-size:18px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:2px 0 8px;max-width:100%;outline:none">
+              <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:14px"></div>
+            </sc-if>
             <div style="max-width:430px;margin:0 auto 14px;text-align:left">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
                 <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
@@ -961,9 +966,14 @@
             <div id="rb-matt" style="margin-top:28px;border-top:1px solid rgba(29,30,27,.14);padding-top:22px">
               <div style="font-weight:800;font-size:11px;letter-spacing:.18em;color:#D92624;margin-bottom:4px">{{ modAtt.heading }}</div>
               <div style="font-weight:800;font-size:14px;color:#1D1E1B;margin-bottom:10px">{{ modAtt.moduleLabel }}</div>
-              <datalist id="rb-emp-list"></datalist>
-              <input value="{{ traineeName }}" onInput="{{ setName }}" list="rb-emp-list" placeholder="{{ modAtt.placeholder }}" style="font-weight:800;font-size:18px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:2px 0 8px;max-width:100%;outline:none">
-            <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:14px"></div>
+              <sc-if value="{{ nomFixe }}" hint-placeholder-val="{{ false }}">
+                <div class="rb-nom-fixe est-centre"><span class="rb-nom-fixe-nom">{{ traineeName }}</span><button type="button" onClick="{{ clearIdentity }}">{{ clearIdentityLabel }}</button></div>
+              </sc-if>
+              <sc-if value="{{ nomLibre }}" hint-placeholder-val="{{ true }}">
+                <datalist id="rb-emp-list"></datalist>
+                <input value="{{ traineeName }}" aria-label="{{ nomLabel }}" autocomplete="off" onInput="{{ setName }}" list="rb-emp-list" placeholder="{{ modAtt.placeholder }}" style="font-weight:800;font-size:18px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:2px 0 8px;max-width:100%;outline:none">
+                <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:14px"></div>
+              </sc-if>
             <div style="max-width:430px;margin:0 auto 14px;text-align:left">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
                 <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
@@ -1101,9 +1111,14 @@
 
       <div style="font-weight:800;font-size:11px;letter-spacing:.18em;color:#D92624;margin:26px 0 10px">📋 ATTESTATIONS ENVOYÉES AU REGISTRE</div>
       <p style="font-size:13.5px;line-height:1.55;color:#535252;margin:0 0 8px"><strong>Écrivez votre nom</strong>, puis touchez la suggestion du registre : vos attestations déjà envoyées s'afficheront.</p>
-      <datalist id="rb-emp-list"></datalist>
-      <input value="{{ traineeName }}" onInput="{{ setName }}" list="rb-emp-list" placeholder="Votre nom" style="font-weight:800;font-size:18px;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 2px;margin:2px 0 8px;max-width:100%;outline:none">
-      <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px"></div>
+      <sc-if value="{{ nomFixe }}" hint-placeholder-val="{{ false }}">
+        <div class="rb-nom-fixe"><span class="rb-nom-fixe-nom">{{ traineeName }}</span><button type="button" onClick="{{ clearIdentity }}">{{ clearIdentityLabel }}</button></div>
+      </sc-if>
+      <sc-if value="{{ nomLibre }}" hint-placeholder-val="{{ true }}">
+        <datalist id="rb-emp-list"></datalist>
+        <input value="{{ traineeName }}" aria-label="{{ nomLabel }}" autocomplete="off" onInput="{{ setName }}" list="rb-emp-list" placeholder="Votre nom" style="font-weight:800;font-size:18px;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 2px;margin:2px 0 8px;max-width:100%;outline:none">
+        <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px"></div>
+      </sc-if>
       <sc-if value="{{ suivi.hasName }}" hint-placeholder-val="{{ false }}">
         <sc-if value="{{ suivi.histLoading }}" hint-placeholder-val="{{ false }}">
           <div style="font-weight:700;font-size:13px;color:#B8860B">⏳ Chargement…</div>
@@ -1145,9 +1160,14 @@
         <div style="padding:44px 44px 38px;text-align:center">
           <div style="font-weight:800;font-size:11px;letter-spacing:.3em;color:#989898;margin-bottom:12px">CERTIFICAT DE RÉUSSITE</div>
           <p style="font-size:15px;color:#535252;margin:0 0 6px">Ce document atteste que</p>
-          <datalist id="rb-emp-list"></datalist>
-          <input value="{{ traineeName }}" onInput="{{ setName }}" list="rb-emp-list" placeholder="Votre nom" style="font-weight:900;font-size:30px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:6px 0 8px;max-width:100%;outline:none">
-          <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:18px"></div>
+          <sc-if value="{{ nomFixe }}" hint-placeholder-val="{{ false }}">
+            <div class="rb-nom-fixe est-centre est-grand"><span class="rb-nom-fixe-nom">{{ traineeName }}</span><button type="button" onClick="{{ clearIdentity }}">{{ clearIdentityLabel }}</button></div>
+          </sc-if>
+          <sc-if value="{{ nomLibre }}" hint-placeholder-val="{{ true }}">
+            <datalist id="rb-emp-list"></datalist>
+            <input value="{{ traineeName }}" aria-label="{{ nomLabel }}" autocomplete="off" onInput="{{ setName }}" list="rb-emp-list" placeholder="Votre nom" style="font-weight:900;font-size:30px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:6px 0 8px;max-width:100%;outline:none">
+            <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:18px"></div>
+          </sc-if>
           <div style="max-width:430px;margin:0 auto 18px;text-align:left">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
               <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
@@ -1259,6 +1279,19 @@
       </div>
       <div class="rb-rrc-lines"><sc-for list="{{ rrcSelLines }}" as="ln" hint-placeholder-count="2"><div sc-html="{{ ln }}"></div></sc-for></div>
       <button type="button" onClick="{{ rrcSelOpen }}" class="rb-rrc-page">📖 Voir la page {{ rrcSelPage }} du manuel</button>
+    </div>
+    </sc-if>
+
+    <!-- « Pas vous ? » et retour de veille : à qui est cette formation ? -->
+    <sc-if value="{{ quiEst }}" hint-placeholder-val="{{ false }}">
+    <div data-rb-dialog="quiest" role="dialog" aria-modal="true" aria-label="{{ quiEst.titre }}" class="rb-quiest" style="z-index:950">
+      <div class="rb-quiest-boite">
+        <div class="rb-quiest-titre">👷 {{ quiEst.titre }}</div>
+        <p>{{ quiEst.texte }}</p>
+        <button type="button" onClick="{{ quiEst.moi }}">{{ quiEst.moiLabel }}</button>
+        <button type="button" onClick="{{ quiEst.autre }}">{{ quiEst.autreLabel }}</button>
+        <sc-if value="{{ quiEst.annuler }}" hint-placeholder-val="{{ false }}"><button type="button" class="est-discret" onClick="{{ quiEst.annuler }}">{{ quiEst.annulerLabel }}</button></sc-if>
+      </div>
     </div>
     </sc-if>
 
@@ -2332,9 +2365,14 @@
             <p style="font-size:13.5px;line-height:1.55;color:#989898;margin:0">ℹ️ {{ modAtt.noTryMsg }}</p>
           </sc-if>
           <sc-if value="{{ modAtt.hasTry }}" hint-placeholder-val="{{ false }}">
-            <datalist id="rb-emp-list"></datalist>
-            <input value="{{ traineeName }}" onInput="{{ setName }}" list="rb-emp-list" placeholder="{{ modAtt.placeholder }}" style="font-weight:800;font-size:18px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:2px 0 8px;max-width:100%;outline:none">
-            <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:14px"></div>
+            <sc-if value="{{ nomFixe }}" hint-placeholder-val="{{ false }}">
+              <div class="rb-nom-fixe est-centre"><span class="rb-nom-fixe-nom">{{ traineeName }}</span><button type="button" onClick="{{ clearIdentity }}">{{ clearIdentityLabel }}</button></div>
+            </sc-if>
+            <sc-if value="{{ nomLibre }}" hint-placeholder-val="{{ true }}">
+              <datalist id="rb-emp-list"></datalist>
+              <input value="{{ traineeName }}" aria-label="{{ nomLabel }}" autocomplete="off" onInput="{{ setName }}" list="rb-emp-list" placeholder="{{ modAtt.placeholder }}" style="font-weight:800;font-size:18px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:2px 0 8px;max-width:100%;outline:none">
+              <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:14px"></div>
+            </sc-if>
             <div style="max-width:430px;margin:0 auto 14px;text-align:left">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
                 <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
@@ -2385,9 +2423,14 @@
             <div id="rb-matt" style="margin-top:28px;border-top:1px solid rgba(29,30,27,.14);padding-top:22px">
               <div style="font-weight:800;font-size:11px;letter-spacing:.18em;color:#D92624;margin-bottom:4px">{{ modAtt.heading }}</div>
               <div style="font-weight:800;font-size:14px;color:#1D1E1B;margin-bottom:10px">{{ modAtt.moduleLabel }}</div>
-              <datalist id="rb-emp-list"></datalist>
-              <input value="{{ traineeName }}" onInput="{{ setName }}" list="rb-emp-list" placeholder="{{ modAtt.placeholder }}" style="font-weight:800;font-size:18px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:2px 0 8px;max-width:100%;outline:none">
-            <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:14px"></div>
+              <sc-if value="{{ nomFixe }}" hint-placeholder-val="{{ false }}">
+                <div class="rb-nom-fixe est-centre"><span class="rb-nom-fixe-nom">{{ traineeName }}</span><button type="button" onClick="{{ clearIdentity }}">{{ clearIdentityLabel }}</button></div>
+              </sc-if>
+              <sc-if value="{{ nomLibre }}" hint-placeholder-val="{{ true }}">
+                <datalist id="rb-emp-list"></datalist>
+                <input value="{{ traineeName }}" aria-label="{{ nomLabel }}" autocomplete="off" onInput="{{ setName }}" list="rb-emp-list" placeholder="{{ modAtt.placeholder }}" style="font-weight:800;font-size:18px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:2px 0 8px;max-width:100%;outline:none">
+                <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:14px"></div>
+              </sc-if>
             <div style="max-width:430px;margin:0 auto 14px;text-align:left">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
                 <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
@@ -2526,9 +2569,14 @@
 
       <div style="font-weight:800;font-size:11px;letter-spacing:.18em;color:#D92624;margin:26px 0 10px">📋 CERTIFICATES SENT TO THE REGISTRY</div>
       <p style="font-size:13.5px;line-height:1.55;color:#535252;margin:0 0 8px"><strong>Write your name</strong>, then tap the registry suggestion: your certificates already sent will show up.</p>
-      <datalist id="rb-emp-list"></datalist>
-      <input value="{{ traineeName }}" onInput="{{ setName }}" list="rb-emp-list" placeholder="Your name" style="font-weight:800;font-size:18px;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 2px;margin:2px 0 8px;max-width:100%;outline:none">
-      <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px"></div>
+      <sc-if value="{{ nomFixe }}" hint-placeholder-val="{{ false }}">
+        <div class="rb-nom-fixe"><span class="rb-nom-fixe-nom">{{ traineeName }}</span><button type="button" onClick="{{ clearIdentity }}">{{ clearIdentityLabel }}</button></div>
+      </sc-if>
+      <sc-if value="{{ nomLibre }}" hint-placeholder-val="{{ true }}">
+        <datalist id="rb-emp-list"></datalist>
+        <input value="{{ traineeName }}" aria-label="{{ nomLabel }}" autocomplete="off" onInput="{{ setName }}" list="rb-emp-list" placeholder="Your name" style="font-weight:800;font-size:18px;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 2px;margin:2px 0 8px;max-width:100%;outline:none">
+        <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px"></div>
+      </sc-if>
       <sc-if value="{{ suivi.hasName }}" hint-placeholder-val="{{ false }}">
         <sc-if value="{{ suivi.histLoading }}" hint-placeholder-val="{{ false }}">
           <div style="font-weight:700;font-size:13px;color:#B8860B">⏳ Loading…</div>
@@ -2569,9 +2617,14 @@
         <div style="padding:44px 44px 38px;text-align:center">
           <div style="font-weight:800;font-size:11px;letter-spacing:.3em;color:#989898;margin-bottom:12px">CERTIFICATE OF COMPLETION</div>
           <p style="font-size:15px;color:#535252;margin:0 0 6px">This document certifies that</p>
-          <datalist id="rb-emp-list"></datalist>
-          <input value="{{ traineeName }}" onInput="{{ setName }}" list="rb-emp-list" placeholder="Your name" style="font-weight:900;font-size:30px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:6px 0 8px;max-width:100%;outline:none">
-          <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:18px"></div>
+          <sc-if value="{{ nomFixe }}" hint-placeholder-val="{{ false }}">
+            <div class="rb-nom-fixe est-centre est-grand"><span class="rb-nom-fixe-nom">{{ traineeName }}</span><button type="button" onClick="{{ clearIdentity }}">{{ clearIdentityLabel }}</button></div>
+          </sc-if>
+          <sc-if value="{{ nomLibre }}" hint-placeholder-val="{{ true }}">
+            <datalist id="rb-emp-list"></datalist>
+            <input value="{{ traineeName }}" aria-label="{{ nomLabel }}" autocomplete="off" onInput="{{ setName }}" list="rb-emp-list" placeholder="Your name" style="font-weight:900;font-size:30px;text-align:center;border:none;border-bottom:2px solid rgba(29,30,27,.3);background:transparent;color:#1D1E1B;padding:6px 10px;margin:6px 0 8px;max-width:100%;outline:none">
+            <div class="rb-name-sugg" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:18px"></div>
+          </sc-if>
           <div style="max-width:430px;margin:0 auto 18px;text-align:left">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
               <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
@@ -2683,6 +2736,19 @@
       </div>
       <div class="rb-rrc-lines"><sc-for list="{{ rrcSelLines }}" as="ln" hint-placeholder-count="2"><div sc-html="{{ ln }}"></div></sc-for></div>
       <button type="button" onClick="{{ rrcSelOpen }}" class="rb-rrc-page">📖 View manual page {{ rrcSelPage }}</button>
+    </div>
+    </sc-if>
+
+    <!-- « Pas vous ? » et retour de veille : à qui est cette formation ? -->
+    <sc-if value="{{ quiEst }}" hint-placeholder-val="{{ false }}">
+    <div data-rb-dialog="quiest" role="dialog" aria-modal="true" aria-label="{{ quiEst.titre }}" class="rb-quiest" style="z-index:950">
+      <div class="rb-quiest-boite">
+        <div class="rb-quiest-titre">👷 {{ quiEst.titre }}</div>
+        <p>{{ quiEst.texte }}</p>
+        <button type="button" onClick="{{ quiEst.moi }}">{{ quiEst.moiLabel }}</button>
+        <button type="button" onClick="{{ quiEst.autre }}">{{ quiEst.autreLabel }}</button>
+        <sc-if value="{{ quiEst.annuler }}" hint-placeholder-val="{{ false }}"><button type="button" class="est-discret" onClick="{{ quiEst.annuler }}">{{ quiEst.annulerLabel }}</button></sc-if>
+      </div>
     </div>
     </sc-if>
 

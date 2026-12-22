@@ -75,6 +75,9 @@ function envoyerRegistre(payload){
 /* Date du jour sur l'appareil. toISOString donnerait la date UTC : au Québec,
    un quiz fait le soir serait daté du lendemain. */
 function dateLocale(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+/* Dernière activité sur l'appareil, et durée après laquelle on redemande qui est là. */
+var ACTIVITE_KEY = "rodbot_activite_v1";
+function veilleMs(){ return (typeof window !== 'undefined' && window.__RB_IDLE_MS_OVERRIDE) || (30 * 60 * 1000); }
 var __obEnvoi = null;
 /* Envoie la file dans l'ordre.
    - Réponse du serveur reçue (2xx/4xx) : l'élément sort de la file, accepté ou
@@ -371,6 +374,7 @@ function ltActiveKey() {
     if (document.hidden) return null;
     if (Date.now() - LT_ACTE > LT_INACTIF_MS) return null;
     if (!COMP || !COMP.state) return null;
+    if (COMP.state.quiEst) return null;   // on ne sait pas encore qui est devant l'écran
     if (COMP.state.view !== 'module') return null;
     var key = COMP.state.openKey;
     if (!key) return null;
@@ -1275,6 +1279,10 @@ class Component extends DCLogic {
       // Bannière « Installer l'app » : fermée une fois, elle ne revient plus.
       pwaFermee:(function(){ try { return localStorage.getItem('rodbot_pwa_ferme')==='1'; } catch(e){ return false; } })(),
       attSending:false, attDone:false, attQueued:false, attLinked:false, attError:"", attSug:[], attEmpId: saved.attEmpId || "", progRestoredMsg:"",
+      // À qui est cette formation ? nomUtilise : une attestation est partie à ce nom.
+      // recus : ce que le registre a ajouté pour ce nom, avec la valeur d'avant (voir corrigerNom).
+      // quiEst : fenêtre « Pas vous ? » ("nom") ou « Êtes-vous toujours là ? » ("retour").
+      nomUtilise: !!saved.nomUtilise, recus: saved.recus || {}, quiEst:"",
       pdfError:"", pdfOk:false,
       // Contenu hors ligne (compteur « Prêt pour le terrain », voir dlMaj)
       dl:{ prets:0, total:0, enCours:false, connu:false, sansSW:false },
@@ -1421,7 +1429,7 @@ class Component extends DCLogic {
     clearTimeout(this._kt);
     this._kt = setTimeout(()=>this.setState({ klaxon:false }), 1400);
   };
-  persist(){ try { localStorage.setItem("rodbot_formation_v3", JSON.stringify({ completed:this.state.completed, attempts:this.state.attempts, name:this.state.name, attEmpId:this.state.attEmpId, read:this.state.read, lms:this.state.lms })); } catch(e){} }
+  persist(){ try { localStorage.setItem("rodbot_formation_v3", JSON.stringify({ completed:this.state.completed, attempts:this.state.attempts, name:this.state.name, attEmpId:this.state.attEmpId, nomUtilise:this.state.nomUtilise, recus:this.state.recus, read:this.state.read, lms:this.state.lms })); } catch(e){} }
 
   scrollHomeSection = (key)=>{
     const scroll = ()=>{
@@ -1589,6 +1597,8 @@ class Component extends DCLogic {
   }
   navBackOne(){
     var S=this.state;
+    // Au retour de veille, il faut répondre : Retour ne contourne pas la question.
+    if(S.quiEst){ this.setState(S.quiEst==="nom" ? { quiEst:"" } : {}); return; }
     if(this._tourStep!=null){ this.tourClose(true); return; }
     if(S.attRemind){ this.setState({ attRemind:false }); return; }
     if(S.preQuiz){ this.setState({ preQuiz:false }); return; }
@@ -1976,10 +1986,10 @@ class Component extends DCLogic {
     if(v!==this.state.name || this.state.attEmpId){
       if(this.state.attEmpId) this.progMettreEnFile();   // employé confirmé qu'on remplace
       this.invalidateIdentityRequests();
-      this.sigStrokes=[];
+      this.sigStrokes=[]; this._sigSent=null;
       this.sigRefresh();
     }
-    this.setState({name:v, attEmpId:"", attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:""}, ()=>this.persist());
+    this.setState({name:v, attEmpId:"", nomUtilise:false, attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:""}, ()=>this.persist());
     this.clearSuggestionsUI();
     this.fetchEmpSuggestions(v);
     // Sur « Mon suivi » : recharge l'historique quand le nom change (sans attendre un pick).
@@ -2032,9 +2042,11 @@ class Component extends DCLogic {
      suggestion du registre. Relit aussitôt sa progression sauvegardée. */
   pickSuggestion = (sg)=>{
     if(!sg || !sg.id || !sg.name) return;
+    // Un autre employé que celui déjà confirmé : ses modules ne sont pas ceux à l'écran.
+    if(this.state.attEmpId && sg.id!==this.state.attEmpId) this.clearIdentity();
     if(sg.name!==this.state.name || sg.id!==this.state.attEmpId){
       this.invalidateIdentityRequests();
-      this.sigStrokes=[];
+      this.sigStrokes=[]; this._sigSent=null;
     }
     this.clearSuggestionsUI();
     this.setState({ name:sg.name, attEmpId:sg.id, attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:"" }, ()=>{
@@ -2075,13 +2087,13 @@ class Component extends DCLogic {
     if(PT.page) PT.page.pause();
     if(PT.quiz) PT.quiz.pause();
     PT.pid=null; PT.page=null; PT.quiz=null;
-    this.sigStrokes=[];
+    this.sigStrokes=[]; this._sigSent=null;   // sinon le PDF du suivant porterait la signature du précédent
     this._attRemindAction=null;
     this._attRemindShown=false;
     this.clearSuggestionsUI();
     this.setState({
-      name:"", attEmpId:"", attSug:[], completed:{}, attempts:{}, read:{}, lms:{},
-      view:"home", home:"choix", activeId:null, openKey:null, manualDetailKey:null, mpage:null, imgView:null,
+      name:"", attEmpId:"", nomUtilise:false, recus:{}, quiEst:"", attSug:[], completed:{}, attempts:{}, read:{}, lms:{},
+      preQuiz:false, view:"home", home:"choix", activeId:null, openKey:null, manualDetailKey:null, mpage:null, imgView:null,
       answers:{}, graded:false, lastScore:0, lastPassed:false,
       qIdx:0, qSel:null, qChecked:false, qResults:[], qbFb:{}, qbCommentKey:null, qbComment:"",
       attDone:false, attQueued:false, attLinked:false, attError:"", attSending:false, attRemind:false,
@@ -2098,6 +2110,56 @@ class Component extends DCLogic {
       keys.forEach(key=>localStorage.removeItem(key));
     }catch(e){}
   };
+  /* ---------- Tablette partagée : « Pas vous ? » ----------
+     Dès qu'un nom est confirmé, ou qu'une attestation est partie à ce nom, il ne
+     s'efface plus en écrivant par-dessus : les modules à l'écran sont à lui, et le
+     suivant les aurait reçus dans son dossier. On demande d'abord qui est là. */
+  nomFixe(){ const S=this.state; return !!(S.name||"").trim() && (!!S.attEmpId || !!S.nomUtilise); }
+  changerNom = ()=> this.setState({ quiEst:"nom" });
+  garderIdentite = ()=>{ this.setState({ quiEst:"" }); this.noterActivite(); };
+  /* « C'est moi, je corrige mon nom » (mauvaise suggestion touchée) : les modules faits ici
+     restent. Ceux que le registre avait ajoutés pour l'autre nom s'en vont. */
+  corrigerNom = ()=>{
+    const S=this.state, completed={...S.completed}, attempts={...S.attempts};
+    Object.keys(S.recus||{}).forEach(k=>{
+      const avant=S.recus[k]||{};
+      if(avant.a==null) delete attempts[k]; else attempts[k]=avant.a;
+      if(!avant.c) delete completed[k]; else completed[k]=avant.c;
+    });
+    this.invalidateIdentityRequests();
+    this.sigStrokes=[]; this._sigSent=null;
+    if(Object.keys(completed).length || Object.keys(attempts).length) try{ localStorage.setItem("rodbot_prog_dirty","1"); }catch(e){}
+    this.setState({ quiEst:"", attEmpId:"", nomUtilise:false, recus:{}, completed, attempts,
+      attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:"" }, ()=>{
+      this.persist();
+      this.noterActivite();
+      const champ=()=>ROOT && ROOT.querySelector('input[list="rb-emp-list"]');
+      const viser=()=>{ const c=champ(); if(c){ try{ c.focus(); c.select(); }catch(e){} } this.fetchEmpSuggestions(this.state.name); };
+      if(ROOT && !champ()) this.setState({ view:"suivi" }, viser); else viser();
+    });
+  };
+  /* ---------- Tablette en veille ----------
+     Une minuterie s'arrête quand l'appareil dort ; l'heure, non. La dernière activité est donc
+     gardée sur l'appareil, et relue au réveil et à l'ouverture. Après 30 min, on demande qui est
+     là avant de continuer : personne n'écrit au nom du précédent, et celui qui revient ne perd rien. */
+  noterActivite(){
+    if(this.state.quiEst==="retour") return;
+    const t=Date.now();
+    this._activite=t;
+    if(t-(this._activiteEcrite||0) < 15000 && t>=(this._activiteEcrite||0)) return;
+    this._activiteEcrite=t;
+    try{ localStorage.setItem(ACTIVITE_KEY, String(t)); }catch(e){}
+  }
+  veilleDepassee(){
+    return !!this._activite && Date.now()-this._activite >= veilleMs() && this.hasLocalProgress();
+  }
+  /* Rend vrai si la question est posée. */
+  verifierVeille(){
+    if(this.state.quiEst==="retour") return true;
+    if(!this.veilleDepassee()) return false;
+    this.setState({ quiEst:"retour" });
+    return true;
+  }
   /* ---------- Suivi de formation du même utilisateur (nouvel appareil / appareil
      partagé) ----------
      Même mécanique que le site Procédures de forage : les meilleurs scores de
@@ -2122,15 +2184,16 @@ class Component extends DCLogic {
   progMerge(remote){
     if(!remote || !remote.pq) return 0;
     let applied=0;
-    const completed={...this.state.completed}, attempts={...this.state.attempts};
+    const completed={...this.state.completed}, attempts={...this.state.attempts}, recus={...this.state.recus};
+    const noter=i=>{ if(!recus[i]) recus[i]={ a:(this.state.attempts[i]!=null?this.state.attempts[i]:null), c:this.state.completed[i]||null }; };
     Object.keys(remote.pq).forEach(k=>{
       const i=parseInt(k,10);
       if(!(i>=0 && i<this.MODULES.length)) return;
       const r=remote.pq[k];
       if(!r || typeof r.s!=="number") return;
       const localBest=Math.max(attempts[i]||0, completed[i]?completed[i].score:0);
-      if(r.s>localBest){ attempts[i]=r.s; applied++; }
-      if(r.done && !completed[i]){ completed[i]={ score:Math.max(r.s,(completed[i]&&completed[i].score)||0) }; applied++; }
+      if(r.s>localBest){ noter(i); attempts[i]=r.s; applied++; }
+      if(r.done && !completed[i]){ noter(i); completed[i]={ score:Math.max(r.s,(completed[i]&&completed[i].score)||0) }; applied++; }
     });
     if(applied){
       // Note discrète (visible quelques secondes) : la restauration silencieuse
@@ -2142,7 +2205,7 @@ class Component extends DCLogic {
         "Progression restaurée pour "+name+" ("+doneCount+"/8 modules).",
         "Progress restored for "+name+" ("+doneCount+"/8 modules)."
       );
-      this.setState({ completed, attempts, progRestoredMsg:msg }, ()=>{
+      this.setState({ completed, attempts, recus, progRestoredMsg:msg }, ()=>{
         this.persist();
         clearTimeout(this._progRestoredT);
         this._progRestoredT=setTimeout(()=>this.setState({ progRestoredMsg:"" }), 6000);
@@ -2400,7 +2463,7 @@ class Component extends DCLogic {
       if(!current()){ fin(); return; }
       if(!id){ this.setState({ attSending:false, attError:this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network.") }); return; }
       this._sigSent=this.sigStrokes; this.sigStrokes=[];
-      this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attError:"" });
+      this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attError:"", nomUtilise:true }, ()=>this.persist());
     };
     // Réponse arrivée sur un autre écran : ne rien afficher, mais ne pas rester sur « Envoi en cours ».
     const fin=()=>{ if(request===this._attRequest) this.state.attSending=false; };
@@ -2410,7 +2473,7 @@ class Component extends DCLogic {
       if(!d){ garder(); return; }
       obRetirer(id);
       if(!current()){ fin(); return; }
-      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; this.setState({ attSending:false, attDone:true, attQueued:false, attLinked:!!d.linked }); obVider(); }
+      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; this.setState({ attSending:false, attDone:true, attQueued:false, attLinked:!!d.linked, nomUtilise:true }, ()=>this.persist()); obVider(); }
       else this.setState({ attSending:false, attError:d.error||this.tr("Envoi refusé.","Submission refused.") });
     }, garder);
   }
@@ -2587,8 +2650,10 @@ class Component extends DCLogic {
       if(passed) completed[s.activeId]={ score: Math.max(pct,(completed[s.activeId]&&completed[s.activeId].score)||0) };
       // Meilleur score TENTÉ (même sous 70 %) : sert à l'attestation par module.
       const attempts={...s.attempts}; attempts[s.activeId]=Math.max(pct,attempts[s.activeId]||0);
+      // Module refait ici : il est à la personne qui tient l'appareil, plus au registre.
+      const recus={...s.recus}; delete recus[s.activeId];
       // Nouvel écran de résultat : l'envoi d'attestation repart à zéro pour CE module.
-      return { graded:true, lastScore:pct, lastPassed:passed, completed, attempts, attSending:false, attDone:false, attQueued:false, attError:"" };
+      return { graded:true, lastScore:pct, lastPassed:passed, completed, attempts, recus, attSending:false, attDone:false, attQueued:false, attError:"" };
     }, ()=>{ this.persist(); this.progPushSoon(); });
     window.scrollTo(0,0);
   };
@@ -3037,8 +3102,26 @@ class Component extends DCLogic {
       : this.tr("Nom non vérifié. Touchez une suggestion du registre pour confirmer votre identité.","Unverified name. Tap a suggestion from the registry to confirm your identity.");
     // « Pas vous ? » : efface l'identité + la progression affichée sur cet appareil.
     base.showClearIdentity = !!S.name;
-    base.clearIdentity = this.clearIdentity;
-    base.clearIdentityLabel = this.tr("Pas vous ? Effacer","Not you? Clear");
+    base.clearIdentity = this.changerNom;
+    base.clearIdentityLabel = this.tr("Pas vous ?","Not you?");
+    base.nomFixe = this.nomFixe(); base.nomLibre = !base.nomFixe;
+    base.nomLabel = this.tr("Votre nom","Your name");
+    const nomLa=(S.name||"").trim();
+    base.quiEst = !S.quiEst ? null : S.quiEst==="nom" ? {
+      titre:this.tr("Vous n'êtes pas "+nomLa+" ?","You are not "+nomLa+"?"),
+      texte:this.tr("Les modules à l'écran sont au nom de "+nomLa+".","The modules on screen are under the name "+nomLa+"."),
+      moi:this.corrigerNom, moiLabel:this.tr("C'est moi : corriger mon nom","It's me: fix my name"),
+      autre:this.clearIdentity, autreLabel:this.tr("Je suis une autre personne : repartir à zéro","I am someone else: start from zero"),
+      annuler:this.garderIdentite, annulerLabel:this.tr("Annuler","Cancel")
+    } : {
+      titre:nomLa ? this.tr("Êtes-vous toujours "+nomLa+" ?","Are you still "+nomLa+"?")
+                  : this.tr("Est-ce votre formation ?","Is this your training?"),
+      texte:nomLa ? this.tr("L'appareil n'a pas servi depuis plus de 30 minutes.","The device has not been used for more than 30 minutes.")
+                  : this.tr("Une formation est déjà commencée sur cet appareil.","A training session was already started on this device."),
+      moi:this.garderIdentite, moiLabel:nomLa ? this.tr("Oui, c'est moi","Yes, it's me") : this.tr("Oui, je continue","Yes, continue"),
+      autre:this.clearIdentity, autreLabel:nomLa ? this.tr("Non, je suis une autre personne","No, I am someone else") : this.tr("Non, repartir à zéro","No, start from zero"),
+      annuler:null, annulerLabel:""
+    };
     // Bannière discrète (6 s) confirmant une restauration de progression.
     base.progRestoredMsg = S.progRestoredMsg || "";
     base.showProgRestored = !!S.progRestoredMsg;
@@ -3773,6 +3856,12 @@ function bootRodbot() {
   var doc = new DOMParser().parseFromString('<div id="rb-wrap">' + tplNode.textContent + '</div>', 'text/html');
   TPL_ROOT = doc.getElementById('rb-wrap');
   try { document.documentElement.setAttribute('lang', COMP.state.lang); } catch (e) {}
+  // App fermée depuis plus de 30 min : la question passe avant le premier écran.
+  try {
+    COMP._activite = parseInt(localStorage.getItem(ACTIVITE_KEY), 10) || 0;
+    if (COMP.veilleDepassee()) COMP.state.quiEst = 'retour';
+    else COMP.noterActivite();
+  } catch (e) {}
   fullRender();
   // L'app est rendue : on retire immédiatement l'écran de démarrage (logo) pour
   // qu'il ne masque jamais la manette interactive. Repli CSS si l'appel manque.
@@ -3789,25 +3878,36 @@ function bootRodbot() {
     window.addEventListener('online', function () { COMP.progDirtyFlush(); COMP.progPullNow(false); });
   } catch (e) {}
   // Appareil partagé (tablette de chantier) : après 30 min sans aucune
-  // interaction, efface automatiquement l'identité active (comme « Pas vous ?
-  // Effacer ») pour que le travailleur suivant ne voie pas la progression
-  // du précédent. Le minuteur repart à chaque interaction.
+  // interaction, écran allumé, efface l'identité active et ses modules, pour que
+  // le travailleur suivant ne voie pas la progression du précédent. Appareil en
+  // veille ou app en arrière-plan : la minuterie dort aussi, alors on compare
+  // l'heure au réveil et on demande « Êtes-vous toujours … ? » (voir verifierVeille).
   try {
-    var IDLE_MS = window.__RB_IDLE_MS_OVERRIDE || (30 * 60 * 1000);
     var idleTimer = null;
-    var idleKick = function () {
+    var idleArmer = function () {
       clearTimeout(idleTimer);
       idleTimer = setTimeout(function () {
+        if (document.hidden) return;
         try { if (COMP && COMP.hasLocalProgress && COMP.hasLocalProgress()) COMP.clearIdentity(); } catch (e) {}
-      }, IDLE_MS);
+      }, veilleMs());
+    };
+    // La question passe AVANT l'interaction : au réveil, le premier toucher ne compte
+    // pas comme une activité du précédent.
+    var idleKick = function () {
+      try { if (COMP && !COMP.verifierVeille()) COMP.noterActivite(); } catch (e) {}
+      idleArmer();
     };
     // Même règle que pour le chrono : 'scroll' est exclu, car un défilement
     // provoqué par le navigateur lui-même relancerait ce minuteur sans fin
     // et la tablette partagée ne s'effacerait plus jamais.
     ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (evt) {
-      window.addEventListener(evt, idleKick, { passive: true });
+      window.addEventListener(evt, idleKick, { passive: true, capture: true });
     });
-    idleKick();
+    var idleReveil = function () { if (!document.hidden) { try { if (COMP && COMP.verifierVeille()) idleArmer(); } catch (e) {} } };
+    document.addEventListener('visibilitychange', idleReveil);
+    window.addEventListener('pageshow', idleReveil);
+    window.addEventListener('focus', idleReveil);
+    idleArmer();
   } catch (e) {}
   // PWA : installation + usage hors-ligne (service worker)
   // Mise à jour automatique : quand une nouvelle version est déployée, le nouveau
@@ -3891,6 +3991,7 @@ function bootRodbot() {
   // Clavier pour le visionneur du manuel : Échap ferme, ← / → naviguent
   document.addEventListener('keydown', function(e){
     if(!COMP) return;
+    if(COMP.state.quiEst){ if(e.key==='Escape' && COMP.state.quiEst==='nom') COMP.garderIdentite(); return; }
     if(COMP._tourStep!=null){ if(e.key==='Escape') COMP.tourClose(true); return; }
     if(COMP.state.attRemind){ if(e.key==='Escape') COMP.setState({ attRemind:false }); return; }
     if(COMP.state.apkQr){ if(e.key==='Escape') COMP.closeApkQr(); return; }
