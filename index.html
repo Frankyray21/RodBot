@@ -961,6 +961,24 @@
           <div style="width:78px;height:78px;margin:0 auto 20px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;background: {{ result.ringBg }};color: {{ result.ringFg }}">{{ result.scorePct }}%</div>
           <h2 style="font-weight:900;font-size:24px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 8px;color:#1D1E1B">{{ result.title }}</h2>
           <p style="font-size:15px;line-height:1.55;color:#535252;max-width:440px;margin:0 auto 26px">{{ result.message }}</p>
+          <sc-if value="{{ result.aRelire }}" hint-placeholder-val="{{ false }}">
+            <div data-rb-a-relire style="max-width:560px;margin:0 auto 26px;text-align:left">
+              <h3 style="font-weight:900;font-size:15px;margin:0 0 6px;color:#D92624">📖 {{ result.relireTitre }}</h3>
+              <sc-for list="{{ result.ratees }}" as="r" hint-placeholder-count="2">
+                <div style="border-top:1px solid rgba(29,30,27,.18);padding:12px 0">
+                  <div style="font-size:15px;line-height:1.45;color:#1D1E1B;margin-bottom:9px">{{ r.texte }}</div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <sc-if value="{{ r.aLecon }}" hint-placeholder-val="{{ true }}">
+                      <button type="button" onClick="{{ r.ouvrir }}" style="min-height:44px;background:#1D1E1B;color:#FFFFFF;border:none;padding:10px 16px;font-weight:800;font-size:14px;cursor:pointer" style-hover="background:#D92624">{{ r.lecon }} →</button>
+                    </sc-if>
+                    <sc-if value="{{ r.aPage }}" hint-placeholder-val="{{ true }}">
+                      <button type="button" onClick="{{ r.lire }}" style="min-height:44px;background:transparent;color:#1D1E1B;border:1px solid rgba(29,30,27,.4);padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer" style-hover="border-color:#D92624">Page {{ r.page }}</button>
+                    </sc-if>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
           <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
             <button onClick="{{ retryQuiz }}" style="background:transparent;border:1px solid rgba(29,30,27,.3);color:#1D1E1B;padding:13px 22px;font-weight:700;font-size:14px;cursor:pointer">Recommencer</button>
             <button onClick="{{ result.nextAction }}" style="background:#D92624;color:#FFFFFF;border:none;padding:13px 24px;font-weight:800;font-size:14px;cursor:pointer">{{ result.nextLabel }} →</button>
@@ -2429,6 +2447,24 @@
           <div style="width:78px;height:78px;margin:0 auto 20px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px;background: {{ result.ringBg }};color: {{ result.ringFg }}">{{ result.scorePct }}%</div>
           <h2 style="font-weight:900;font-size:24px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 8px;color:#1D1E1B">{{ result.title }}</h2>
           <p style="font-size:15px;line-height:1.55;color:#535252;max-width:440px;margin:0 auto 26px">{{ result.message }}</p>
+          <sc-if value="{{ result.aRelire }}" hint-placeholder-val="{{ false }}">
+            <div data-rb-a-relire style="max-width:560px;margin:0 auto 26px;text-align:left">
+              <h3 style="font-weight:900;font-size:15px;margin:0 0 6px;color:#D92624">📖 {{ result.relireTitre }}</h3>
+              <sc-for list="{{ result.ratees }}" as="r" hint-placeholder-count="2">
+                <div style="border-top:1px solid rgba(29,30,27,.18);padding:12px 0">
+                  <div style="font-size:15px;line-height:1.45;color:#1D1E1B;margin-bottom:9px">{{ r.texte }}</div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <sc-if value="{{ r.aLecon }}" hint-placeholder-val="{{ true }}">
+                      <button type="button" onClick="{{ r.ouvrir }}" style="min-height:44px;background:#1D1E1B;color:#FFFFFF;border:none;padding:10px 16px;font-weight:800;font-size:14px;cursor:pointer" style-hover="background:#D92624">{{ r.lecon }} →</button>
+                    </sc-if>
+                    <sc-if value="{{ r.aPage }}" hint-placeholder-val="{{ true }}">
+                      <button type="button" onClick="{{ r.lire }}" style="min-height:44px;background:transparent;color:#1D1E1B;border:1px solid rgba(29,30,27,.4);padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer" style-hover="border-color:#D92624">Page {{ r.page }}</button>
+                    </sc-if>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
           <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
             <button onClick="{{ retryQuiz }}" style="background:transparent;border:1px solid rgba(29,30,27,.3);color:#1D1E1B;padding:13px 22px;font-weight:700;font-size:14px;cursor:pointer">Retry</button>
             <button onClick="{{ result.nextAction }}" style="background:#D92624;color:#FFFFFF;border:none;padding:13px 24px;font-weight:800;font-size:14px;cursor:pointer">{{ result.nextLabel }} →</button>

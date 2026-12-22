@@ -2665,6 +2665,24 @@ class Component extends DCLogic {
     const mod=this.M()[idx];
     return (mod?mod.quiz:[]).map(q=>({ type:"qcm", text:q.text, options:q.options, correct:q.correct, page:0, fb:"" }));
   }
+  /* Leçon à relire pour une page du manuel : dans le module d'abord (la dernière leçon qui commence
+     à cette page ou avant), sinon dans le reste du parcours. */
+  leconPour(mi, page){
+    const choisir=(liste)=>liste.filter(x=>x.p<=page).sort((a,b)=>b.p-a.p || a.si-b.si)[0];
+    const lecons=(m,i)=>m.sections.map((s,si)=>({ mi:i, si, p:Math.floor(s.page||0) }));
+    return choisir(lecons(this.M()[mi],mi)) || choisir(this.M().flatMap(lecons));
+  }
+  /* Après le quiz : les questions ratées, avec la leçon et la page à relire. Jamais la réponse. */
+  questionsRatees(){
+    const mi=this.state.activeId, list=this.quizFor(mi);
+    return this.state.qResults.map((ok,i)=>ok ? null : list[i]).filter(Boolean).map(q=>{
+      const l=q.page ? this.leconPour(mi,q.page) : null;
+      // Un énoncé « vrai ou faux » peut être faux : ne pas l'afficher comme une consigne.
+      return { texte:(q.type==="vf" ? this.tr("Vrai ou faux ? ","True or false? ") : "")+q.text, aLecon:!!l, aPage:!!q.page, page:this.mp(q.page||1),
+        lecon:l ? this.tr("Leçon ","Lesson ")+(l.mi+1)+"."+(l.si+1) : "",
+        ouvrir:this.attRemindWrap(()=>this.openLesson(l.mi,l.si)), lire:()=>this.openManual(this.mp(q.page||1)) };
+    });
+  }
   /* Lecteur d'écran : la rétroaction apparaît plus bas, hors du bouton touché. On la dit. */
   direResultat(q,ok){
     annoncer([this.quizVerdict(ok), q.fb||"", this.quizAnswerText(q)].filter(Boolean).join(" "));
@@ -3085,14 +3103,17 @@ class Component extends DCLogic {
       base.showCertCta = this.allDone();
       // Attestation PAR MODULE : offerte après CHAQUE quiz, réussi ou non (base.modAtt est construit plus bas).
       base.showModAtt = true;
+      const ratees=this.questionsRatees();
       base.result={
+        ratees, aRelire:ratees.length>0,
+        relireTitre: passed ? this.tr("À relire quand même","Read again anyway") : this.tr("À relire avant de recommencer","Read again before you retry"),
         scorePct:S.lastScore,
         ringBg: passed?"rgba(62,156,90,.14)":"rgba(217,38,36,.1)",
         ringFg: passed?"#2F7D48":"#B71F1D",
         title: passed?this.tr("Module validé !","Module passed!"):this.tr("Pas tout à fait…","Not quite…"),
         message: passed
           ? this.tr("Enregistrez votre attestation ci-dessous, puis poursuivez.","Save your certificate below, then continue.")
-          : this.tr("Il faut au moins 70 % pour valider. Revoyez les leçons du module puis retentez le quiz.","You need at least 70% to pass. Review the module lessons, then retake the quiz."),
+          : this.tr("Il faut au moins 70 % pour valider. Relisez les leçons ci-dessous, puis recommencez.","You need at least 70% to pass. Read the lessons below again, then retake the quiz."),
         nextLabel: !passed?this.tr("Revoir le module","Review the module"):(this.allDone()?this.tr("Voir mon attestation","See my certificate"):(lastModule?this.tr("Retour au parcours","Back to the path"):this.tr("Module suivant","Next module"))),
         nextAction: this.attRemindWrap(!passed?this.backToModule:(this.allDone()?base.openCert:(lastModule?this.goHome:this.goToNextModule)))
       };

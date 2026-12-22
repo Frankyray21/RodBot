@@ -230,3 +230,29 @@ test('page du manuel : lisible à l\'ouverture, se déplace et change de taille,
   assert.equal(html.split('data-rb-manual-zone').length - 1, 2);
   for (const b of ['{{ manual.plus }}', '{{ manual.moins }}']) assert.equal(html.split(b).length - 1, 2, b + ' en français et en anglais');
 });
+
+test('après un quiz, les questions ratées mènent à la leçon et à la page, sans donner la réponse', () => {
+  for (const lang of ['fr', 'en']) {
+    const h = harness({ lang });
+    for (let i = 0; i < 8; i++) {
+      h.lireModule(i);
+      const quiz = h.app.quizFor(i);
+      Object.assign(h.app.state, { view: 'quiz', graded: true, lastScore: 20, qResults: quiz.map((_, k) => k === 1) });
+      const r = h.app.renderVals().result;
+      assert.equal(r.aRelire, true);
+      assert.equal(r.ratees.length, quiz.length - 1, `${lang} module ${i + 1}`);
+      r.ratees.forEach((x) => {
+        assert.match(x.lecon, lang === 'fr' ? /^Leçon \d\.\d+$/ : /^Lesson \d\.\d+$/);
+        assert.ok(x.page >= 1 && x.page <= h.app.manualTotal());
+        assert.deepEqual(Object.keys(x).sort(), ['aLecon', 'aPage', 'lecon', 'lire', 'ouvrir', 'page', 'texte'], 'ni réponse, ni rétroaction');
+      });
+      h.app.state.qResults = quiz.map(() => true); h.app.state.lastScore = 100;
+      assert.equal(h.app.renderVals().result.aRelire, false);
+    }
+    // Page 60 (point FOREUSE) : la leçon des points de trajectoire. Page 12 : elle est dans le module 2.
+    assert.deepEqual({ ...h.app.leconPour(6, 60) }, { mi: 6, si: 2, p: h.app.M()[6].sections[2].page });
+    assert.equal(h.app.leconPour(2, 12).mi, 1);
+  }
+  const html = lire('index.html');
+  assert.equal(html.split('{{ result.ratees }}').length - 1, 2);
+});
