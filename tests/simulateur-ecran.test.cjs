@@ -401,3 +401,29 @@ test('clavier dans une grande fenêtre : Page suivante, Début et Fin la font d�
   assert.match(rem, /b\.blur\(\); const f = b\.closest\('\.fenetre\.large'\); if \(f\) f\.focus\(\{ preventScroll: true \}\);/);
   for (const id of ['menu', 'resultat', 'aide', 'guide']) assert.match(html, new RegExp('<section id="' + id + '" class="fenetre large"[^>]*tabindex="-1"'));
 });
+
+test('🆘, dans tous les scénarios : la règle du mouvement inattendu suit chaque réponse, avec sa page', () => {
+  assert.match(T.q_regle[0], /^🛑 Le mât bouge tout seul \? Arrêt d’urgence, tout de suite \(manuel, page 45\)\.$/);
+  assert.match(T.q_regle[1], /^🛑 The arm moves by itself\? E-stop, right away \(manual, page 42\)\.$/);
+  const code = main.match(/\nconst regleQuoi = [^\n]*;\n/)[0] + main.match(/\nui\.toast = \(m, c\) => \{[\s\S]*?\n\};\n/)[0];
+  // page simulée : les messages affichés, le dernier en bas
+  const jouer = suite => {
+    const el = () => { const e = { enfants: [], dataset: {}, className: '', classList: { contains: c => e.className.split(' ').includes(c), add() {} }, append(...x) { e.enfants.push(...x.filter(y => y !== ' ')); },
+      set textContent(v) { e.propre = v; e.enfants = []; }, get textContent() { return [e.propre, ...e.enfants.map(x => x.textContent)].join(' '); }, remove() { boite.children = boite.children.filter(x => x !== e); } }; return e; };
+    const boite = { children: [], appendChild(x) { boite.children = boite.children.filter(y => y !== x).concat(x); }, get firstChild() { return boite.children[0]; } }, dernier = {}, durees = [], ui = {};
+    new Function('ui', 't', '$', 'document', 'innerHeight', 'innerWidth', 'setTimeout', 'clearTimeout', code)(ui, k => T[k][0], id => (id === 'toasts' ? boite : dernier), { createElement: el }, 740, 360, (f, ms) => { durees.push(ms); return 1; }, () => {});
+    for (const [m, c] of suite) ui.toast(m, c);
+    return { textes: boite.children.map(x => x.textContent), dernier: dernier.textContent, durees };
+  };
+  const r = jouer([[T.q_guide[0], 'quoi']]);
+  assert.deepEqual(r.textes, [T.q_guide[0] + ' ' + T.q_regle[0]]); assert.equal(r.dernier, T.q_guide[0], 'la consigne garde la réponse seule');
+  assert.ok(r.durees[0] > jouer([[T.q_guide[0]]]).durees[0], 'plus de temps pour lire');
+  // une réponse déjà urgente reste seule ; un message ordinaire n'a pas la règle
+  for (const k of ['q_inattendu', 'q_personne', 'q_v_defaut']) assert.deepEqual(jouer([[T[k][0], 'quoi']]).textes, [T[k][0]], k);
+  assert.deepEqual(jouer([[T.t_veille[0]]]).textes, [T.t_veille[0]]);
+  // les réponses de 🆘 se remplacent ; le même message donné ensuite par un geste ignoré n'est pas répété
+  assert.equal(jouer([[T.q_guide[0], 'quoi'], [T.q_rien[0], 'quoi']]).textes.length, 1);
+  assert.deepEqual(jouer([[T.q_veille_doigt[0], 'quoi'], [T.q_veille_doigt[0]]]).textes, [T.q_veille_doigt[0]]);
+  // elle ouvre aussi la fenêtre Commandes, hors des parties repliées
+  assert.match(main, /\$\('aide-corps'\)\.innerHTML = `<p class="regle">\$\{t\('q_regle'\)\}<\/p>` \+ intro \+/);
+});

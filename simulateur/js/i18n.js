@@ -632,6 +632,8 @@ const T = {
   q_tige_sol: ['Tige échappée. 👉 Prenez une autre tige dans le bac.', 'Rod dropped. 👉 Take another rod from the rack.'],
   q_etape: ['👉 Étape {n} : {texte}', '👉 Step {n}: {texte}'],
   q_inattendu: ['🛑 Le mât bouge sans commande. 👉 Arrêt d’urgence, tout de suite.', '🛑 The arm moves without a command. 👉 E-stop, right away.'],
+  // rappel sous chaque réponse de 🆘 et en haut de « Commandes » : page 45 (manuel français), page 42 (anglais)
+  q_regle: ['🛑 Le mât bouge tout seul ? Arrêt d’urgence, tout de suite (manuel, page 45).', '🛑 The arm moves by itself? E-stop, right away (manual, page 42).'],
   q_personne: ['🛑 Personne dans la zone. 👉 Lâchez les manettes. Attendez qu’elle sorte.', '🛑 Person in the zone. 👉 Release the joysticks. Wait until they leave.'],
   q_v_defaut: ['🛑 Le RodBot s’est-il arrêté ? 👉 Ne bougez plus. Regardez l’IHM, puis signalez le problème.', '🛑 Did the RodBot stop? 👉 Do not move it. Look at the HMI, then report the problem.'],
   q_guide: ['ℹ️ Dépannage : trouvez la cause vous-même. 👉 Touchez 📖 Guide de dépannage.', 'ℹ️ Troubleshooting: find the cause yourself. 👉 Tap 📖 Troubleshooting guide.'],

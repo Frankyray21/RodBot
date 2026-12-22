@@ -141,6 +141,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .toast { max-width: 100%; background: #16191ef7; border: 1px solid var(--bord); border-left: 5px solid var(--jaune); padding: 8px 12px; border-radius: 9px; font-size: 15px; box-shadow: 0 6px 18px #000b; transition: opacity .5s; }
 .toast.faute { border-left-color: var(--rouge); color: #ffd8d2; }
 .toast.quoi { border-left-color: #7dc8ff; font-size: 1.05em; }
+/* règle du mouvement inattendu : sous chaque réponse de 🆘, et en haut de « Commandes » */
+.toast .regle { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--bord); color: #ffd8d2; font-size: 14px; }
+#aide-corps .regle { margin-top: 0; padding: 8px 10px; border-left: 3px solid var(--rouge); border-radius: 6px; background: #3a1210; }
 .toast.fin { opacity: 0; }
 /* fenêtre du résultat ouverte : la note passe avant les messages */
 body:has(#resultat:not([hidden])) #toasts { display: none; }

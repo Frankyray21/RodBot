@@ -1003,6 +1003,9 @@ function zoneBalayage() {
   return g;
 }
 
+// 🆘, dans tous les scénarios : la règle du mouvement inattendu suit la réponse (manuel, page 45 ; anglais, page 42).
+// Une réponse déjà urgente reste seule : mât qui bouge sans commande, personne dans la zone, arrêt d'urgence sans effet.
+const regleQuoi = m => (['q_inattendu', 'q_personne', 'q_v_defaut'].some(k => t(k) === m) ? '' : t('q_regle'));
 // Messages courts : affichés le temps de les lire (2 s, plus 0,4 s par mot ; une faute reste plus longtemps).
 // Le dernier reste écrit en bas de la consigne.
 // Un même texte déjà à l'écran n'est pas répété : sa durée repart. Les réponses de 🆘 se remplacent entre elles.
@@ -1011,11 +1014,14 @@ ui.toast = (m, c) => {
   m = String(m);
   const boite = $('toasts'), vivants = [...boite.children].filter(x => !x.classList.contains('fin'));
   let el = vivants.find(x => x.textContent === m) || (c === 'quoi' ? vivants.find(x => x.classList.contains('quoi')) : null);
+  if (!el) el = vivants.find(x => x.dataset.m === m);   // la même phrase, déjà donnée par 🆘 avec la règle dessous
   if (el) { clearTimeout(el.tFin); clearTimeout(el.tRetire); } else el = document.createElement('div');
-  el.className = 'toast ' + (c || ''); el.textContent = m; boite.appendChild(el);
+  el.className = 'toast ' + (c || ''); el.textContent = m; el.dataset.m = m; boite.appendChild(el);
+  const regle = c === 'quoi' ? regleQuoi(m) : '';
+  if (regle) { const r = document.createElement('span'); r.className = 'regle'; r.textContent = regle; el.append(' ', r); }
   const max = innerHeight < 900 || innerWidth < 700 ? 2 : 3;
   while (boite.children.length > max) boite.firstChild.remove();
-  const mots = m.trim().split(/\s+/).length, duree = Math.max(c === 'faute' ? 8000 : 5000, 2000 + 400 * mots);
+  const mots = (m + ' ' + regle).trim().split(/\s+/).length, duree = Math.max(c === 'faute' ? 8000 : 5000, 2000 + 400 * mots);
   el.tFin = setTimeout(() => el.classList.add('fin'), duree); el.tRetire = setTimeout(() => el.remove(), duree + 600);
   $('m-dernier').textContent = m;
 };
@@ -1578,7 +1584,7 @@ addEventListener('rodbot:qualite', () => { ui.toast(t('q_lente')); if (!$('menu'
 function remplirAide() {
   remplirAideCorps();
   // au doigt : PINCE et le levier du grappin se tiennent à deux doigts, comme sur la vraie télécommande
-  if (geste()) $('aide-corps').insertAdjacentHTML('afterbegin', `<p>👉 ${t('t_pince_doigt')}</p>`);
+  if (geste()) $('aide-corps').firstElementChild.insertAdjacentHTML('afterend', `<p>👉 ${t('t_pince_doigt')}</p>`);
 }
 // Guide de dépannage du manuel (section 12) : ses trois pages, gardées sur l'appareil avec celles de la formation (sw.js).
 // Sur un écran étroit, elles s'ouvrent agrandies (texte lisible, on glisse) ; « Agrandir » montre la page entière.
@@ -1709,7 +1715,7 @@ function remplirAideCorps() {
         <p>🎯 IHM, Étalonnage (manuel 8.1 et 8.2) : point zéro des codeurs et limites de pivotement. Connectez-vous d’abord avec 🔑 Connexion. Le nom d’utilisateur et le mot de passe sont dans le manuel, section 7.1.5.</p>`],
   ];
   if (doigt) parties.push(clavier); else parties.unshift(clavier);
-  $('aide-corps').innerHTML = intro + parties.map(p => `<details class="aide-p"${p === clavier && !doigt ? ' open' : ''}><summary>${p[0]}</summary>${p[1]}</details>`).join('');
+  $('aide-corps').innerHTML = `<p class="regle">${t('q_regle')}</p>` + intro + parties.map(p => `<details class="aide-p"${p === clavier && !doigt ? ' open' : ''}><summary>${p[0]}</summary>${p[1]}</details>`).join('');
   document.querySelectorAll('[data-guide]').forEach(b => { b.onclick = () => ouvrirGuide(); });
 }
 
