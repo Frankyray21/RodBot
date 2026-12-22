@@ -320,3 +320,14 @@ test('application Android : une version publiée plus récente s\'annonce en lig
   assert.equal((await essai({ titre: titre(x + 1, 0, 0), natif: false })).appels, 0, 'le site se met à jour tout seul');
   assert.match(lire('.github/workflows/android-apk.yml'), /--title "RodBot LP \$VERSION \(APK Android\)"/, 'le titre de la Release porte la version');
 });
+
+test('au réveil, le toucher qui fait apparaître « Êtes-vous toujours … ? » ne répond pas à la question', () => {
+  const h = harness();
+  Object.assign(h.app.state, { name: 'Alice', attEmpId: 'a', completed: { 0: { score: 90 } } });
+  h.app._activite = Date.now() - 31 * 60000;
+  assert.equal(h.app.verifierVeille(), true);
+  assert.equal(h.app.state.quiEst, 'retour');
+  assert.ok(h.classes.has('rb-repos'), 'les boutons attendent');
+  h.passer(500);
+  assert.equal(h.classes.has('rb-repos'), false);
+});

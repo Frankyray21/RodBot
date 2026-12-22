@@ -2250,6 +2250,7 @@ class Component extends DCLogic {
     if(this.state.quiEst==="retour") return true;
     if(!this.veilleDepassee()) return false;
     this.setState({ quiEst:"retour" });
+    this.reposEcran();   // le doigt qui réveille l'écran ne doit pas répondre à la question, à la même place
     return true;
   }
   /* ---------- Suivi de formation du même utilisateur (nouvel appareil / appareil
