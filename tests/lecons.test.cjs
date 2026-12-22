@@ -102,7 +102,7 @@ test('chaque figure demandée par une leçon existe, en français et en anglais,
   const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
   let vues = 0;
   for (const [table, dossier] of [[ENRICH, 'fig'], [ENRICH_EN, 'fig-en']]) for (const [cle, l] of Object.entries(table)) for (const f of l.figures || []) {
-    const nom = `img/${dossier}/p${String(Math.floor(f.page)).padStart(2, '0')}.jpg`;
+    const nom = `img/${dossier}/p${f.page < 10 ? '0' + f.page : f.page}.jpg`;   // comme app.js
     assert.ok(fs.existsSync(path.join(__dirname, '..', nom)), `leçon ${cle} : ${nom} absent`);
     assert.ok(sw.includes(`'./${nom}'`), `leçon ${cle} : ${nom} hors de la liste de sw.js`);
     vues++;
@@ -114,4 +114,15 @@ test('leçon 4.8 : les mots anglais de l’écran et les étiquettes françaises
   const mots = t => (t['3-7'].blocks.filter(b => b.t === 'specs').flatMap(b => b.rows)).map(r => r[0]).join(' | ');
   for (const m of ['Drill Point', 'Staging Point', 'Rack Point 1', 'Upper Limit', 'Lower Limit', 'Path', 'Slew', 'Hoist', 'Wrist', 'Tilt']) assert.ok(mots(ENRICH).includes(m), m);
   for (const m of ['COMMENCER', 'ATTENTE', 'DÉP. LENTE', 'STABS', 'PINCE', 'AIMANT', 'Staging Point']) assert.ok(mots(ENRICH_EN).includes(m), m);
+});
+
+test('les figures de sécurité montrent l’objet que la légende nomme (pages relues dans les deux manuels)', () => {
+  const page = (t, cle) => t[cle].figures.map(f => f.page);
+  // Leviers des chenilles : FR p.52, EN p.48. Bac et fourreaux à fourches : FR p.66, EN p.62.
+  for (const [cle, p] of [['5-4', 52], ['6-6', 66]]) assert.deepEqual([page(ENRICH, cle)[0], page(ENRICH_EN, cle)[0]], [p, p], 'leçon ' + cle);
+  // Pose de transport puis valve Hi/Lo : FR p.52 et 53, EN p.49 et 50.
+  assert.deepEqual([...page(ENRICH, '5-5')], [52, 53]);
+  assert.deepEqual([...page(ENRICH_EN, '5-5')].map(p => PAGE_MAP_EN[p]), [49, 50]);
+  // Amplitude du mât : EN p.51, pas la valve de la page 50.
+  for (const cle of ['0-3', '5-6', '6-1']) assert.ok(page(ENRICH_EN, cle).map(p => PAGE_MAP_EN[p]).includes(51), 'lesson ' + cle);
 });
