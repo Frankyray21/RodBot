@@ -657,14 +657,18 @@ export class Systeme {
           this.bus.evt('relache', e.ou);
           if (e.ou === 'bac') this.bus.evt('rangee', e.tige);
           break;
-        case 'pose':
+        case 'pose': {
           // tige lâchée : échappée si elle tombe de 15 cm ou plus. Posée en douceur : rangée dans le bac, sinon posée hors du bac.
+          const loin = e.ou !== 'bac' && !this.rb.aPortee(e.tige);
           if (e.chute >= 0.15) this.bus.faute('f_chute');
           else if (e.ou === 'bac') this.toast('t_rangee');
-          else { this.toast('t_posee'); this.bus.faute('f_tige_posee'); }
+          else { if (!loin) this.toast('t_posee'); this.bus.faute('f_tige_posee'); }
+          // hors de portée du grappin : on ne demande pas de la reprendre, et la remontée (scénario 7) ne l'attend plus
+          if (loin) { this.toast('t_hors_portee'); if (e.tige.remontee) { e.tige.remontee = false; e.tige.perdue = true; } }
           this.bus.evt('pose', e);
           if (e.ou === 'bac') this.bus.evt('rangee', e.tige);
           break;
+        }
         case 'bloque': this.toast(e.ouvre ? 't_mach_bloquee_ouv' : 't_mach_bloquee'); this.bus.evt('bloque', e); break;   // le son joue le choc
         case 'contact':
           this.bus.evt('contact', e);

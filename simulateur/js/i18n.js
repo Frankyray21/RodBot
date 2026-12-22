@@ -350,6 +350,8 @@ const T = {
   a_haut: ['Tige trop haute : descendez-la de {v} cm.', 'Rod too high: lower it {v} cm.'],
   a_aimant: ['L’aimant tient encore la tige. Mettez l’interrupteur sur ARRÊT AIMANT.', 'The magnet still holds the rod. Set the switch to ARRÊT AIMANT (magnet off).'],
   t_rangee: ['Tige rangée dans le bac.', 'Rod stored in the rack.'],
+  t_hors_portee: ['Tige hors de portée du grappin. Laissez-la et continuez.', 'Rod out of the gripper’s reach. Leave it and continue.'],
+  t_r_plus: ['Plus aucune tige à ranger. 👉 Terminez pour voir la note, puis recommencez.', 'No rod left to store. 👉 Finish to see the score, then start again.'],
   t_posee: ['Tige posée hors du bac. Reprenez-la et rangez-la dans le bac.', 'Rod set down outside the tub. Pick it up and store it in the tub.'],
   t_touche_socle: ['👉 Le socle du mât est touché. Levez la tige plus haut.', '👉 The boom base was hit. Lift the rod higher.'],
   t_touche_bac: ['👉 Le bac est touché. Gardez la tige de niveau et levez-la au-dessus des flancs.', '👉 The tub was hit. Keep the rod level and lift it above the tub sides.'],

@@ -946,6 +946,7 @@ function messageQuoi() {
   const sc = evalu.sc, note = !!sc && !sc.libre && !evalu.fini;
   // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
+  if (note && ctx.f.rPlus) return t('t_r_plus');   // scénario 7 : plus aucune tige à ranger
   const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
   const etape = i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) : null;
   if (!b) return etape || t('q_rien').replace('{m}', sys.modeCourant());

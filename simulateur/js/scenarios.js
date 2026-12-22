@@ -287,6 +287,11 @@ export const SCENARIOS = [
     // Le grappin la serre par son centre, la tête la lâche, la tige retourne dans le bac. Une étape déjà dépassée compte comme faite.
     id: 's7', titre: 's7', desc: 's7_d', poste: true, init: c => { c.sys.pretDirect(); c.foreuse.remonter(true); },
     avis: c => plusRienARemonter(c) ? 't_trou_vide' : null,
+    // tiges tombées hors de portée, plus rien à remonter, aucune au bac : l'étape « ranger » ne peut plus se faire. On le dit, une fois.
+    suivre: (c, ev) => {
+      if (c.f.rPlus || c.f.rRangees || !plusRienARemonter(c) || tigeRemontee(c) || !c.rb.tiges.some(x => x.perdue) || c.rb.tiges.some(x => x.remontee && x.etat !== 'bac')) return;
+      c.f.rPlus = true; ev.ui.toast(t('t_r_plus'), 'faute');
+    },
     etapes: [
       { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
       { k: 'st_r_attendre', ok: c => !!c.f.offerte || tigeRemontee(c) || (c.f.rLiberees || 0) > 0 },
