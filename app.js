@@ -2641,6 +2641,14 @@ class Component extends DCLogic {
     const next=this.state.qIdx+1;
     if(next<list.length){ this.setState({ qIdx:next, qSel:null, qChecked:false, qbCommentKey:null, qbComment:"" }); window.scrollTo(0,0); return; }
     const correct=this.state.qResults.filter(Boolean).length;
+  /* Double toucher sur « Question suivante » : la nouvelle question arrive sous le doigt, et le
+     second toucher choisissait une réponse à la place de l'opérateur. L'écran attend 0,5 s. */
+  reposEcran(){
+    if(!ROOT || !ROOT.classList) return;
+    ROOT.classList.add("rb-repos");
+    clearTimeout(this._reposT);
+    this._reposT=setTimeout(()=>{ ROOT.classList.remove("rb-repos"); },500);
+  }
     const pct=Math.round(correct/list.length*100);
     const passed=pct>=70;
     this._attRequest=(this._attRequest||0)+1;   // la réponse d'une ancienne attestation ne vaut pas pour ce résultat
@@ -2652,6 +2660,7 @@ class Component extends DCLogic {
       // Module refait ici : il est à la personne qui tient l'appareil, plus au registre.
       const recus={...s.recus}; delete recus[s.activeId];
       // Nouvel écran de résultat : l'envoi d'attestation repart à zéro pour CE module.
+    this.reposEcran();
       return { graded:true, lastScore:pct, lastPassed:passed, completed, attempts, recus, attSending:false, attDone:false, attQueued:false, attError:"" };
     }, ()=>{ this.persist(); this.progPushSoon(); });
     window.scrollTo(0,0);

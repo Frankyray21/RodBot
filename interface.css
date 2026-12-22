@@ -446,3 +446,6 @@ html, body { overflow-x: clip; }
   html { scroll-behavior: auto !important; }
   .rb-home-hero *, .rb-home-tools *, .rb-quick-nav * { animation: none !important; transition: none !important; }
 }
+
+/* Après « Question suivante » : 0,5 s sans réponse possible, le temps que le doigt se lève (voir reposEcran). */
+.rb-repos { pointer-events: none; }
