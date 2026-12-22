@@ -65,3 +65,24 @@ test('faits de sécurité vérifiés dans les deux manuels : les anciennes erreu
   ]) assert.doesNotMatch(app, faux, pourquoi);
   assert.doesNotMatch(html, /vrai arrêt d.urgence|real emergency stop/, 'le champignon de l\'écran est simulé');
 });
+
+test('télécommande interactive : chaque repère est posé sur la commande qu’il nomme (OM p.21)', () => {
+  const bloc = (debut, fin) => {
+    const a = lignes.findIndex(l => l.trim() === debut), b = lignes.indexOf(fin, a);
+    return vm.runInNewContext('[' + lignes.slice(a + 1, b).join('\n') + '\n]');
+  };
+  const fr = bloc('RRC_SPOTS = [', '  ];'), en = bloc('var RRC_SPOTS_EN = [', '];'), zones = bloc('RRC_ZONES = [', '  ];');
+  assert.deepEqual([fr.length, en.length, zones.length], [25, 25, 25]);
+  fr.forEach((r, k) => assert.deepEqual([en[k].x, en[k].y, en[k].page], [r.x, r.y, r.page], 'repère ' + (k + 1)));
+  // Centre de l’étiquette sur la photo img/p21-0.png, en % (mesuré) : le repère doit la contenir.
+  const etiquettes = { 15: [[18, 52.7], [16.4, 63]], 16: [[84.6, 61.4], [86.2, 73]], 17: [[14.7, 74.7]], 25: [[83.2, 50.6]],
+    12: [[80.2, 75]], 22: [[73.5, 75]], 19: [[63.8, 36]], 18: [[38.6, 10]], 24: [[61.1, 10]], 4: [[50.1, 72.3]] };
+  for (const [n, points] of Object.entries(etiquettes)) for (const [x, y] of points) {
+    const r = fr[n - 1], [w, h] = zones[n - 1];
+    assert.ok(Math.abs(x - r.x) <= w / 2 && Math.abs(y - r.y) <= h / 2, `repère ${n} « ${r.name} » à côté de sa commande`);
+  }
+  // La bascule DÉP. LENTE / MÂT allume des feux : elle ne choisit pas le mode.
+  assert.match(fr[11].desc, /feux/); assert.match(en[11].desc, /lights/i);
+  assert.doesNotMatch(fr[11].desc + en[11].desc, /grand mode|major mode/);
+  for (const k of [14, 15]) assert.doesNotMatch(fr[k].desc + en[k].desc, /au-dessus de l'écran|above the screen/);
+});

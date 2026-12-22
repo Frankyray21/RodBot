@@ -1207,29 +1207,29 @@ class Component extends DCLogic {
   RRC_SPOTS = [
     { x:50, y:22, name:"Écran de la télécommande", page:23, desc:"Écran **non tactile**. Les touches du clavier suivent les icônes affichées. Affiche le mode actif, l'état du **grappin** et de l'**aimant**, la batterie et les points. Encadré **jaune** = élément choisi." },
     { x:26, y:52, name:"Manette gauche (JS1)", page:21, desc:"Proportionnelle, retour au centre. **DIRECT** : pivotement et levage. **LINÉAIRE** : effecteur haut/bas, gauche/droite. Molette **INCL PINCE** : inclinaison de la pince (**J6**). Directions détaillées : page 22." },
-    { x:76.5, y:49, name:"Manette droite (JS3)", page:21, desc:"**DIRECT** : télescope et poignet. **LINÉAIRE** : vers la foreuse ou le bac. **TRAJECTOIRE** : droite = **PLATEAU**, gauche = **FOREUSE**. Molette **ROTATION PINCE** (**J5**). Directions : page 22." },
+    { x:75.5, y:49, name:"Manette droite (JS3)", page:21, desc:"**DIRECT** : télescope et poignet. **LINÉAIRE** : effecteur vers l'intérieur ou l'extérieur. **TRAJECTOIRE** : droite = **PLATEAU**, gauche = **FOREUSE**. Molette **ROTATION PINCE** (**J5**). Directions : page 22." },
     { x:50.5, y:74, name:"Arrêt d'urgence", page:18, desc:"Champignon rouge. Une pression arrête les **DEUX** machines (RodBot + foreuse). ##En mode LOCAL, il ne fonctionne pas.## Cliquez pour tester.", estop:true },
     { x:40.5, y:76, name:"Bouton TRAJ (jaune)", page:64, desc:"Active le mode **TRAJECTOIRE**. Maintenir ce bouton + manette droite. Le mât va seul entre les points. Relâcher la manette **arrête** le mât." },
     { x:60, y:76, name:"Bouton PINCE (vert)", page:55, desc:"**Deux gestes** en même temps. **FERMER** : bouton vert + bascule bas. **OUVRIR** : bouton vert + bascule haut tenue **≥ 1 s** (anti-chute de tige)." },
     { x:41, y:60, name:"Point de trajectoire (sélection)", page:58, desc:"Choix des points (**PLATEAU, ATTENTE, FOREUSE, POINT 1-2**). Écran de config : maintenir **DIRECT** ou **LINÉAIRE** pendant **3 s**." },
     { x:59.5, y:60, name:"ENR / SUPPRIMER", page:58, desc:"Vers le haut : **enregistre** (coche à l'écran). Vers le bas : **supprime**. Même geste pour les limites anti-collision." },
     { x:20.5, y:76, name:"Électroaimant (SOUS TENSION / ARRÊT)", page:21, desc:"Commande l'**électroaimant** du grappin. Saisit les tiges une à une. Charge max avec l'aimant : **120 lb**." },
-    { x:26, y:76, name:"Rapide / Lent (Rabbit-Turtle)", page:19, desc:"Règle la vitesse des articulations (DIRECT, LINÉAIRE, TRAJECTOIRE). **Turtle = -50 %**. Le grappin garde sa vitesse." },
+    { x:27, y:76, name:"Rapide / Lent (Rabbit-Turtle)", page:19, desc:"Règle la vitesse des articulations (DIRECT, LINÉAIRE, TRAJECTOIRE). **Turtle = -50 %**. Le grappin garde sa vitesse." },
     { x:33.5, y:76, name:"Klaxon & gyrophare", page:21, desc:"Avertisseur sonore et feux. Le klaxon sonne au passage **entre le déplacement et le mât**, pour prévenir le personnel." },
-    { x:79, y:76, name:"MÂT / DÉP. LENTE", page:50, desc:"Choix du grand mode : commande du **mât** (DIRECT, LINÉAIRE, TRAJECTOIRE) ou déplacement (**RALENTI** : chenilles). ##Impossible en RALENTI si le grappin est fermé.##" },
+    { x:80.2, y:76, name:"Feux DÉP. LENTE / MÂT", page:21, desc:"Bascule de **feux**. Vers le haut : feux de **déplacement** (DÉP. LENTE). Vers le bas : feux du **mât** (MÂT). ##Elle ne choisit pas le mode.## Les modes se choisissent sur les côtés de la télécommande." },
     { x:11, y:86, name:"Interrupteur d'inclinaison (interne)", page:19, desc:"Capteur interne. Manette penchée ou tombée : ##arrêt de sécurité, hydraulique coupée.## Remise à plat + manettes au neutre = retour en veille. **À tester chaque quart.**" },
-    { x:50, y:45, name:"Manette centrale (JS2)", page:22, desc:"Manette du **milieu**. Bouge le **grappin** (avec le bouton vert) : haut = ouvrir, bas = fermer. En **RALENTI**, avance et recul de la machine. Directions par mode : page 22." },
-    { x:35, y:15, name:"Boutons de modes (gauche)", page:21, desc:"Touches **au-dessus de l'écran**. ##L'écran n'est pas tactile## : chaque touche suit l'icône affichée. Sélectionnent les modes de gauche : **marche**, **stabilisateurs** et **RALENTI** (chenilles ; « balayage » sur la figure du manuel)." },
-    { x:65, y:15, name:"Boutons de modes (droite)", page:21, desc:"Touches au-dessus de l'écran. Sélectionnent : **VEILLE** (attente, manettes désactivées), **DIRECT** (chaque articulation, comme une grue) et **LINÉAIRE** (l'effecteur suit des lignes droites)." },
-    { x:14.5, y:62, name:"Bouton Commencer", page:21, desc:"Réveille et **active** la télécommande au début du quart. Sans lui, les manettes restent désactivées." },
-    { x:38, y:11, name:"Luminosité de l'écran", page:23, desc:"Touche **☀** au-dessus de l'écran : règle la **luminosité** de l'IHM." },
-    { x:50, y:9, name:"Témoins d'état & batterie faible", page:23, desc:"En haut de l'écran : **intensité du signal** radio et **alerte de batterie faible**." },
+    { x:50, y:49, name:"Manette centrale (JS2)", page:22, desc:"Manette du **milieu**. Bouge le **grappin** (avec le bouton vert) : haut = ouvrir, bas = fermer. En **RALENTI**, avance et recul de la machine. Directions par mode : page 22." },
+    { x:17.2, y:57.9, name:"Boutons de modes (gauche)", page:21, desc:"Boutons sur le **côté gauche**, pas à l'écran. **DÉP. LENTE** : mode **RALENTI**, pour les chenilles (« balayage » sur la figure du manuel). **STABS** : **stabilisateurs**. ##Impossible de passer en RALENTI si le grappin est fermé.##" },
+    { x:85.6, y:67.3, name:"Boutons de modes (droite)", page:21, desc:"Boutons sur le **côté droit**, pas à l'écran. **DIRECT** : chaque articulation, comme une grue. **LINÉAIRE** : l'effecteur suit des lignes droites. Juste au-dessus : **ATTENTE**." },
+    { x:14.4, y:74.7, name:"Bouton Commencer", page:21, desc:"Bouton **vert** sur le **côté gauche**. Au début du quart, il met l'équipement **sous tension**. Un deuxième appui **associe** la télécommande (page 49)." },
+    { x:38.4, y:7, name:"Luminosité de l'écran", page:21, desc:"Touche **☀** au-dessus de l'écran, à gauche : règle la **luminosité** de l'écran." },
+    { x:63.8, y:36, name:"Témoins d'état & batterie faible", page:21, desc:"Petits témoins aux **deux coins du bas** de l'écran : **état** de la télécommande et **batterie faible**." },
     { x:50, y:83, name:"Voyant d'état", page:21, desc:"Petit voyant sous le champignon d'arrêt d'urgence : indique l'**état** de la commande." },
-    { x:66, y:76, name:"AUX 1 / AUX 2 (libre)", page:21, desc:"Sorties auxiliaires. **AUX 2** est **libre**, sans fonction assignée sur cette machine." },
-    { x:73, y:76, name:"TRAVAIL AV / AR", page:21, desc:"Bascules de **travail avant** (TRAVAIL AV) et de **travail arrière** (TRAVAIL AR)." },
-    { x:80.5, y:83, name:"Feux de travail (Work Lights)", page:21, desc:"Allume et éteint les **feux de travail** de la machine." },
-    { x:86, y:38, name:"Aide", page:23, desc:"Touche **Aide** (Help), au-dessus de l'écran : affiche l'**aide** à l'écran." },
-    { x:88, y:45, name:"Attendre (ATTENTE)", page:23, desc:"Touche **Attente** (Stand By) : met la commande en **veille**, manettes désactivées. Mode sûr le temps de choisir un mode." }
+    { x:66.8, y:76, name:"AUX 1 / AUX 2 (libre)", page:21, desc:"Sorties auxiliaires. **AUX 2** est **libre**, sans fonction assignée sur cette machine." },
+    { x:73.6, y:76, name:"Feux TRAVAIL AV / AR", page:21, desc:"Bascule des **feux de travail**. Vers le haut : feux **avant** (TRAVAIL AV). Vers le bas : feux **arrière** (TRAVAIL AR)." },
+    { x:77.5, y:83.4, name:"Symbole des feux (Work Lights)", page:21, desc:"Dessin d'une **lampe**, pas un bouton. Il relie les deux bascules de **feux** juste au-dessus." },
+    { x:61.1, y:7, name:"Aide", page:21, desc:"Touche **Aide** (Help) au-dessus de l'écran, à droite : affiche l'**aide** à l'écran." },
+    { x:83.2, y:50.6, name:"Attendre (ATTENTE)", page:21, desc:"Bouton **ATTENTE** sur le côté droit : met la commande en **VEILLE**, manettes désactivées. Mode sûr le temps de choisir un mode." }
   ];
 
   /* Taille de chaque zone tactile [largeur, hauteur] en % de la photo, dans
@@ -1239,7 +1239,7 @@ class Component extends DCLogic {
   RRC_ZONES = [
     [31,27],   // 1  écran
     [16,32],   // 2  manette gauche
-    [17,32],   // 3  manette droite
+    [14.5,32], // 3  manette droite
     [8,15],    // 4  arrêt d'urgence (champignon)
     [7,12],    // 5  bouton TRAJ
     [7,12],    // 6  bouton PINCE
@@ -1248,20 +1248,20 @@ class Component extends DCLogic {
     [4.5,10],  // 9  électroaimant
     [4.5,10],  // 10 rapide / lent
     [4.5,10],  // 11 klaxon & gyrophare
-    [4.5,10],  // 12 mât / dép. lente
+    [5,10],    // 12 feux dép. lente / mât
     [4,8],     // 13 interrupteur d'inclinaison (interne)
     [9,26],    // 14 manette centrale
-    [6,14],    // 15 boutons de modes (gauche)
-    [6,14],    // 16 boutons de modes (droite)
+    [3.6,20],  // 15 boutons de modes (côté gauche)
+    [4.6,21],  // 16 boutons de modes (côté droit)
     [3.5,12],  // 17 bouton Commencer
-    [3.5,6],   // 18 luminosité de l'écran
-    [14,5],    // 19 témoins d'état & batterie
+    [4,12],    // 18 luminosité de l'écran
+    [4.5,6],   // 19 témoins d'état & batterie
     [3,5],     // 20 voyant d'état
     [5,10],    // 21 AUX 1 / AUX 2
     [5,10],    // 22 travail AV / AR
-    [4,5],     // 23 feux de travail
-    [4,7],     // 24 aide
-    [4,7]      // 25 attendre (ATTENTE)
+    [12.5,5],  // 23 symbole des feux de travail
+    [4,12],    // 24 aide
+    [3.4,9]    // 25 attendre (ATTENTE)
   ];
 
   SIM_MODES = [
@@ -3889,29 +3889,29 @@ var QUIZ2_EN = {"0":[{"type":"qcm","text":"A coworker presses the DRILL's emerge
 var RRC_SPOTS_EN = [
   { x:50, y:22, name:"Remote display", page:23, desc:"**Non-touch** screen. Keypad buttons match the on-screen icons. Shows the active mode, **gripper** and **magnet** status, battery and points. **Yellow** box = selected item." },
   { x:26, y:52, name:"Left joystick (JS1)", page:21, desc:"Proportional, self-centering. **DIRECT**: slew and hoist. **LINEAR**: end effector up/down, left/right. **JAW TILT** thumbwheel: jaw tilt (**J6**). Directions: pages 21 and 22." },
-  { x:76.5, y:49, name:"Right joystick (JS3)", page:21, desc:"**DIRECT**: telescope and wrist. **LINEAR**: toward the drill or basket. **TRAJECTORY**: right = **DECK**, left = **DRILL**. **JAW ROTATE** thumbwheel (**J5**). Directions: pages 21 and 22." },
+  { x:75.5, y:49, name:"Right joystick (JS3)", page:21, desc:"**DIRECT**: telescope and wrist. **LINEAR**: end effector in or out. **TRAJECTORY**: right = **DECK**, left = **DRILL**. **JAW ROTATE** thumbwheel (**J5**). Directions: pages 21 and 22." },
   { x:50.5, y:74, name:"Emergency stop (e-Stop)", page:18, desc:"Red mushroom button. One press stops **BOTH** machines (RodBot + drill). ##In LOCAL mode, it does not work.## Click to test.", estop:true },
   { x:40.5, y:76, name:"TRAJ button (yellow)", page:64, desc:"Activates **TRAJECTORY** mode. Hold this button + right joystick. The mast moves on its own between points. Releasing the joystick **stops** the mast." },
   { x:60, y:76, name:"GRIPPER button (green)", page:55, desc:"**Two actions** at once. **CLOSE**: green button + rocker down. **OPEN**: green button + rocker up held **≥ 1 s** (anti drop-rod)." },
   { x:41, y:60, name:"Trajectory point (selection)", page:58, desc:"Selects the points (**DECK, WAIT, DRILL, POINT 1-2**). Setup screen: hold **DIRECT** or **LINEAR** for **3 s**." },
   { x:59.5, y:60, name:"SAVE / DELETE", page:58, desc:"Up: **saves** (checkmark on screen). Down: **deletes**. Same move sets the anti-collision limits." },
   { x:20.5, y:76, name:"Electromagnet (ON / OFF)", page:21, desc:"Controls the gripper **electromagnet**. Picks up rods one at a time. Max load with the magnet: **120 lb**." },
-  { x:26, y:76, name:"Fast / Slow (Rabbit-Turtle)", page:19, desc:"Sets joint speed (DIRECT, LINEAR, TRAJECTORY). **Turtle = -50%**. The gripper keeps its speed." },
+  { x:27, y:76, name:"Fast / Slow (Rabbit-Turtle)", page:19, desc:"Sets joint speed (DIRECT, LINEAR, TRAJECTORY). **Turtle = -50%**. The gripper keeps its speed." },
   { x:33.5, y:76, name:"Horn & beacon", page:21, desc:"Audible alarm and lights. The horn sounds when you switch **between tramming and the mast**, to warn nearby personnel." },
-  { x:79, y:76, name:"MAST / CRAWL", page:50, desc:"Selects the major mode: **mast** control (DIRECT, LINEAR, TRAJECTORY) or movement (**CRAWL**: tracks). ##No CRAWL if the gripper jaws are closed.##" },
+  { x:80.2, y:76, name:"CRAWL / ARM lights", page:21, desc:"**Lights** toggle. Up: **crawl** lights (DÉP. LENTE). Down: **arm** lights (MÂT). ##It does not select the mode.## Modes are selected on the sides of the remote." },
   { x:11, y:86, name:"Tilt switch (internal)", page:19, desc:"Internal sensor. Remote tilted or dropped: ##safety stop, hydraulics cut.## Back to level + joysticks neutral = return to standby. **Test every shift.**" },
-  { x:50, y:45, name:"Center joystick (JS2)", page:22, desc:"The **middle** joystick. Moves the **gripper** (with the green button): up = open, down = close. In **CRAWL**, machine forward and reverse. Directions by mode: pages 21 and 22." },
-  { x:35, y:15, name:"Mode buttons (left)", page:21, desc:"Keys **above the screen**. ##The screen is not a touchscreen## : each key follows the on-screen icon. Select the left-side modes: **on**, **jacks** (stabilizers) and **CRAWL** (tracks)." },
-  { x:65, y:15, name:"Mode buttons (right)", page:21, desc:"Keys above the screen. Select: **STANDBY** (wait, joysticks disabled), **DIRECT** (each joint, like a crane) and **LINEAR** (end effector follows straight lines)." },
-  { x:14.5, y:62, name:"Start button", page:21, desc:"Wakes and **enables** the remote at the start of the shift. Without it, the joysticks stay disabled." },
-  { x:38, y:11, name:"Screen brightness", page:23, desc:"**☀** key above the screen: adjusts the HMI **brightness**." },
-  { x:50, y:9, name:"Status & low-battery indicators", page:23, desc:"Top of the screen: radio **signal strength** and **low-battery** warning." },
+  { x:50, y:49, name:"Center joystick (JS2)", page:22, desc:"The **middle** joystick. Moves the **gripper** (with the green button): up = open, down = close. In **CRAWL**, machine forward and reverse. Directions by mode: pages 21 and 22." },
+  { x:17.2, y:57.9, name:"Mode buttons (left)", page:21, desc:"Buttons on the **left side**, not on the screen. **DÉP. LENTE**: **CRAWL** mode, for the tracks. **STABS**: **jacks** (stabilizers). ##No CRAWL if the gripper jaws are closed.##" },
+  { x:85.6, y:67.3, name:"Mode buttons (right)", page:21, desc:"Buttons on the **right side**, not on the screen. **DIRECT**: each joint, like a crane. **LINEAR** (LINÉAIRE): the end effector follows straight lines. Just above: **STANDBY** (ATTENTE)." },
+  { x:14.4, y:74.7, name:"Start button", page:21, desc:"**Green** button on the **left side** (COMMENCER). At the start of the shift, it powers the equipment **on**. A second press **pairs** the remote (page 46)." },
+  { x:38.4, y:7, name:"Screen brightness", page:21, desc:"**☀** key above the screen, on the left: adjusts the screen **brightness**." },
+  { x:63.8, y:36, name:"Status & low-battery lights", page:21, desc:"Small lights at **both bottom corners** of the screen: remote **status** and **low battery**." },
   { x:50, y:83, name:"Status light", page:21, desc:"Small light below the emergency-stop mushroom: shows the command **status**." },
-  { x:66, y:76, name:"AUX 1 / AUX 2 (free)", page:21, desc:"Auxiliary outputs. **AUX 2** is **free**, with no assigned function on this machine." },
-  { x:73, y:76, name:"WORK FRONT / REAR", page:21, desc:"Toggles for **front work** (WORK FRONT) and **rear work** (WORK REAR)." },
-  { x:80.5, y:83, name:"Work Lights", page:21, desc:"Turns the machine **work lights** on and off." },
-  { x:86, y:38, name:"Help", page:23, desc:"**Help** key, above the screen: shows on-screen **help**." },
-  { x:88, y:45, name:"Wait (STANDBY)", page:21, desc:"**Stand By** key: puts the command on **standby**, joysticks disabled. Safe mode while choosing a mode." }
+  { x:66.8, y:76, name:"AUX 1 / AUX 2 (free)", page:21, desc:"Auxiliary outputs. **AUX 2** is **free**, with no assigned function on this machine." },
+  { x:73.6, y:76, name:"Work lights FRONT / REAR", page:21, desc:"**Work lights** toggle. Up: **front** lights (TRAVAIL AV). Down: **rear** lights (TRAVAIL AR)." },
+  { x:77.5, y:83.4, name:"Lights symbol (Work Lights)", page:21, desc:"Drawing of a **lamp**, not a button. It links the two **lights** toggles just above it." },
+  { x:61.1, y:7, name:"Help", page:21, desc:"**Help** key above the screen, on the right: shows on-screen **help**." },
+  { x:83.2, y:50.6, name:"Wait (STANDBY)", page:21, desc:"**ATTENTE** button on the right side: puts the remote on **STANDBY**, joysticks disabled. Safe mode while choosing a mode." }
 ];
 
 // « id » relie le mode au reste du code ; « name » est ce que l'opérateur lit (mots du manuel anglais).
