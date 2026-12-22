@@ -719,20 +719,24 @@ function initUI() {
   const toutRelacher = () => relacher.forEach(f => f());
   addEventListener('blur', toutRelacher); addEventListener('pagehide', toutRelacher);
   document.addEventListener('visibilitychange', () => { if (document.hidden) toutRelacher(); });
-  // Échap ferme le menu ou la fenêtre du dessus (puis le tiroir) ; « ? » ouvre l'aide
+  // Échap et Retour ferment le menu ou la fenêtre du dessus (puis le tiroir). Faux s'il n'y a rien à fermer.
+  const fermerDessus = () => {
+    if (outils.classList.contains('ouvert')) { fermerOutils(); btnOutils.focus(); return true; }
+    const id = ui.pile[ui.pile.length - 1];
+    if (id) {
+      ui.fenetre(id, false);
+      const b = ui.BOUTONS[id] && $(ui.BOUTONS[id]);
+      if (b && b.offsetParent) b.focus(); else if (btnOutils.offsetParent) btnOutils.focus();
+      return true;
+    }
+    const tele = $('tele'); if (!tele.classList.contains('ouvert')) return false;
+    tele.classList.remove('ouvert'); $('b-tiroir').setAttribute('aria-expanded', 'false'); return true;
+  };
+  brancherRetour(fermerDessus);
+  // « ? » ouvre l'aide
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Escape') {
-      if (outils.classList.contains('ouvert')) { fermerOutils(); btnOutils.focus(); return; }
-      const id = ui.pile[ui.pile.length - 1];
-      if (id) {
-        ui.fenetre(id, false);
-        const b = ui.BOUTONS[id] && $(ui.BOUTONS[id]);
-        if (b && b.offsetParent) b.focus(); else if (btnOutils.offsetParent) btnOutils.focus();
-        return;
-      }
-      const tele = $('tele'); if (tele.classList.contains('ouvert')) { tele.classList.remove('ouvert'); $('b-tiroir').setAttribute('aria-expanded', 'false'); }
-    }
+    if (e.key === 'Escape' && fermerDessus()) return;
     if (e.key === '?' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { remplirAide(); ui.fenetre('aide', true); }
     // P : se déplacer (même place en AZERTY ; libre à la télécommande). Pas pendant une saisie au pavé.
     if (e.code === 'KeyP' && !e.repeat && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !reglage.pave) {
@@ -1801,9 +1805,52 @@ let demande = SCENARIOS.find(s => !s.libre && s.id === new URLSearchParams(locat
 function debut() {
   const sc = scenarioNote() ? null : demande, u = new URL(location.href); demande = null;
   if (u.searchParams.has('scenario')) { u.searchParams.delete('scenario'); try { history.replaceState(history.state, '', u); } catch (e) {} }
+  armerRetour();
   if (sc) { lancerScenario(sc); ui.plier(false); }
   if (valvesLimitees()) ui.toast(t('limite_ihm'));   // réglage gardé d'une visite à l'autre : la machine est lente, on dit pourquoi
   return !!sc;
+}
+
+// ---------- Retour (touche ou geste du téléphone, bouton du navigateur) ----------
+// Il quittait la page d'un coup, en plein scénario noté ou une fenêtre ouverte. Des entrées d'historique posées au-dessus de la page
+// l'arrêtent : il ferme ce qui est ouvert, sinon il demande « Quitter le scénario ? », sinon il revient à la page d'avant.
+// Simulateur ouvert sans page d'avant (code QR, onglet neuf) : la formation prend sa place. Jamais de page ajoutée : pas de boucle.
+// Trois entrées : Chrome saute celles posées sans toucher l'écran. Trois Retours de suite, sans rien toucher, sont donc entendus.
+const ENTREES = 3;
+const hauteur = () => (history.state && history.state.simRetour) || 0;   // entrées au-dessus de la page
+let ici = 0, sortie = false, questionA = -1e4;
+function armerRetour() {
+  try {
+    let e = history.state;
+    if (!e || e.simRetour === undefined) {
+      const n = window.navigation && window.navigation.currentEntry;
+      e = { simRetour: 0, avant: n ? n.index > 0 : history.length > 1 && document.referrer.startsWith(location.origin + '/') };
+    }
+    const u = new URL(location.href); if (u.searchParams.has('lang')) u.searchParams.set('lang', lang());   // la langue a pu changer depuis cette entrée
+    history.replaceState(e, '', u);
+    for (let k = e.simRetour + 1; k <= ENTREES; k++) history.pushState({ ...e, simRetour: k }, '', u);
+  } catch (err) {}   // historique refusé (page intégrée) : Retour quitte la page, comme avant
+  ici = hauteur();
+}
+function partir() {
+  const k = hauteur();
+  if (history.state && history.state.avant) history.go(-k - 1);
+  else if (k) { sortie = true; history.go(-k); }   // d'abord au pied des entrées : rien du simulateur ne reste sous la formation
+  else location.replace($('lien-retour').href);
+}
+function brancherRetour(fermerDessus) {
+  ici = hauteur();   // page rechargée : les entrées sont encore là
+  addEventListener('popstate', () => {
+    const k = hauteur(), recule = k < ici; ici = k;
+    if (sortie) { location.replace($('lien-retour').href); return; }
+    if (!recule) return;   // « Avancer »
+    if (performance.now() - questionA > 600 && !fermerDessus()) {   // double appui : la question reste
+      if (!scenarioNote() || !$('chargement').hidden) { partir(); return; }   // affichage interrompu : la question serait cachée dessous
+      quitterScenario(partir); questionA = performance.now();
+    }
+    armerRetour();
+  });
+  addEventListener('pageshow', e => { if (e.persisted) { sortie = false; armerRetour(); } });
 }
 
 // panne : impose la cause du prochain scénario 9 (essais), ex. SIM.panne('cle')

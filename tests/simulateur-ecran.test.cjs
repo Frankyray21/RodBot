@@ -653,8 +653,8 @@ test('carte « Pratiquer » : ?scenario=s1 à s10 lance ce scénario une seule f
   const ouvrir = (recherche, { note = false, valves = false } = {}) => {
     const j = [], location = { href: 'https://x.ca/RodBot/simulateur/index.html' + recherche, get search() { return new URL(this.href).search; } };
     const history = { state: { a: 1 }, replaceState: (e, _, u) => { assert.deepEqual(e, { a: 1 }, 'l’état de l’historique reste'); location.href = String(u); } };
-    const debut = new Function('SCENARIOS', 'location', 'history', 'lancerScenario', 'scenarioNote', 'ui', 'valvesLimitees', 't', corps + 'return debut;')(
-      liste, location, history, sc => j.push(sc.id), () => note, { plier: p => j.push('plier ' + p), toast: k => j.push(k) }, () => valves, k => k);
+    const debut = new Function('SCENARIOS', 'location', 'history', 'lancerScenario', 'scenarioNote', 'ui', 'valvesLimitees', 't', 'armerRetour', corps + 'return debut;')(
+      liste, location, history, sc => j.push(sc.id), () => note, { plier: p => j.push('plier ' + p), toast: k => j.push(k) }, () => valves, k => k, () => assert.ok(!/scenario/.test(location.search), 'les entrées de Retour gardent l’adresse nettoyée'));
     return { j, debut, location };
   };
   for (let i = 1; i <= 10; i++) for (const lang of ['fr', 'en']) {
@@ -673,4 +673,49 @@ test('carte « Pratiquer » : ?scenario=s1 à s10 lance ce scénario une seule f
   assert.match(main, /\n  lancerScenario\(SCENARIOS\[0\]\);\n  quiEstLa\(true\);\n  if \(\$\('qui'\)\.hidden\) debut\(\);/);
   assert.match(main, /\$\('qi-moi'\)\.onclick = \(\) => \{[^\n]*ui\.fenetre\('qui', false\); debut\(\); \};/);
   assert.match(main, /\$\('qi-autre'\)\.onclick = \(\) => \{[^\n]*nouvelOperateur\(\); if \(debut\(\)\) ui\.toast\(t\('res_efface'\)\); \};/);
+});
+
+test('Retour (touche, geste, navigateur) : ferme la fenêtre, sinon demande « Quitter le scénario ? », sinon ramène à la formation, sans boucle', () => {
+  const corps = main.match(/\nconst ENTREES = \d+;\n[\s\S]*?\nfunction brancherRetour\(fermerDessus\) \{[\s\S]*?\n\}\n/)[0];
+  // historique d'un navigateur : la liste des entrées, les pages (doc) et l'événement popstate dans la même page
+  const monde = ({ avant = ['app'], api = true, refuse = false, etat = null, note = false } = {}) => {
+    const m = { voile: true /* caché */, liste: [...avant.map(doc => ({ doc })), { doc: 'sim', state: etat, url: 'https://x.ca/RodBot/simulateur/index.html?lang=fr' }], i: avant.length, note, langue: 'fr', fenetres: [], question: null, t: 0, ecoute: {} };
+    const cour = () => m.liste[m.i];
+    m.aller = d => { const j = m.i + d; if (j < 0 || j >= m.liste.length) { if (j < 0) m.sorti = true; return; } m.i = j; if (cour().doc === 'sim' && m.ecoute.popstate) m.ecoute.popstate(); };
+    const history = { get state() { return cour().state || null; }, get length() { return m.liste.length; }, go: d => m.aller(d),
+      replaceState: (e, _, u) => { if (refuse) throw new Error('refusé'); Object.assign(cour(), { state: e, url: String(u) }); },
+      pushState: (e, _, u) => { if (refuse) throw new Error('refusé'); m.liste.length = m.i + 1; m.liste.push({ doc: 'sim', state: e, url: String(u) }); m.i++; } };
+    const location = { get href() { return cour().url; }, origin: 'https://x.ca', replace: u => { m.liste[m.i] = { doc: u }; } };
+    const quitter = suite => { m.fenetres.push('quitter'); m.question = () => { m.fenetres.pop(); suite(); }; };
+    const f = new Function('history', 'location', 'window', 'document', 'lang', '$', 'scenarioNote', 'quitterScenario', 'addEventListener', 'performance', corps + 'return { armerRetour, brancherRetour };')(
+      history, location, api ? { navigation: { currentEntry: { index: avant.length } } } : {}, { referrer: avant.length ? 'https://x.ca/RodBot/' : '' }, () => m.langue, id => (id === 'chargement' ? { hidden: m.voile } : { href: 'formation' }), () => m.note, quitter, (n, g) => { m.ecoute[n] = g; }, { now: () => m.t });
+    f.brancherRetour(() => { if (!m.fenetres.length) return false; m.fenetres.pop(); return true; });
+    m.demarrer = () => f.armerRetour(); m.retour = (dt = 2000) => { m.t += dt; m.aller(-1); }; m.page = () => cour().doc; m.adresse = () => cour().url;
+    return m;
+  };
+  for (const api of [true, false]) {
+    // scénario noté : la question, la page reste ; double appui : la question ne disparaît pas ; Retour ensuite la ferme (« Continuer »)
+    let m = monde({ api, note: true }); m.demarrer(); m.retour(); assert.deepEqual([m.page(), m.fenetres], ['sim', ['quitter']]);
+    m.retour(200); assert.deepEqual([m.page(), m.fenetres], ['sim', ['quitter']], 'double appui'); m.retour(); assert.deepEqual([m.page(), m.fenetres], ['sim', []]);
+    m.retour(); assert.deepEqual(m.fenetres, ['quitter']); m.question(); assert.deepEqual([m.page(), m.i], ['app', 0], '« Quitter » : la page d’où l’on vient');
+    // fenêtre ouverte : elle se ferme, dix fois de suite s'il le faut ; puis, en pratique libre, la formation
+    m = monde({ api }); m.demarrer(); for (let i = 0; i < 10; i++) { m.fenetres.push('menu'); m.retour(); assert.deepEqual([m.page(), m.fenetres], ['sim', []]); }
+    assert.equal(m.liste.length, 5, 'l’historique ne grossit pas'); m.retour(); assert.deepEqual([m.page(), m.i], ['app', 0]);
+    // ouvert par un code QR, sans page d'avant : la formation prend la place du simulateur, puis Retour quitte. Pas de boucle.
+    m = monde({ api, avant: [] }); m.demarrer(); m.retour(); assert.deepEqual([m.page(), m.i], ['formation', 0]); m.retour(); assert.ok(m.sorti);
+  }
+  // page rechargée au-dessus des entrées, question « qui » encore ouverte (rien n'est armé) : le premier Retour compte
+  let m = monde({ avant: ['app', 'sim', 'sim', 'sim'], etat: { simRetour: 3, avant: true } }); m.liste.slice(1, 4).forEach((e, k) => { e.state = { simRetour: k, avant: true }; e.url = m.adresse(); });
+  m.fenetres.push('qui'); m.retour(); assert.deepEqual([m.page(), m.fenetres], ['sim', []]); m.retour(); assert.deepEqual([m.page(), m.i], ['app', 0]);
+  // langue changée : l'entrée retrouvée par Retour la garde aussi, un rechargement ne revient pas au français
+  m = monde(); m.demarrer(); m.langue = 'en'; m.fenetres.push('aide'); m.retour(); assert.match(m.adresse(), /lang=en$/);
+  // « Avancer » ne ferme rien ; page revenue de la mémoire du navigateur : armée de nouveau
+  m = monde(); m.demarrer(); m.aller(-1); m.liste.length && (m.i = 1); m.ecoute.pageshow({ persisted: true }); assert.equal(m.i, 4); m.fenetres.push('menu'); m.ecoute.popstate(); assert.deepEqual(m.fenetres, ['menu']);
+  // affichage 3D interrompu, le voile cache la page : Retour s'en va, la question resterait dessous
+  m = monde({ note: true }); m.demarrer(); m.voile = false; m.retour(); assert.deepEqual([m.page(), m.fenetres], ['app', []]);
+  // historique refusé (page intégrée) : rien ne casse, Retour quitte la page comme avant
+  m = monde({ refuse: true }); m.demarrer(); m.retour(); assert.equal(m.page(), 'app');
+  // branché au départ, avec le même geste qu'Échap
+  assert.match(main, /\n  brancherRetour\(fermerDessus\);\n/); assert.match(main, /if \(e\.key === 'Escape' && fermerDessus\(\)\) return;/);
+  assert.match(main.match(/\nfunction debut\(\) \{[\s\S]*?\n\}\n/)[0], /\n  armerRetour\(\);\n/);
 });
