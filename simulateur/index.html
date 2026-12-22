@@ -346,8 +346,12 @@
         if (!sw || !sw.controller) { charger(ICI); return; }   // première visite, application Android
         sw.addEventListener('controllerchange', function () {
           if (window.simGarde.demarre) return;   // le simulateur tourne (ici, ou dans la page de l'appareil réaffichée) : on n'y touche pas
-          if (!lance) choisir();   // la mise à jour est faite
-          else versions().then(function (v) { if (v.indexOf(lance) < 0) location.reload(); });   // ses copies viennent de partir
+          // La mise à jour est faite. L'ancienne copie est encore là, mais elle va s'effacer : seule la plus récente compte.
+          versions().then(function (v) {
+            if (lance) { if (v[0] !== lance) location.reload(); }
+            else if (v[0] === ICI) charger(ICI);
+            else choisir();
+          }).catch(function () { charger(ICI); });
         });
         choisir();
       });

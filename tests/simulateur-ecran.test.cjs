@@ -129,6 +129,24 @@ test('démarrage : les copies de cette version partent pendant le chargement, la
   assert.equal(g.recharges.length, 1, 'le simulateur tourne : on n’y touche pas');
 });
 
+test('le service worker change avant d’effacer l’ancienne copie : la nouvelle version part tout de suite, jamais un mélange', async () => {
+  // Ordre du navigateur : « controllerchange », puis « activate », qui efface l'ancienne coquille.
+  const reg = { installing: null, update: async () => { reg.installing = { state: 'installing', addEventListener() {} }; return reg; } };
+  let g = await garde({ caches: { '1.0.0': pageDe(version) }, enregistrement: reg });
+  g.gardes[version] = pageDe(version); await g.change();
+  assert.deepEqual(g.versions(), [version], 'sans attendre 4 s de plus');
+  assert.equal(g.lances.filter(l => l.type === 'module').length, 1);
+  // Installation finie juste après l'abandon : l'ancienne version se charge, ses copies vont partir. La page se recharge.
+  g = await garde({ caches: { '1.0.0': pageDe(version) }, enregistrement: { installing: { state: 'installing', addEventListener() {} } } });
+  await g.passer(15000); assert.deepEqual(g.versions(), ['1.0.0']);
+  g.gardes[version] = pageDe(version); await g.change();
+  assert.equal(g.recharges.length, 1, 'rechargée avant que ses modules se mêlent aux nouveaux');
+  // Une version encore plus récente que cette page est arrivée : c'est sa page qui s'affiche.
+  g = await garde({ caches: { '1.0.0': pageDe(version) }, enregistrement: { installing: { state: 'installing', addEventListener() {} } } });
+  g.gardes['99.0.0'] = pageDe('99.0.0'); await g.change();
+  assert.deepEqual(g.ecrits, [pageDe('99.0.0')]); assert.deepEqual(g.lances, []);
+});
+
 test('les modules partagés avec la vue éclatée sont demandés dans la version du simulateur', () => {
   const carte = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
   const ensembles = lire('3d/eclate/asm/index.js').match(/\[([^\]]+)\]/)[1].match(/'([^']+)'/g).map(x => 'asm/' + x.slice(1, -1) + '.js');
