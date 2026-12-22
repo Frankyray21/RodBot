@@ -109,3 +109,9 @@ test('chaque figure demandée par une leçon existe, en français et en anglais,
   }
   assert.ok(vues > 100, 'figures vues : ' + vues);
 });
+
+test('leçon 4.8 : les mots anglais de l’écran et les étiquettes françaises de la télécommande sont traduits', () => {
+  const mots = t => (t['3-7'].blocks.filter(b => b.t === 'specs').flatMap(b => b.rows)).map(r => r[0]).join(' | ');
+  for (const m of ['Drill Point', 'Staging Point', 'Rack Point 1', 'Upper Limit', 'Lower Limit', 'Path', 'Slew', 'Hoist', 'Wrist', 'Tilt']) assert.ok(mots(ENRICH).includes(m), m);
+  for (const m of ['COMMENCER', 'ATTENTE', 'DÉP. LENTE', 'STABS', 'PINCE', 'AIMANT', 'Staging Point']) assert.ok(mots(ENRICH_EN).includes(m), m);
+});
