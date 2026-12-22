@@ -1750,6 +1750,20 @@ class Component extends DCLogic {
     if(S.rrcInfoOpen) d += 1;
     return d;
   }
+  /* Chaque entrée de l'historique porte son niveau. Un appui long sur « Retour », ou un second « Retour » avant la fin
+     du premier, saute deux écrans avec un seul avis : on en ferme autant, sinon le « Retour » suivant quitterait la
+     page avec un écran encore ouvert. */
+  retourRecu(e){
+    var pas=(this._appDepth||0)-((e.state && e.state.rbDepth)||0);
+    if(this._suppressPop){ this._suppressPop--; if(pas<=0) return; }   // repli demandé par un bouton d'ici
+    if(this.appDepth()<=0) return;              // déjà à l'accueil : on laisse quitter la page
+    pas=Math.max(1, pas);
+    this._appDepth=Math.max(0, (this._appDepth||0)-pas);
+    this._enRetour=true;                        // l'historique est remis d'accord une seule fois, à la fin
+    try { do { this.navBackOne(); } while(--pas>0 && this.appDepth()>0 && !this.state.attRemind); }
+    finally { this._enRetour=false; }
+    this.syncHistory();
+  }
   navBackOne(){
     var S=this.state;
     // Au retour de veille, il faut répondre : Retour ne contourne pas la question.
@@ -1892,7 +1906,7 @@ class Component extends DCLogic {
   }
   syncHistory(){
     try{
-      if(!window.history || !history.pushState) return;
+      if(this._enRetour || !window.history || !history.pushState) return;
       if(this._appDepth===undefined) this._appDepth=0;
       var d=this.appDepth();
       if(d>this._appDepth){
@@ -1900,7 +1914,7 @@ class Component extends DCLogic {
         this._appDepth=d;
       } else if(d<this._appDepth){
         var diff=d-this._appDepth;   // négatif : repli via un bouton interne → on retire les entrées en trop
-        this._suppressPop=true;
+        this._suppressPop=(this._suppressPop||0)+1;
         this._appDepth=d;
         history.go(diff);
       }
@@ -4417,13 +4431,7 @@ function bootRodbot() {
     else if(e.key==='ArrowRight') COMP.manualNext();
   });
   // Bouton RETOUR du navigateur / de la tablette : ferme le manuel ou remonte d'un écran
-  window.addEventListener('popstate', function(){
-    if(!COMP) return;
-    if(COMP._suppressPop){ COMP._suppressPop=false; return; }
-    if(COMP.appDepth()<=0) return;              // déjà à l'accueil : on laisse quitter la page
-    COMP._appDepth = Math.max(0, (COMP._appDepth||0)-1);
-    COMP.navBackOne();
-  });
+  window.addEventListener('popstate', function(e){ if(COMP) COMP.retourRecu(e); });
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootRodbot);
 else bootRodbot();

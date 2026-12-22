@@ -738,6 +738,67 @@ test('en anglais, chaque renvoi ouvre la page qui porte le sujet : VEILLE 51, po
   assert.match(anglais, /img\/fig-en\/p13\.jpg/); assert.doesNotMatch(anglais, /mat-annote/); assert.ok(lire('sw.js').includes("'./img/fig-en/p13.jpg'"));
 });
 
+/* Historique du navigateur. Des sauts rapprochés (deux « Retour », ou « Fermer » puis « Retour ») n'en font souvent
+   qu'un, avec un seul avis ; séparés, chacun a le sien. */
+function avecHistorique(h, { separes = false } = {}) {
+  const pile = [null], sauts = [], app = h.app, H = { ici: 0, sorti: false };
+  const hist = { pushState(s) { pile.length = H.ici + 1; pile.push(s); H.ici++; }, go(n) { sauts.push(n); } };
+  Object.assign(h.context, { history: hist }); h.context.window.history = hist;
+  vm.runInContext('fullRender=function(){ COMP.syncHistory(); };', h.context);
+  H.arrive = (retours = 0) => {
+    if (retours) sauts.push(-retours);
+    while (sauts.length && !H.sorti) {
+      H.ici += separes ? sauts.shift() : sauts.splice(0).reduce((a, b) => a + b, 0);
+      if (H.ici < 0) H.sorti = true; else app.retourRecu({ state: pile[H.ici] });
+    }
+  };
+  return H;
+}
+
+test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est quittée que depuis l\'accueil', () => {
+  const ouvrir = (h) => { h.app.openModule(1); h.app.openManual(21); };
+  let h = harness(), H = avecHistorique(h);
+  ouvrir(h); assert.equal(H.ici, 2);
+  H.arrive(1); assert.equal(h.app.state.mpage, null); assert.equal(h.app.state.view, 'module');
+  H.arrive(1); assert.equal(h.app.state.view, 'home'); assert.equal(H.ici, 0);
+  ouvrir(h); H.arrive(2);
+  assert.equal(h.app.state.view, 'home', 'module resté ouvert : le « Retour » suivant quittait la page');
+  // « Fermer », puis « Retour » avant la fin du repli : les deux arrivent ensemble.
+  ouvrir(h); h.app.closeManual(); H.arrive(1);
+  assert.equal(h.app.state.view, 'home');
+  // Résultat du quiz sans attestation : le rappel reste à l'écran, même pour un saut.
+  h.lireModule(1); Object.assign(h.app.state, { view: 'quiz', graded: true, attDone: false }); h.app.setState({});
+  assert.equal(H.ici, 2); H.arrive(2);
+  assert.equal(h.app.state.attRemind, true); assert.equal(h.app.state.view, 'quiz'); assert.equal(H.ici, 2);
+
+  // Deux fenêtres fermées coup sur coup : le second avis n'est pas un « Retour » de la personne.
+  h = harness(); H = avecHistorique(h, { separes: true });
+  ouvrir(h); h.app.openImg('x.jpg'); h.app.closeImg(); h.app.closeManual(); H.arrive();
+  assert.equal(h.app.state.view, 'module'); assert.equal(H.ici, 1);
+
+  // Toutes les suites de quatre gestes : tant qu'un écran est ouvert, l'historique a de quoi le fermer.
+  const gestes = {
+    module: (a) => a.openModule(1), manuel: (a) => a.openManual(21), image: (a) => a.openImg('x.jpg'), fermer: (a) => a.closeManual(),
+    accueil: (a) => a.goHome(), quiz: (a) => a.setState({ view: 'quiz', activeId: 1, graded: true, attDone: false }),
+    retour: (a, H) => H.arrive(1), saut: (a, H) => H.arrive(2), attendre: (a, H) => H.arrive()
+  };
+  const noms = Object.keys(gestes);
+  h = harness();
+  for (let k = 0; k < 2 * noms.length ** 4; k++) {
+    const suite = Array.from({ length: 4 }, (_, i) => noms[Math.floor(k / 2 / noms.length ** i) % noms.length]);
+    Object.assign(h.app.state, { view: 'home', activeId: null, graded: false, mpage: null, imgView: null, attRemind: false });
+    Object.assign(h.app, { _appDepth: 0, _suppressPop: 0, _attRemindShown: false });
+    H = avecHistorique(h, { separes: k % 2 === 1 });
+    for (const g of suite) {
+      const ouverts = h.app.appDepth();
+      gestes[g](h.app, H);
+      if (H.sorti) { assert.ok(ouverts < (g === 'saut' ? 2 : 1), suite.join(', ') + ' : page quittée avec ' + ouverts + ' écran(s) ouvert(s)'); break; }
+    }
+    H.arrive();
+    if (!H.sorti) assert.ok(H.ici >= h.app.appDepth(), suite.join(', ') + ' : ' + H.ici + ' entrée(s) pour ' + h.app.appDepth() + ' écran(s)');
+  }
+});
+
 test('en anglais, les grands mots en arrière-plan sont en anglais', () => {
   const html = lire('index.html'), en = html.slice(html.indexOf('id="rb-template-en"'));
   const mots = [...en.matchAll(/data-ghost="([^"]+)"/g)].map(m => m[1]);
