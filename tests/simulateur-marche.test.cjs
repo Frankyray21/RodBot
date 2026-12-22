@@ -593,6 +593,8 @@ test('chemin et fin de tâche : le scénario 5 commence par regarder le chemin (
   const { sys } = await monde(2), { SCENARIOS } = await module_('simulateur/js/scenarios.js'), { LISTE_POINTS } = await module_('simulateur/js/controle.js'), T = textesSim();
   assert.match(T.s5_d[0], /^Avant de rouler, regardez tout le chemin.*signaleur \(manuel, page 53\).*35°.*28°.*\(page 9\)/);
   assert.match(T.s5_d[1], /^Before you crawl, look at the whole path.*spotter \(manual, page 49\).*35°.*28°.*\(page 9\)/);
+  // même tableau, ligne suivante : 28° suffit pour rouler, pas pour travailler. Dit au moment de se remettre au poste.
+  assert.match(T.st_stabs_bas[0], /manipuler des tiges : pente de 15° au plus \(page 9\)$/); assert.match(T.st_stabs_bas[1], /handle rods: 15° slope at most \(page 9\)$/);
   assert.match(T.s4_d[0], /POINT 1.*contourner \(page 61\)/); assert.match(T.s4_d[1], /POINT 1.*\(page 57\)/);
   const s4 = SCENARIOS.find(x => x.id === 's4');
   assert.equal(s4.bilan({ f: {} }), null, 'aucun point enregistré : rien à supprimer');

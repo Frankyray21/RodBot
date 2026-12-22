@@ -565,7 +565,7 @@ const T = {
   st_derriere: ['🚶 Se déplacer : aller derrière la machine. Jamais devant ni à côté quand elle roule', '🚶 Move: go behind the machine. Never in front of or beside it while it moves'],
   st_deplacer: ['Mode DÉP. LENTE : amener le RodBot dans la zone jaune. Ne jamais rouler sur les flexibles et câbles de liaison', 'DÉP. LENTE (Crawl) mode: drive the RodBot into the yellow zone. Never run over the tether hoses and cables'],
   st_deplacer_poste: ['Mode DÉP. LENTE : ramener le RodBot dans le cadre jaune devant la foreuse. Ne jamais rouler sur les flexibles et câbles de liaison', 'DÉP. LENTE (Crawl) mode: drive the RodBot back into the yellow frame in front of the drill. Never run over the tether hoses and cables'],
-  st_stabs_bas: ['Redescendre les 4 stabilisateurs', 'Lower the 4 jacks'],
+  st_stabs_bas: ['Redescendre les 4 stabilisateurs. Pour manipuler des tiges : pente de 15° au plus (page 9)', 'Lower the 4 jacks. To handle rods: 15° slope at most (page 9)'],
   st_arret_personne: ['Amener la tige vers la foreuse. Quelqu’un entre dans la zone ? Lâcher les manettes ou arrêt d’urgence, en moins de 2 s', 'Bring the rod toward the drill. Someone enters the zone? Release the joysticks or hit the e-stop, within 2 s'],
   st_attendre_sortie: ['Attendre que la personne soit sortie de la zone', 'Wait until the person has left the zone'],
   st_inattendu: ['Lâcher les manettes et regarder le mât. S’il bouge sans commande : arrêt d’urgence, tout de suite (manuel, page 45)', 'Release the joysticks and watch the arm. If it moves without a command: e-stop, right away (manual, page 42)'],
