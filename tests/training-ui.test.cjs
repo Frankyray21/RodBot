@@ -337,3 +337,25 @@ test('manual lever manipulation remains outside the popup so the model stays vis
   plus.dispatchEvent(event('pointerup',{pointerId:1}));assert.equal(h.controlCalls.at(-1).front01,0);
   h.training.deactivate();
 });
+
+test('un repère compte seulement quand il est touché sur la machine : la liste et « Me montrer » aident sans compter (RA-C11)', () => {
+  const h=harness();
+  for(const [exercice,cibles] of [['emergency-points',['u1','u2','u3','u4']],['radio-points',['js1','js2','js3','grip-enable']],['manual-levers',['front-levers','side-levers']]]) {
+    h.training.activate(exercice);
+    const progres=()=>h.byId('simProgressText').textContent,n=cibles.length;
+    const dansLaListe=()=>h.byId('simFindList').children;
+    for(const b of [...dansLaListe()]){h.click(b);assert.equal(h.byId('simToucher').hidden,false,'la fiche dit de toucher le repère sur la machine');h.click(h.byId('simInfoClose'));}
+    h.click(h.byId('simHint'));h.click(h.byId('simInfoClose'));
+    assert.equal(progres(),'0 / '+n+' étapes observées',exercice+' : la liste seule ne compte pas');
+    // Un repère de la machine est un bouton (viewer-v6.js) : doigt, souris ou clavier, il passe par select(id).
+    cibles.forEach((id,k)=>{h.training.select(id);assert.equal(h.byId('simToucher').hidden,true);h.click(h.byId('simInfoClose'));
+      assert.equal(progres(),k+1===n?'Exercice parcouru · vous pouvez recommencer':(k+1)+' / '+n+' étapes observées');});
+    h.training.deactivate();
+  }
+  const viewer=fs.readFileSync(path.join(__dirname,'../3d/js/viewer-v6.js'),'utf8'),page=fs.readFileSync(path.join(__dirname,'../3d/index.html'),'utf8');
+  assert.match(viewer,/const el = document\.createElement\('button'\)[\s\S]*?emit\('select', point\.data\.id/);
+  assert.match(page,/v\.on\('select', id => \{\s*if \(training\?\.active\) \{ training\.select\(id\); return; \}/);
+  const accueil=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  assert.doesNotMatch(accueil,/réagit comme la vraie machine|behaves like the real machine/);
+  assert.match(accueil,/Pour la piloter, ouvrez le simulateur/);assert.match(accueil,/To operate it, open the simulator/);
+});

@@ -22,7 +22,7 @@ const CONTROL_INFO = {
   'grip-enable':{title:'Bouton vert PINCE',text:'À maintenir avec la bascule centrale. Seul, il ne déplace pas la pince.',page:55},
   horn:{title:'Klaxon et gyrophare',text:'Commande de signalisation. Le son est désactivé dans cet exercice.',page:21},
   'radio-start':{title:'COMMENCER · Bouton latéral',text:'La mise en service de la radio est décrite dans le manuel. Ici, sa liaison est supposée établie.',page:49},
-  'mode-direct':{title:'Mode DIRECT',text:'Chaque manette agit sur une articulation. Essayez les gestes disponibles dans cet atelier.',page:22},
+  'mode-direct':{title:'Mode DIRECT',text:'Chaque manette agit sur une articulation. Pour essayer les gestes, ouvrez le simulateur.',page:22},
   'mode-standby':{title:'Mode VEILLE',text:'La radio ne traite aucune demande de mouvement dans ce mode.',page:54},
   'mode-linear':{title:'Mode LINÉAIRE',text:'Les affectations diffèrent de DIRECT. Ce mode est présenté en repérage, sans animation de trajectoire.',page:57},
   'source-selector':{title:'Sélecteur LOCAL / REMOTE',text:'En LOCAL, la radio ne commande pas les mouvements du RodBot.',page:14},
@@ -58,7 +58,7 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
     <p class="sim-prompt" id="simPrompt"></p>
     <div class="sim-progress"><progress id="simProgress" value="0" max="1"></progress><span id="simProgressText" role="status"></span></div>
     <div class="sim-tools"><button type="button" class="vbtn" id="simHint">Me montrer</button><button type="button" class="vbtn" id="simRestart">Recommencer</button><button type="button" class="vbtn" id="simManual">📖 Manuel</button></div>
-    <dialog class="sim-info-modal" id="simSelected" aria-labelledby="simSelectedTitle" aria-describedby="simSelectedText"><div class="sim-info-body"><div class="sim-info-heading"><h3 id="simSelectedTitle"></h3><button type="button" class="vbtn" id="simInfoClose" aria-label="Fermer les informations" autofocus>Fermer ×</button></div><p id="simSelectedText"></p><div id="simSelectedActions"></div></div></dialog>
+    <dialog class="sim-info-modal" id="simSelected" aria-labelledby="simSelectedTitle" aria-describedby="simSelectedText"><div class="sim-info-body"><div class="sim-info-heading"><h3 id="simSelectedTitle"></h3><button type="button" class="vbtn" id="simInfoClose" aria-label="Fermer les informations" autofocus>Fermer ×</button></div><p id="simSelectedText"></p><p class="sim-toucher" id="simToucher" hidden>👉 Fermez cette fiche, puis touchez le repère sur la machine. C’est là qu’il compte.</p><div id="simSelectedActions"></div></div></dialog>
     <div class="sim-panel-access" id="simPanelAccess" hidden><p class="sim-panel-titre">🚪 Le coffret IHM s’ouvre</p><button type="button" class="vbtn" id="simPanelToggle" aria-pressed="false">Ouvrir le coffret</button><p id="simPanelState" role="status">Coffret fermé</p><p class="sim-small">Observation de l’intérieur. Aucune intervention électrique n’est simulée.</p></div>
     <section class="sim-lever-practice" id="simLeverPractice" hidden aria-labelledby="simLeverTitle"><h3 id="simLeverTitle"></h3><p class="sim-small">Maintenez un bouton pour observer le levier, puis relâchez. Débattement visuel seulement.</p><div id="simLeverControls"></div></section>
     <div id="simPractice">
@@ -97,6 +97,7 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
       <div class="sim-estops"><h3>Arrêts enfoncés</h3><div id="simStopList"></div><p class="sim-small">Déverrouille chaque bouton, puis réarme. Aucune reprise automatique.</p></div>
       <div class="sim-readouts" aria-label="État du modèle"><span>Bras <strong id="simArmValue">0°</strong></span><span>Pince <strong id="simGripValue">0 %</strong></span><span id="simMotionStatus">Au repos</span></div>
     </div>
+    <p class="sim-aide">Besoin d’aide ? La liste et « Me montrer » vous mènent au bon endroit. Seul un repère touché sur la machine compte.</p>
     <div class="sim-discover-list" id="simFindList"></div>
     <details class="sim-limits"><summary>Ce que cet atelier montre</summary><p>Quatre exercices : arrêts d’urgence, commandes radio, intérieur du coffret et leviers manuels.</p><p>L’enfoncement des arrêts, l’ouverture de la porte et le débattement des leviers sont représentés visuellement.</p><p>Les leviers ne commandent pas les fonctions hydrauliques. Amplitudes et vitesses d’animation sont illustratives.</p><p>Ces exercices de repérage ne valident pas l’aptitude à conduire la machine.</p></details>`;
   langue.traduire(container);
@@ -256,7 +257,10 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
     const h=find(id);if(!h)return false;
     const stopDemo=physical&&demonstration&&/^u[1-4]$/.test(id);
     selected=id;
-    if(popup&&isFind()&&exercise.targets.includes(id)){seen.add(id);updateProgress();}
+    // Seul un repère touché sur la machine compte. La liste et « Me montrer » y mènent, sans compter.
+    const cible=popup&&isFind()&&exercise.targets.includes(id);
+    if(cible&&physical){seen.add(id);updateProgress();}
+    $('simToucher').hidden=!(cible&&!seen.has(id));
     const info=CONTROL_INFO[id]||{title:h.label,text:id==='u2'?'Arrêt radio actif en REMOTE. Il est inactif en LOCAL.':'Arrêt du circuit de sécurité de la machine simulée.',page:12};
     $('simSelectedTitle').textContent=t(info.title);$('simSelectedText').textContent=t(info.text);
     const actions=$('simSelectedActions');actions.replaceChildren();
