@@ -125,3 +125,20 @@ test('les modules partagés avec la vue éclatée sont demandés dans la version
     assert.equal(carte['../3d/eclate/' + f], '../3d/eclate/' + f + '?v=' + version, f);
   }
 });
+
+test('fichier absent (foreuse, pièce du RodBot) : « Réessayez en surface, avec le réseau », pas une panne du simulateur', async () => {
+  const main = lire('simulateur/js/main.js');
+  const fichier = new Function('return ' + main.match(/const fichier = (p => [^\n]*);\n/)[1])();
+  await assert.rejects(fichier(Promise.reject(new Error('404'))), e => e.fichier === true && e.message === '404');
+  assert.equal(await fichier(Promise.resolve(3)), 3);
+  assert.ok(main.includes("fichier(foreuse.charger(loader, 'assets/', inscrireFusion))"), 'modèle de la foreuse');
+  assert.ok(main.includes('fichier(Promise.all(ASSEMBLIES.map(n => import(`../../3d/eclate/asm/${n}.js`))))'), 'pièces du RodBot');
+  assert.ok(main.includes('pieces.then(() => RodBot.creer('), 'le modèle se construit avec toutes ses pièces');
+  // la panne : le bon message, une seule fois
+  const panne = main.slice(main.indexOf('demarrer().catch(')).match(/\.catch\((e => \{[\s\S]*?\n\})\);/)[1];
+  for (const [e, attendu] of [[{ message: '404', fichier: true }, 'fichier'], [new Error('autre'), 'demarrage']]) {
+    const vus = [];
+    new Function('garde', 'console', 'return ' + panne)({ echec: k => vus.push(k) }, { error() {} })(e);
+    assert.deepEqual(vus, [attendu]);
+  }
+});

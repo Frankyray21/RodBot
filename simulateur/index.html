@@ -262,7 +262,8 @@
          l'export attendu : le simulateur ne démarre plus). Les modules attendent donc ici, dans leurs gabarits :
          soit l'appareil finit sa mise à jour, soit le simulateur démarre tout entier dans la version de l'appareil. */
       var PREFIXE = 'rodbot-formation-v', RESEAU = 4000, INSTALLATION = 15000;   // cache de coquille (sw.js) ; attentes au plus
-      var sw = navigator.serviceWorker, lance = '', attente = null;
+      var sw = null, lance = '', attente = null;
+      try { sw = window.caches && navigator.serviceWorker; } catch (e) {}   // refusés par certains réglages du navigateur
       var ICI = /\?v=(\d+\.\d+\.\d+)/.exec($('carte').innerHTML)[1];          // version de cette page
       var rang = function (v) { return v.split('.').reduce(function (s, n) { return s * 1000 + Number(n); }, 0); };
       var copie = function (fichier, v) { return caches.match(new URL(fichier, location.href).href, { cacheName: PREFIXE + v }); };
@@ -330,7 +331,7 @@
       };
       addEventListener('DOMContentLoaded', function () {
         if (cle === 'ancien') return;
-        if (!sw || !sw.controller || !window.caches) { charger(ICI); return; }   // première visite, application Android
+        if (!sw || !sw.controller) { charger(ICI); return; }   // première visite, application Android
         sw.addEventListener('controllerchange', function () {
           if (window.simGarde.demarre) return;   // le simulateur tourne (ici, ou dans la page de l'appareil réaffichée) : on n'y touche pas
           if (!lance) choisir();   // la mise à jour est faite

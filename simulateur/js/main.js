@@ -16,6 +16,7 @@ import { VueTrajectoire } from './vuetraj.js';
 import { Telecommande3D } from './telecommande3d.js';
 import { Tactile3D } from './tactile3d.js';
 import { Reperes } from './repere.js';
+import { ASSEMBLIES } from '../../3d/eclate/asm/index.js';
 import { ENV, POSTES, postesMonde, chemin, dureeMarche, avance, regard, ecartPoste, dansZone, interditDeplacement, refusMarche, pointChemin } from './operateur.js';
 
 // La version vient de l'adresse du script (index.html) : un seul endroit à incrémenter.
@@ -57,6 +58,8 @@ scene.add(camera);
 // La barre de progression suit la construction du modèle (le plus long) ; le personnage se charge en même temps.
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const charge = url => new Promise((ok, ko) => loader.load(url, ok, undefined, ko));
+// Fichier absent (jamais téléchargé, réseau coupé) : l'erreur le dit, et le message de panne envoie en surface, avec le réseau.
+const fichier = p => p.catch(e => { throw Object.assign(new Error((e && e.message) || String(e)), { fichier: true }); });
 
 let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null, tele3d = null, tactile = null, reperes = null;
 // panneauOuvert : la fenêtre du panneau 24 V (IHM, voyant Radio) est à l'écran (scénario 8, manuel 10.1 étape 5)
@@ -129,8 +132,10 @@ function placerPoste() {
 async function demarrer() {
   // Le modèle est construit par code d'après le livre de pièces : quelques secondes.
   // La Cubex (modèle du livre de pièces, allégé) se charge en même temps.
-  const [machine, w] = await Promise.all([RodBot.creer(scene, p => { $('ch-prog').value = p; }), charge('assets/travailleur.glb').catch(() => null),
-    foreuse.charger(loader, 'assets/', inscrireFusion)]);
+  // Les pièces du RodBot d'abord : s'il en manque une, le modèle se construirait sans elle.
+  const pieces = fichier(Promise.all(ASSEMBLIES.map(n => import(`../../3d/eclate/asm/${n}.js`))));
+  const [machine, w] = await Promise.all([pieces.then(() => RodBot.creer(scene, p => { $('ch-prog').value = p; })), charge('assets/travailleur.glb').catch(() => null),
+    fichier(foreuse.charger(loader, 'assets/', inscrireFusion))]);
   rb = machine; rb.foreuse = foreuse;
   // Au départ, la foreuse a déjà foré deux tiges : elles sont dans le trou (scénario 7, remontée)
   for (const tg of rb.nouvellesTiges(2)) foreuse.enfoncer(tg);
@@ -1661,6 +1666,7 @@ window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (l
 demarrer().catch(e => {
   console.error(e);
   const detail = (e && e.message) || String(e);
+  if (garde && e && e.fichier) { garde.echec('fichier', detail); return; }
   if (garde) { garde.echec('demarrage', detail); return; }
   // sans la garde de index.html : message bilingue et bouton pour réessayer
   const boite = document.createElement('div'), p = document.createElement('p'), b = document.createElement('button');
