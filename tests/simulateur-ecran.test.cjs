@@ -584,3 +584,19 @@ test('une fenêtre s’ouvre du début : la note du résultat est en vue, même 
     ui.fenetre(id, false); ui.fenetre(id, true); assert.equal($(id).scrollTop, reste, id);
   }
 });
+
+test('repère jaune de 🆘 : jamais par-dessus le résultat, les scénarios ou une question ; il revient quand la fenêtre se ferme', async () => {
+  const { Reperes } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href), classes = new Set();
+  const f = Object.fromEntries(['resultat', 'menu', 'quitter', 'qui'].map(id => [id, { hidden: true }]));
+  const bouton = { getBoundingClientRect: () => ({ left: 700, top: 980, right: 780, bottom: 1024, width: 80, height: 44 }), closest: () => null, classList: { add: c => classes.add(c), remove: c => classes.delete(c) } };
+  const o = { t: k => k, sys: () => ({ blocage: () => ({ k: 'q_veille' }) }), evalu: () => null, R: {}, anneau: { hidden: true, style: {} }, etiquette: { hidden: true, textContent: '', offsetWidth: 170, offsetHeight: 34, style: {} } };
+  const r = new Reperes(o); r.actif = { source: 'blocage', cle: 'q_veille', t0: 0 };
+  Object.assign(globalThis, { document: { getElementById: id => f[id] || null, querySelector: () => bouton }, innerWidth: 800, innerHeight: 1280 });
+  try {
+    r.afficher(); assert.deepEqual([o.etiquette.hidden, o.etiquette.textContent, classes.size], [false, 'r_direct', 1]);
+    for (const id in f) {
+      f[id].hidden = false; r.afficher(); assert.deepEqual([o.etiquette.hidden, o.anneau.hidden, classes.size], [true, true, 0], id);
+      f[id].hidden = true; r.afficher(); assert.deepEqual([o.etiquette.hidden, classes.size], [false, 1], id + ' fermée');
+    }
+  } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
+});
