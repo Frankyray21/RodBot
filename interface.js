@@ -4,15 +4,16 @@
   function normalize(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
   /* Mots de mine, en français et en anglais, pour une même pièce : « boyau » trouve « flexible ». */
   var PAREILS = [
-    ['boyau', 'flexible', 'tuyau', 'hose', 'tether'], ['jack', 'stabilisateur', 'stabilizer'],
+    ['boyau', 'flexible', 'tuyau', 'hose', 'tether'], ['jack', 'stabilisateur', 'stabilizer', 'outrigger'],
     ['pince', 'grappin', 'machoire', 'gripper', 'jaw'], ['panier', 'bac', 'basket', 'tub'],
     ['bras', 'mat', 'fleche', 'boom', 'mast', 'arm'], ['klaxon', 'avertisseur', 'horn'],
     ['pile', 'batterie', 'battery'], ['chenille', 'track', 'tram', 'crawl'],
     ['panne', 'depannage', 'depanner', 'defaut', 'probleme', 'breakdown', 'troubleshooting', 'troubleshoot', 'fault', 'problem'],
     ['rearmer', 'rearmement', 'reinitialiser', 'reinitialisation', 'reset'], ['remorquer', 'remorquage', 'tow', 'towing'],
     ['coince', 'coincer', 'bloque', 'bloquer', 'jam', 'stuck'], ['estop', 'arrets d urgence', 'arret d urgence', 'emergency stop'],
-    ['robot', 'rodbot', 'machine'], ['bouger', 'bouge', 'mouvement', 'move', 'motion'],
-    ['personne', 'personnel', 'travailleur', 'quelqu', 'gens', 'nobody', 'somebody', 'someone', 'person', 'people', 'worker'], ['zone', 'area'], ['seul', 'seule', 'itself', 'alone']
+    ['robot', 'rodbot', 'machine'], ['bouger', 'bouge', 'mouvement', 'move', 'movement', 'motion'],
+    ['personne', 'personnel', 'travailleur', 'quelqu', 'gens', 'nobody', 'somebody', 'someone', 'person', 'people', 'worker'], ['zone', 'area'], ['seul', 'seule', 'itself', 'alone'],
+    ['inattendu', 'imprevisible', 'unexpected', 'unpredictable'], ['injection', 'injecter', 'inject'], ['laver', 'lavage', 'nettoyer', 'nettoyage', 'wash', 'washing', 'clean', 'cleaning']
   ];
   /* Petits mots d'une phrase, laissés de côté : « quoi faire si le robot ne bouge plus » cherche « robot » et « bouge ». */
   var PETITS = ' a ai au aux ce ces comment d dans de des du elle en est et faire il ils j je l la le les ma me mes mon n ne on ou pas plus pour quand que qu quoi s sa se ses si sur tout toute un une votre vous and are do does for how i if in is it my not of or that the this to what when why with you your ';
@@ -68,10 +69,10 @@
         vus.forEach(function (v) { v.mots = v.phrase ? words.filter(function (w) { return chercherMot(w, ' ', ' ', [v.phrase]); }).length : 0; });
         var extrait = vus.filter(function (v) { return v.phrase; }).sort(function (a, b) { return b.mots - a.mots || a.rang - b.rang; })[0];
         if (extrait) result.extrait = extrait.phrase.texte;
-        results.push({ rang: Math.max.apply(null, vus.map(function (v) { return v.rang; })), somme: vus.reduce(function (t, v) { return t + v.rang; }, 0), result: result });
+        results.push({ rang: Math.max.apply(null, vus.map(function (v) { return v.rang; })), somme: Math.round(100 * vus.reduce(function (t, v) { return t + v.rang; }, 0)), mots: extrait ? extrait.mots : 0, result: result });
       });
     });
-    return results.map(function (r, i) { r.i = i; return r; }).sort(function (a, b) { return a.rang - b.rang || a.somme - b.somme || a.i - b.i; }).map(function (r) { return r.result; });
+    return results.map(function (r, i) { r.i = i; return r; }).sort(function (a, b) { return a.rang - b.rang || a.somme - b.somme || b.mots - a.mots || a.i - b.i; }).map(function (r) { return r.result; });
   }
   var before = null, view = '', modalType = '', modalReturns = {}, component = null, panelOpen = false, panelReturn = null;
   function viewKey(c) { return [c.state.view, c.state.activeId, c.state.lang].join('|'); }
