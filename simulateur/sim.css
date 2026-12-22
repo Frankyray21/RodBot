@@ -363,6 +363,10 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 #chargement { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: grid; place-items: center; background: #0b0c0e; z-index: 20; }
 .ch-boite { display: grid; gap: 10px; text-align: center; }
 .ch-boite b { font-size: 26px; color: var(--jaune); }
+#ch-taille { max-width: min(30em, 86vw); font-size: 15px; line-height: 1.45; color: var(--doux); }
+#ch-prog[hidden] + #ch-taille { display: none; }   /* panne : son message seul */
+#menu-reseau { margin: 0 0 8px; }
+#menu-reseau:empty { display: none; }
 progress { width: 240px; }
 
 /* ================= télécommande ================= */

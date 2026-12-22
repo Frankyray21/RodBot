@@ -128,6 +128,12 @@ const SIMULATEUR = [
   './simulateur/assets/tex/tele_face_sans_relief_2048_e66fe2.jpg', './simulateur/assets/tex/tele_ecran_1024_2f4a7c.jpg',
   './simulateur/assets/tex/tele_cap_incl_pince_512_3c9eae.jpg', './simulateur/assets/tex/tele_cap_rotation_pince_512_0defb2.jpg'
 ];
+/* Le simulateur seul, avec les pages du guide de dépannage de son scénario 9 : sa page demande SIMULATEUR et dit
+   à l'opérateur quand il peut descendre sous terre, sans attendre le reste de la formation. */
+const SIMULATEUR_SEUL = SIMULATEUR.concat([
+  './img/manual/p67.jpg', './img/manual/p68.jpg', './img/manual/p69.jpg',
+  './img/manual-en/p63.jpg', './img/manual-en/p64.jpg', './img/manual-en/p65.jpg'
+]);
 /* Contenu retiré : l'éclairage HDR en 1024 px (1,7 Mo, remplacé par 512 px), l'ancienne réplique GLB (27 Mo),
    son affiche et son décodeur, et l'ancien modèle GLB du simulateur (6 Mo). Supprimé du cache de contenu des appareils à l'activation. */
 const RETIRES = [/\/3d\/assets\/warehouse-v5\.hdr$/, /\/3d\/assets\/rodbot-v\d+[^/]*$/, /\/3d\/vendor\/draco\//, /\/3d\/vendor\/model-viewer/, /\/simulateur\/assets\/rodbot-v\d+[^/]*$/, /\/simulateur\/assets\/cubex5200-v[12]\.glb$/];
@@ -217,11 +223,11 @@ async function diffuser(message) {
   } catch (e) {}
 }
 
-async function etatContenu() {
+async function etatContenu(type = 'PRECACHE_ETAT', liste = PRECACHE) {
   const c = await caches.open(ASSETS);
   let prets = 0;
-  for (const url of PRECACHE) if (await c.match(url)) prets++;
-  return { type: 'PRECACHE_ETAT', prets, total: PRECACHE.length, enCours: !!precacheEnCours };
+  for (const url of liste) if (await c.match(url)) prets++;
+  return { type, prets, total: liste.length, enCours: !!precacheEnCours };
 }
 
 /* Réseau présent mais muet (sous terre) : un fichier dont les en-têtes n'arrivent pas en
@@ -306,9 +312,9 @@ self.addEventListener('message', (e) => {
   if (d.type === 'PRECACHE') {
     const p = precacherTout();
     if (e.waitUntil) e.waitUntil(p);
-  } else if (d.type === 'ETAT') {
+  } else if (d.type === 'ETAT' || d.type === 'SIMULATEUR') {
     // Réponse au demandeur seul si possible, sinon à toutes les pages.
-    const p = etatContenu().then((etat) => {
+    const p = (d.type === 'ETAT' ? etatContenu() : etatContenu('SIMULATEUR_ETAT', SIMULATEUR_SEUL)).then((etat) => {
       if (e.source && typeof e.source.postMessage === 'function') e.source.postMessage(etat);
       else return diffuser(etat);
     }).catch(() => {});

@@ -96,6 +96,7 @@
     <div id="fenetres">
       <section id="menu" class="fenetre large" role="dialog" aria-labelledby="menu-t" tabindex="-1" hidden>
         <div class="f-tete"><b id="menu-t" data-t="scenarios_titre"></b><button class="fermer" data-ferme="menu" data-ta="fermer_f"><span aria-hidden="true">✕</span></button></div>
+        <p class="note" id="menu-reseau"></p>
         <div id="menu-liste"></div>
         <div id="menu-histo"></div>
         <div id="menu-qualite"></div>
@@ -190,6 +191,8 @@
     </div>
 
     <div id="chargement"><div class="ch-boite"><b>RodBot LP</b><span data-t="chargement">Chargement de la machine…</span><progress id="ch-prog" max="1" value="0"></progress>
+      <!-- Première visite : le poids du téléchargement se dit avant (script qui suit). -->
+      <small id="ch-taille" hidden></small>
       <!-- Panne : message clair, « Réessayer » et retour à la formation (le voile couvre la barre du haut). Rempli par le script qui suit. -->
       <div id="ch-panne" role="alert" hidden><div style="display: grid; gap: 12px; justify-items: center; max-width: min(30em, 86vw); line-height: 1.45; background: #0b0c0e; padding: 10px 14px; border-radius: 10px;">
         <p id="ch-message" style="margin: 0; font-size: 16px;"></p>
@@ -208,6 +211,8 @@
       var T = {
         chargement: ['Chargement de la machine…', 'Loading the machine…'],
         maj: ['Mise à jour du simulateur…', 'Updating the simulator…'],
+        // tout ce que garde sw.js (CORE et PRECACHE) : un essai compare ce nombre au poids réel des fichiers
+        taille: ['📥 Première visite : environ 120 Mo à télécharger, une seule fois. Utilisez le Wi-Fi si possible.', '📥 First visit: about 120 MB to download, only once. Use Wi-Fi if you can.'],
         ancien: ['⚠️ Ce navigateur est trop ancien pour le simulateur. Mettez Chrome à jour, puis réessayez.', '⚠️ This browser is too old for the simulator. Update Chrome, then try again.'],
         webgl: ['⚠️ Cet appareil ne peut pas afficher la 3D (WebGL). Essayez Chrome à jour ou un autre appareil.', '⚠️ This device cannot show 3D (WebGL). Try an updated Chrome or another device.'],
         fichier: ['⚠️ Un fichier du simulateur n’a pas pu être chargé. 👉 Réessayez en surface, avec le réseau.', '⚠️ A simulator file could not be loaded. 👉 Try again above ground, with network.'],
@@ -349,7 +354,11 @@
       };
       addEventListener('DOMContentLoaded', function () {
         if (cle === 'ancien') return;
-        if (!sw || !sw.controller) { charger(ICI); return; }   // première visite, application Android
+        if (!sw || !sw.controller) {   // première visite, application Android
+          var apk = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+          if (sw && !apk) { $('ch-taille').textContent = tr('taille'); $('ch-taille').hidden = false; }
+          charger(ICI); return;
+        }
         sw.addEventListener('controllerchange', function () {
           if (window.simGarde.demarre) return;   // le simulateur tourne (ici, ou dans la page de l'appareil réaffichée) : on n'y touche pas
           // La mise à jour est faite. L'ancienne copie est encore là, mais elle va s'effacer : seule la plus récente compte.

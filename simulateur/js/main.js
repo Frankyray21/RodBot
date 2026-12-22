@@ -205,6 +205,8 @@ function horsLigne() {
     for (const e of performance.getEntriesByType('resource')) {
       if (e.name.startsWith(location.origin) && /\.(?:glb|jpg|png|webp|hdr)(?:\?|$)/.test(e.name)) fetch(e.name).catch(() => {});
     }
+    // guide de dépannage (scénario 9) : ses pages ne se chargent qu'à l'ouverture, on les garde avant de descendre
+    for (const l of ['fr', 'en']) for (const n of PAGES_GUIDE[l]) fetch(`../img/manual${l === 'en' ? '-en' : ''}/p${n}.jpg`).catch(() => {});
   };
   const precache = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'PRECACHE' }); }).catch(() => {});
   // nouveau service worker : cette page accompagne son téléchargement jusqu'au bout
@@ -214,6 +216,28 @@ function horsLigne() {
     .then(() => { if (!controleAuDepart && sw.controller) amorcer(); }).catch(() => {});
   precache();
   window.addEventListener('online', precache);
+  // ce que l'appareil garde déjà du simulateur, redemandé tant que sa copie n'est pas complète. Première visite : rien encore, on le dit.
+  const etat = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'SIMULATEUR' }); }).catch(() => {});
+  sw.addEventListener('message', e => { if (majCopie(e.data || {})) etat(); });
+  if (!controleAuDepart) majCopie({ type: 'SIMULATEUR_ETAT', prets: 0, total: 1 });
+  etat();
+}
+// Parts gardées sur l'appareil, de 0 à 1, dites par le service worker (sw.js) : le simulateur, puis toute la formation.
+// null : pas de réponse (application Android : tout y est déjà ; navigation privée).
+const copie = { sim: null, tout: null };
+// Rend vrai s'il faut redemander l'état du simulateur.
+function majCopie(d) {
+  if (!d.total || (d.type !== 'SIMULATEUR_ETAT' && d.type !== 'PRECACHE_ETAT')) return false;
+  const avant = copie.sim;
+  copie[d.type === 'PRECACHE_ETAT' ? 'tout' : 'sim'] = d.prets / d.total;
+  if (avant !== null && avant < 1 && copie.sim === 1) ui.toast(t('hr_pret'));   // la copie vient de finir
+  remplirCopie();
+  return d.type === 'PRECACHE_ETAT' && copie.sim !== 1;
+}
+// Fenêtre Scénarios : une ligne dit si on peut descendre sous terre avec le simulateur
+function remplirCopie() {
+  const { sim, tout } = copie, p = x => Math.floor(100 * x) + (lang() === 'en' ? '%' : ' %');
+  $('menu-reseau').textContent = sim === null ? '' : sim < 1 ? t('hr_encours').replace('{p}', p(sim)) : t('hr_pret') + (tout !== null && tout < 1 ? ' ' + t('hr_reste').replace('{p}', p(tout)) : '');
 }
 
 // ---------- pannes et interruptions ----------
@@ -1168,7 +1192,7 @@ function remplirMenu() {
     ef.dataset.conf = '1'; ef.textContent = t(scenarioNote() ? 'effacer_conf_sc' : 'effacer_conf'); ef.classList.add('conf');
     setTimeout(() => { if (ef.isConnected && ef.dataset.conf) { delete ef.dataset.conf; ef.textContent = t('effacer_res'); ef.classList.remove('conf'); } }, 5000);
   };
-  remplirQualite();
+  remplirCopie(); remplirQualite();
 }
 // Paramètres système de l'IHM (7.1.4) : deux écrans, comme l'IHM réelle, avec les flèches en haut à droite.
 //  1. courbe des manettes (8.4), de 0 (linéaire) à 3 ;

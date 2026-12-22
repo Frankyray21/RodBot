@@ -492,6 +492,10 @@ const T = {
   effacer_conf: ['👉 Touchez encore pour effacer', '👉 Tap again to clear'],
   effacer_conf_sc: ['👉 Touchez encore : le scénario en cours s’arrête aussi', '👉 Tap again: the scenario in progress stops too'],
   res_efface: ['✅ Tout est effacé : résultats, réglages, points. Le prochain opérateur part de zéro.', '✅ All cleared: results, settings, points. The next operator starts from zero.'],
+  // copie pour l'usage sans réseau (sw.js)
+  hr_encours: ['📥 Copie pour l’usage sans réseau : {p}. Gardez la page ouverte.', '📥 Copy for use without network: {p}. Keep the page open.'],
+  hr_pret: ['✅ Le simulateur marche sans réseau. Vous pouvez l’utiliser sous terre.', '✅ The simulator works without network. You can use it underground.'],
+  hr_reste: ['📥 Le reste de la formation : {p}.', '📥 The rest of the training: {p}.'],
   // tablette partagée : mêmes mots que la question de la formation (app.js)
   qi_titre: ['Ces résultats sont-ils à vous ?', 'Are these results yours?'],
   qi_texte: ['Cet appareil garde les résultats et les réglages de la dernière personne.', 'This device keeps the last person’s results and settings.'],

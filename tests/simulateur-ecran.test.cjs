@@ -55,7 +55,7 @@ async function garde(o = {}) {
     (n, cb) => { ecouteurs.page[n] = cb; }, () => 1, () => {},
     (cb, ms) => { minuteries.set(++numero, { quand: maintenant + ms, cb }); return numero; }, id => minuteries.delete(id));
   ecouteurs.page.DOMContentLoaded(); await vider();
-  return { lances, ecrits, recharges, gardes, libelle, window,
+  return { lances, ecrits, recharges, gardes, libelle, window, taille: elements['ch-taille'],
     change: async () => { ecouteurs.sw.controllerchange(); await vider(); },
     // le temps passe : chaque minuterie échue est lancée dans l'ordre
     passer: async ms => {
@@ -512,4 +512,41 @@ test('tablette partagée : « tout effacer » arrête aussi le scénario, le son
   assert.match(main, /t\(scenarioNote\(\) \? 'effacer_conf_sc' : 'effacer_conf'\)/);
   assert.match(T.effacer_conf_sc[0], /scénario en cours/); assert.match(T.effacer_conf_sc[1], /scenario in progress/);
   assert.match(T.res_efface[0], /résultats, réglages, points/); assert.match(T.res_efface[1], /results, settings, points/);
+});
+
+test('première visite : le poids à télécharger est annoncé avant, et c’est le vrai', async () => {
+  const [fr, en] = new Function('return ' + html.match(/\n        taille: (\[[^\n]*\]),/)[1])();
+  const g = await garde({ controle: false });
+  assert.deepEqual([g.taille.textContent, g.taille.hidden], [fr, false]);
+  assert.equal((await garde({ controle: false, storage: { rodbot_lang: 'en' } })).taille.textContent, en);
+  assert.equal((await garde({ caches: { [version]: 'js/main.js?v=' + version + '"' } })).taille, undefined, 'déjà venu : rien à annoncer');
+  assert.match(html, /<small id="ch-taille" hidden><\/small>/);
+  // le nombre suit les fichiers : coquille et contenu gardés par sw.js, chacun compté une fois
+  const sw = lire('sw.js'), listes = new Function('self', sw.slice(0, sw.indexOf('/* Télécharge tout ce qui manque')) + ';return CORE.concat(PRECACHE);')({ location: { href: 'https://exemple.test/RodBot/sw.js' } });
+  const mo = [...new Set(listes)].reduce((n, u) => n + fs.statSync(path.join(racine, u.endsWith('/') ? u + 'index.html' : u)).size, 0) / 1e6;
+  for (const x of [fr, en]) { const dit = Number(x.match(/(\d+) M[oB]/)[1]); assert.ok(Math.abs(dit - mo) < 0.05 * mo, dit + ' annoncés, ' + mo.toFixed(1) + ' Mo en vrai'); }
+});
+
+test('copie sans réseau : la fenêtre Scénarios dit où elle en est, et un message dit quand elle est finie', () => {
+  const corps = main.match(/\nconst copie = \{[\s\S]*?\nfunction remplirCopie\(\) \{[\s\S]*?\n\}\n/)[0];
+  const jouer = (messages, i = 0) => {
+    const dits = [], lus = [], ligne = {}, redemande = [];
+    const majCopie = new Function('$', 'ui', 't', 'lang', corps + 'return majCopie;')(() => ligne, { toast: m => dits.push(m) }, k => T[k][i], () => ['fr', 'en'][i]);
+    for (const [type, prets, total] of messages) { redemande.push(majCopie({ type, prets, total })); lus.push(ligne.textContent); }
+    return { dits, lus, redemande };
+  };
+  const S = n => ['SIMULATEUR_ETAT', n, 18], P = n => ['PRECACHE_ETAT', n, 400];
+  let r = jouer([['SIMULATEUR_ETAT', 0, 1], S(5), P(40), S(18), P(200), P(400), S(18)]);
+  assert.deepEqual(r.lus, ['📥 Copie pour l’usage sans réseau : 0 %. Gardez la page ouverte.', '📥 Copie pour l’usage sans réseau : 27 %. Gardez la page ouverte.', '📥 Copie pour l’usage sans réseau : 27 %. Gardez la page ouverte.',
+    T.hr_pret[0] + ' 📥 Le reste de la formation : 10 %.', T.hr_pret[0] + ' 📥 Le reste de la formation : 50 %.', T.hr_pret[0], T.hr_pret[0]]);
+  assert.deepEqual(r.dits, [T.hr_pret[0]], 'un seul message, à la fin de la copie');
+  assert.deepEqual(r.redemande, [false, false, true, false, false, false, false], 'redemandé pendant le téléchargement, jusqu’à la fin de la copie');
+  assert.match(main.match(/\nfunction horsLigne\(\) \{([\s\S]*?)\n\}\n/)[1], /if \(!controleAuDepart\) majCopie\(\{ type: 'SIMULATEUR_ETAT', prets: 0, total: 1 \}\);/, 'première visite : 0 % tout de suite, sans attendre le service worker');
+  r = jouer([S(18), P(400)], 1); assert.deepEqual([r.dits, r.lus[1]], [[], T.hr_pret[1]], 'visites suivantes : la ligne seule');
+  assert.deepEqual(jouer([[undefined, 1, 2], ['ETAT'], ['SIMULATEUR_ETAT', 0, 0]]).lus, [undefined, undefined, undefined], 'message étranger ignoré');
+  // la ligne ne parle que de l'appareil : « prêt » pourrait se lire comme « vous êtes prêt »
+  for (const k of ['hr_encours', 'hr_pret', 'hr_reste']) { assert.doesNotMatch(T[k][0], /prêt/i); assert.doesNotMatch(T[k][1], /ready/i); }
+  assert.match(html, /<p class="note" id="menu-reseau"><\/p>/); assert.match(main, /remplirCopie\(\); remplirQualite\(\);\n\}/, 'aussi au changement de langue');
+  // les pages du guide (scénario 9) sont gardées dès la première visite, avec les modèles et les textures
+  assert.match(main.match(/const amorcer = \(\) => \{([\s\S]*?)\n  \};/)[1], /for \(const n of PAGES_GUIDE\[l\]\) fetch\(/);
 });

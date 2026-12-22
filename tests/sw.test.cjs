@@ -727,3 +727,21 @@ test('l\'ancien modèle GLB du simulateur quitte le dépôt et les appareils', a
   assert.equal(h.stores.get(ASSETS).has(BASE + 'simulateur/assets/rodbot-v7-sim.glb'), false, 'retiré du cache de l\'appareil');
   assert.equal(h.stores.get(ASSETS).has(BASE + 'simulateur/assets/travailleur.glb'), true, 'le personnage reste');
 });
+
+test('le simulateur seul : SIMULATEUR répond au demandeur, avec ses modèles, ses textures et les pages de son guide', async () => {
+  const racine = join(__dirname, '..');
+  const lister = (d) => fs.readdirSync(join(racine, d), { withFileTypes: true }).flatMap((n) => (n.isDirectory() ? lister(d + '/' + n.name) : [d + '/' + n.name]));
+  // les pages ouvertes par « Guide de dépannage » (scénario 9), dites par main.js
+  const pages = new Function('return ' + readFileSync(join(racine, 'simulateur/js/main.js'), 'utf8').match(/const PAGES_GUIDE = (\{[^\n]*\});/)[1])();
+  const liste = lister('simulateur/assets').concat(pages.fr.map((n) => `img/manual/p${n}.jpg`), pages.en.map((n) => `img/manual-en/p${n}.jpg`));
+  const h = harness(), recu = [], demandeur = { postMessage(m) { recu.push({ ...m }); } };
+  await h.message({ type: 'SIMULATEUR' }, demandeur);
+  h.seed(ASSETS, 'img/manual/p01.jpg', 'reste de la formation');
+  for (const f of liste.slice(1)) h.seed(ASSETS, f, 'gardé');
+  await h.message({ type: 'SIMULATEUR' }, demandeur);
+  h.seed(ASSETS, liste[0], 'gardé');
+  await h.message({ type: 'SIMULATEUR' }, demandeur);
+  assert.deepEqual(recu, [0, liste.length - 1, liste.length].map((prets) => ({ type: 'SIMULATEUR_ETAT', prets, total: liste.length, enCours: false })));
+  assert.equal(h.messages.length, 0, 'rien aux autres pages');
+  assert.equal(h.networkCalls.length, 0, 'une question ne télécharge rien');
+});
