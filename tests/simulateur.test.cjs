@@ -468,6 +468,8 @@ test('dépannage, guide p. 69 : limites de pivotement trop serrées, codeur glis
   assert.match(sc, /j: c\.f\.glisse \? 'et_' \+ c\.f\.glisse : null/);
   assert.match(main, /t\(r\.bilan\.cle\)\.replace\('\{j\}', r\.bilan\.j \? t\(r\.bilan\.j\) : ''\)/);
   assert.ok(T.pn_zero.every(s => s.includes('{j}')));
+  // le guide (page 69) fait d'abord regarder la fixation du codeur ; un codeur abîmé ou desserré se signale
+  assert.match(T.pn_zero[0], /D’abord.*fixation.*Signalez-le.*Ensuite.*point zéro/); assert.match(T.pn_zero[1], /First.*attachment.*Report it.*Then.*zero point/);
   // écran d'étalonnage : la butée de point zéro de chaque articulation (image p. 31)
   assert.match(main, /<span class="et-n">\$\{t\('et_' \+ k\)\}<small>\$\{t\('etb_' \+ k\)\}<\/small><\/span>/);
   for (const k of ['sy_pivot', 'sy_zero', 'pn_butees', 'pn_zero', ...Object.keys(LIMITES).map(k => 'etb_' + k)]) assert.ok(T[k] && T[k].length === 2, k);
