@@ -606,7 +606,7 @@ export class Systeme {
     if (this.mode === 'DEPLENT') return 'route';
     if (code === 'f_machine') return rb.pieceFaute;
     if (this.traj) return 'traj';
-    if (rb.tigeTenue) return null;
+    if (rb.tigeTenue) return code === 'f_sol' && rb.tigeTenue.repos ? 'ramasser' : null;
     return code === 'f_foreuse' ? 'vide' : code === 'f_sol' && rb.tiges.some(x => x.etat === 'sol') ? 'ramasser' : null;
   }
 

@@ -553,3 +553,35 @@ test('scénario 7 : une tige lâchée sur les autres roule dans la place libre d
   rb.evts.push({ t: 'pose', ou: 'machine', chute: 0.01, tige: b, surTiges: true }); sys.evenementsMachine();
   assert.ok(dits.includes(t('t_posee_tiges')), dits.join()); assert.deepEqual(fautes, []);
 });
+
+test('reprendre une tige tombée : la prise au sol ou sur le RodBot n’est pas une faute, la pousser vers le bas en reste une', async () => {
+  const { rb, foreuse, sys, R, evts, poser } = await monde(2), { THREE } = base, dits = [];
+  sys.pretDirect(); sys.bus = { toast: m => dits.push(m), evt() {}, faute: c => evts.push(c + (sys.cause ? ':' + sys.cause : '')) };
+  const au = (c, h, rot) => rb.poseVers(new THREE.Vector3(c.x, c.y + h, c.z), 0, { rot, incl: 0 });
+  /** La tige tombe de la pose p, puis le grappin ouvert vient se poser dessus en LINÉAIRE, aimant en marche. */
+  const reprise = p => {
+    sys.mode = 'DIRECT'; R.aimant = 'bas'; poser(p); const t = tenir(rb, 'TIGE_10'); rb.mach = rb.machCible = 1; rb.relacher();
+    for (let i = 0; i < 180 && t.etat === 'chute'; i++) rb.majTiges(1 / 30, foreuse, false);
+    const c = rb.centreTige(t.obj), ax = rb.axeTige(t.obj), piv = rb.axePivot(new THREE.Vector3());
+    let rot = ((Math.atan2(-ax.z, ax.x) - Math.atan2(-(c.z - piv.z), c.x - piv.x)) * 180 / Math.PI + 90) % 180; if (rot > 90) rot -= 180;
+    let h = 0.3; while (h > 0.1 && !au(c, h, rot)) h -= 0.05;
+    for (const k in rb.v) rb.v[k] = 0; poser(au(c, h, rot)); rb.contact = rb.touche = null; rb.coince = false; rb.evts.length = evts.length = dits.length = 0;
+    sys.mode = 'LINEAIRE'; R.aimant = 'haut';
+    for (let i = 0; i < 80 && !rb.tigeTenue; i++) manette(sys, R, 0.1, { y: 0.35 });
+    assert.ok(rb.tigeTenue === t, 'prise : ' + JSON.stringify([c, rot, h, rb.j, rb.contact, rb.touche, sys.mode, evts])); return { t, y: c.y, etat: t.repos && t.repos.code };
+  };
+  for (const [nom, p, code] of [['au sol', { slew: 130, epaule: 20, tele: 0.3, poignet: -20, rot: 90, incl: 0 }, 'f_sol'], ['sur le RodBot', { slew: -20, epaule: 24, tele: 0.3, poignet: -24, rot: 70, incl: 0 }, 'f_machine']]) {
+    const a = reprise(p); assert.equal(a.etat, code, nom);
+    manette(sys, R, 0.5, { y: 0.35 });   // l'apprenant lâche la manette une demi-seconde après la prise
+    manette(sys, R, 4, { y: -0.5 });
+    assert.ok(rb.centreTige(a.t.obj).y > a.y + 0.1, nom + ' : levée'); assert.deepEqual(evts, [], nom + ' : aucune faute'); assert.equal(a.t.repos, null, nom);
+    // prise, puis poussée vers le bas pendant 3 s : une faute
+    rb.tigeTenue = null; rb.tenuePar = null; const b = reprise(p); manette(sys, R, 3, { y: 0.5 });
+    assert.deepEqual(evts.map(x => x.split(':')[0]), [code], nom + ' : poussée'); if (code === 'f_sol') assert.equal(evts[0], 'f_sol:ramasser');
+    assert.ok(rb.centreTige(b.t.obj).y > b.y - 0.012, nom + ' : elle ne s’enfonce pas'); rb.tigeTenue = null; rb.tenuePar = null;
+  }
+  // levée puis redescendue au sol : la règle ordinaire
+  const c = reprise({ slew: 130, epaule: 20, tele: 0.3, poignet: -20, rot: 90, incl: 0 }); manette(sys, R, 4, { y: -0.5 }); assert.deepEqual(evts, []);
+  for (let i = 0; i < 80 && !evts.length; i++) manette(sys, R, 0.1, { y: 0.5 });
+  assert.deepEqual(evts, ['f_sol'], 'reposée au sol par le mât'); assert.ok(c.t.repos === null);
+});
