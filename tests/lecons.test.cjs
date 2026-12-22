@@ -168,8 +168,16 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['5-4', /Condition : .*LOCAL/, /Condition: .*LOCAL/, 'leviers : seulement en LOCAL (FR p.50)'],
     ['6-2', /ATTENTE/, /WAIT|STAGING/, 'le point ATTENTE est obligatoire (FR p.60)'],
     ['6-3', /obligatoires/i, /mandatory|required/i, 'limites obligatoires en TRAJECTOIRE (FR p.61)'],
+    ['6-3', /ne voit ni les conduites ni le toit.*plus bas que les conduites, les câbles et le toit/, /sees neither the pipes nor the back.*lower than the pipes, the cables and the back/, 'le logiciel ne respecte que les deux plans réglés (FR p.29, 62 et 64)'],
+    ['6-3', /LIMITE INFÉRIEURE.*ENR.*LIMITE SUPÉRIEURE.*enregistrer/, /LOWER LIMIT.*ENR.*UPPER LIMIT.*save/, 'choisir la limite à l’écran avant d’enregistrer (FR p.59 et 63)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
+});
+
+test('aucun texte ne promet que le logiciel évite les collisions : il ne connaît que ses deux plans, le RodBot et la foreuse (FR p.29)', () => {
+  const app = lignes.filter((l) => !l.startsWith('var QUIZ2')).join('\n');
+  assert.doesNotMatch(app, /(?:éviter|évite|évitant) les collisions|avoid(?:s|ing)? collisions|trajectoire sans collision|collision-free path/i);
+  assert.match(app, /Il évite seulement le RodBot, la foreuse et les deux limites réglées/); assert.match(app, /It only avoids the RodBot, the drill and the two limits you set/);
 });
 
 test('en français, la deuxième articulation du mât n’a qu’un nom : épaule', () => {
