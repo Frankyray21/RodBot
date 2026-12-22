@@ -46,3 +46,13 @@
 .sim-prepare summary,.sim-limits summary,.sim-grip summary{min-height:44px;padding:12px 0}
 .training-active .viewer-controls .vbtn{font-size:12px;min-width:44px;min-height:44px}
 .training-active .viewer-controls .vbtn-icon{font-size:19px}
+/* « Essayer les leviers » amène ce bloc à l'écran : sous l'en-tête, et sous la vue 3D collée en haut au téléphone. */
+.sim-lever-practice{scroll-margin-top:calc(var(--header-h) + 14px)}
+@media(max-width:760px){.sim-lever-practice{scroll-margin-top:calc(var(--header-h) + min(max(40svh,290px),420px) + 14px)}}
+/* Téléphone couché : collée en haut, la vue 3D couvrait tout l'écran. La vue va à gauche, le panneau à droite. */
+@media(max-width:1000px) and (max-height:500px){
+.training-active .training-workbench{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,46%);gap:10px;align-items:start}
+.training-active .viewer-wrap{height:calc(100svh - var(--header-h) - 16px);min-height:0;max-height:none;top:calc(var(--header-h) + 8px);border-radius:9px}
+.training-panel{position:sticky;top:calc(var(--header-h) + 8px);max-height:calc(100svh - var(--header-h) - 16px);overflow:auto;padding:14px;border-radius:9px}
+.sim-lever-practice{scroll-margin-top:calc(var(--header-h) + 14px)}
+}

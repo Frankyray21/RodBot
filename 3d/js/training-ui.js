@@ -305,6 +305,10 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
         }
         actions.append(row);
       }
+      // Le bloc est au-dessus de la liste, hors de l'écran au téléphone : l'amener sous la vue, puis lui donner le foyer.
+      const bloc=$('simLeverPractice');
+      bloc.scrollIntoView?.({block:'start'});
+      actions.querySelector('button')?.focus({preventScroll:true});
   }
   function restart() {
     closeInfo();releaseAll();seen=new Set();evidence=new Set();selected=null;
