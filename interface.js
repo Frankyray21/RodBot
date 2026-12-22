@@ -169,6 +169,11 @@
     input.addEventListener('input', update); document.body.appendChild(dialog); update(); dialog.showModal(); input.focus();
   }
   if (typeof document === 'object') {
+    /* « Aller au contenu » : suivre le lien ajoutait une entrée à l'historique, prise pour un « Retour » (l'écran se fermait). */
+    document.addEventListener('click', function (event) {
+      var contenu = event.target.closest && event.target.closest('.rb-skip') && document.getElementById('rb-main');
+      if (contenu) { event.preventDefault(); contenu.scrollIntoView(); focus(contenu); }
+    });
     document.addEventListener('keydown', function (event) {
       if (!component || document.querySelector('dialog[open]') || component._tourStep != null) return;
       var modal = activeModal(document.getElementById('app'));

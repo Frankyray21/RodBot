@@ -96,6 +96,19 @@ test('même écran redessiné après un toucher : pas de nouveau fondu ; un nouv
   assert.match(read('interface.js'), /if \(nextType === modalType\) dialog\.classList\.add\('rb-deja'\)/);
 });
 
+/* Le navigateur annonce un lien interne comme un « Retour » : « Aller au contenu » fermait le module ouvert. */
+test('« Aller au contenu » déplace le foyer sans toucher à l\'historique', () => {
+  const vm = require('node:vm'), ecoutes = {}, gestes = [];
+  const contenu = { scrollIntoView: () => gestes.push('vu'), focus: () => gestes.push('foyer') };
+  const document = { addEventListener: (type, f) => { ecoutes[type] = f; }, getElementById: (id) => (id === 'rb-main' ? contenu : null) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'interface.js'), 'utf8'), { window: {}, document });
+  const clic = (selecteur) => { let retenu = false; ecoutes.click({ target: { closest: (s) => (s === selecteur ? {} : null) }, preventDefault: () => { retenu = true; } }); return retenu; };
+  assert.equal(clic('.rb-skip'), true); assert.deepEqual(gestes, ['vu', 'foyer']);
+  assert.equal(clic('.rb-manual-link'), false, 'les autres liens s’ouvrent'); assert.equal(gestes.length, 2);
+  const liens = [...fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').matchAll(/<a[^>]*href="#[^"]*"[^>]*>/g)].map((m) => m[0]);
+  assert.ok(liens.length && liens.every((l) => l.includes('rb-skip')), 'autre lien interne : il fermerait l’écran');
+});
+
 test('le générateur PDF est chargé avant app.js', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.indexOf('pdf.js?v=') < html.indexOf('src="app.js?v='),
