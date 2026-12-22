@@ -1682,7 +1682,7 @@ class Component extends DCLogic {
         '</div>'+
         '<p style="font-size:16px;line-height:1.6;color:#3D3D3A;margin:0 0 16px">'+L.x+'</p>'+
         '<div style="display:flex;align-items:center;gap:6px;margin-bottom:16px" aria-hidden="true">'+dots+
-          '<span style="margin-left:auto;font-weight:700;font-size:11.5px;color:#989898">'+(i+1)+' / '+TOUR_STEPS.length+'</span></div>'+
+          '<span style="margin-left:auto;font-weight:700;font-size:11.5px;color:#666560">'+(i+1)+' / '+TOUR_STEPS.length+'</span></div>'+
         '<div style="display:flex;gap:10px">'+
           (last ? '' :
           '<button id="rb-tour-skip" style="flex:none;background:transparent;border:1px solid rgba(29,30,27,.3);color:#535252;padding:13px 18px;font-weight:800;font-size:13px;letter-spacing:.04em;cursor:pointer">'+(en?'Skip':'Passer')+'</button>')+
@@ -1811,7 +1811,7 @@ class Component extends DCLogic {
     }
     if(isCorrectOpt) return { bg:"rgba(62,156,90,.13)", border:"#2F7D48", badgeBg:"#2F7D48", badgeFg:"#FFFFFF", badgeBorder:"#2F7D48", textColor:"#1D1E1B" };
     if(isSel) return { bg:"rgba(217,38,36,.1)", border:"#D92624", badgeBg:"#D92624", badgeFg:"#FFFFFF", badgeBorder:"#D92624", textColor:"#1D1E1B" };
-    return { bg:"#FFFFFF", border:"rgba(29,30,27,.13)", badgeBg:"transparent", badgeFg:"#989898", badgeBorder:"rgba(29,30,27,.2)", textColor:"#6A6A66" };
+    return { bg:"#FFFFFF", border:"rgba(29,30,27,.13)", badgeBg:"transparent", badgeFg:"#666560", badgeBorder:"rgba(29,30,27,.2)", textColor:"#6A6A66" };
   }
   quizAnswerText(q){
     const L=["A","B","C","D","E","F"];
@@ -2751,7 +2751,7 @@ class Component extends DCLogic {
       progressPct: Math.round(doneCount/total*100), passPct:70,
       // Barre de progression du parcours : verte une fois les 8 modules validés.
       progressBarBg: doneCount>=total ? "#2F7D48" : "#D92624",
-      progressFg: doneCount>=total ? "#2F7D48" : "#989898",
+      progressFg: doneCount>=total ? "#2F7D48" : "#666560",
       progressLabel: this.tr("Progression du parcours","Training progress"),
       progressDone: this.tr(doneCount+" / "+total+" modules validés", doneCount+" / "+total+" modules passed"),
       progressHint: this.tr("La progression augmente quand vous réussissez un quiz.",
@@ -2800,7 +2800,7 @@ class Component extends DCLogic {
         lessonsLabel: this.lessonsRead(i)
           ? this.tr(this.lessonsRead(i)+" / "+m.sections.length+" leçons lues", this.lessonsRead(i)+" / "+m.sections.length+" lessons read")
           : this.tr(m.sections.length+" leçons", m.sections.length+" lessons"),
-        lessonsFg: (this.lessonsRead(i)>=m.sections.length) ? "#2F7D48" : "#989898",
+        lessonsFg: (this.lessonsRead(i)>=m.sections.length) ? "#2F7D48" : "#666560",
         bar: done ? "#3E9C5A" : "#1D1E1B",
         statusLabel: done ? (this.tr("VALIDÉ ","PASSED ")+this.moduleScore(i)+"%") : this.tr("À FAIRE","TO DO"),
         statusBg: done ? "#3E9C5A" : "#1D1E1B",
@@ -2856,7 +2856,7 @@ class Component extends DCLogic {
         // Barre verte dès que le quiz est ouvert : un module déjà réussi ne
         // doit pas afficher une barre rouge, qui se lirait comme un blocage.
         readBarBg: ouvert ? "#2F7D48" : "#D92624",
-        readFg: (nLu>=nSec && nSec) ? "#2F7D48" : "#989898",
+        readFg: (nLu>=nSec && nSec) ? "#2F7D48" : "#666560",
         quizOpen: ouvert, quizLocked: !ouvert, lockMsg,
         lockCta: this.tr("Lire les leçons","Read the lessons"),
         goRead: this.goFirstUnread,
@@ -2974,7 +2974,7 @@ class Component extends DCLogic {
           return { text:o, badge:badge, choisi:isSel, pick:single?(()=>this.quizPickOne(oi)):(()=>this.quizToggle(oi)),
                    bg:st.bg, border:st.border, badgeBg:st.badgeBg, badgeFg:st.badgeFg, badgeBorder:st.badgeBorder, textColor:st.textColor };
         }),
-        checkBg:hasAns?"#1D1E1B":"rgba(29,30,27,.12)", checkFg:hasAns?"#FAF9F5":"rgba(29,30,27,.42)", checkCursor:hasAns?"pointer":"not-allowed",
+        checkBg:hasAns?"#1D1E1B":"rgba(29,30,27,.12)", checkFg:hasAns?"#FAF9F5":"#5A5955", checkCursor:hasAns?"pointer":"not-allowed",
         check:this.quizCheck, next:this.quizNext,
         nextLabel:(qi+1<qlist.length)?this.tr("Question suivante →","Next question →"):this.tr("Voir mon résultat →","See my result →")
       };
@@ -3105,7 +3105,7 @@ class Component extends DCLogic {
         name:m.name||m.id, tag:m.tag, on:on, pick:()=>this.pickMode(m.id),
         bg: on?"rgba(217,38,36,.06)":"#FFFFFF", fg: on?"#1D1E1B":"#535252",
         border: on?"#D92624":"rgba(29,30,27,.16)",
-        tagFg: on?"#D92624":"#989898"
+        tagFg: on?"#D92624":"#666560"
       };
     });
     base.simModeName = curMode.name||curMode.id;
@@ -3216,7 +3216,7 @@ class Component extends DCLogic {
           open:()=>this.openModule(i),
           statusLabel: done? ("✓ "+this.tr("Validé","Passed")+" · "+this.moduleScore(i)+" %")
                      : (att!=null? this.tr("Tentative : ","Attempt: ")+att+" %" : this.tr("À faire","To do")),
-          statusFg: done? "#2F7D48" : (att!=null? "#B8860B" : "#989898"),
+          statusFg: done? "#2F7D48" : (att!=null? "#8A6200" : "#666560"),
           barPct:best, barBg: done? "#2F7D48" : "#D92624"
         };
       });
@@ -3318,7 +3318,7 @@ class Component extends DCLogic {
         estMs:fmtEnviron(est, en),
         statutLabel:this.tr("Lecture","Reading"),
         statutVal: toutLu ? this.tr("complétée","complete") : this.tr("à compléter","to complete"),
-        statutFg: toutLu ? "#2F7D48" : "#B8860B",
+        statutFg: toutLu ? "#2F7D48" : "#8A6200",
         court, pret, deja,
         courtMsg:this.tr("Temps de lecture court. Reprenez les leçons si vous avez un doute.",
                          "Short reading time. Go back to the lessons if you are unsure."),

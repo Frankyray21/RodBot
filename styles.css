@@ -245,7 +245,8 @@ input::placeholder{color:rgba(29,30,27,.35)}
 .rb-toc-copy{min-width:0;display:block;line-height:1.08;padding-top:1px}
 .rb-toc-short{display:none}
 .rb-toc-title{display:block;font-weight:900;font-size:11px;line-height:1.16;text-transform:uppercase;letter-spacing:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.rb-toc-status{display:block;min-height:9px;margin-top:4px;color:#E8534F;font-weight:900;font-size:8px;line-height:1.1;letter-spacing:0;text-transform:uppercase}
+.rb-toc-item[aria-current="page"] .rb-toc-status{color:#FF8A86}
+.rb-toc-status{display:block;min-height:9px;margin-top:4px;color:#B71F1D;font-weight:900;font-size:8px;line-height:1.1;letter-spacing:0;text-transform:uppercase}
 .rb-lesson-item{transition:border-color .16s,box-shadow .16s}
 .rb-lesson-item.rb-lesson-current{border-color:rgba(217,38,36,.55) !important;box-shadow:0 0 0 2px rgba(217,38,36,.2)}
 /* La case de suivi de lecture se coche ET se décoche. Elle doit donc répondre
