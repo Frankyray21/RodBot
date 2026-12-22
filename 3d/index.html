@@ -49,10 +49,10 @@
       <div class="wrap hero-content">
         <span class="eyebrow">Formation 3D interactive</span>
         <h1>Découvre le <span class="hl">LP RodBot</span></h1>
-        <p>Repère les commandes. Observe les articulations. Essaie les gestes sur la réplique de formation.</p>
+        <p>Repère les commandes. Observe les articulations. Vérifie ce que tu as retenu.</p>
         <div class="hero-actions">
           <a class="btn lg ghost" id="heroExplore" href="#explorer">Explorer les composants</a>
-          
+          <a class="btn lg ghost" href="../simulateur/index.html" data-meme-langue>🎮 Conduire : simulateur</a>
         </div>
       </div>
       <button class="scroll-cue" id="scrollCue" type="button">Défiler<span aria-hidden="true">&darr;</span></button>
@@ -62,13 +62,13 @@
     <section id="explorer" class="viewer-section" aria-labelledby="explorerTitre">
       <div class="wrap">
         <span class="eyebrow">Explorer et pratiquer</span>
-        <h2 class="title" id="explorerTitre">Prends les commandes du RodBot virtuel</h2>
+        <h2 class="title" id="explorerTitre">Repère les commandes du RodBot</h2>
         <p class="lead">Choisis les composants, les arrêts d’urgence ou un exercice. Touche une puce pour découvrir sa commande.</p>
 
         <div class="mode-bar" role="group" aria-label="Choix du parcours">
           <button class="mode-btn is-on" id="modeComposants" type="button" aria-pressed="true">🔧 Composants <span class="mn">7</span></button>
           <button class="mode-btn mode-btn--urg" id="modeUrgences" type="button" aria-pressed="false">🚨 Arrêts d'urgence <span class="mn">4</span></button>
-          <button class="mode-btn mode-btn--sim" id="modeSimulation" type="button" aria-pressed="false" disabled>🕹️ Simulations</button>
+          <button class="mode-btn mode-btn--sim" id="modeSimulation" type="button" aria-pressed="false" disabled>🎯 Repérage</button>
           <label class="quality-choice" for="qualitySelect">Rendu <select id="qualitySelect" disabled><option value="mobile">Fluide</option><option value="hq">Détaillé</option></select></label>
         </div>
 

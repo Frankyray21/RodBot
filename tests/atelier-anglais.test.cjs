@@ -134,3 +134,9 @@ test("la traduction est servie hors ligne et passe avant l'atelier", () => {
   assert.ok(cartes(html.slice(0, i)).length >= 7 && cartes(html.slice(0, i)).every(q => /lang=fr$/.test(q)));
   assert.ok(cartes(html.slice(i)).length >= 7 && cartes(html.slice(i)).every(q => /lang=en$/.test(q)));
 });
+
+test('l’atelier annonce du repérage, et envoie au simulateur pour conduire', () => {
+  const page = lire('3d/index.html');
+  assert.doesNotMatch(page, /Prends les commandes|Essaie les gestes|Simulations</);
+  assert.match(page, /<a [^>]*href="\.\.\/simulateur\/index\.html" data-meme-langue>/);
+});
