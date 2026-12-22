@@ -69,7 +69,9 @@ const EX1 = {
 
 /* ---------------- Rendu ---------------- */
 const view = $('#view'), canvas = $('#c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { sansModele(); langues(textesFixes); textesFixes(); throw e; }   // appareil sans 3D : la page le dit, ses boutons FR et EN marchent
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -488,22 +490,33 @@ controls.addEventListener('end', () => { if (sel) updateGhost(120); });
 $('#oGhost').addEventListener('change', () => { if (sel) updateGhost(0); else dirty = true; });
 
 /* Langue */
-function applyLang() {
+function textesFixes() {
   document.documentElement.lang = lang;
   document.title = 'LP RodBot ' + t('h1');
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); el.setAttribute('aria-label', t(el.dataset.i18nTitle)); });
   document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   canvas.setAttribute('aria-label', t('hint3d'));
+}
+function applyLang() {
+  textesFixes();
   syncSlider(tGoal);
   if (nodes.length) { renderPanel(); buildBalloons(); }
 }
-document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
-  lang = b.dataset.lang;
-  try { localStorage.setItem('rodbot_lang', lang); } catch (e) { /* stockage indisponible */ }
-  try { const u = new URL(location.href); if (u.searchParams.has('lang')) { u.searchParams.set('lang', lang); history.replaceState(history.state, '', u); } } catch (e) { /* adresse gardée */ }
-  applyLang();
-}));
+function langues(appliquer) {
+  document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
+    lang = b.dataset.lang;
+    try { localStorage.setItem('rodbot_lang', lang); } catch (e) { /* stockage indisponible */ }
+    try { const u = new URL(location.href); if (u.searchParams.has('lang')) { u.searchParams.set('lang', lang); history.replaceState(history.state, '', u); } } catch (e) { /* adresse gardée */ }
+    appliquer();
+  }));
+}
+langues(applyLang);
+/* Le modèle ne viendra pas : le message prend la place de « Construction du modèle 3D », et suit la langue. */
+function sansModele() {
+  const titre = $('#loading strong'); titre.dataset.i18n = 'loadError'; titre.textContent = t('loadError');
+  $('#loadBar').hidden = $('#loadTxt').hidden = true;
+}
 
 /* ---------------- Boucle ---------------- */
 function resize() {
@@ -542,4 +555,4 @@ async function loadEnv() {
 }
 loadEnv();
 requestAnimationFrame(loop);
-load().catch((e) => { console.error(e); $('#loadTxt').textContent = t('loadError'); });
+load().catch((e) => { console.error(e); sansModele(); });

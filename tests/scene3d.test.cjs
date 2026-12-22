@@ -25,6 +25,56 @@ test('la scène 3D expose sa trajectoire de caméra', () => {
   assert.equal(typeof S._orbite, 'function');
 });
 
+/* Appareil sans 3D (WebGL absent ou bloqué) : le moteur ne se charge pas, l'accueil reste juste dans les deux langues. */
+test('appareil sans 3D : sur l\'accueil, le texte de chargement part et le lien suit la langue (RA-F07)', async () => {
+  const cree = [];
+  const element = () => { const e = { style: {}, attrs: {}, enfants: [], hidden: false, textContent: '', classList: { add() {} }, setAttribute(k, v) { e.attrs[k] = String(v); }, addEventListener() {}, appendChild(x) { e.enfants.push(x); x.parentNode = e; } }; cree.push(e); return e; };
+  const emplacement = element();
+  const faux = { matchMedia: () => ({ matches: false, addEventListener() {} }), COMP: { state: { lang: 'fr' } } };
+  const code = fs.readFileSync(path.join(__dirname, '..', 'scene3d.js'), 'utf8');
+  // Sans IntersectionObserver, la scène se charge tout de suite ; dans ce banc, l'import du moteur échoue comme sans 3D.
+  new Function('window', 'document', 'navigator', 'IntersectionObserver', code)(faux, { addEventListener() {}, createElement: element }, {}, undefined);
+  const monter = () => faux.RBScene3D.monter({ querySelector: () => emplacement });
+  const par = (nom) => cree.find((e) => e.className === nom);
+  monter();
+  assert.equal(par('rb-scene3d-etat').textContent, 'Chargement de la machine…');
+  for (let i = 0; i < 20 && !par('rb-scene3d-btn').hidden; i++) await new Promise((ok) => setImmediate(ok));
+  assert.equal(par('rb-scene3d-btn').hidden, true);
+  assert.equal(par('rb-scene3d-etat').textContent, '');
+  for (const [lang, texte] of [['en', 'Explore the machine in 3D ↗'], ['fr', 'Explorer la machine en 3D ↗']]) {
+    faux.COMP.state.lang = lang; monter();
+    assert.equal(par('rb-scene3d-lien').textContent, texte);
+    assert.equal(par('rb-scene3d-lien').attrs.href, '3d/index.html?lang=' + lang);
+    assert.equal(par('rb-scene3d-etat').textContent, '');
+  }
+});
+
+test('appareil sans 3D : la vue éclatée le dit dans la bonne langue, et ses boutons FR et EN marchent (RA-F07)', () => {
+  const code = fs.readFileSync(path.join(__dirname, '..', '3d', 'eclate', 'main.js'), 'utf8');
+  // Le vrai début du module (textes, langue, création du rendu) et ses fonctions de langue, sur une page simulée.
+  const debut = code.slice(code.indexOf('const $ = '), code.indexOf('renderer.setPixelRatio('));
+  const fin = code.slice(code.indexOf('/* Langue */'), code.indexOf('/* ---------------- Boucle'));
+  for (const [lang, message, autre, traduit] of [['fr', /^Le modèle 3D ne peut pas s'afficher\./, 'en', /^The 3D model cannot be displayed\./], ['en', /^The 3D model cannot be displayed\./, 'fr', /^Le modèle 3D ne peut pas s'afficher\./]]) {
+    const titre = { dataset: { i18n: 'loading' }, textContent: 'Construction du modèle 3D' };
+    const intro = { dataset: { i18n: 'intro' }, textContent: '' };
+    const boutons = ['fr', 'en'].map((l) => ({ dataset: { lang: l }, setAttribute(k, v) { this[k] = v; }, addEventListener(_, f) { this.toucher = f; } }));
+    const un = { '#loading strong': titre, '#loadBar': {}, '#loadTxt': {}, '#view': {}, '#c': { setAttribute() {} } };
+    const doc = { documentElement: {}, querySelector: (s) => un[s], querySelectorAll: (s) => (s === '[data-i18n]' ? [titre, intro] : s === '[data-lang]' ? boutons : []) };
+    const THREE = { WebGLRenderer: class { constructor() { throw new Error('Error creating WebGL context.'); } } };
+    const jouer = new Function('THREE', 'document', 'location', 'localStorage', 'history', 'URLSearchParams', 'URL',
+      debut + "\nthrow new Error('le module continue sans rendu');\n" + fin.replace('langues(applyLang);', ''));
+    assert.throws(() => jouer(THREE, doc, { search: '?lang=' + lang, href: 'https://x.test/3d/eclate.html?lang=' + lang }, { getItem: () => null, setItem() {} }, { replaceState() {} }, URLSearchParams, URL), /WebGL context/);
+    assert.match(titre.textContent, message);
+    assert.equal(doc.documentElement.lang, lang);
+    assert.ok(un['#loadBar'].hidden && un['#loadTxt'].hidden, 'plus de barre qui attend');
+    assert.ok(intro.textContent.length > 10, 'le reste de la page est dans la langue choisie');
+    boutons.find((b) => b.dataset.lang === autre).toucher();
+    assert.match(titre.textContent, traduit);
+    assert.equal(doc.documentElement.lang, autre);
+  }
+  assert.match(code, /load\(\)\.catch\(\(e\) => \{ console\.error\(e\); sansModele\(\); \}\)/, 'même message si le modèle ne se construit pas');
+});
+
 test('la caméra fait le tour complet de la machine', () => {
   const S = charger();
   const debut = lire(S._orbite(0));
