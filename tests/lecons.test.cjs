@@ -278,6 +278,16 @@ test('leçon 2.3 : son titre annonce un tour avant de démarrer, son texte le d�
   }
 });
 
+test('chaque leçon qui dit d’appuyer sur le bouton bleu dit d’abord de vérifier que la zone est libre (évaluation des risques 4.11)', () => {
+  const dit = (T, cle) => textes(T[cle].blocks).join(' ').replace(/[*#]/g, '');
+  for (const [cle, fr, en] of [
+    ['2-2', /Vérifier que la zone est libre avant d'appuyer sur le bouton bleu/, /Make sure the area is clear before you press the blue button/],                                    // 3.3 : la règle
+    ['5-2', /vérifier que la zone est libre\. Puis appuyer sur le bouton bleu/, /make sure the area is clear\. Then press the safety reset button/],                                  // 6.3 : mise en marche
+    ['5-4', /Vérifier que la zone est libre\. Appuyer sur le bouton de réarmement de sécurité/, /Make sure the area is clear\. Press the SAFETY RESET button/],                       // 6.5 : arrêt de protection
+    ['7-0', /Avant d'appuyer sur le bouton bleu : trouver la cause et vérifier que la zone est libre/, /Before you press the blue button: find the cause and make sure the area is clear/] // 8.1 : dépannage
+  ]) { assert.match(dit(ENRICH, cle), fr, 'leçon ' + cle); assert.match(dit(ENRICH_EN, cle), en, 'lesson ' + cle); }
+});
+
 test('en français, le bouton bleu du panneau n’a qu’un nom, celui de son étiquette : réarmement de sécurité (photo OM p.14)', () => {
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   for (const [cle, lecon] of Object.entries(ENRICH)) for (const t of textes(lecon)) {
