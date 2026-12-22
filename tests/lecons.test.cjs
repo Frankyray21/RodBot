@@ -97,3 +97,15 @@ test('les trois dangers que l’évaluation des risques confie à la formation s
   dit('5-5', /surveiller le jeu des flexibles pendant le déplacement/, /watch the slack in the hoses while tramming/);
   dit('6-0', /Si un bout frappe le toit/, /If one end hits the back/);
 });
+
+test('chaque figure demandée par une leçon existe, en français et en anglais, et part dans la liste hors ligne', () => {
+  const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
+  let vues = 0;
+  for (const [table, dossier] of [[ENRICH, 'fig'], [ENRICH_EN, 'fig-en']]) for (const [cle, l] of Object.entries(table)) for (const f of l.figures || []) {
+    const nom = `img/${dossier}/p${String(Math.floor(f.page)).padStart(2, '0')}.jpg`;
+    assert.ok(fs.existsSync(path.join(__dirname, '..', nom)), `leçon ${cle} : ${nom} absent`);
+    assert.ok(sw.includes(`'./${nom}'`), `leçon ${cle} : ${nom} hors de la liste de sw.js`);
+    vues++;
+  }
+  assert.ok(vues > 100, 'figures vues : ' + vues);
+});
