@@ -148,6 +148,7 @@ test('les règles gardent la condition que le manuel leur donne', () => {
   const dit = (t, cle) => textes(t[cle].blocks).join(' ').replace(/[*#]/g, '');
   for (const [cle, fr, en, source] of [
     ['1-2', /(?:sait|savoir|connaît).*zone/i, /know.*(?:zone|area)/i, 'l’opérateur sait qui est dans la zone (FR p.11)'],
+    ['1-2', /capots de sécurité quand le système est sous tension et en marche/, /covers while the system is powered and running/, 'capots : la condition entière (FR p.11)'],
     ['1-3', /marche seulement si le panneau est sur À DISTANCE/, /only works? .*REMOTE/, 'l’arrêt de la télécommande est sans effet en LOCAL (FR p.17)'],
     ['3-1', /ON.*voyant.*vert.*À DISTANCE/, /ON.*green.*REMOTE/, 'allumer d’abord, puis passer à distance (FR p.18)'],
     ['4-5', /deux cas/i, /two cases/i, 'contournement permis dans deux cas seulement (FR p.32)'],
