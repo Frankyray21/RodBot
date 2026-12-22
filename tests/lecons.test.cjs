@@ -228,10 +228,30 @@ test('aucun texte ne promet que le logiciel évite les collisions : il ne conna�
 test('en français, la deuxième articulation du mât n’a qu’un nom : épaule', () => {
   // « Levage » désigne une charge soulevée. Il ne reste que là où la leçon traduit le mot du manuel ou de l'écran.
   const app = lignes.filter((l) => !/^var (QUIZ2|ENRICH|FIELD_GUIDES|MODULES)_?EN/.test(l) && !l.startsWith('var QUIZ2')).join('\n');
-  assert.doesNotMatch(app, /pivotement et levage|Levage abaissé|J2 · (?!ÉPAULE|ARTICULATION \(shoulder\))/);
+  assert.doesNotMatch(app, /pivotement et levage|Levage abaissé|J2 · (?!ÉPAULE|HOIST)/);
   assert.match(app, /J2 · ÉPAULE/);
   const atelier = fs.readFileSync(path.join(__dirname, '../3d/js/training-ui.js'), 'utf8');
   assert.doesNotMatch(atelier, /levage haut|Levage et pivotement/i);
+});
+
+test('en anglais, chaque articulation du mât porte le nom du dessin et des écrans (EN p.13, 30 et 35)', () => {
+  const noms = ['Slew', 'Hoist', 'Telescope', 'Wrist', 'Rotate', 'Tilt'];
+  const base = lignes.find((l) => l.includes('["J1 · SLEW"'));
+  for (const [k, n] of noms.entries()) assert.ok(base.includes(`"J${k + 1} · ${n.toUpperCase()}"`), '3.1 : ' + n);
+  for (const cle of ['4-3', '4-7']) {
+    const t = ENRICH_EN[cle].blocks.find((b) => b.t === 'specs').rows.map((r) => r[0]);
+    assert.deepEqual([...t], noms.map((n, k) => `J${k + 1}: ${n}`), 'leçon ' + cle);
+  }
+  assert.doesNotMatch(textes(Object.values(ENRICH_EN)).join('\n'), /slew joint \(wrist\)|rotary joint|articulation \(shoulder\)/i);
+});
+
+test('les petits mots justes : deux ajouts font deux puces (2.1), la colonne STATE (5.2), la télécommande penchée (fiche 13)', () => {
+  for (const [T, dit] of [[ENRICH, /deux ajouts/], [ENRICH_EN, /two additions/]]) {
+    const [p, ul] = T['1-0'].blocks; assert.match(p.text, dit); assert.equal(ul.items.length, 2);
+  }
+  assert.match(textes(ENRICH_EN['4-1'].figures).join(' '), /the STATE column/);
+  assert.match(src, /name:"Interrupteur d'inclinaison[^}]*Télécommande penchée ou tombée/);
+  assert.match(src, /name:"Tilt switch[^}]*Remote tilted or dropped/);
 });
 
 test('en français, le bouton bleu du panneau n’a qu’un nom, celui de son étiquette : réarmement de sécurité (photo OM p.14)', () => {
