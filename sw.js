@@ -465,15 +465,15 @@ self.addEventListener('fetch', (e) => {
       (url.pathname === APP_ROOT.pathname || url.pathname === APP_ROOT.pathname + 'index.html');
     const est3d = req.mode === 'navigate' &&
       (url.pathname === APP_ROOT.pathname + '3d/' || url.pathname === APP_ROOT.pathname + '3d/index.html');
-    const estReplique = req.mode === 'navigate' &&
-      url.pathname === APP_ROOT.pathname + '3d/replique.html';
+    const autre3d = req.mode === 'navigate' &&
+      url.pathname.slice(APP_ROOT.pathname.length).match(/^3d\/(?:eclate|atelier|replique)\.html$/);
     const estSimulateur = req.mode === 'navigate' &&
       (url.pathname === APP_ROOT.pathname + 'simulateur/' || url.pathname === APP_ROOT.pathname + 'simulateur/index.html');
     let key = req;
     if (estAccueil) key = new URL('index.html', APP_ROOT).href;
     else if (est3d) key = new URL('3d/index.html', APP_ROOT).href;
-    // FR et EN utilisent le même document, y compris après un changement de langue hors ligne.
-    else if (estReplique) key = new URL('3d/replique.html', APP_ROOT).href;
+    // FR et EN utilisent le même document (?lang=) : vue éclatée et anciennes pages 3D aussi, même jamais visitées.
+    else if (autre3d) key = new URL(autre3d[0], APP_ROOT).href;
     else if (estSimulateur) key = new URL('simulateur/index.html', APP_ROOT).href;
     else if (req.mode !== 'navigate') {
       // app.js?v=... retrouve app.js précaché, uniquement dans cette version.
