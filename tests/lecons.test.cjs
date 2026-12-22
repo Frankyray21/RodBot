@@ -178,6 +178,11 @@ test('en français, le bac de la machine n’a qu’un nom : bac à tiges', () =
   assert.doesNotMatch(dit, /bac à tubes|râtelier|plateau à tiges/i);
 });
 
+test('une quantité devant une fraction de pouce s’écrit en lettres (« 2 3/8 in » se lit deux pouces trois huitièmes)', () => {
+  for (const t of [ENRICH, ENRICH_EN]) assert.doesNotMatch(textes(Object.values(t)).join('\n'), /\d \d+\/\d+ ?(?:in|po|")/);
+  assert.match(textes(Object.values(ENRICH_EN)).join('\n'), /two 3\/8 in bolts/);   // manuel anglais p.45 : « QTY 2 3/8" »
+});
+
 test('sur un téléphone, une ponctuation, une page ou une unité ne passe jamais seule à la ligne', () => {
   const bout = (nom) => { const d = src.indexOf('function ' + nom); return src.slice(d, src.indexOf('\n}\n', d) + 3); };
   const c = vm.createContext({});
