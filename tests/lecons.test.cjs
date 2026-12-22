@@ -308,6 +308,11 @@ test('chaque leçon qui dit d’appuyer sur le bouton bleu dit d’abord de vér
     ['5-4', /Vérifier que la zone est libre\. Appuyer sur le bouton de réarmement de sécurité/, /Make sure the area is clear\. Press the SAFETY RESET button/],                       // 6.5 : arrêt de protection
     ['7-0', /Avant d'appuyer sur le bouton bleu : trouver la cause et vérifier que la zone est libre/, /Before you press the blue button: find the cause and make sure the area is clear/] // 8.1 : dépannage
   ]) { assert.match(dit(ENRICH, cle), fr, 'leçon ' + cle); assert.match(dit(ENRICH_EN, cle), en, 'lesson ' + cle); }
+  // Même règle à l'écran « Tout mouvement est interrompu » de la télécommande (Base de connaissances et Simulateurs).
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  for (const [bleu, regle] of [[/[^<>]*appuyez sur le bouton bleu[^<>]*/g, /Vérifiez que la zone est libre\. Puis appuyez/], [/[^<>]*press the blue SAFETY RESET[^<>]*/g, /Make sure the area is clear\. Then press/]]) {
+    const vus = html.match(bleu) || []; assert.equal(vus.length, 2); for (const t of vus) assert.match(t, regle);
+  }
 });
 
 test('en français, le bouton bleu du panneau n’a qu’un nom, celui de son étiquette : réarmement de sécurité (photo OM p.14)', () => {
