@@ -528,6 +528,44 @@ test('simulateur : la page, le style et les modules d\'une autre version sont se
   assert.equal(await (await h.request('simulateur/vendor/three.module.min.js?v=187')).text(), 'moteur');
 });
 
+test('mise à jour coupée en route : l\'appareil garde l\'ancienne version entière, jamais une page neuve avec un vieux app.js', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  const page = (v) => `<link href="styles.css?v=${v}"><script src="app.js?v=${v}"></script>`;
+  h.seed(CURRENT, 'index.html', page(VERSION));
+  // La nouvelle version est publiée ; la page et app.js arrivent, puis le réseau tombe avant interface.js.
+  h.network.set(BASE, new Response(page('99.0.0')));
+  h.network.set(BASE + 'app.js?v=99.0.0', new Response('app neuf'));
+  assert.equal(await (await h.request('./', { mode: 'navigate' })).text(), page('99.0.0'));
+  assert.equal(await (await h.request('app.js?v=99.0.0')).text(), 'app neuf');
+  h.network.clear();
+  // Rouverte sous terre : page, code et style de la même version, celle d'ici.
+  assert.equal(await (await h.request('./', { mode: 'navigate' })).text(), page(VERSION));
+  for (const f of ['app.js', 'interface.js', 'styles.css']) assert.equal(await (await h.request(`${f}?v=${VERSION}`)).text(), 'core:./' + f);
+  // La page de cette version, elle, se rafraîchit comme avant.
+  h.network.set(BASE, new Response(page(VERSION) + '<!-- corrigée -->'));
+  await h.request('./', { mode: 'navigate' });
+  h.network.clear();
+  assert.match(await (await h.request('./', { mode: 'navigate' })).text(), /corrigée/);
+});
+
+test('page et app.js de versions différentes : la page se recharge une seule fois, puis continue', () => {
+  const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
+  const fin = html.slice(html.lastIndexOf('<script src="app.js'));
+  const garde = fin.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(garde, 'la garde suit app.js');
+  const memoire = new Map(); let recharges = 0;
+  const ouvrir = (version) => vm.runInNewContext(garde[1], {
+    window: { APP_VERSION: version }, location: { reload() { recharges += 1; } },
+    document: { querySelector: () => ({ getAttribute: () => 'app.js?v=9.9.9' }) },
+    sessionStorage: { getItem: (k) => memoire.get(k) ?? null, setItem: (k, v) => memoire.set(k, String(v)), removeItem: (k) => memoire.delete(k) }
+  });
+  ouvrir('9.9.9'); assert.equal(recharges, 0);
+  ouvrir('9.9.8'); assert.equal(recharges, 1);
+  ouvrir('9.9.8'); assert.equal(recharges, 1, 'jamais en boucle');
+  ouvrir('9.9.9'); ouvrir(undefined); assert.equal(recharges, 2, 'app.js pas arrivé : une recharge aussi');
+});
+
 test('les modèles et textures du simulateur sont gardés à leur premier chargement', async () => {
   const h = harness();
   await h.lifecycle('install');

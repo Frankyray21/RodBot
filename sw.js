@@ -390,6 +390,27 @@ function codeEtranger(adresse) {
   return !!m && m[1] !== VERSION && adresse.startsWith(SIMULATEUR_URL);
 }
 
+/* Même règle pour l'accueil : la page d'une autre version et son code n'entrent pas dans ce cache. Réseau coupé au
+   milieu d'une mise à jour, l'appareil rouvrirait sinon la page neuve avec un vieux app.js. La nouvelle version
+   arrive entière, avec son propre service worker. */
+const PAGE_ACCUEIL = new URL('index.html', APP_ROOT).href;
+const versionAccueil = (html) => (/\bapp\.js\?v=([\d.]+)/.exec(html) || [])[1] || '';
+async function etranger(adresse, key, reponse) {
+  if (key === PAGE_ACCUEIL) { const v = versionAccueil(await reponse.text()); return !!v && v !== VERSION; }
+  const v = (/\?v=(\d+\.\d+\.\d+)/.exec(adresse) || [])[1];
+  if (!v || v === VERSION) return false;
+  const page = await (await caches.open(CACHE)).match(PAGE_ACCUEIL);   // la page gardée ici : son code reste le sien
+  const w = page ? versionAccueil(await page.text()) : '';
+  return !!w && w !== v;
+}
+function garderCode(req, key, r) {
+  if (codeEtranger(req.url)) return null;
+  if (!r || !r.ok || (key !== PAGE_ACCUEIL && (!/\?v=/.test(req.url) || new URL(req.url).searchParams.get('v') === VERSION))) return garder(key, r);
+  let copie, lecture;
+  try { copie = r.clone(); lecture = key === PAGE_ACCUEIL ? r.clone() : null; } catch (error) { return null; }
+  return etranger(req.url, key, lecture).catch(() => true).then((autre) => (autre ? null : garder(key, copie)));
+}
+
 async function copieLocale(key, isHome) {
   try {
     const cache = await caches.open(CACHE);
@@ -414,7 +435,7 @@ async function offlineResponse(key, isHome) {
 // l'erreur est rendue telle quelle. Dans tous les cas, garder() n'écrit jamais une erreur dans le cache.
 function reseauPuisCopie(e, req, key, isHome) {
   const reseau = fetch(req);
-  tenirEnVie(e, reseau.then((r) => (codeEtranger(req.url) ? null : garder(key, r)), () => {}));
+  tenirEnVie(e, reseau.then((r) => garderCode(req, key, r), () => {}));
   return borner(reseau.catch(() => null), DELAI_RESEAU).then(async (r) => {
     if (r === DELAI) {
       muetJusqua = Date.now() + PAUSE_MUET;

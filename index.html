@@ -3088,5 +3088,17 @@
 <script src="pdf.js?v=1.172.0"></script>
 <script src="scene3d.js?v=1.172.0"></script>
 <script src="app.js?v=1.172.0"></script>
+<script>
+  /* Mise à jour coupée en route : cette page et app.js ne sont pas de la même version, ou app.js n'est pas arrivé.
+     Une seule recharge : le service worker rend alors une version entière, celle gardée sur l'appareil. */
+  (function () {
+    try {
+      var veut = /[?&]v=([\d.]+)/.exec(document.querySelector('script[src^="app.js"]').getAttribute('src'))[1];
+      if (window.APP_VERSION === veut) { sessionStorage.removeItem('rb_melange'); return; }
+      if (sessionStorage.getItem('rb_melange')) return;
+      sessionStorage.setItem('rb_melange', '1'); location.reload();
+    } catch (e) {}
+  })();
+</script>
 </body>
 </html>
