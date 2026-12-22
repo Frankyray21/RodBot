@@ -448,6 +448,9 @@ html,body{overflow-x:hidden;max-width:100%}
 }
 /* Téléphone : sans l'image du livre, le ✕ du manuel reste entier à 360 px de large */
 @media (max-width:480px){
-  [data-rb-dialog="manual"] .rb-manuel-barre{gap:8px !important;padding:8px 10px !important}
+  [data-rb-dialog="manual"] .rb-manuel-barre{gap:6px !important;padding:8px 10px !important}
   [data-rb-dialog="manual"] .rb-manuel-barre > span:first-child{display:none}
+  /* Texte agrandi à 130 % dans les réglages du téléphone : le ✕ reste dans la fenêtre. */
+  [data-rb-dialog="manual"] .rb-manuel-barre > span{letter-spacing:.02em !important}
+  [data-rb-dialog="manual"] .rb-manuel-barre > a{padding-left:8px !important;padding-right:8px !important}
 }
