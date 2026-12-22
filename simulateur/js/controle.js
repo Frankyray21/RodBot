@@ -456,6 +456,7 @@ export class Systeme {
   // Pourquoi la machine ne bouge pas, et quoi faire (bouton 🆘 Que faire ? et gestes ignorés).
   // Rend une clé de message (cause + 👉 prochaine étape) et ses paramètres, ou null si rien ne bloque.
   blocage() {
+    if (this.opDansZone) return { k: 'q_op_zone' };   // l'opérateur est dans la zone du mât (main.js, surveillerPlace) : il s'éloigne d'abord
     const ou = this.auPanneau ? 'q_ou_panneau' : this.auChassis ? 'q_ou_chassis' : this.auLeviers ? 'q_ou_leviers' : 'q_ou_tele';
     if (!this.hmiPret) {
       // l'IHM démarre : la télécommande se prépare pendant ce temps (11.2). Attendre n'est conseillé que s'il ne reste rien d'autre.

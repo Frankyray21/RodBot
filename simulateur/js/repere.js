@@ -35,6 +35,7 @@ const panneau = (e, sel, et) => (e.panneau ? C(sel, et) : C('#btn-panneau', 'r_p
  */
 export function cibleBlocage(k, e) {
   switch (k) {
+    case 'q_op_zone': return C('#btn-deplacer', 'r_eloigner');
     case 'q_hmi': case 'q_demarrage': return C(null, 'r_attendre');
     case 'q_au':
       if (e.auPanneau) return panneau(e, '#pn-arret', 'r_au_tourner');

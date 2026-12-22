@@ -727,3 +727,32 @@ test('tige portée par l’aimant seul (autocollant, page 14) : dit dès que le 
   sys.roule = false; rb.racine.position.x += 1; rb.appliquer();
   for (const [x, page] of [[T.t_aimant_seul[0], '(manuel, page 14)'], [T.t_aimant_seul[1], '(manual, page 14)']]) assert.ok(x.includes(page));
 });
+
+test('opérateur dans la zone du mât sans avoir marché (le RodBot est revenu vers lui) : averti avant tout geste du mât, 🆘 et le repère mènent à « Se déplacer »', async () => {
+  const { sys } = await monde(0), { SCENARIOS, CONSEILS } = await module_('simulateur/js/scenarios.js'), { cibleBlocage } = await module_('simulateur/js/repere.js');
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8'), T = textesSim(), dits = [];
+  const evalu = { debut: 0, sc: SCENARIOS.find(s => s.id === 's6'), etat: [], etapes: [] }, e = { intrus: null, marche: null, tSansRouler: 0, roule: true, place: 'dp_dans_zone', postes: [{ ici: false, cle: 'dp_r_mur' }, { ici: false, cle: null }] };
+  const code = main.match(/\nconst modeBras = [\s\S]*?\nfunction surveillerPlace\(\) \{[\s\S]*?\n\}/)[0].replace('function surveillerPlace() {', 'return () => { const { intrus, marche, tSansRouler } = e;');
+  const voir = new Function('e', 'sys', 'evalu', 'ui', 't', 'etatOp', 'chenillesTournent', 'postes', code)(e, sys, evalu, { toast: m => dits.push(m) }, k => k, () => e.place, () => e.roule, () => e.postes);
+  const quoi = () => new Function('sys', 't', 'intrus', 'evalu', 'ctx', 'foreuse', 'rb', 'valvesLimitees', 'ETAT_GARDE', main.match(/\nfunction messageQuoi\(\) \{([\s\S]*?)\n\}\n/)[1])(sys, k => k, e.intrus, evalu, { f: {} }, {}, sys.rb, () => false, {});
+  const pas = (o = {}) => { Object.assign(e, o); dits.length = 0; for (let i = 0; i < 5; i++) voir(); return dits.join(); };
+  sys.pretDirect(); sys.mode = 'DEPLENT';
+  assert.equal(pas(), '', 'il roule : rien'); assert.equal(pas({ roule: false, tSansRouler: 0.3 }), ''); assert.equal(sys.opDansZone, false);
+  assert.equal(pas({ tSansRouler: 0.6 }), 'dp_dans_zone', 'arrêté : une fois'); assert.equal(sys.opDansZone, true);
+  assert.equal(quoi(), 'q_op_zone'); assert.equal(sys.blocage().k, 'q_op_zone'); assert.deepEqual(cibleBlocage('q_op_zone', {}), { cible: '#btn-deplacer', et: 'r_eloigner' });
+  sys.mode = 'STABS'; assert.equal(pas(), '', 'les stabilisateurs ne bougent pas le mât');
+  sys.mode = 'DIRECT'; assert.equal(pas(), 'dp_dans_zone', 'le mât devient commandable : redit avant le premier geste'); sys.mode = 'LINEAIRE'; assert.equal(pas(), '');
+  evalu.debut = 50; assert.equal(pas(), 'dp_dans_zone', 'scénario lancé ainsi');
+  // en dépannage aussi ; ailleurs, plus rien
+  sys.aideCachee = true; assert.equal(quoi(), 'q_op_zone'); sys.aideCachee = false;
+  assert.equal(pas({ marche: {} }), ''); assert.equal(sys.opDansZone, false, 'il marche'); assert.equal(pas({ marche: null, place: null }), ''); assert.equal(sys.blocage(), null);
+  // plus urgent : le mât qui part seul, une autre personne qui entre
+  sys.derive = 1; assert.equal(pas({ place: 'dp_dans_zone' }), ''); assert.equal(quoi(), T.q_inattendu[0]); sys.derive = 0;
+  assert.equal(pas({ intrus: { etat: 'entre' } }), ''); assert.equal(quoi(), 'q_personne');
+  // aucune place joignable : il est averti, mais 🆘 garde l'étape au lieu d'envoyer vers des places toutes refusées
+  assert.equal(pas({ intrus: null, postes: [{ ici: false, cle: 'dp_r_chemin' }] }), 'dp_dans_zone'); assert.equal(sys.opDansZone, false);
+  // la page le lit à chaque pas ; le conseil de la faute dit de s'éloigner, avec le bouton
+  assert.match(main, /\n  surveillerRoulage\(dt\);\n  surveillerPlace\(\);\n/);
+  const [fr, en] = T[CONSEILS.f_op_zone[0]]; assert.match(fr, /éloignez-vous du mât.*🚶 Se déplacer/); assert.match(en, /clear of the arm.*🚶 Move/);
+  for (const [k, i, b] of [['q_op_zone', 0, '🚶 Se déplacer'], ['q_op_zone', 1, '🚶 Move']]) assert.ok(T[k][i].includes(b) && T.dp_titre[i] === b, 'le nom du bouton');
+});

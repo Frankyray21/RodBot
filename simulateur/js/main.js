@@ -391,6 +391,7 @@ function logique(dt) {
   const eo = exposition(OP.pos, ENV.rayon + ENV.corps);
   if ((eo.mat && commandeBras()) || (eo.chassis && chenillesTournent())) bus.faute('f_op_zone');
   surveillerRoulage(dt);
+  surveillerPlace();
   if (travailleur) travailleur.maj(dt);
   evalu.pas();
   if (reperes) reperes.pas();   // repère « quoi faire » : geste ignoré, 12 s sans progrès, cause changée
@@ -876,6 +877,20 @@ function surveillerRoulage(dt) {
   if (derriere(OP.pos, sens)) return;
   if (placeDerriere(sens)) bus.faute('f_a_cote'); else ui.toast(t('dp_roule_avert'));
 }
+// Le RodBot est revenu vers l'opérateur (retour de la zone jaune) : il se retrouve dans la zone du mât sans avoir marché.
+// On le dit avant tout geste du mât : machine arrêtée, scénario lancé ainsi, puis DIRECT ou LINÉAIRE choisi. 🆘 le dit d'abord et montre
+// le bouton 🚶 Se déplacer, s'il y a une place où aller. Plus urgent encore : le mât qui part seul, ou une autre personne qui entre.
+const modeBras = m => m === 'DIRECT' || m === 'LINEAIRE';
+let placeDite = null;   // { debut, mode } : dit pour ce scénario, dans ce mode
+function surveillerPlace() {
+  const urgent = sys.derive || (intrus && (intrus.dansZone || intrus.etat === 'entre')), avant = placeDite;
+  if (urgent || marche || chenillesTournent() || tSansRouler < 0.5 || etatOp() !== 'dp_dans_zone') { placeDite = null; sys.opDansZone = false; return; }
+  const meme = avant && avant.debut === evalu.debut;
+  if (meme && avant.mode === sys.mode) return;
+  placeDite = { debut: evalu.debut, mode: sys.mode };
+  sys.opDansZone = postes().some(P => !P.ici && !P.cle);
+  if (!meme || (modeBras(sys.mode) && !modeBras(avant.mode))) ui.toast(t('dp_dans_zone'));
+}
 // Anneaux au sol, un par place, avec son numéro (le même que sur la carte) : vert permis, gris refusé.
 // Un disque montre où l'on est : blanc, rouge dans la zone du mât, orange en DÉP. LENTE hors de l'arrière. Affichage seulement.
 const COUL_POSTE = { ok: 0x2bb24c, non: 0x6b7280, ici: 0xffffff, zone: 0xd42a1f, avert: 0xf08c00 };
@@ -1000,6 +1015,7 @@ const ETAT_GARDE = {
 };
 ETAT_GARDE.q_local_tele = ETAT_GARDE.q_local;
 function messageQuoi() {
+  if (sys.opDansZone) return t('q_op_zone');   // d'abord, même en dépannage (surveillerPlace)
   if (sys.aideCachee) return t('q_guide');
   if (intrus && (intrus.dansZone || intrus.etat === 'entre')) return t('q_personne');
   const sc = evalu.sc, note = !!sc && !sc.libre && !evalu.fini;
@@ -1034,8 +1050,8 @@ function zoneBalayage() {
 }
 
 // 🆘, dans tous les scénarios : la règle du mouvement inattendu suit la réponse (manuel, page 45 ; anglais, page 42).
-// Une réponse déjà urgente reste seule : mât qui bouge sans commande, personne dans la zone, arrêt d'urgence sans effet.
-const regleQuoi = m => (['q_inattendu', 'q_personne', 'q_v_defaut'].some(k => t(k) === m) ? '' : t('q_regle'));
+// Une réponse déjà urgente reste seule : mât qui bouge sans commande, quelqu'un dans la zone, arrêt d'urgence sans effet.
+const regleQuoi = m => (['q_inattendu', 'q_personne', 'q_op_zone', 'q_v_defaut'].some(k => t(k) === m) ? '' : t('q_regle'));
 // Messages courts : affichés le temps de les lire (2 s, plus 0,4 s par mot ; une faute reste plus longtemps).
 // Le dernier reste écrit en bas de la consigne.
 // Un même texte déjà à l'écran n'est pas répété : sa durée repart. Les réponses de 🆘 se remplacent entre elles.
