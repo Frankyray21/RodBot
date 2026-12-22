@@ -220,6 +220,22 @@ test('attestation finale rouverte : « Déjà enregistrée le … », et une seu
   assert.equal(h.storage.has('rodbot_cert_remise'), false, 'rien ne reste de la personne d\'avant');
 });
 
+test('attestation finale rouverte plus tard : elle garde sa date de délivrance, à l\'écran et dans le PDF', async () => {
+  const h = site({ maintenant: new Date(2026, 11, 22, 9, 5).getTime() }); h.resultat();
+  h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+  h.app.ouvrirCert();
+  assert.equal(h.app.renderVals().certDate, '22 décembre 2026', 'pas encore enregistrée : la date du jour');
+  h.signer(); h.app.submitAttestation(); await flush();
+  h.requests.at(-1).repondre({ ok: true, linked: true }); await flush();
+  const plusTard = site({ storage: h.storage, maintenant: new Date(2027, 2, 15, 12).getTime() });
+  plusTard.app.ouvrirCert();
+  const { date, heure, fileName } = plusTard.app.certPdfPayload();
+  assert.deepEqual([plusTard.app.renderVals().certDate, date, heure, fileName], ['22 décembre 2026', '22 décembre 2026', '09 h 05', 'Attestation-RodBot-Alice-2026-12-22.pdf']);
+  assert.match(plusTard.app.renderVals().attest.doneMsg, /Déjà enregistrée le 22 décembre 2026/);
+  plusTard.storage.set('rodbot_cert_remise', JSON.stringify({ qui: plusTard.app.certQui(), date: '2026-12-22' }));   // notée par une version d'avant : heure inconnue
+  assert.deepEqual([plusTard.app.certPdfPayload().date, plusTard.app.certPdfPayload().heure], ['22 décembre 2026', '']);
+});
+
 /* ---------- Worker (worker/worker.js) ---------- */
 const chargerWorker = () => import('data:text/javascript;base64,' + Buffer.from(lire('worker/worker.js')).toString('base64'));
 async function worker(corps, airtable) {

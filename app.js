@@ -2525,10 +2525,10 @@ class Component extends DCLogic {
                lecture:ailleurs && !lect ? "*" : fmtDuration(lect), quiz:ailleurs && !t.quizMs ? "*" : fmtDuration(t.quizMs) };
     });
     const autre=this.tr("autre appareil","other device");
-    const now=new Date();
+    const { quand:now, heureConnue }=this.certQuand();
     const loc=en?"en-CA":"fr-CA";
     const dateLongue=now.toLocaleDateString(en?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
-    const heure=now.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit"});
+    const heure=heureConnue ? now.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit"}) : "";
     const iso=now.getFullYear()+"-"+("0"+(now.getMonth()+1)).slice(-2)+"-"+("0"+now.getDate()).slice(-2);
     const nMod=M.length;
     return {
@@ -2659,7 +2659,16 @@ class Component extends DCLogic {
     try{ const c=JSON.parse(localStorage.getItem("rodbot_cert_remise")||"null"); return c && c.qui && c.qui===this.certQui() ? c : null; }
     catch(e){ return null; }
   }
-  noterCertRemise(){ try{ localStorage.setItem("rodbot_cert_remise", JSON.stringify({ qui:this.certQui(), date:dateLocale() })); }catch(e){} }
+  noterCertRemise(){
+    const d=new Date();
+    try{ localStorage.setItem("rodbot_cert_remise", JSON.stringify({ qui:this.certQui(), date:dateLocale(), heure:("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2) })); }catch(e){}
+  }
+  /* Date de délivrance, à l'écran et dans le PDF : celle de l'enregistrement si l'attestation est déjà au registre,
+     sinon aujourd'hui. Rouverte trois mois plus tard, elle ne rajeunit pas. */
+  certQuand(){
+    const c=this.certRemise(), quand=c ? new Date(c.date+"T"+(c.heure||"12:00")) : new Date();
+    return isNaN(quand) ? { quand:new Date(), heureConnue:true } : { quand, heureConnue:!c || !!c.heure };
+  }
   etatCert(){
     const c=this.certRemise();
     return { attSending:false, attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
@@ -3472,7 +3481,7 @@ class Component extends DCLogic {
       send:this.submitAttestation,
       btnLabel: S.attSending ? this.tr("Envoi en cours…","Sending…") : this.tr("Enregistrer mon attestation","Save my certificate")
     };
-    base.certDate=new Date().toLocaleDateString(S.lang==="en"?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
+    base.certDate=this.certQuand().quand.toLocaleDateString(S.lang==="en"?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
     // ===== Visionneur intégré du manuel (fiable sur tout appareil) =====
     base.manual = S.mpage ? {
       page:S.mpage, total:this.manualTotal(), src:this.manualImg(S.mpage), pdfHref:this.pdfAt(S.mpage),
