@@ -15,7 +15,7 @@
     "Vue éclatée": "Exploded view",
     "Formation": "Training",
     "Formation 3D interactive": "Interactive 3D training",
-    "Découvre le": "Discover the",
+    "Découvrez le": "Discover the",
     "Repérez les commandes. Observez les articulations. Vérifiez ce que vous avez retenu.": "Find the controls. Watch the joints. Check what you remember.",
     "Explorer les composants": "Explore the components",
     "Défiler": "Scroll",

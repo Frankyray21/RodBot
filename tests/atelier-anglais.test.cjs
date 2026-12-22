@@ -146,6 +146,6 @@ test('l\'atelier 3D et la vue éclatée vouvoient, comme l\'application', () => 
     ...textes(lire('3d/eclate.html')), ...noms(lire('3d/eclate.html')),
     ...[...(exercices + lire('3d/eclate/main.js')).matchAll(/'((?:[^'\\]|\\.)*)'/g)].map(m => chaine(m[1])).filter(t => / /.test(t))];
   assert.ok(affiches.length > 400, 'textes lus : ' + affiches.length);
-  const tutoie = /(?<![\p{L}’'-])(?:tu|toi|ton|ta|tes|te)(?![\p{L}’'-])|(?:^|[.!?:·>] |👉 )(?:touche|glisse|pince|repère|observe|vérifie|choisis|tourne|trouve|maintiens|essaie|prends|ouvre-le|ouvre le|ouvre et|recharge|réessaie|regarde|explore|appuie|relâche|consulte)(?![\p{L}])(?! :)/iu;
+  const tutoie = /(?<![\p{L}’'-])(?:tu|toi|ton|ta|tes|te)(?![\p{L}’'-])|(?:^|[.!?:·>] |👉 )(?:touche|glisse|pince|repère|observe|vérifie|choisis|tourne|trouve|maintiens|essaie|prends|ouvre-le|ouvre le|ouvre et|recharge|réessaie|regarde|explore|appuie|relâche|consulte|découvre|active)(?![\p{L}])(?! :)/iu;
   for (const t of affiches) assert.doesNotMatch(t, tutoie, t);
 });
