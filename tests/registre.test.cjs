@@ -195,6 +195,31 @@ test('attestation partie en différé : l\'écran dit si elle est reliée, comme
   }
 });
 
+test('attestation finale rouverte : « Déjà enregistrée le … », et une seule ligne part au registre', async () => {
+  const h = site(); h.resultat();
+  h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+  const envois = () => h.requests.filter((r) => r.body && r.body.module === 'Formation complète (8/8)').length;
+  h.app.ouvrirCert(); h.signer();
+  assert.equal(h.app.renderVals().attest.idle, true);
+  h.app.submitAttestation(); await flush();
+  h.requests.at(-1).repondre({ ok: true, linked: true }); await flush();
+  assert.match(h.app.renderVals().attest.doneMsg, /enregistrée au registre/);
+  h.app.goHome(); h.app.ouvrirCert(); h.signer();
+  const a = h.app.renderVals().attest;
+  assert.equal(a.idle, false, 'le bouton n\'est plus offert');
+  assert.match(a.doneMsg, /Déjà enregistrée le \d{1,2}(?:er)? \S+ \d{4}/);
+  h.app.state.attDone = false; h.app.submitAttestation(); await flush();   // même nom touché de nouveau
+  assert.equal(envois(), 1);
+  // Un quiz refait, ou une autre personne : l'attestation est offerte de nouveau.
+  Object.assign(h.app.state, { view: 'quiz', activeId: 2, graded: false, qIdx: h.app.quizFor(2).length - 1, qChecked: true, qResults: h.app.quizFor(2).map(() => true) });
+  h.app.quizNext();
+  assert.equal(h.app.certRemise(), null, 'quiz refait');
+  h.app.noterCertRemise(); assert.ok(h.app.certRemise());
+  h.app.pickSuggestion({ id: 'b', name: 'Bob' });
+  assert.equal(h.app.certRemise(), null, 'autre personne');
+  assert.equal(h.storage.has('rodbot_cert_remise'), false, 'rien ne reste de la personne d\'avant');
+});
+
 /* ---------- Worker (worker/worker.js) ---------- */
 const chargerWorker = () => import('data:text/javascript;base64,' + Buffer.from(lire('worker/worker.js')).toString('base64'));
 async function worker(corps, airtable) {

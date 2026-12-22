@@ -43,6 +43,7 @@ try { IS_NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatfor
    Sous terre, il n'y a pas de réseau. Tout envoi qui échoue est gardé ici
    (localStorage) et repart tout seul au retour du réseau : rien n'est perdu. */
 var OUTBOX_KEY = "rodbot_outbox_v1";
+var CERT_MODULE = "Formation complète (8/8)";   // attestation finale, telle qu'écrite au registre
 function obLire(){ try { var l = JSON.parse(localStorage.getItem(OUTBOX_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
 function obEcrire(l){ try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(l)); return true; } catch (e) { return false; } }
 /* Garde un envoi sur l'appareil et rend son id, ou '' si la mémoire est pleine.
@@ -2191,7 +2192,7 @@ class Component extends DCLogic {
       rrcInfoOpen:false, estopped:false, klaxon:false
     },()=>window.scrollTo(0,0));
     try{
-      const keys=["rodbot_formation_v3","rodbot_prog_dirty","rodbot_prog_pull_t","rodbot_reprise_v1"];
+      const keys=["rodbot_formation_v3","rodbot_prog_dirty","rodbot_prog_pull_t","rodbot_reprise_v1","rodbot_cert_remise"];
       for(let i=0;i<localStorage.length;i++){
         const key=localStorage.key(i);
         if(/^rodbot_pt_(?:page|quiz)_\d+$/.test(key||"")) keys.push(key);
@@ -2580,7 +2581,8 @@ class Component extends DCLogic {
       if(!current()){ fin(); return; }
       if(!id){ this.setState({ attSending:false, attError:this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network.") }); return; }
       this._sigSent=this.sigStrokes; this.sigStrokes=[];
-      this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attError:"", nomUtilise:true }, ()=>this.persist());
+      if(finale) this.noterCertRemise();
+      this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attDeja:"", attError:"", nomUtilise:true }, ()=>this.persist());
     };
     // Réponse arrivée sur un autre écran : ne rien afficher, mais ne pas rester sur « Envoi en cours ».
     const fin=()=>{ if(request===this._attRequest) this.state.attSending=false; };
@@ -2590,14 +2592,29 @@ class Component extends DCLogic {
       if(!d){ garder(); return; }
       obRetirer(id);
       if(!current()){ fin(); return; }
-      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; this.setState({ attSending:false, attDone:true, attQueued:false, attLinked:!!d.linked, nomUtilise:true }, ()=>this.persist()); obVider(); }
+      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; if(finale) this.noterCertRemise(); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, nomUtilise:true }, ()=>this.persist()); obVider(); }
       else this.setState({ attSending:false, attError:d.error||this.tr("Envoi refusé.","Submission refused.") });
     }, garder);
   }
+  /* Attestation finale déjà remise par cette personne : la rouvrir le dit, sans l'offrir une deuxième
+     fois (deux lignes au registre). Un quiz refait efface la note : une nouvelle attestation est permise. */
+  certQui(){ return this.state.attEmpId || (this.state.name||"").trim().toLowerCase(); }
+  certRemise(){
+    try{ const c=JSON.parse(localStorage.getItem("rodbot_cert_remise")||"null"); return c && c.qui && c.qui===this.certQui() ? c : null; }
+    catch(e){ return null; }
+  }
+  noterCertRemise(){ try{ localStorage.setItem("rodbot_cert_remise", JSON.stringify({ qui:this.certQui(), date:dateLocale() })); }catch(e){} }
+  etatCert(){
+    const c=this.certRemise();
+    return { attSending:false, attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
+      attQueued:!!c && obLire().some(e=>e.p && e.p.module===CERT_MODULE) };
+  }
+  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); window.scrollTo(0,0); };
   /* Attestation FINALE (vue « cert ») : exige les 8 modules validés. */
   submitAttestation = ()=>{
     const S=this.state;
     if(S.attSending || S.attDone) return;
+    if(this.certRemise()){ this.setState(this.etatCert()); return; }
     const name=(S.name||"").trim();
     if(name.length<2){ this.setState({ attError:this.tr("Écrivez d'abord votre nom sur l'attestation.","Write your name on the certificate first.") }); return; }
     if(this.sigEmpty()){ this.setState({ attError:this.tr("Signature obligatoire : signez dans le cadre.","Signature required: sign in the box.") }); return; }
@@ -2611,7 +2628,7 @@ class Component extends DCLogic {
     // Temps total : somme du temps de lecture + quiz des 8 modules.
     let pageMs=0, quizMs=0;
     M.forEach((m,i)=>{ const t=ptSnapshot(i); pageMs+=t.pageMs; quizMs+=t.quizMs; });
-    this.postAttestation({ module:"Formation complète (8/8)", score:overall+" %", modules:detail,
+    this.postAttestation({ module:CERT_MODULE, score:overall+" %", modules:detail,
       moduleTime:fmtDuration(pageMs), quizTime:fmtDuration(quizMs),
       moduleSeconds:Math.round(pageMs/1000), quizSeconds:Math.round(quizMs/1000) });
   };
@@ -2813,6 +2830,7 @@ class Component extends DCLogic {
     const pct=Math.round(correct/list.length*100);
     const passed=pct>=70;
     this._attRequest=(this._attRequest||0)+1;   // la réponse d'une ancienne attestation ne vaut pas pour ce résultat
+    try{ localStorage.removeItem("rodbot_cert_remise"); }catch(e){}   // quiz refait : une nouvelle attestation finale est permise
     this.setState(s=>{
       const completed={...s.completed};
       if(passed) completed[s.activeId]={ score: Math.max(pct,(completed[s.activeId]&&completed[s.activeId].score)||0) };
@@ -2828,7 +2846,7 @@ class Component extends DCLogic {
   goToNextModule = ()=>{
     const next=this.state.activeId+1;
     if(next<this.M().length){ ptEnter(next,'module'); this.sigStrokes=[]; this.setState({ view:"module", activeId:next, openKey:next+'-0', graded:false, qIdx:0, qSel:null, qChecked:false, qResults:[], attSending:false, attDone:false, attQueued:false, attError:"" }); }
-    else if(this.allDone()){ ptEnter(null,null); this.setState({ view:"cert", attSending:false, attDone:false, attQueued:false, attError:"", pdfError:"", pdfOk:false }); }
+    else if(this.allDone()) this.ouvrirCert();
     else this.goHome();
   };
 
@@ -3128,7 +3146,7 @@ class Component extends DCLogic {
         "Attestation finale : disponible quand les 8 modules sont validés ("+doneN+"/8).",
         "Final certificate: available once all 8 modules are passed ("+doneN+"/8).");
       base.certHintShow = !this.allDone();
-      base.openCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", attSending:false, attDone:false, attQueued:false, attError:"", pdfError:"", pdfOk:false }); window.scrollTo(0,0); };
+      base.openCert = this.ouvrirCert;
       base.showCertCta = this.allDone();
       // Attestation PAR MODULE : offerte après CHAQUE quiz, réussi ou non (base.modAtt est construit plus bas).
       base.showModAtt = true;
@@ -3356,7 +3374,7 @@ class Component extends DCLogic {
         hist:(S.suiviHist||[]).map(h=>({ module:h.module, date:h.date, score:h.score })),
         refresh:this.fetchSuiviHist,
         showCert:this.allDone(),
-        goCert:()=>{ ptEnter(null,null); this.setState({ view:"cert", attSending:false, attDone:false, attQueued:false, attError:"", pdfError:"", pdfOk:false }); window.scrollTo(0,0); }
+        goCert:this.ouvrirCert
       };
     } else base.suivi=null;
     /* Bouton « Telecharger l'attestation (PDF) » de la vue attestation. */
@@ -3374,8 +3392,10 @@ class Component extends DCLogic {
       sending:S.attSending, done:S.attDone, error:S.attError, hasError:!!S.attError,
       idle:!S.attSending && !S.attDone,
       doneMsg: S.attQueued ? this.tr("📥 Attestation gardée sur l'appareil.","📥 Certificate kept on the device.")
+               : S.attDeja ? this.tr("✓ Déjà enregistrée le ","✓ Already saved on ")+new Date(S.attDeja+"T12:00").toLocaleDateString(S.lang==="en"?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"})+"."
                            : this.tr("✓ Attestation enregistrée au registre.","✓ Certificate saved to the registry."),
       linkedMsg: S.attQueued ? this.tr("Envoi automatique au retour du réseau.","Sent automatically when the network returns.")
+               : S.attDeja ? this.tr("Rien d'autre à faire.","Nothing else to do.")
                : S.attLinked ? this.tr("Reliée à votre dossier employé.","Linked to your employee file.")
                              : this.tr("Reçue. Un gestionnaire la reliera à votre dossier.","Received. A manager will link it to your file."),
       send:this.submitAttestation,
