@@ -721,6 +721,9 @@ const T = {
   t_v_tige: ['ℹ️ Rangez d’abord la tige dans le bac : le test se fait sans tige.', 'ℹ️ First store the rod in the rack: the test is done without a rod.'],
   signaler: ['📋 Signaler un problème', '📋 Report a problem'],
   sans_objet: ['sans objet : RodBot hors service', 'not needed: RodBot out of service'],
+  // scénario 5 : pose de transport ou place derrière la machine, prises seulement à l'arrivée
+  trop_tard: ['trop tard : à faire avant de rouler', 'too late: do it before you crawl'],
+  t_trop_tard: ['⚠️ Étape {n} : trop tard, elle se fait avant de rouler. 👉 Continuez. Elle sera à refaire.', '⚠️ Step {n}: too late, do it before you crawl. 👉 Carry on. You will have to redo it.'],
   etapes_so: ['{n} sans objet (RodBot hors service)', '{n} not needed (RodBot out of service)'],
   reste: ['reste :', 'left:'],
   f_c_defaut: ['RodBot utilisé avec un codeur en défaut', 'RodBot used with a faulty encoder'],

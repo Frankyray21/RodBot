@@ -1138,8 +1138,9 @@ ui.majEtapes = ev => {
       const [n, tot, reste] = e.compte(ev.ctx);
       li.textContent = `${t(e.k)} (${n}/${tot}${reste.length && reste.length <= 3 ? ' · ' + t('reste') + ' ' + reste.map(t).join(', ') : ''})`;
     }
-    li.classList.toggle('fait', ok); li.classList.toggle('saute', so.has(i));
-    if (so.has(i)) li.dataset.saute = t('sans_objet'); else delete li.dataset.saute;
+    const passe = so.has(i) ? 'sans_objet' : ((ev.passees && ev.passees.get(i)) || {}).cle;   // étape passée sans être faite : la liste dit pourquoi
+    li.classList.toggle('fait', !!ok); li.classList.toggle('saute', !!passe);
+    if (passe) li.dataset.saute = t(passe); else delete li.dataset.saute;
     li.classList.toggle('courant', i === i0 && !so.size);
   });
   // étape en cours hors de la vue (consigne longue, compte qui s'allonge) : la consigne défile pour la montrer
@@ -1174,7 +1175,7 @@ ui.resultat = (sc, r, fautes) => {
     ${raisons.length ? `<ul class="raisons">${raisons.map(k => `<li>👉 ${t(k)}</li>`).join('')}</ul>` : ''}
     ${r.bilan ? `<p class="res-bilan">ℹ️ ${t(r.bilan.cle).replace('{j}', r.bilan.j ? t(r.bilan.j) : '').replace('{v}', r.bilan.v != null ? decimale(r.bilan.v) : '')} ${t(r.bilan.page).replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
     <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0)} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
-    ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}</li>`).join('')}</ol>` : ''}
+    ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}${m.passe ? ` <small>(${t(m.passe)})</small>` : ''}</li>`).join('')}</ol>` : ''}
     <p class="note">ℹ️ ${t('seuil')}</p>
     <h4>${t('fautes')}</h4>${fautes.length ? fautes.map((f, i) => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small>${conseil(f, i)}</div>`).join('') : `<p>${t('aucune_faute')}</p>`}
     ${rappels.length ? `<h4>${t('retenir')}</h4>${rappels.map((f, i) => `<div class="ft mineure">ℹ️ ${t(f.code)} <small>(${t('moment').replace('{t}', fmt(f.s))})</small>${conseil(f, fautes.length + i)}</div>`).join('')}` : ''}

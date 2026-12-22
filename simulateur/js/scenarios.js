@@ -86,6 +86,12 @@ export function dansZone(c) {
   const p = c.rb.racine.position, Z = ZONE_JAUNE;
   return Math.abs(p.x - Z.x) < Z.demiX && Math.abs(p.z - Z.z) < Z.demiZ && Math.abs(Math.sin(c.rb.racine.rotation.y)) < 0.2;
 }
+// Scénario 5 : la pose de transport et la place derrière la machine se prennent AVANT de rouler (pages 52 et 53). Machine arrêtée en
+// route, on peut encore se corriger ; en roulant et à l'arrivée, seul compte l'état au dernier départ (f.parti).
+const arrive = c => arretee(c) && (c.f.versPoste ? auPoste(c, true) : dansZone(c));
+const PRET = { pose: c => c.sys.enPoseTransport(), derriere: c => !!c.derriere && c.derriere() };
+const avantDeRouler = k => c => arretee(c) && !arrive(c) ? PRET[k](c) : !!c.f.parti && c.f.parti[k];
+const tropTard = c => arrive(c) ? { cle: 'trop_tard', fait: false } : null;
 // Étape ajoutée en tête des scénarios de travail quand la machine n'est pas à son poste (aucune téléportation)
 const ETAPE_POSTE = { k: 'st_poste', poste: true, ok: auPoste };
 
@@ -295,14 +301,19 @@ export const SCENARIOS = [
   {
     id: 's5', titre: 's5', desc: 's5_d', zone: true, init: c => { forage(c); c.f.versPoste = dansZone(c); },
     // mât en place, mais une tige pend encore à l'aimant : l'étape ne se coche pas, on dit pourquoi, une fois
-    suivre: (c, ev) => { if (!c.f.tigeDite && c.rb.tigeTenue && c.sys.enPoseTransport(true)) { c.f.tigeDite = true; ev.ui.toast(t('t_ralenti_tige')); } },
+    suivre: (c, ev) => {
+      const f = c.f, roule = !arretee(c);
+      if (roule && !f.roulait) f.parti = { pose: PRET.pose(c), derriere: PRET.derriere(c) };   // la machine part
+      f.roulait = roule;
+      if (!f.tigeDite && c.rb.tigeTenue && c.sys.enPoseTransport(true)) { f.tigeDite = true; ev.ui.toast(t('t_ralenti_tige')); }
+    },
     etapes: [
-      { k: 'st_pose_transport', ok: c => c.sys.enPoseTransport() },
+      { k: 'st_pose_transport', ok: avantDeRouler('pose'), passe: tropTard },
       { k: 'st_stabs_haut', ok: c => c.rb.verins.every(v => v < 0.02) },
       // « Ne vous tenez jamais devant ou à côté de la machine pendant le déplacement » (page 53). Au retour, elle recule :
       // aucune place sûre derrière elle dans la galerie, donc pas d'étape.
-      { k: 'st_derriere', aller: true, ok: c => !!c.derriere && c.derriere() },
-      { k: 'st_deplacer', kPoste: 'st_deplacer_poste', ok: c => arretee(c) && (c.f.versPoste ? auPoste(c, true) : dansZone(c)) },
+      { k: 'st_derriere', aller: true, ok: avantDeRouler('derriere'), passe: tropTard },
+      { k: 'st_deplacer', kPoste: 'st_deplacer_poste', ok: arrive },
       { k: 'st_stabs_bas', ok: c => c.rb.verins.every(v => v > STAB_SOL) },
     ],
   },
@@ -417,6 +428,7 @@ export class Evaluation {
     if (this.ui.viderToasts) this.ui.viderToasts();
     // étapes sans objet : la vérification s'est arrêtée sur un défaut signalé (scénario 10)
     this.sansObjet = new Set(); this.arrete = false; this.sigCompte = '';
+    this.passees = new Map();   // étape passée sans être faite : { cle: pourquoi, fait: elle compte quand même }
     this.rappels = [];   // ce que le bilan dit de plus, sans changer la note
     // une tige déjà dans le grappin au lancement compte comme saisie
     this.ctx.f = { saisieBac: !!(this.ctx.rb && this.ctx.rb.tigeTenue) };
@@ -610,6 +622,10 @@ export class Evaluation {
     if (i >= 0 && et[i].ok(this.ctx)) {
       this.etat[i] = true; this.ui.majEtapes(this);
       if (i === et.length - 1) this.tFin = setTimeout(() => this.terminer(), 1200);
+    } else if (i >= 0 && et[i].passe) {
+      // l'étape ne se fera plus : la liste dit pourquoi, sans la cocher, et la suite continue. Trop tard : elle est « À refaire » au bilan.
+      const p = et[i].passe(this.ctx);
+      if (p) { this.etat[i] = null; this.passees.set(i, p); this.ui.majEtapes(this); if (!p.fait) this.ui.toast(t('t_trop_tard').replace('{n}', i + 1), 'faute'); }
     }
   }
   // Défaut signalé (scénario 10) : le scénario s'arrête. Rend vrai si le signalement est accepté.
@@ -622,13 +638,13 @@ export class Evaluation {
   }
   note() {
     // une étape sans objet (défaut signalé) compte comme faite : arrêter le RodBot était la bonne décision
-    const so = this.sansObjet || new Set(), fait = i => !!this.etat[i] || so.has(i);
+    const so = this.sansObjet || new Set(), passees = this.passees || new Map(), fait = i => !!this.etat[i] || so.has(i) || !!(passees.get(i) || {}).fait;
     const n = this.etat.length || 1, faites = this.etat.filter((x, i) => fait(i)).length;
     const pen = this.fautes.reduce((s, f) => s + f.pts, 0);
     const score = Math.max(0, Math.round(100 * faites / n - pen));
     const critique = this.fautes.some(f => f.grav === 'critique');
     // étapes non faites (numéro et texte) : l'écran de résultat les liste sous « À refaire »
-    const manque = this.etapes.map((e, i) => ({ i, k: e.k })).filter(m => !fait(m.i));
+    const manque = this.etapes.map((e, i) => ({ i, k: e.k, passe: (passees.get(i) || {}).cle })).filter(m => !fait(m.i));
     // dépannage : la cause et la page du guide, montrées au résultat
     const bilan = this.sc && this.sc.bilan ? this.sc.bilan(this.ctx) || null : null;
     // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique

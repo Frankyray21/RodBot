@@ -756,3 +756,30 @@ test('opérateur dans la zone du mât sans avoir marché (le RodBot est revenu v
   const [fr, en] = T[CONSEILS.f_op_zone[0]]; assert.match(fr, /éloignez-vous du mât.*🚶 Se déplacer/); assert.match(en, /clear of the arm.*🚶 Move/);
   for (const [k, i, b] of [['q_op_zone', 0, '🚶 Se déplacer'], ['q_op_zone', 1, '🚶 Move']]) assert.ok(T[k][i].includes(b) && T.dp_titre[i] === b, 'le nom du bouton');
 });
+
+test('scénario 5 : pose de transport et place derrière la machine, avant de rouler ; prises seulement à l’arrivée, elles sont à refaire, mêmes points', async () => {
+  const { rb, foreuse, sys, poser } = await monde(0), { SCENARIOS, Evaluation, GRAVITE } = await module_('simulateur/js/scenarios.js'), T = textesSim();
+  const TRANSPORT = { slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 }, LEVE = { ...TRANSPORT, epaule: 45, tele: 0.8, poignet: -45 };
+  let derriere = false; const dits = [], ctx = { f: {}, rb, sys, foreuse, derriere: () => derriere }, ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+  const etapes = () => Object.fromEntries(ev.etapes.map((e, i) => [e.k, ev.etat[i]])), pas = () => { for (let i = 0; i < 6; i++) ev.pas(); };
+  const debut = (x, mat, place) => { rb.chenilles.g = rb.chenilles.d = 0; rb.racine.position.set(x, 0, 0); rb.racine.rotation.y = 0; rb.verins = [0, 0, 0, 0]; rb.mach = rb.machCible = 1; poser(mat); derriere = place; ev.demarrer(SCENARIOS.find(s => s.id === 's5')); clearTimeout(ev.tFin); dits.length = 0; pas(); };
+  // la machine part, puis s'arrête en x ; pendant ce temps, l'opérateur et le mât ne bougent pas
+  const rouler = x => { rb.chenilles.g = rb.chenilles.d = 0.4; pas(); rb.racine.position.x = x; pas(); rb.chenilles.g = rb.chenilles.d = 0; pas(); };
+  const fin = () => { rb.verins = [1, 1, 1, 1]; pas(); clearTimeout(ev.tFin); return ev.note(); };
+  // bien fait
+  debut(0, TRANSPORT, true); rouler(-5.3); assert.ok(fin().reussi); assert.deepEqual(dits, []);
+  // mât levé pendant tout le trajet, pose prise à l'arrivée : manquée, le reste compte et le scénario finit
+  debut(0, LEVE, true); rouler(-5.3); poser(TRANSPORT); pas();
+  assert.deepEqual(etapes(), { st_pose_transport: null, st_stabs_haut: true, st_derriere: true, st_deplacer: true, st_stabs_bas: false });
+  assert.deepEqual(dits, [T.t_trop_tard[0].replace('{n}', 1)]);
+  let n = fin(); assert.equal(n.score, 80); assert.equal(n.reussi, false); assert.deepEqual(n.manque.map(m => [m.k, m.passe]), [['st_pose_transport', 'trop_tard']]);
+  for (const [i, l] of ['fr', 'en'].entries()) { const e = await ecranResultat(l, ev.sc, n, ev.fautes); assert.ok(e.includes(T.refaire[i]) && e.includes(T.st_pose_transport[i] + ' (' + T.trop_tard[i] + ')'), e); }
+  // à côté de la machine, puis derrière à l'arrivée ; elle l'a dépassé en roulant : ce n'est pas lui qui est allé derrière
+  debut(0, TRANSPORT, false); rouler(-5.3); derriere = true; pas(); assert.equal(etapes().st_derriere, null); assert.equal(fin().reussi, false);
+  debut(0, TRANSPORT, false); rb.chenilles.g = rb.chenilles.d = 0.4; pas(); rb.racine.position.x = -5.3; derriere = true; pas(); assert.equal(etapes().st_derriere, false, 'en roulant : rien'); rb.chenilles.g = rb.chenilles.d = 0; pas(); assert.equal(etapes().st_derriere, null);
+  // il se corrige en route, machine arrêtée avant la zone : les étapes comptent
+  debut(0, LEVE, false); rouler(-2); poser(TRANSPORT); derriere = true; pas(); rouler(-5.3); assert.ok(fin().reussi); assert.deepEqual(dits, []);
+  // retour au poste : la pose, sans l'étape « derrière »
+  debut(-5.3, LEVE, false); assert.ok(!('st_derriere' in etapes())); rouler(0); assert.equal(etapes().st_pose_transport, null); assert.equal(etapes().st_deplacer_poste, true);
+  assert.deepEqual([GRAVITE.f_pose, GRAVITE.f_a_cote], [['majeure', 10], ['majeure', 10]], 'poids inchangés');
+});
