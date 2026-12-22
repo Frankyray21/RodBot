@@ -550,3 +550,14 @@ test('copie sans réseau : la fenêtre Scénarios dit où elle en est, et un mes
   // les pages du guide (scénario 9) sont gardées dès la première visite, avec les modèles et les textures
   assert.match(main.match(/const amorcer = \(\) => \{([\s\S]*?)\n  \};/)[1], /for \(const n of PAGES_GUIDE\[l\]\) fetch\(/);
 });
+
+test('une fenêtre s’ouvre du début : la note du résultat est en vue, même après avoir défilé la dernière fois', () => {
+  const corps = main.match(/\nui\.fenetre = \(id, ouvrir\) => \{[\s\S]*?\n\};\n/)[0], el = {};
+  const $ = id => el[id] || (el[id] = { hidden: true, scrollTop: 0, focus() {}, setAttribute() {} });
+  const ui = { pile: [], LARGES: ['menu', 'resultat', 'guide'], compact: { matches: true }, BOUTONS: {}, caser() {} };
+  new Function('ui', '$', 'majZone', corps)(ui, $, () => {});
+  for (const [id, reste] of [['resultat', 0], ['menu', 0], ['guide', 700]]) {
+    ui.fenetre(id, true); $(id).scrollTop = 700; ui.fenetre(id, true); assert.equal($(id).scrollTop, 700, id + ' : déjà ouverte, elle ne saute pas');
+    ui.fenetre(id, false); ui.fenetre(id, true); assert.equal($(id).scrollTop, reste, id);
+  }
+});

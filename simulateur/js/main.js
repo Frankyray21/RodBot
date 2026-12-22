@@ -1065,7 +1065,10 @@ ui.fenetre = (id, ouvrir) => {
   const el = $(id); if (ouvrir === undefined) ouvrir = el.hidden;
   if (ouvrir) {
     for (const autre of [...ui.pile]) if (autre !== id && (ui.compact.matches || (ui.LARGES.includes(id) && ui.LARGES.includes(autre)))) ui.fenetre(autre, false);
+    const ferme = el.hidden;
     el.hidden = false; ui.pile = ui.pile.filter(x => x !== id); ui.pile.push(id);
+    // du début : le résultat s'ouvrait là où on avait laissé le précédent, sa note hors de vue. Le guide garde sa page.
+    if (ferme && id !== 'guide') el.scrollTop = 0;
     ui.caser();
     try { el.focus({ preventScroll: true }); } catch (e) {}
   } else { el.hidden = true; ui.pile = ui.pile.filter(x => x !== id); }
