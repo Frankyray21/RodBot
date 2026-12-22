@@ -92,7 +92,18 @@ test('voyant ambre en anglais : aucun mot français', () => {
     const v = h.app.renderVals();
     assert.equal(v.simModeName, m.name);
     assert.equal([...v.simModes].filter((x) => x.on).length, 1);
-    assert.ok(['OPEN', 'CLOSED'].includes(v.valveTracks) && ['OPEN', 'CLOSED'].includes(v.valveMast));
+    const etats = m.name === 'LOCAL' ? ['LEVERS ACTIVE'] : ['OPEN', 'CLOSED'];
+    assert.ok(etats.includes(v.valveTracks) && etats.includes(v.valveMast), m.name);
+  }
+});
+
+test('voyant éteint, panneau en LOCAL : l’écran dit que les leviers bougent encore la machine, jamais « FERMÉE » (OM FR p.50, EN p.47)', () => {
+  for (const [lang, texte, valve] of [['fr', /Les leviers manuels font encore bouger la machine.*NE FONCTIONNE PAS/, 'LEVIERS ACTIFS'], ['en', /The manual levers still move the machine.*DOES NOT WORK/, 'LEVERS ACTIVE']]) {
+    const h = harness({ lang });
+    [...h.app.renderVals().simModes].find((m) => m.name === 'LOCAL').pick();
+    const v = h.app.renderVals();
+    assert.match(v.simModeDesc, texte); assert.equal(v.beaconState, 'off');
+    assert.deepEqual([v.valveTracks, v.valveMast], [valve, valve]);
   }
 });
 

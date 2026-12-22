@@ -1243,7 +1243,7 @@ class Component extends DCLogic {
     { id:"DIRECT",   tag:"MÂT",      desc:"Chaque articulation du mât est commandée individuellement à la manette, comme une grue conventionnelle (inscriptions blanches).", beacon:"on", tracks:false, mast:true },
     { id:"LINÉAIRE", tag:"MÂT",      desc:"L'effecteur suit des lignes droites X-Y-Z : le système coordonne plusieurs distributeurs simultanément (étiquettes orange). Le plus simple pour la plupart des opérateurs.", beacon:"on", tracks:false, mast:true },
     { id:"TRAJECTOIRE", tag:"MÂT",   desc:"Le mât va seul entre les points enregistrés. Il évite seulement le RodBot, la foreuse et les deux limites réglées. Avant : régler FOREUSE, ATTENTE et les deux limites. Le voyant clignote.", beacon:"blink", tracks:false, mast:true },
-    { id:"LOCAL",    tag:"PANNEAU",  desc:"Commande aux leviers manuels uniquement. Les signaux radio sont ignorés, et l'arrêt d'urgence de la télécommande NE FONCTIONNE PAS. Voyant éteint.", beacon:"off", tracks:false, mast:false }
+    { id:"LOCAL",    tag:"PANNEAU",  desc:"⚠️ Les leviers manuels font encore bouger la machine. Les signaux radio sont ignorés. L'arrêt d'urgence de la télécommande NE FONCTIONNE PAS. Voyant éteint.", beacon:"off", tracks:false, mast:false, leviers:true }
   ];
 
   constructor(props){
@@ -3263,11 +3263,13 @@ class Component extends DCLogic {
     base.pgKlaxon = { n:this.mp(21), open:()=>this.openManual(this.mp(21)) };
     base.pgValves = { n:this.mp(50), open:()=>this.openManual(this.mp(50)) };
     base.klaxonOn = S.klaxon;
-    const ouverte=this.tr("OUVERTE","OPEN"), fermee=this.tr("FERMÉE","CLOSED");
-    base.valveTracks = curMode.tracks ? ouverte : fermee;
-    base.valveTracksFg = curMode.tracks ? "#2F7D48" : "#535252";
-    base.valveMast = curMode.mast ? ouverte : fermee;
-    base.valveMastFg = curMode.mast ? "#2F7D48" : "#535252";
+    // En LOCAL, les leviers font bouger toute la machine (OM p.50) : ne jamais laisser croire que l'hydraulique est coupée.
+    const valve=(on)=>curMode.leviers ? this.tr("LEVIERS ACTIFS","LEVERS ACTIVE") : on ? this.tr("OUVERTE","OPEN") : this.tr("FERMÉE","CLOSED");
+    const valveFg=(on)=>curMode.leviers ? "#B71F1D" : on ? "#2F7D48" : "#535252";
+    base.valveTracks = valve(curMode.tracks);
+    base.valveTracksFg = valveFg(curMode.tracks);
+    base.valveMast = valve(curMode.mast);
+    base.valveMastFg = valveFg(curMode.mast);
 
     // Pop-up de rappel d'attestation (écran de résultat du quiz)
     base.attRemind={
@@ -3990,7 +3992,7 @@ var SIM_MODES_EN = [
   { id:"DIRECT", name:"DIRECT", tag:"MAST",      desc:"Each mast joint is controlled individually with the joystick, like a conventional crane (white markings).", beacon:"on", tracks:false, mast:true },
   { id:"LINÉAIRE", name:"LINEAR", tag:"MAST",      desc:"The end effector follows straight X-Y-Z lines: the system coordinates several valves simultaneously (orange labels). The simplest for most operators.", beacon:"on", tracks:false, mast:true },
   { id:"TRAJECTOIRE", name:"TRAJECTORY", tag:"MAST",   desc:"The mast moves on its own between the saved points. It only avoids the RodBot, the drill and the two limits you set. First: set DRILL, WAIT and both limits. The beacon flashes.", beacon:"blink", tracks:false, mast:true },
-  { id:"LOCAL", name:"LOCAL", tag:"PANEL",  desc:"Control by manual levers only. Radio signals are ignored, and the remote's e-Stop DOES NOT WORK. Beacon off.", beacon:"off", tracks:false, mast:false }
+  { id:"LOCAL", name:"LOCAL", tag:"PANEL",  desc:"⚠️ The manual levers still move the machine. Radio signals are ignored. The remote's e-Stop DOES NOT WORK. Beacon off.", beacon:"off", tracks:false, mast:false, leviers:true }
 ];
 
 /* --------- Démarrage --------- */
