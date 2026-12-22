@@ -621,3 +621,15 @@ test('en anglais, les grands mots en arrière-plan sont en anglais', () => {
   assert.ok(mots.length >= 9, 'mots lus : ' + mots.length);
   for (const mot of mots) assert.doesNotMatch(mot, /[À-ÿ]|^(Parcours|Pratique|Simulateurs|Attestation)$/, mot);
 });
+
+test('leçons, fiches et modes n’emploient que des mots écrits sur la machine : « grappin », jamais « effecteur »', () => {
+  for (const [lang, interdit] of [['fr', /effecteur/i], ['en', /end effector|\bBASKET \d/i]]) {
+    const { app } = harness({ lang });
+    const lecons = app.M().flatMap((m, mi) => m.sections.flatMap((_, si) => [...app.lessonPhrases(mi, si)])).join('\n');
+    const reste = [...app.spots(), ...app.simModesData()].map((x) => x.desc).join('\n');
+    assert.ok(lecons.length > 20000 && reste.length > 3000, lang + ' : textes lus');
+    assert.doesNotMatch(lecons, interdit); assert.doesNotMatch(reste, interdit);
+  }
+  // L'écran est en anglais : la leçon 1.2 donne son mot dans les deux langues.
+  for (const lang of ['fr', 'en']) { const l = [...harness({ lang }).app.lessonPhrases(0, 1)].join('\n'); for (const mot of ['Direct Mode', 'Linear', 'Path']) assert.match(l, new RegExp('(l.écran :|on the screen:) ' + mot)); }
+});
