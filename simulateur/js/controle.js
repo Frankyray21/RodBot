@@ -299,6 +299,8 @@ export class Systeme {
       return;
     }
     if (m === 'DEPLENT' && this.rb.mach < 0.95) { this.toast('t_ralenti_ferme'); this.bus.evt('ralenti_refuse'); return; } // 11.4.1
+    // le manuel ne refuse le mode que mâchoires fermées ; une tige pendue à l'aimant seul n'est pourtant pas la pose de transport
+    if (m === 'DEPLENT' && this.rb.tigeTenue) this.toast('t_ralenti_tige');
     if (this.config) { this.finReglage(); this.toast('t_config_fin'); }
     this.mode = m; this.traj = null; this.butee = null; this.bus.evt('mode', m);
     if (m === 'VEILLE') this.toastAide('t_veille');
@@ -582,9 +584,11 @@ export class Systeme {
     this.fauteContact = code; this.bus.faute(code);
   }
 
-  enPoseTransport() {
+  // sansTige : la pose du mât seule, pour dire à l'opérateur que seule la tige est de trop
+  enPoseTransport(sansTige) {
     const j = this.rb.j;
-    // 11.4.1 : pivot droit, mât en bas, télescope rentré, grappin pendant et ouvert
+    // 11.4.1 (page 52) : pivot droit, mât en bas, télescope rentré, grappin pendant, ouvert et vide
+    if (this.rb.tigeTenue && !sansTige) return false;
     return Math.abs(j.slew) < 8 && j.epaule < POSE_TRANSPORT.epaule + 5 && j.tele < 0.03 && Math.abs(this.rb.assiette) < 12 && this.rb.mach > 0.95;
   }
 

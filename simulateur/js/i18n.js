@@ -271,6 +271,7 @@ const T = {
   t_cle: ['Sans clé, la télécommande ne s’allume pas.', 'Without the key, the remote will not turn on.'],
   t_au_tire: ['Déverrouillez d’abord l’arrêt d’urgence (tournez le champignon).', 'First release the e-stop (twist the red head).'],
   t_au_tourner: ['Pour déverrouiller : tenez le champignon 1 seconde (on le tourne).', 'To release it: hold the red head for 1 second (you twist it).'],
+  t_ralenti_tige: ['⚠️ Une tige pend au grappin. 👉 Rangez-la dans le bac avant de rouler.', '⚠️ A rod hangs from the gripper. 👉 Put it back in the rack before travelling.'],
   t_ralenti_ferme: ['Impossible : grappin fermé. Ouvrez-le avant DÉP. LENTE (mode ralenti).', 'Not allowed: gripper closed. Open it before DÉP. LENTE (Crawl).'],
   t_veille: ['Mode VEILLE : aucune commande n’est traitée. 👉 Pour bouger le mât : DIRECT ou LINÉAIRE (touches 2 ou 3).', 'STANDBY mode: no command is processed. 👉 To move the arm: DIRECT or LINÉAIRE (keys 2 or 3).'],
   // au doigt : sans les touches du clavier. Petit écran : les modes sont dans le tiroir « Télécommande ».
@@ -508,7 +509,7 @@ const T = {
   st_pt_inf: ['Enregistrer la LIMITE INFÉRIEURE (grappin vide, à environ 30 cm du sol, loin de la foreuse et du bac)', 'Save the LOWER NO GO plane (empty gripper, about 30 cm above the floor, away from the drill and the rack)'],
   st_fermer_reglage: ['Fermer le réglage : appuyer sur DIRECT ou LINÉAIRE', 'Close the setup: press DIRECT or LINÉAIRE (linear)'],
   st_traj_2: ['Livrer 2 tiges avec la TRAJECTOIRE (bouton jaune TRAJ + manette droite)', 'Deliver 2 rods with PATH (yellow TRAJ button + right joystick)'],
-  st_pose_transport: ['Pose de transport : pivot dans l’axe, mât en bas, télescope rentré, grappin pendant à plat, ouvert', 'Transport pose: slew in line, arm down, telescope in, gripper hanging level, open'],
+  st_pose_transport: ['Pose de transport : pivot dans l’axe, mât en bas, télescope rentré, grappin pendant à plat, ouvert et vide', 'Transport pose: slew in line, arm down, telescope in, gripper hanging level, open and empty'],
   st_stabs_haut: ['Mode STABS : remonter les 4 stabilisateurs', 'STABS (Jacks) mode: raise the 4 jacks'],
   st_derriere: ['🚶 Se déplacer : aller derrière la machine. Jamais devant ni à côté quand elle roule', '🚶 Move: go behind the machine. Never in front of or beside it while it moves'],
   st_deplacer: ['Mode DÉP. LENTE : amener le RodBot dans la zone jaune', 'DÉP. LENTE (Crawl) mode: drive the RodBot into the yellow zone'],

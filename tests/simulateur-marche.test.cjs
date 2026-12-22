@@ -268,3 +268,18 @@ test('tiges au sol : jamais l’une dans l’autre, et le RodBot s’arrête ava
   assert.ok(messages.some(m => /tige au sol/i.test(m)), 'message : ' + messages.slice(-3));
   R.js2 = -1; pas(2); R.js2 = 0; assert.ok(rb.racine.position.x > x + 0.3, 'elle peut reculer'); assert.ok(!evts.includes('f_mur'));
 });
+
+test('pose de transport (page 52) : grappin ouvert et vide ; une tige pendue à l’aimant seul est à ranger d’abord', async () => {
+  const { rb, sys, poser } = await monde(0), dits = [];
+  const { t } = await module_('simulateur/js/i18n.js');
+  sys.pretDirect(); sys.bus.toast = m => dits.push(m);
+  rb.mach = rb.machCible = 1; poser({ slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 });
+  assert.ok(sys.actif, 'RodBot prêt');
+  assert.equal(sys.enPoseTransport(), true, 'grappin vide : la pose est bonne');
+  tenir(rb, rb.tiges.find(x => x.etat === 'bac').nom); rb.tenuePar = 'aimant'; rb.mach = rb.machCible = 1;
+  assert.equal(sys.enPoseTransport(), false, 'une tige à l’aimant : pas la pose de transport');
+  assert.equal(sys.enPoseTransport(true), true, 'seule la tige est de trop');
+  sys.choisirMode('DEPLENT');
+  assert.equal(sys.mode, 'DEPLENT', 'le manuel ne refuse le mode que grappin fermé');
+  assert.ok(dits.includes(t('t_ralenti_tige')), 'le message dit de ranger la tige : ' + dits.join(' | '));
+});

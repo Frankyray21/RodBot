@@ -266,6 +266,8 @@ export const SCENARIOS = [
   },
   {
     id: 's5', titre: 's5', desc: 's5_d', zone: true, init: c => { forage(c); c.f.versPoste = dansZone(c); },
+    // mât en place, mais une tige pend encore à l'aimant : l'étape ne se coche pas, on dit pourquoi, une fois
+    suivre: (c, ev) => { if (!c.f.tigeDite && c.rb.tigeTenue && c.sys.enPoseTransport(true)) { c.f.tigeDite = true; ev.ui.toast(t('t_ralenti_tige')); } },
     etapes: [
       { k: 'st_pose_transport', ok: c => c.sys.enPoseTransport() },
       { k: 'st_stabs_haut', ok: c => c.rb.verins.every(v => v < 0.02) },
