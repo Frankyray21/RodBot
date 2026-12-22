@@ -70,6 +70,10 @@ const N_SPHERES_TIGE = 15;      // sphères de contrôle le long de la tige tenu
 const ASSISE = 0.035;
 const POINTS_APPUI = [-0.45, -0.22, 0, 0.22, 0.45];   // points (part de la longueur) où l'on cherche ce qui porte une tige qui tombe
 const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui glisse du côté du vide           // une tige relâchée à moins de 3,5 cm de sa place s'y pose ; plus haut, elle tombe
+// Tige échappée dans la foreuse (mât, tables, porteur) : elle glisse du côté du RodBot et se couche en travers, dans l'allée entre
+// les deux machines, là où le grappin peut la reprendre. z : ses places dans l'allée ; x0, x1 : la portée du grappin au sol ;
+// v (m/s) : glissade ; tour (rad/s) : elle se met dans l'axe de l'allée ; frein (m/s) : chute retenue le long du mât.
+const ALLEE = { z: [-1.3, -1.15, -1.45, -1.0], x0: -2.6, x1: 0.2, v: 1.2, tour: 2.6, frein: 1.1 };
 
 const VY = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
@@ -769,7 +773,7 @@ export class RodBot {
     if (t.etat === 'bac' && t.cas >= 0) { this.cases[t.cas].occupee = null; t.cas = -1; }
     const deBac = t.etat === 'bac', deForeuse = t.etat === 'foreuse';
     // remontée : la tige vient de la foreuse jusqu'à ce qu'elle soit reprise dans le bac (une tige tombée et ramassée en vient encore)
-    t.remontee = deForeuse || (!!t.remontee && !deBac);
+    t.remontee = deForeuse || ((!!t.remontee || !!t.perdue) && !deBac); t.perdue = false;
     t.etat = 'main'; this.tigeTenue = t; this.tenuePar = par; t.chute = null;
     const o = t.obj; this.n.incl.attach(o);
     // la tige se cale sur le siège sans glisser le long de son axe ; l'aimant la prend comme elle est, les mâchoires la redressent.
@@ -827,6 +831,32 @@ export class RodBot {
     return { h, machine };
   }
 
+  /** Place libre dans l'allée devant la foreuse, pour la tige t : pas sur une tige déjà au sol. */
+  placeAllee(t) {
+    const x = Math.max(ALLEE.x0, Math.min(ALLEE.x1, t.obj.position.x));
+    const prise = z => this.tiges.some(o => o !== t && (o.etat === 'sol' || (o.etat === 'chute' && o.chute.allee)) && Math.abs((o.chute ? o.chute.allee.z : o.obj.position.z) - z) < 2 * R_TIGE && Math.abs(o.obj.position.x - x) < L_TIGE);
+    return { x, z: ALLEE.z.find(z => !prise(z)) ?? ALLEE.z[0] };
+  }
+  /** Le grappin peut-il reprendre la tige t là où elle est, sans rouler ? On essaie les poses au-dessus d'elle, du centre vers les bouts
+   *  (30 cm au plus). Le mât ne bouge pas. */
+  aPortee(t) {
+    if (t === this.tigeTenue || t.etat === 'bac') return true;
+    if (t.etat !== 'sol' && t.etat !== 'pose') return false;
+    const c = this.centreTige(t.obj, new THREE.Vector3()), ax = this.axeTige(t.obj, new THREE.Vector3()), piv = this.axePivot(new THREE.Vector3());
+    const sauve = { ...this.j }, mach = this.mach, dur = x => !!x && !x.startsWith('c_');
+    const essai = (s, tour, assiette) => {
+      const p = c.clone().addScaledVector(ax, s), cap = Math.atan2(-(p.z - piv.z), p.x - piv.x) / D2R, capT = Math.atan2(-ax.z, ax.x) / D2R;
+      const rot = ((capT - cap + tour + 90 + 180) % 360 + 360) % 360 - 180, j = this.poseVers(p, assiette, { rot, incl: 0 });
+      if (!j) return false;
+      this.j = j; this.mach = 1; this.appliquer();
+      const k = Math.abs(this.axePince(_a).dot(ax)) > 0.99 && !dur(this.collision()) && this.chercherTige(TOL_AIMANT, ANG_AIMANT, true);
+      this.j = { ...sauve }; this.mach = mach; this.appliquer();
+      return !!k && k.tige === t;
+    };
+    for (const s of [0, 0.05, -0.05, 0.1, -0.1, 0.15, -0.15, 0.2, -0.2, 0.25, -0.25, 0.3, -0.3]) for (const tour of [0, 180]) for (const as of [0, 15, -15]) if (essai(s, tour, as)) return true;
+    return false;
+  }
+
   // Tiges qui tombent, puis foreuse. Retourne un événement de la foreuse ou null.
   majTiges(dt, foreuse, actif) {
     for (const t of this.tiges) {
@@ -839,11 +869,27 @@ export class RodBot {
       let h = 0, machine = false;
       const hs = POINTS_APPUI.map(s => this.appui(_d.copy(o.position).addScaledVector(plat, s * L_TIGE)));
       hs.forEach(a => { if (a.h > h) { h = a.h; machine = a.machine; } });
+      ch.t = (ch.t || 0) + dt;
+      const accroche = !!this.foreuse && [-0.5, ...POINTS_APPUI, 0.5].some(s => this.foreuse.touche(_d.copy(o.position).addScaledVector(ax, s * L_TIGE), R_TIGE, 'tige'));
+      // dans la foreuse, sur son porteur, ou en pont entre deux appuis (elle ne trouve pas où se poser) : elle va dans l'allée
+      if (!ch.allee && (accroche || hs.some(a => a.h > 0 && !a.machine) || ch.t > 4)) ch.allee = this.placeAllee(t);
+      if (ch.allee && !ch.allee.fait) {
+        const a = Math.atan2(plat.z, plat.x), d = (Math.abs(a) > Math.PI / 2 ? Math.sign(a) * Math.PI : 0) - a, tour = Math.max(-ALLEE.tour * dt, Math.min(ALLEE.tour * dt, d));
+        const vers = (v, but) => v + Math.max(-ALLEE.v * dt, Math.min(ALLEE.v * dt, but - v));
+        o.quaternion.premultiply(_q.setFromAxisAngle(VY, -tour));
+        o.position.x = vers(o.position.x, ch.allee.x); o.position.z = vers(o.position.z, ch.allee.z);
+        ch.v = Math.min(ch.v + 9.81 * dt, accroche ? ALLEE.frein : 9); o.position.y = Math.max(h + R_TIGE, o.position.y - ch.v * dt);
+        if (Math.abs(d) > 1e-3 || Math.abs(o.position.x - ch.allee.x) + Math.abs(o.position.z - ch.allee.z) > 1e-3 || Math.abs(ax.y) > 0.03 || o.position.y > h + R_TIGE + 1e-6) continue;
+        ch.allee.fait = true;
+      }
       // Portée d'un seul côté de son milieu (bord du socle, du châssis, de la foreuse) : elle bascule.
       // Elle glisse du côté du vide jusqu'à ce que plus rien ne la porte, puis elle tombe sur ce qui est dessous.
-      const porte = POINTS_APPUI.filter((s, i) => hs[i].h > h - R_TIGE), stable = porte.some(s => s <= 0) && porte.some(s => s >= 0);
+      const porte = POINTS_APPUI.filter((s, i) => hs[i].h > h - R_TIGE), stable = (porte.some(s => s <= 0) && porte.some(s => s >= 0)) || ch.t > 10;   // jamais en l'air pour toujours
       if (!stable && o.position.y <= h + R_TIGE + 0.02) {
-        o.position.addScaledVector(plat, (porte[0] > 0 ? -1 : 1) * GLISSE * dt);
+        const sens = porte[0] > 0 ? -1 : 1;
+        if (ch.sens === -sens && !ch.allee) ch.allee = this.placeAllee(t);   // en pont sur deux appuis : elle va dans l'allée, sans va-et-vient
+        ch.sens = sens;
+        o.position.addScaledVector(plat, sens * GLISSE * dt);
         o.position.y = h + R_TIGE; ch.v = 0;
         continue;
       }

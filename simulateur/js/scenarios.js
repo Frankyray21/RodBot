@@ -18,6 +18,16 @@ export const GRAVITE = {
   // dépannage (scénario 9) : codeur en défaut vu à l'IHM, mais le RodBot travaille encore (2.3)
   f_c_defaut: ['majeure', 10],
 };
+// Écran de résultat : le geste qui évite chaque faute, tiré du manuel. [texte, page du manuel FR, page du manuel EN]
+// Sans page sûre au manuel, pas de conseil : stabilisateurs au sol, tige bougée dans la tête, tige posée hors du bac.
+export const CONSEILS = {
+  f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11],
+  f_poste: ['cs_poste', 45, 42], f_services: ['cs_services', 55, 52], f_foreuse: ['cs_foreuse', 60, 56], f_machine: ['cs_machine', 60, 56],
+  f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur', 61, 57], f_toit: ['cs_toit', 62, 59], f_pose: ['cs_pose', 52, 49],
+  f_protection: ['cs_protection', 50, 47], f_hors_centre: ['cs_hors_centre', 60, 57],
+  f_batt_au: ['cs_batt', 44, 41], f_batt_ordre: ['cs_batt', 44, 41], f_batt_vide: ['cs_batt_vide', 44, 41],
+  f_v_defaut: ['cs_defaut', 12, 11], f_c_defaut: ['cs_defaut', 12, 11],
+};
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
 const DEGAGEMENT_BAC = 0.10;
@@ -277,6 +287,11 @@ export const SCENARIOS = [
     // Le grappin la serre par son centre, la tête la lâche, la tige retourne dans le bac. Une étape déjà dépassée compte comme faite.
     id: 's7', titre: 's7', desc: 's7_d', poste: true, init: c => { c.sys.pretDirect(); c.foreuse.remonter(true); },
     avis: c => plusRienARemonter(c) ? 't_trou_vide' : null,
+    // tiges tombées hors de portée, plus rien à remonter, aucune au bac : l'étape « ranger » ne peut plus se faire. On le dit, une fois.
+    suivre: (c, ev) => {
+      if (c.f.rPlus || c.f.rRangees || !plusRienARemonter(c) || tigeRemontee(c) || !c.rb.tiges.some(x => x.perdue) || c.rb.tiges.some(x => x.remontee && x.etat !== 'bac')) return;
+      c.f.rPlus = true; ev.ui.toast(t('t_r_plus'), 'faute');
+    },
     etapes: [
       { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
       { k: 'st_r_attendre', ok: c => !!c.f.offerte || tigeRemontee(c) || (c.f.rLiberees || 0) > 0 },
@@ -353,7 +368,7 @@ export class Evaluation {
   constructor(ctx, ui) { this.ctx = ctx; this.ui = ui; this.sc = null; this.etapes = []; this.etat = []; this.fautes = []; }
   demarrer(sc) {
     clearTimeout(this.tFin);   // la fin différée du scénario précédent ne doit pas clore celui-ci
-    this.sc = sc; this.debut = performance.now(); this.fautes = []; this.fini = false;
+    this.sc = sc; this.debut = this.ctx.sys.temps; this.fautes = []; this.fini = false;
     // les messages du scénario précédent ne restent pas à l'écran
     if (this.ui.viderToasts) this.ui.viderToasts();
     // étapes sans objet : la vérification s'est arrêtée sur un défaut signalé (scénario 10)
@@ -376,6 +391,8 @@ export class Evaluation {
     const avis = sc.avis && !sc.libre ? sc.avis(this.ctx) : null;
     if (avis) this.ui.toast(t(avis));
   }
+  // Durée du scénario, à l'horloge de la simulation : elle s'arrête quand la page est cachée (appel, écran éteint).
+  get duree() { return this.ctx.sys.temps - this.debut; }
   evt(nom, d) {
     const f = this.ctx.f; if (!this.sc) return;
     // chaque saisie ouvre une nouvelle livraison : les drapeaux de la tige précédente ne comptent plus
@@ -434,10 +451,11 @@ export class Evaluation {
     if (d === 'PLATEAU2') { f.ptPlateau2 = auCentre; if (!auCentre) this.refuserPoint(d, tt ? 't_pt_centre' : 't_ptr_tige_centre'); }
     if (d === 'ATTENTE') {
       // près de la foreuse, à l'extérieur de son mât : la tige y attend avant le dernier mouvement en ligne droite (11.6.4.1.2)
-      const dd = rb.pointSerrage(new THREE.Vector3()).distanceTo(cible);
-      f.ptAttente = dd > 0.2 && dd < 1.4;
+      // (et hors du chemin de la tête : elle descend et remonte pendant que le grappin attend là)
+      const dd = rb.pointSerrage(new THREE.Vector3()).distanceTo(cible), pres = dd <= 0.2 || !this.ctx.foreuse.voieLibre(rb);
+      f.ptAttente = !pres && dd < 1.4;
       if (dd >= 1.4) this.refuserPoint(d, 't_ptr_loin');
-      else if (dd <= 0.2) this.refuserPoint(d, 't_ptr_pres');
+      else if (pres) this.refuserPoint(d, 't_ptr_pres');
       // 11.6.4.1.2 : d'ATTENTE, le dernier mouvement va tout droit à FOREUSE. Le planificateur l'essaie tout de suite.
       else if (sys.verifierLiaisons && sys.verifierLiaisons() === 't_traj_col_fin') { f.ptAttente = false; this.refuserPoint(d, 't_ptr_col'); }
     }
@@ -457,9 +475,9 @@ export class Evaluation {
   }
   // tige : une tige est tenue. Elle ne compte plus pour la livraison : il faut la reposer et la reprendre dans le bon mode.
   signalerHorsMode(tige) {
-    const f = this.ctx.f, now = performance.now();
+    const f = this.ctx.f, now = this.ctx.sys.temps;
     if (tige) { if (f.horsMode) return; f.horsMode = true; f.prise = false; }
-    else if (now - this.tHorsMode < 6000) return;
+    else if (now - this.tHorsMode < 6) return;
     this.tHorsMode = now;
     this.ui.toast('⚠️ ' + t('t_hors_mode_' + this.sc.mode) + (tige ? ' ' + t('t_tige_hors_mode') : ''), 'faute');
   }
@@ -493,11 +511,11 @@ export class Evaluation {
   }
   faute(code) {
     if (!this.sc || this.fini) return;
-    const now = performance.now();
+    const s = this.duree;
     const dern = this.fautes.filter(x => x.code === code).pop();
-    if (dern && now - dern.t < 4000) return;
+    if (dern && s - dern.s < 4) return;
     const [grav, pts] = GRAVITE[code] || ['mineure', 5];
-    this.fautes.push({ code, grav, pts, t: now, s: (now - this.debut) / 1000 });
+    this.fautes.push({ code, grav, pts, s });
     this.ui.toast('⚠️ ' + t(code), 'faute');
     this.ui.majFautes(this);
   }
@@ -552,7 +570,7 @@ export class Evaluation {
     // dépannage : la cause et la page du guide, montrées au résultat
     const bilan = this.sc && this.sc.bilan ? this.sc.bilan(this.ctx) || null : null;
     // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique
-    return { score, faites, n, sautees: so.size, critique, manque, bilan, reussi: score >= 70 && !critique && faites === n, temps: (performance.now() - this.debut) / 1000 };
+    return { score, faites, n, sautees: so.size, critique, manque, bilan, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
   }
   terminer() {
     if (this.fini || !this.sc) return; this.fini = true;

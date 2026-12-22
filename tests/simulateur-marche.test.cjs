@@ -40,6 +40,16 @@ async function monde(trou = 2) {
   return { rb, foreuse, sys, R, evts, poser, foreuseSeule };
 }
 
+/** La tige `nom`, sortie de sa case, serrée par son centre dans le grappin. */
+function tenir(rb, nom) {
+  const { THREE } = base, tige = rb.tiges.find(x => x.nom === nom);
+  if (tige.cas >= 0) rb.cases[tige.cas].occupee = null;
+  rb.mach = rb.machCible = 0; rb.prendre(tige, 'pince', { decal: 0 }); tige.cale = null;
+  tige.obj.position.set(0, -0.233, 0); tige.obj.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1));
+  rb.appliquer();
+  return tige;
+}
+
 test('scénario 4 : la tête remonte encore, le trajet vers FOREUSE dit d’attendre, puis part sans que le mât ait bougé', async () => {
   const { rb, foreuse, sys, poser } = await monde();
   sys.points.FOREUSE = { j: { ...FOREUSE } };
@@ -106,4 +116,104 @@ test('après la remontée (scénario 7), les scénarios sans tige à prendre ne 
     assert.equal(foreuse.etat, 'attente', id + ' : la tige est revissée, la tête est rangée');
     assert.equal(foreuse.tigesTrou(), 2, id + ' : aucune tige perdue');
   }
+});
+
+test('chronomètre et fautes : à l’horloge de la simulation, arrêtée quand la page est cachée', async t => {
+  const { rb, foreuse, sys } = await monde(2);
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js');
+  const ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast() {}, mission() {}, majEtapes() {}, majFautes() {} });
+  let reel = 1000; t.mock.method(performance, 'now', () => reel);
+  sys.temps = 500;   // séance déjà commencée : un scénario repart de zéro
+  ev.demarrer(SCENARIOS.find(s => s.id === 's1'));
+  sys.temps += 30; reel += 30000;
+  ev.faute('f_mur'); sys.temps += 2; ev.faute('f_mur');
+  assert.equal(ev.fautes.length, 1, 'même contact : une seule faute en 4 s');
+  reel += 600000;   // page cachée 10 minutes (appel, écran éteint) : la machine ne bouge pas, le temps non plus
+  ev.faute('f_mur');
+  assert.equal(ev.fautes.length, 1, 'la page cachée ne fait pas compter la même faute deux fois');
+  assert.ok(Math.abs(ev.duree - 32) < 1e-6 && Math.abs(ev.note().temps - 32) < 1e-6, 'temps du résultat : ' + ev.note().temps);
+  sys.temps += 4; ev.faute('f_mur');
+  assert.deepEqual(ev.fautes.map(f => Math.round(f.s)), [30, 36], 'moment des fautes');
+  // l'affichage lit la même horloge
+  assert.match(require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8'), /\$\('m-temps'\)\.textContent = fmt\(evalu\.duree\);/);
+});
+
+test('la tête de la foreuse attend au lieu de traverser le grappin ou sa tige, en montant comme en descendant', async () => {
+  const { rb, foreuse, evts, poser, foreuseSeule } = await monde(2);
+  tenir(rb, 'TIGE_10'); poser(FOREUSE);
+  // surveillé à chaque pas : la tête ne touche jamais la machine
+  const sansContact = (s, fin = () => false) => foreuseSeule(s, () => { assert.equal(rb.collision(), null, 'contact, tête à ' + foreuse.sTete.toFixed(2)); return fin(); });
+  // elle vient de forer : tête en bas ; la tige tenue est au-dessus d'elle, dans le mât, sans la toucher
+  for (const p of [{ slew: 90, epaule: 24, tele: 0.4, poignet: -20, rot: 90, incl: 0 }, { slew: 90, epaule: 20, tele: 0.9, poignet: 20, rot: 90, incl: 0 }]) {
+    foreuse.etat = 'attente'; foreuse.sTete = foreuse.tete.position.y = 0.48; foreuse.tAide = -99; evts.length = 0; poser(p);
+    sansContact(8);
+    assert.ok(foreuse.sTete < 0.5, 'la tête attend en bas : ' + foreuse.sTete.toFixed(2));
+    assert.ok(evts.includes('aide') && foreuse.aide.k === 'a_tete_voie', 'on dit pourquoi : ' + evts.join());
+    poser(ATTENTE);
+    assert.ok(sansContact(6, () => foreuse.teteEnHaut), 'grappin écarté : la tête remonte');
+  }
+  // livraison, puis le grappin revient à côté du mât pendant le forage
+  poser(FOREUSE); assert.ok(foreuseSeule(20, () => foreuse.etat === 'tient'), 'tige prise');
+  rb.mach = rb.machCible = 1; rb.relacher(); assert.equal(foreuse.etat, 'degage');
+  const aCote = { ...FOREUSE, slew: 100 };
+  poser(aCote); sansContact(5); assert.equal(foreuse.etat, 'degage', 'le grappin est encore dans son chemin : elle ne descend pas');
+  poser(ATTENTE); assert.ok(sansContact(20, () => foreuse.etat === 'forage' && foreuse.sTete < 2.2), 'forage');
+  poser(aCote); evts.length = 0; const s = foreuse.sTete; sansContact(8);
+  assert.ok(Math.abs(foreuse.sTete - s) < 1e-9 && evts.includes('aide'), 'le forage attend');
+  poser(ATTENTE); assert.ok(sansContact(30, () => foreuse.etat === 'attente' && foreuse.teteEnHaut), 'le forage reprend et finit');
+  assert.equal(foreuse.tigesTrou(), 3);
+});
+
+test('tige échappée : elle finit au sol, hors de la foreuse et à portée du grappin, sans saut ni flottement', async () => {
+  const { rb, foreuse, poser } = await monde(2), { THREE } = base;
+  const niveau = (slew, plus = {}) => ({ slew, epaule: 20, tele: 0.3, poignet: -20, rot: 90, incl: 0, ...plus });
+  const poses = { 'dans le mât': FOREUSE, 'au point ATTENTE': ATTENTE, 'entre les deux machines': niveau(60), 'au-dessus du porteur': niveau(60, { tele: 0.8 }),
+    'devant la foreuse': niveau(90), 'en travers': niveau(90, { rot: 0 }), 'pivot 120°': niveau(120), 'pivot 30°': niveau(30), 'pivot -60°': niveau(-60), 'pivot -90°': niveau(-90) };
+  for (const [nom, p] of Object.entries(poses)) {
+    const cas = rb.tiges.find(x => x.nom === 'TIGE_10').cas;
+    poser(p); const t = tenir(rb, 'TIGE_10'), centre = () => rb.centreTige(t.obj, new THREE.Vector3());
+    rb.mach = rb.machCible = 1; assert.equal(rb.relacher(), 'chute', nom);
+    let avant = centre(), n = 0;
+    while (t.etat === 'chute' && n++ < 180) {
+      rb.majTiges(1 / 30, null, true);
+      const c = centre(); assert.ok(Math.hypot(c.x - avant.x, c.z - avant.z) < 0.08, nom + ' : saut'); avant = c;
+    }
+    assert.equal(t.etat, 'sol', nom + ' : au repos en moins de 6 s');
+    const ax = rb.axeTige(t.obj, new THREE.Vector3());
+    assert.ok(avant.y < 0.07 && Math.abs(ax.y) < 0.01, nom + ' : à plat au sol');
+    for (const s of [-0.5, -0.25, 0, 0.25, 0.5]) assert.ok(!foreuse.touche(avant.clone().addScaledVector(ax, s * 1.829), 0.0635, 'tige'), nom + ' : dans la foreuse');
+    assert.ok(rb.aPortee(t), nom + ' : hors de portée');
+    rb.ranger(t, { i: cas, x: rb.cases[cas].x, sens: 1 });
+  }
+  // en travers du RodBot, un bout sur le socle, l'autre sur le bac : elle glisse tout de suite, sans va-et-vient
+  const t = tenir(rb, 'TIGE_10'), o = t.obj; rb.mach = rb.machCible = 1; rb.relacher();
+  o.position.set(0.14, 2.04, -0.2); o.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0.81, -0.41, -0.41).normalize());
+  let n = 0, remontees = 0;
+  while (t.etat === 'chute' && n++ < 300) { const y = o.position.y; rb.majTiges(1 / 30, null, true); if (o.position.y > y + 0.05) remontees++; }
+  assert.equal(t.etat, 'sol'); assert.ok(n < 75 && remontees <= 2, `va-et-vient : ${remontees} remontées en ${(n / 30).toFixed(1)} s`);
+});
+
+test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à portée, il faut la ranger', async () => {
+  const { rb, foreuse, sys } = await monde(0), { THREE } = base;
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
+  const dits = [], ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+  sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  const s7 = SCENARIOS.find(s => s.id === 's7'), fin = s7.etapes.find(e => e.k === 'st_r_2');
+  const tombee = (nom, x, z) => {
+    const tige = tenir(rb, nom); rb.tigeTenue = null; rb.scene.attach(tige.obj);
+    tige.obj.position.set(x, 0.0635, z); tige.obj.quaternion.identity(); tige.obj.updateMatrixWorld(true);
+    tige.remontee = true; tige.etat = 'sol'; rb.evts.length = 0; rb.evts.push({ t: 'pose', ou: 'sol', chute: 1, tige }); sys.evenementsMachine();
+    return tige;
+  };
+  ev.demarrer(s7); ctx.f.rRangees = 1; dits.length = 0;
+  const pres = tombee('TIGE_10', -1.2, -1.3);
+  assert.equal(pres.remontee, true); assert.equal(fin.ok(ctx), false, 'à portée : elle se range');
+  pres.etat = 'bac';
+  const loin = tombee('TIGE_11', -4, 0);
+  assert.ok(dits.includes(t('t_hors_portee')), dits.join(' | ')); assert.equal(fin.ok(ctx), true, 'hors de portée : le scénario peut finir');
+  // aucune tige au bac et plus rien à ranger : on le dit une fois, au lieu d'attendre sans fin
+  ctx.f.rRangees = 0; dits.length = 0; ev.pas(); ev.pas();
+  assert.equal(dits.filter(m => m === t('t_r_plus')).length, 1);
+  // le RodBot s'est approché et la reprend : elle compte de nouveau comme une tige remontée
+  rb.prendre(loin, 'pince'); assert.equal(loin.remontee, true);
 });

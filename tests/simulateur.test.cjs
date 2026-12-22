@@ -596,6 +596,12 @@ test('chaque fichier demandé par le simulateur est servi hors ligne (coquille o
   }
 });
 
+test('vue éclatée : on ne sonde pas le dossier du manuel, absent du site (erreur 404 à chaque visite)', () => {
+  const src = lire('3d/eclate/main.js');
+  assert.ok(!/fetch\(`\$\{MANUAL_DIR\}/.test(src), 'pas de sonde');
+  assert.equal(/const manualOK = true;/.test(src), fs.existsSync(path.join(racine, '3d/eclate/manuel')), 'le bouton du manuel suit le dossier');
+});
+
 test('le démarrage est gardé : message clair, « Réessayer » et retour, en français et en anglais', () => {
   const bloc = html.match(/<div id="chargement">[\s\S]*?<\/script>/);
   assert.ok(bloc, 'le voile de chargement est suivi de son script');
@@ -913,6 +919,27 @@ test('scénarios : 2e tige rangée dans le bac, points zéro justes, zone jaune,
   assert.match(lire('simulateur/js/controle.js'), /verifierLiaisons\(\) \{[\s\S]{0,400}this\.foreuse\.etat !== 'attente'\) return null;/);
   assert.match(sc, /if \(!k && sup\.y < SOUS_CONDUITES - MARGE_PORTAGE\) k = 't_sup_portage';/);
   assert.match(lire('simulateur/js/controle.js'), /\$\{refuse \? '⚠' : fait \? '☑' : '☐'\}/);
+});
+
+test('écran de résultat : chaque faute a le geste qui l’évite, court, en FR et EN, avec la page du manuel', () => {
+  const T = textes(), sc = lire('simulateur/js/scenarios.js'), main = lire('simulateur/js/main.js');
+  const G = new Function('return ' + sc.match(/export const GRAVITE = (\{[\s\S]*?\n\});/)[1])();
+  const C = new Function('return ' + sc.match(/export const CONSEILS = (\{[\s\S]*?\n\});/)[1])();
+  // aucune page du manuel ne donne le geste pour ces trois fautes : on n'invente pas de conseil
+  const sansPage = ['f_stabs_sol', 'f_arrache', 'f_tige_posee'];
+  assert.deepEqual(Object.keys(C).sort(), Object.keys(G).filter(k => !sansPage.includes(k)).sort());
+  const mots = s => s.split(/\s+/).filter(m => /[\p{L}\p{N}]/u.test(m)).length;
+  for (const [code, [cle, fr, en]] of Object.entries(C)) {
+    assert.ok(T[cle] && T[cle].length === 2, code);
+    T[cle].forEach((v, i) => assert.ok(v && mots(v) <= 15, `${cle} [${i}] : ${mots(v)} mots`));
+    assert.ok(Number.isInteger(fr) && fr >= 1 && fr <= 87 && Number.isInteger(en) && en >= 1 && en <= 82, code + ' : pages');
+  }
+  assert.ok(T.cs_page.every(v => v.includes('{p}')));
+  assert.match(main, /\$\{fautes\.length \? fautes\.map\(\(f, i\) => `[^`]*\$\{conseil\(f, i\)\}<\/div>`\)/);
+  assert.match(main, /replace\('\{p\}', c\[en \? 2 : 1\]\)/);
+  // petit écran : le scénario est fini, le résultat passe sur la télécommande au lieu de se lire dans une bande de 260 px
+  const css = lire('simulateur/sim.css'), borne = css.indexOf('  .fenetre { max-height: max(96px'), res = css.indexOf('  #resultat.fenetre { max-height: 100%; }');
+  assert.ok(borne > 0 && res > borne, 'résultat sur toute la hauteur');
 });
 
 test('messages, fenêtres et commandes au doigt (téléphone et tablette)', () => {

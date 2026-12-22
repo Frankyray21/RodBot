@@ -402,6 +402,8 @@ export function construireForeuse(scene, solMat) {
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _e = new THREE.Vector3();
   const PIN = ROD_DIM.pin;        // longueur du bout mâle fileté
   const PRISE = 0.06;             // longueur de broche qui entre dans le bout femelle
+  // sens de la tête dans les états où elle attend que le RodBot sorte de son chemin : 1 elle monte, -1 elle descend
+  const SENS_TETE = { accoste: -1, serrage: -1, forage: -1, devisse: 1, r_visse: -1, r_tire: 1, r_casse: 1, r_monte: 1 };
   return {
     // train : objets du train de tiges, du bas (amorce) vers le haut ; fiches : la tige (du RodBot) de chaque objet, sauf l'amorce
     groupe, mat: mt, tete, broche, tables, amorce, train: [amorce], fiches: new Map(), tige: null, livrees: 0,
@@ -490,10 +492,13 @@ export function construireForeuse(scene, solMat) {
       t.etat = 'trou'; t.cas = -1; this.train.push(t.obj); this.fiches.set(t.obj, t);
     },
     /** Le RodBot (mât, pince, tige tenue) est-il hors du couloir de la tête, de la tige du haut du train jusqu'au haut du mât ?
-     *  Même boîte que la tête dans touche(), avec 4 cm d'air. Le grappin peut attendre au point ATTENTE. */
-    voieLibre(rb) {
+     *  Même boîte que la tête dans touche(), avec 4 cm d'air. Le grappin peut attendre au point ATTENTE.
+     *  sens : 1, seulement ce qui est au-dessus de la tête (elle monte) ; -1, seulement ce qui est dessous (elle descend). */
+    voieLibre(rb, sens = 0) {
+      const milieu = this.sTete + (K.tete.y0 + K.tete.y1) / 2;
       for (const { p, r } of rb.pointsControle()) {
         const l = _a.copy(p).applyMatrix4(inv), m = r + 0.04;
+        if ((l.y - milieu) * sens < 0) continue;
         if (l.x > K.tete.x0 - m && l.x < K.chariot.x1 + m && Math.abs(l.z) < K.chariot.z + m && l.y > F.sHaut - PRISE - m && l.y < F.sParc + K.chariot.y1 + m) return false;
       }
       return true;
@@ -544,15 +549,26 @@ export function construireForeuse(scene, solMat) {
       this.majTables(dt); majBoyaux();
       let ev = null;
       const t = rb.tigeTenue, e = t ? this.ecartTenue(rb) : null;
+      // le mât, le grappin ou sa tige est dans le chemin de la tête : elle s'arrête et attend, on dit quoi faire (toutes les 6 s)
+      const gene = () => {
+        if (rb.enMouvement) { this.tImmobile = 0; return null; }
+        this.tImmobile += dt;
+        if (this.tImmobile <= 1.5 || this.temps - this.tAide <= 6) return null;
+        this.tAide = this.temps; this.aide = { k: 'a_tete_voie' }; return 'aide';
+      };
+      if (SENS_TETE[this.etat] && !this.voieLibre(rb, SENS_TETE[this.etat])) return gene();
       switch (this.etat) {
         case 'attente': {
-          this.allerTete(F.sParc, dt, 0.8); this.deporter(0, 0, Math.min(1, dt * 4));
+          const monte = this.teteEnHaut || this.voieLibre(rb, 1);
+          if (monte) this.allerTete(F.sParc, dt, 0.8);
+          this.deporter(0, 0, Math.min(1, dt * 4));
           // remontée : la tête va chercher la tige du haut du train. Trou vide : elle prend la tige présentée, comme au forage.
           if (this.mode === 'remontee' && this.train.length > 1) { this.etat = 'r_attend'; this.t = 0; this.tImmobile = 0; this.tAxe = 0; break; }
           if (this.rendue) {
             if (t === this.rendue && !this.voieLibre(rb)) { this.tAxe = 0; this.tImmobile = 0; break; }
             this.rendue = null;
           }
+          if (!monte) { this.tAxe = 0; ev = gene(); break; }   // tige laissée au-dessus de la tête : elle ne remonte pas à travers
           const pret = e && e.ok && rb.tenuePar === 'pince' && !rb.enMouvement;
           if (pret) { this.tAxe += dt; if (this.tAxe > 0.8) { this.etat = 'approche'; ev = 'approche'; } } else this.tAxe = 0;
           // aide : la tige est près du mât, immobile, mais la tête ne vient pas. On dit pourquoi, au plus toutes les 6 s.
@@ -591,8 +607,8 @@ export function construireForeuse(scene, solMat) {
           break;
         }
         case 'degage': {
-          // la tête tient la tige ; elle attend que la pince s'écarte du mât
-          if (this.distAxe(rb.pointSerrage(_b)) > 0.45) { this.t += dt; if (this.t > 0.6) { this.etat = 'accoste'; ev = 'descente'; } } else this.t = 0;
+          // la tête tient la tige ; elle attend que la pince s'écarte du mât, hors de son chemin
+          if (this.distAxe(rb.pointSerrage(_b)) > 0.45 && this.voieLibre(rb)) { this.t += dt; if (this.t > 0.6) { this.etat = 'accoste'; ev = 'descente'; } } else this.t = 0;
           break;
         }
         case 'accoste': {
@@ -640,7 +656,7 @@ export function construireForeuse(scene, solMat) {
         // ---------- remontée : une tige à la fois, du trou vers le grappin du RodBot ----------
         case 'r_attend': {
           // la tête monte en haut du mât, puis attend que le grappin et sa tige soient hors de son chemin
-          const enHaut = this.allerTete(F.sParc, dt, 0.8); this.deporter(0, 0, Math.min(1, dt * 4));
+          const enHaut = (this.teteEnHaut || this.voieLibre(rb, 1)) && this.allerTete(F.sParc, dt, 0.8); this.deporter(0, 0, Math.min(1, dt * 4));
           if (this.mode !== 'remontee' || this.train.length < 2) {
             // plus de tige dans le trou : la remontée est finie, la foreuse revient au forage
             if (this.mode === 'remontee') { this.mode = 'forage'; ev = 'remontee_fin'; }
