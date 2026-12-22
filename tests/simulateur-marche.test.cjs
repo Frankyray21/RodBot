@@ -806,3 +806,19 @@ test('scénario 6 : « redémarrer » se coche seulement après un vrai arrêt d
     assert.ok(!sys.actif); sys.pretDirect(); assert.ok(sys.actif); ev.evt('veille'); ev.pas(); assert.equal(ev.etat[i], true, 'réarmé');
   }
 });
+
+test('grappin posé de travers sur les tiges du bac : chaque nouveau geste bloqué redonne le message ; au scénario 10, « levez d’abord le mât », et ce geste dégage', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(2), { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
+  const dits = [], ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+  sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  for (const [id, msg] of [['s10', t('t_contact_lever')], ['s2', t('t_contact_griffes')]]) {
+    ev.ctx.defautVoulu = 'aucun'; ev.demarrer(SCENARIOS.find(s => s.id === id)); clearTimeout(ev.tFin); sys.mode = 'DIRECT'; rb.mach = rb.machCible = 1;
+    // le mât descend jusqu'aux tiges, grappin en travers, puis tout est lâché
+    poser({ slew: 0, epaule: 12, tele: 0, poignet: -12, rot: 0, incl: 0 }); manette(sys, R, 8, { y: 0.5 }); manette(sys, R, 5);
+    const essai = (tw, s) => { const n = dits.length, r = rb.j.rot; manette(sys, R, s, {}, { tw }); manette(sys, R, 5); return [Math.abs(rb.j.rot - r) > 0.5, dits.slice(n)]; };
+    for (const tw of [0.6, -0.6, 0.6]) assert.deepEqual(essai(tw, 2), [false, [msg]], id + ' ' + tw);
+    assert.deepEqual(essai(0.6, 12), [false, [msg]], id + ' : manette tenue 12 s, dit une fois');
+    manette(sys, R, 2, { y: -0.5 }); manette(sys, R, 5); assert.deepEqual(essai(0.6, 2), [true, []], id + ' : mât levé, la rotation est libre');
+    assert.deepEqual(ev.fautes, []);
+  }
+});

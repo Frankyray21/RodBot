@@ -176,7 +176,7 @@ export class RodBot {
     this.enMouvement = false;
     this.tigeTenue = null; this.tenuePar = null;
     this.evts = [];                       // événements pour la commande : saisie, relâche, blocage, contact
-    this.tRepos = 0; this.contact = null; this.touche = null; this.coince = false; this.exces = 0;   // touche : dernier contact dur, tant que le mât n'en est pas dégagé
+    this.tRepos = 0; this.contact = null; this.gesteDit = new Set(); this.touche = null; this.coince = false; this.exces = 0;   // touche : dernier contact dur, tant que le mât n'en est pas dégagé
     this.flex = 0;                        // pivotement cédé sous un appui de côté (degrés)
     this.nContact = new THREE.Vector3(0, 1, 0); this.nPince = new THREE.Vector3(0, 1, 0);   // sens de l'appui le plus profond
     this.machCiblePrec = 0; this.tBloque = 0; this.blocageDit = false;
@@ -337,6 +337,7 @@ export class RodBot {
     const avant = { ...this.j }, vAvant = { ...this.v }, verinsAvant = [...this.verins];
     // le débit de la pompe se partage : plusieurs fonctions à fond ralentissent
     let demande = 0; for (const k of JOINTS) demande += Math.abs(cmd[k] || 0) / VITESSES[k];
+    if (demande <= 0.02) this.gesteDit.clear();   // manettes au neutre : le geste suivant est un nouveau geste
     const part = hyd ? Math.min(1, 1.6 / Math.max(demande, 1e-6)) : 0;
     // limites de pivotement (8.2) : le contrôleur arrête le pivotement commandé à distance. Les leviers manuels (LOCAL)
     // agissent sur les valves sans lui : seules les butées mécaniques les arrêtent.
@@ -437,7 +438,12 @@ export class RodBot {
         poser(ok);
         if (ok < 1) for (const k of JOINTS) this.v[k] = 0;
       }
-      if (ok < 1 && !partiel && demande > 0.02 && this.contact !== c) { this.contact = c; this.evts.push({ t: 'contact', quoi: c }); }
+      // même contact, mais un nouveau geste bloqué (manette relâchée puis reprise, ou une autre articulation) : l'évènement est redonné
+      if (ok < 1 && !partiel && demande > 0.02) {
+        const geste = JOINTS.filter(k => Math.abs(cmd[k] || 0) > 0.02 * VITESSES[k]);
+        if (this.contact !== c || geste.some(k => !this.gesteDit.has(k))) { this.contact = c; this.evts.push({ t: 'contact', quoi: c }); }
+        for (const k of geste) this.gesteDit.add(k);
+      }
       // la tige qu'on vient de prendre repose encore, et le mât pousse toujours vers le bas : une vraie poussée sur le sol ou le RodBot
       if (c === 'c_repos' && ok < 1 && !partiel && demande > 0.02 && (this.tRepos = insiste + dt) > INSISTE) faute = this.tigeTenue.repos.code;
       bouge = bouge && (ok > 0 || partiel);

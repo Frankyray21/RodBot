@@ -447,6 +447,8 @@ export class Evaluation {
     this.etat = this.etapes.map(() => false);
     // livraison d'une tige (scénarios 2, 3 et 6) : 🆘 dit quoi faire d'une tige échappée
     this.ctx.sys.livraison = this.etapes.some(e => e.k === 'st_saisir');
+    // vérification sans tige (scénario 10) : grappin contre une tige, le message dit de lever le mât
+    this.ctx.sys.sansTige = this.etapes.some(e => e.k === 'st_v_vide');
     // dépannage : le symptôme est écrit sous la consigne (clé de texte, traduite à l'affichage)
     this.symptome = sc.symptome && !sc.libre ? sc.symptome(this.ctx) : null;
     this.ui.mission(sc, this);

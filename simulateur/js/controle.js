@@ -761,6 +761,8 @@ export class Systeme {
             const tete = !!offre && rb.centreTige(offre.obj).distanceTo(rb.pointSerrage(new THREE.Vector3())) < 1;
             if (tete && rb.mach > 0.5) { this.toast('t_contact_offerte'); break; }
             if ((e.quoi === 'c_griffes' || e.quoi === 'c_tiges') && this.autourLivree) { this.toast('t_contact_degage'); break; }
+            // vérification du début de quart (scénario 10), sans tige : rien à centrer ni à prendre, on lève le mât
+            if (this.sansTige && !rb.tigeTenue && (e.quoi === 'c_griffes' || e.quoi === 'c_tiges')) { this.toast('t_contact_lever'); break; }
             // grappin posé sur les tiges, aimant éteint : on rappelle que l'aimant aide à prendre une tige (6.7)
             const conseil = e.quoi === 'c_tiges' && !tete && !this.rb.aimantOn && !this.rb.tigeTenue ? ' ' + t('t_aimant_conseil') : '';
             this.toast('t_' + e.quoi.replace('c_', 'contact_'), conseil);
