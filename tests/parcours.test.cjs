@@ -280,6 +280,24 @@ test('nom absent du registre : l\'écran le dit et laisse continuer', async () =
   }
 });
 
+test('suggestions de nom : redessinées après chaque rendu, et une liste coupée le dit', () => {
+  for (const [lang, attendu] of [['fr', /Pas votre nom \? Écrivez aussi votre prénom/], ['en', /Not your name\? Type your first name too/]]) {
+    const h = harness({ lang });
+    const boite = { enfants: [], set innerHTML(_) { this.enfants = []; }, appendChild(x) { this.enfants.push(x); } };
+    Object.assign(h.context.document, {
+      querySelectorAll: (s) => s === '.rb-name-sugg' ? [boite] : [],
+      createElement: () => ({ style: {}, addEventListener() {} })
+    });
+    vm.runInContext('TPL_ROOT={childNodes:[]};' + source.match(/function fullRender\(\) \{[\s\S]*?\n\}\n/)[0].replace('function fullRender', 'vraiRendu=function'), h.context);
+    const apresRendu = (noms) => { h.app.state.attSug = noms.map((name) => ({ id: name, name })); boite.enfants = []; h.context.vraiRendu(); return boite.enfants.map((x) => x.textContent); };
+    assert.deepEqual(apresRendu(['Alice Tremblay']), ['✓ Alice Tremblay']);
+    const noms = Array.from({ length: 8 }, (_, i) => 'Tremblay ' + i), vus = apresRendu(noms);
+    assert.equal(vus.length, 9);
+    assert.match(vus[8], attendu);
+    assert.deepEqual(apresRendu([]), []);
+  }
+});
+
 test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vrais scénarios', () => {
   const noms = lire('simulateur/js/i18n.js');
   for (const lang of ['fr', 'en']) {

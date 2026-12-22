@@ -148,6 +148,30 @@ test('suggestions use only the latest query, including when the name is erased',
   assert.deepEqual(plain(h.app.state.attSug), []);
 });
 
+test('« Mon suivi » : la suggestion de nom reste à l\'écran jusqu\'au toucher', async () => {
+  const h = harness();
+  let rendus = 0; h.context.__rendu = () => { rendus += 1; };
+  vm.runInContext('fullRender=function(){ __rendu(); };', h.context);
+  h.app.state.view = 'suivi';
+  h.context.__nom = 'Alice';
+  vm.runInContext('SOFT=true; COMP.setName({target:{value:__nom}}); SOFT=false;', h.context);
+  h.runDelay(250);
+  h.requests[0].resolve({ ok: true, results: [{ name: 'Alice Tremblay', id: 'alice-id' }] });
+  await flush();
+  h.runDelay(700);                                        // l'historique part en silence : le champ n'est pas recréé
+  assert.match(h.requests[1].url, /\?hist=Alice$/);
+  assert.equal(rendus, 0);
+  h.requests[1].resolve({ ok: true, results: [], progress: null });
+  await flush();
+  assert.equal(rendus, 0, 'rien à montrer : aucun rendu, la suggestion reste');
+  assert.equal(h.app.state.attSug.length, 1);
+  h.app.pickSuggestion(h.app.state.attSug[0]);            // la toucher montre ses attestations
+  h.requests.at(-1).resolve({ ok: true, results: [{ module: 'Module 3', date: '1 déc. 2026', score: '80 %' }], progress: null });
+  await flush();
+  assert.equal(h.app.state.suiviHist.length, 1);
+  assert.deepEqual(plain(h.app.state.attSug), []);
+});
+
 test('stale progress pull cannot restore another session or write its pull timestamp', async () => {
   const h = harness();
   h.identify();

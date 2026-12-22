@@ -43,11 +43,13 @@
   }
   var before = null, view = '', modalType = '', modalReturns = {}, component = null, panelOpen = false, panelReturn = null;
   function viewKey(c) { return [c.state.view, c.state.activeId, c.state.lang].join('|'); }
+  /* Place du curseur dans un champ qu'on est en train de remplir : le rendu recrée le champ, la frappe continue au même endroit. */
+  function curseur(champ) { try { return champ && champ.selectionStart != null ? [champ.selectionStart, champ.selectionEnd] : null; } catch (_) { return null; } }
   function focus(element) { if (element) { try { element.focus({ preventScroll: true }); } catch (_) { element.focus(); } } }
   function beforeRender(app, c) {
     component = c;
     var active = document.activeElement;
-    before = { inside: !!(active && app.contains(active)), key: active && active.getAttribute('data-rb-focus'), remoteSpot: !!(active && active.classList.contains('rb-spot')), view: view };
+    before = { inside: !!(active && app.contains(active)), key: active && active.getAttribute('data-rb-focus'), remoteSpot: !!(active && active.classList.contains('rb-spot')), view: view, curseur: curseur(active) };
   }
   function activeModal(app) {
     if (!app) return null;
@@ -85,7 +87,10 @@
       focus(restore || close || dialog.querySelector('button, a'));
     } else if (modalType || (before && before.inside && !changed)) {
       var target = key && Array.from(app.querySelectorAll('[data-rb-focus]')).find(function (el) { return el.dataset.rbFocus === key; });
-      if (target && !target.disabled) focus(target);
+      if (target && !target.disabled) {
+        focus(target);
+        if (before.curseur && key === before.key) try { target.setSelectionRange(before.curseur[0], before.curseur[1]); } catch (_) {}
+      }
       else if (before && before.inside) focus(app.querySelector('main h1, main'));
     } else if (changed && (!document.querySelector('dialog[open]'))) {
       var heading = app.querySelector('main h1, main');

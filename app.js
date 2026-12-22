@@ -83,6 +83,8 @@ function envoyerRegistre(payload){
 function dateLocale(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 /* Dernière activité sur l'appareil, et durée après laquelle on redemande qui est là. */
 var ACTIVITE_KEY = "rodbot_activite_v1";
+/* Noms proposés à la fois, au plus : le Worker n'en rend pas davantage. */
+var SUG_MAX = 8;
 /* Hauteur que l'en-tête cache en haut de l'écran : 0 quand il défile avec la page (téléphone couché). */
 function enTeteCollant(header){ return header && getComputedStyle(header).position==="sticky" ? header.offsetHeight : 0; }
 function veilleMs(){ return (typeof window !== 'undefined' && window.__RB_IDLE_MS_OVERRIDE) || (30 * 60 * 1000); }
@@ -537,6 +539,8 @@ function fullRender() {
   try { if (COMP && COMP.setupTocSpy) COMP.setupTocSpy(); } catch (e) {}
   // Le canevas de signature vient d'être recréé : recâble les gestes et redessine les traits
   try { if (COMP && COMP.sigRefresh) COMP.sigRefresh(); } catch (e) {}
+  // La liste de noms du registre est faite à la main, hors du gabarit : elle reste à l'écran jusqu'au toucher
+  try { if (COMP && COMP.state.attSug.length + COMP.sugNotes().length) COMP.renderSuggestionsUI(); } catch (e) {}
   // La page du manuel garde sa place si l'écran se reconstruit pendant la lecture
   try { if (COMP && COMP.cadrerManuel) COMP.cadrerManuel(); } catch (e) {}
   // Le gabarit vient d'etre reconstruit : la scene 3D de l'accueil doit
@@ -2037,11 +2041,15 @@ class Component extends DCLogic {
       this.sigStrokes=[]; this._sigSent=null;
       this.sigRefresh();
     }
+    const listeAffichee=this.state.suiviHistState;
     this.setState({name:v, attEmpId:"", nomUtilise:false, attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:""}, ()=>this.persist());
     this.clearSuggestionsUI();
     this.fetchEmpSuggestions(v);
     // Sur « Mon suivi » : recharge l'historique quand le nom change (sans attendre un pick).
-    if(this.state.view==="suivi"){ clearTimeout(this._suiviT); this._suiviT=setTimeout(this.fetchSuiviHist, 700); }
+    if(this.state.view==="suivi"){
+      if(listeAffichee) fullRender();   // la liste du nom d'avant s'en va tout de suite
+      clearTimeout(this._suiviT); this._suiviT=setTimeout(()=>this.fetchSuiviHist(true), 700);
+    }
   };
   fetchEmpSuggestions(v){
     clearTimeout(this._sugT);
@@ -2055,9 +2063,11 @@ class Component extends DCLogic {
           if(!this.identityCurrent(token) || request!==this._sugRequest) return;
           if(!(d && d.ok && Array.isArray(d.results))) return;
           // Mise à jour SANS re-render (sinon le champ perd le focus pendant la frappe).
-          this.state.attSug=d.results.slice(0,8);
+          this.state.attSug=d.results.slice(0,SUG_MAX);
+          this._sugInconnu=!this.state.attSug.length && v.trim().length>2;
           this.renderSuggestionsUI();
-          if(!this.state.attSug.length && v.trim().length>2) this.direNomInconnu();
+          const notes=this.sugNotes();
+          if(notes.length) annoncer(notes.join(" "));
         })
         .catch(()=>{});
     }, 250);
@@ -2080,20 +2090,23 @@ class Component extends DCLogic {
         b.addEventListener("click", ()=>self.pickSuggestion(sg));
         box.appendChild(b);
       });
+      this.sugNotes().forEach(t=>{
+        const p=document.createElement("p");
+        p.textContent="ℹ️ "+t; p.style.cssText="flex-basis:100%;margin:0;font-size:14px;line-height:1.4;font-weight:700;color:#535252";
+        box.appendChild(p);
+      });
     });
   }
-  /* Le registre a répondu et ne connaît pas ce nom : le dire, sans bloquer la personne. */
-  direNomInconnu(){
-    const t=this.tr("Nom pas trouvé au registre. Vérifiez l'orthographe ou continuez.","Name not found in the register. Check the spelling, or continue.");
-    document.querySelectorAll(".rb-name-sugg").forEach(box=>{
-      const p=document.createElement("p");
-      p.textContent="ℹ️ "+t; p.style.cssText="margin:0;font-size:14px;line-height:1.4;font-weight:700;color:#535252";
-      box.appendChild(p);
-    });
-    annoncer(t);
+  /* Ce que la liste ne dit pas d'elle-même : le registre ne connaît pas ce nom (sans bloquer la personne),
+     ou il connaît plus de noms que la liste n'en montre. */
+  sugNotes(){
+    const notes=[];
+    if(this._sugInconnu) notes.push(this.tr("Nom pas trouvé au registre. Vérifiez l'orthographe ou continuez.","Name not found in the register. Check the spelling, or continue."));
+    if((this.state.attSug||[]).length>=SUG_MAX) notes.push(this.tr("Pas votre nom ? Écrivez aussi votre prénom.","Not your name? Type your first name too."));
+    return notes;
   }
   clearSuggestionsUI(){
-    this.state.attSug=[];
+    this.state.attSug=[]; this._sugInconnu=false;
     const dl=document.getElementById("rb-emp-list"); if(dl) dl.innerHTML="";
     document.querySelectorAll(".rb-name-sugg").forEach(box=>{ box.innerHTML=""; });
   }
@@ -2325,18 +2338,21 @@ class Component extends DCLogic {
     ptEnter(null,null);
     this.setState({ view:"suivi" }, ()=>{ window.scrollTo(0,0); this.fetchSuiviHist(); });
   };
-  fetchSuiviHist = ()=>{
+  /* frappe : le nom est en train d'être écrit. Un rendu complet recrée le champ et les noms proposés, sous le doigt :
+     l'écran ne change alors que pour montrer des attestations, ou pour dire qu'un nom sans suggestion n'en a pas. */
+  fetchSuiviHist = (frappe)=>{
     const token=this.identityToken(), request=this._histRequest=(this._histRequest||0)+1;
     const name=(this.state.name||"").trim();
-    if(name.length<2 || !ATTEST_ENDPOINT){ this.setState({ suiviHist:null, suiviHistState:"" }); return; }
+    if(name.length<2 || !ATTEST_ENDPOINT){ if(!frappe) this.setState({ suiviHist:null, suiviHistState:"" }); return; }
     if(!navigator.onLine){ this.setState({ suiviHist:null, suiviHistState:"offline" }); return; }
-    this.setState({ suiviHistState:"loading" });
+    if(!frappe) this.setState({ suiviHistState:"loading" });
     fetch(ATTEST_ENDPOINT+"?hist="+encodeURIComponent(name))
       .then(r=>r.json())
       .then(d=>{
         if(!this.identityCurrent(token) || request!==this._histRequest) return;
         if(!(d && d.ok)){ this.setState({ suiviHistState:"err" }); return; }
         if(d.progress) this.progMerge(d.progress);
+        if(frappe && !(d.results||[]).length && this.state.attSug.length) return;
         this.setState({ suiviHist:(d.results||[]), suiviHistState:"ok" });
       })
       .catch(()=>{ if(this.identityCurrent(token) && request===this._histRequest) this.setState({ suiviHistState:"err" }); });
@@ -3357,7 +3373,7 @@ class Component extends DCLogic {
         histEmpty:S.suiviHistState==="ok" && (!S.suiviHist||!S.suiviHist.length),
         histOk:S.suiviHistState==="ok" && !!(S.suiviHist&&S.suiviHist.length),
         hist:(S.suiviHist||[]).map(h=>({ module:h.module, date:h.date, score:h.score })),
-        refresh:this.fetchSuiviHist,
+        refresh:()=>this.fetchSuiviHist(),
         showCert:this.allDone(),
         goCert:this.ouvrirCert
       };
