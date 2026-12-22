@@ -243,6 +243,7 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['6-5', /^D'abord, faire sortir tout le monde de la zone du mât\..*jaune TRAJECTOIRE/s, /^First, clear everyone out of the mast's work area\..*yellow TRAJECTORY/s, 'la zone est vide avant de lancer le trajet (FR p.58 et 63, EN p.59)'],
     ['2-4', /forcer une valve ouverte.*ne peut plus fermer une valve forcée/, /forced open by hand.*can no longer close a forced valve/, 'une valve forcée échappe au système de sécurité, qui la fermait (FR et EN p.16)'],
     ['7-6', /aucun entretien sur une machine sous tension\..*Accéder à la valve/, /no maintenance on a powered machine\..*Access the track adjustment valve/, 'hors tension avant tout entretien, chenilles comprises (FR p.71, EN p.66)'],
+    ['5-1', /pompe qui fournit l'huile n'est pas incluse.*montée sur la foreuse mère/, /pump that supplies the oil is not included.*mounted on the parent drill/, '« opérateur » veut dire ici l’exploitant, pas la personne aux commandes : pompe non incluse (FR p.8 et 47)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
 });
@@ -303,7 +304,7 @@ test('chaque leçon qui dit d’appuyer sur le bouton bleu dit d’abord de vér
   const dit = (T, cle) => textes(T[cle].blocks).join(' ').replace(/[*#]/g, '');
   for (const [cle, fr, en] of [
     ['2-2', /Vérifier que la zone est libre avant d'appuyer sur le bouton bleu/, /Make sure the area is clear before you press the blue button/],                                    // 3.3 : la règle
-    ['5-2', /vérifier que la zone est libre\. Puis appuyer sur le bouton bleu/, /make sure the area is clear\. Then press the safety reset button/],                                  // 6.3 : mise en marche
+    ['5-2', /vérifier que la zone est libre\. Puis appuyer sur le bouton bleu/, /make sure the area is clear\. Then press the blue button on the panel: safety reset/],                 // 6.3 : mise en marche
     ['5-4', /Vérifier que la zone est libre\. Appuyer sur le bouton de réarmement de sécurité/, /Make sure the area is clear\. Press the SAFETY RESET button/],                       // 6.5 : arrêt de protection
     ['7-0', /Avant d'appuyer sur le bouton bleu : trouver la cause et vérifier que la zone est libre/, /Before you press the blue button: find the cause and make sure the area is clear/] // 8.1 : dépannage
   ]) { assert.match(dit(ENRICH, cle), fr, 'leçon ' + cle); assert.match(dit(ENRICH_EN, cle), en, 'lesson ' + cle); }
