@@ -48,6 +48,7 @@ export function cibleBlocage(k, e) {
     case 'q_batt': return C('#b-batterie', 'r_batterie');
     case 'q_cle': return C('#b-cle', 'r_cle');
     case 'q_au_tele': return C('au', 'r_au_tourner');
+    case 'q_inattendu': return C('au', 'r_au_enfoncer');
     case 'q_inclin_on': case 'q_inclin': return C('#b-incliner', 'r_a_plat');
     case 'q_allumer': return C('commencer', 'r_allumer');
     case 'q_appairer': return C('commencer', 'r_appairer');
@@ -58,6 +59,7 @@ export function cibleBlocage(k, e) {
     case 'q_neutre': return C('js3', 'r_lacher_droite');
     // causes ajoutées en 1.167.0 (rapports des apprenants) : le geste dépend de la scène, l'étiquette le rappelle
     case 'q_contact': return C(null, 'r_reculer');
+    case 'q_contact_haut': return C(null, 'r_descendre');
     case 'q_butee_tele': return C('js3', 'r_ext');
     case 'q_butee_tele_max': return C('js3', 'r_int');
     case 'q_butee_levage': return C('mode:DIRECT', 'r_direct');
@@ -82,6 +84,7 @@ export function cibleEtape(k, e) {
     case 'st_traj_2': return C('traj', 'r_traj');
     case 'st_stabs_haut': case 'st_stabs_bas': return e.mode === 'STABS' ? null : C('mode:STABS', 'r_stabs');
     case 'st_deplacer': case 'st_deplacer_poste': case 'st_poste': return e.mode === 'DEPLENT' ? null : C('mode:DEPLENT', 'r_deplent');
+    case 'st_derriere': return C('#btn-deplacer', 'r_derriere');
     case 'st_b_local': return panneau(e, '#pn-commut', 'r_local');
     case 'st_b_eteindre': return C('au', 'r_au_enfoncer');
     case 'st_b_changer': return C('#b-batterie', 'r_batterie');

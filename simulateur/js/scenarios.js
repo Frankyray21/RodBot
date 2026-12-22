@@ -8,9 +8,9 @@ import { STAB_SOL, CODEURS, CODEUR, ZERO_TOL, BUTEES_USINE } from './controle.js
 import { garder } from './progres.js';
 
 export const GRAVITE = {
-  f_chute: ['critique', 30], f_personne: ['critique', 30], f_op_zone: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30],
+  f_chute: ['critique', 30], f_personne: ['critique', 30], f_op_zone: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30], f_rearme_zone: ['majeure', 10], f_inattendu: ['majeure', 10], f_liaison: ['majeure', 10],
   f_services: ['majeure', 15], f_foreuse: ['majeure', 10], f_machine: ['majeure', 10], f_sol: ['majeure', 10], f_mur: ['majeure', 10], f_toit: ['majeure', 10],
-  f_pose: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
+  f_pose: ['majeure', 10], f_a_cote: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
   // batterie de la télécommande (10.1) : le RodBot et la foreuse s'arrêtent
   f_batt_au: ['majeure', 10], f_batt_vide: ['majeure', 10], f_batt_ordre: ['majeure', 10],
   // vérifications du début de quart (13.2) : un RodBot qui ne marche pas bien ne doit pas être utilisé (2.3)
@@ -21,9 +21,9 @@ export const GRAVITE = {
 // Écran de résultat : le geste qui évite chaque faute, tiré du manuel. [texte, page du manuel FR, page du manuel EN]
 // Sans page sûre au manuel, pas de conseil : stabilisateurs au sol, tige bougée dans la tête, tige posée hors du bac.
 export const CONSEILS = {
-  f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11],
+  f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11], f_rearme_zone: ['cs_rearme_zone', 11, 11], f_inattendu: ['cs_inattendu', 45, 42], f_liaison: ['cs_liaison', 53, 49],
   f_poste: ['cs_poste', 45, 42], f_services: ['cs_services', 55, 52], f_foreuse: ['cs_foreuse', 60, 56], f_machine: ['cs_machine', 60, 56],
-  f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur', 61, 57], f_toit: ['cs_toit', 62, 59], f_pose: ['cs_pose', 52, 49],
+  f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur', 61, 57], f_toit: ['cs_toit', 62, 59], f_pose: ['cs_pose', 52, 49], f_a_cote: ['cs_a_cote', 53, 49],
   f_protection: ['cs_protection', 50, 47], f_hors_centre: ['cs_hors_centre', 60, 57],
   f_batt_au: ['cs_batt', 44, 41], f_batt_ordre: ['cs_batt', 44, 41], f_batt_vide: ['cs_batt_vide', 44, 41],
   f_v_defaut: ['cs_defaut', 12, 11], f_c_defaut: ['cs_defaut', 12, 11],
@@ -170,9 +170,24 @@ function suivreDepannage(c, ev) {
   if (auTravail(c) || !d) c.f.avisZero = d ? d.k : null;
 }
 
-// Vérifications du début de quart (13.2) : les quatre arrêts d'urgence (2.4, hebdomadaire) et le RodBot testé sans tige
-// (quotidien). Une fois sur deux, un arrêt d'urgence est défectueux : il s'enfonce sans rien couper. Le RodBot ne doit
-// alors plus être utilisé (2.3) ; on le signale tout de suite (13.2). Pages [manuel FR, manuel EN].
+// Mouvement inattendu (pages 45 et 58), à la fin du scénario 6 : tige livrée, manettes lâchées, le mât pivote seul, lentement.
+// La seule bonne réponse est l'arrêt d'urgence, tout de suite. Le manuel ne chiffre pas « immédiatement » : le délai de 4 s
+// avant la faute est un choix du simulateur (voir le mouvement, puis atteindre le bouton). Le bilan donne le temps mesuré.
+const REPOS_MANETTES = 0.7, DELAI_INATTENDU = 4;
+function suivreInattendu(c, ev) {
+  const f = c.f, sys = c.sys, i = ev.etat.indexOf(false);
+  if (i < 0 || ev.etapes[i].k !== 'st_inattendu' || f.reaction != null) return;
+  if (f.tDerive == null) {
+    if (!sys.actif || !sys.neutre()) { f.tRepos = null; return; }
+    if (f.tRepos == null) f.tRepos = sys.temps;
+    if (sys.temps - f.tRepos >= REPOS_MANETTES) { f.tDerive = sys.temps; sys.derive = c.rb.j.slew >= 0 ? -1 : 1; }   // il s'éloigne de la foreuse
+  } else if (!f.tropTard && sys.temps - f.tDerive > DELAI_INATTENDU) { f.tropTard = true; ev.faute('f_inattendu'); }
+}
+
+// Vérifications du début de quart (13.2) : le tour des flexibles et des câbles (quotidien), l'interrupteur d'inclinaison
+// (6.5, chaque quart), les quatre arrêts d'urgence (2.4, hebdomadaire) et le RodBot testé sans tige (quotidien). Une fois
+// sur deux, un arrêt d'urgence est défectueux : il s'enfonce sans rien couper. Le RodBot ne doit alors plus être utilisé
+// (2.3) ; on le signale tout de suite (13.2). Pages [manuel FR, manuel EN].
 export const ARRETS = ['tele', 'panneau', 'chassis', 'leviers'];
 export const PAGES_VERIF = { defaut: [12, 11], ok: [72, 67] };   // 2.3 (ne pas utiliser) ; tableau des inspections de 13.2
 // Mouvements à vérifier dans les deux sens, sans tige : course minimale de chaque articulation (degrés, mètres pour le télescope)
@@ -196,6 +211,8 @@ function choisirDefaut(c) {
 const mouvFait = (c, k) => k === 'mach' ? !!c.f.machOk : !!c.f.mv && !!c.f.mv[k] && c.f.mv[k].plus >= MOUVEMENTS[k] && c.f.mv[k].moins >= MOUVEMENTS[k];
 const mouvReste = c => [...Object.keys(MOUVEMENTS), 'mach'].filter(k => !mouvFait(c, k));
 const auOk = (c, q) => !!c.f.auOk && !!c.f.auOk[q];
+// 13.2, chaque jour : flexibles, conduites hydrauliques et câbles électriques, vus de 2 autres places (🚶 Se déplacer)
+const TOUR = 2, tourFait = c => Math.min(TOUR, c.f.vus ? c.f.vus.size : 0);
 // défaut trouvé et signalé : l'essai de ce bouton est fait, le reste est sans objet (RodBot hors service)
 const signale = c => !!c.f.signale;
 const arretTeste = q => c => auOk(c, q) || (signale(c) && c.f.defaut === q);
@@ -263,15 +280,21 @@ export const SCENARIOS = [
   },
   {
     id: 's5', titre: 's5', desc: 's5_d', zone: true, init: c => { forage(c); c.f.versPoste = dansZone(c); },
+    // mât en place, mais une tige pend encore à l'aimant : l'étape ne se coche pas, on dit pourquoi, une fois
+    suivre: (c, ev) => { if (!c.f.tigeDite && c.rb.tigeTenue && c.sys.enPoseTransport(true)) { c.f.tigeDite = true; ev.ui.toast(t('t_ralenti_tige')); } },
     etapes: [
       { k: 'st_pose_transport', ok: c => c.sys.enPoseTransport() },
       { k: 'st_stabs_haut', ok: c => c.rb.verins.every(v => v < 0.02) },
+      // « Ne vous tenez jamais devant ou à côté de la machine pendant le déplacement » (page 53). Au retour, elle recule :
+      // aucune place sûre derrière elle dans la galerie, donc pas d'étape.
+      { k: 'st_derriere', aller: true, ok: c => !!c.derriere && c.derriere() },
       { k: 'st_deplacer', kPoste: 'st_deplacer_poste', ok: c => arretee(c) && (c.f.versPoste ? auPoste(c, true) : dansZone(c)) },
       { k: 'st_stabs_bas', ok: c => c.rb.verins.every(v => v > STAB_SOL) },
     ],
   },
   {
-    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: forage, avis: AVIS_LIVRAISON,
+    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: forage, avis: AVIS_LIVRAISON, suivre: suivreInattendu,
+    bilan: c => c.f.reaction == null ? null : { cle: 'bi_inattendu', v: c.f.reaction, page: 'cs_page', p: [45, 42] },
     etapes: [
       { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
       { k: 'st_saisir', ok: c => tenue(c) || !!c.f.livree },
@@ -280,13 +303,16 @@ export const SCENARIOS = [
       { k: 'st_attendre_sortie', ok: c => c.f.personneSortie },
       { k: 'st_redemarrer', ok: c => c.f.arretPersonne && (!c.f.auPersonne || (c.f.rearmeApres && c.sys.actif)) },
       ...FIN_LIVRAISON,
+      { k: 'st_inattendu', ok: c => c.f.reaction != null },
     ],
   },
   {
     // Remontée (manuel 1) : la tête de la foreuse remonte le train de tiges et présente la tige du haut.
     // Le grappin la serre par son centre, la tête la lâche, la tige retourne dans le bac. Une étape déjà dépassée compte comme faite.
     id: 's7', titre: 's7', desc: 's7_d', poste: true, init: c => { c.sys.pretDirect(); c.foreuse.remonter(true); },
-    avis: c => plusRienARemonter(c) ? 't_trou_vide' : null,
+    // trou vide (scénario déjà fait, tiges perdues) : rien à remonter, la tête ne présenterait jamais rien. On dit de livrer
+    // d'abord une tige ; la foreuse reste au forage pour la prendre.
+    empeche: c => { if (!plusRienARemonter(c)) return null; c.foreuse.remonter(false); return 't_trou_vide'; }, vers: 's2',
     // tiges tombées hors de portée, plus rien à remonter, aucune au bac : l'étape « ranger » ne peut plus se faire. On le dit, une fois.
     suivre: (c, ev) => {
       if (c.f.rPlus || c.f.rRangees || !plusRienARemonter(c) || tigeRemontee(c) || !c.rb.tiges.some(x => x.perdue) || c.rb.tiges.some(x => x.remontee && x.etat !== 'bac')) return;
@@ -343,7 +369,7 @@ export const SCENARIOS = [
     // Vérifications du début de quart (13.2) : les essais se font dans n'importe quel ordre, RodBot réarmé à chaque fois.
     // Un défaut trouvé et signalé arrête la vérification : le RodBot reste hors service (2.3).
     id: 's10', titre: 's10', desc: 's10_d',
-    init: c => { forage(c); c.f.defaut = choisirDefaut(c); c.sys.auDefaut = c.f.defaut; c.f.auOk = {}; },
+    init: c => { forage(c); c.f.defaut = choisirDefaut(c); c.sys.auDefaut = c.f.defaut; c.f.auOk = {}; c.f.depart = c.place ? c.place() : null; },
     avis: c => c.rb.tigeTenue ? 't_v_tige' : null,
     suivre: suivreVerif, surEvt: appuiVerif, arreter: signale,
     // bouton « Signaler un problème » : accepté si un arrêt d'urgence est resté sans effet
@@ -351,6 +377,9 @@ export const SCENARIOS = [
     bilan: c => c.f.defaut ? { cle: 'dv_' + c.f.defaut, page: 'dv_page', p: PAGES_VERIF.defaut } : { cle: 'dv_aucun', page: 'dv_page_ok', p: PAGES_VERIF.ok },
     etapes: [
       { k: 'st_v_vide', ok: c => !c.rb.tigeTenue },
+      { k: 'st_v_flexibles', ok: c => tourFait(c) >= TOUR, compte: c => [tourFait(c), TOUR, []] },
+      // 6.5 (page 20) : l'interrupteur d'inclinaison se vérifie au début de chaque quart
+      { k: 'st_v_inclin', ok: c => !!c.f.inclin && !!c.f.inclinFin },
       { k: 'st_v_au_tele', ok: arretTeste('tele') },
       { k: 'st_v_au_panneau', ok: arretTeste('panneau') },
       { k: 'st_v_au_chassis', ok: arretTeste('chassis') },
@@ -378,7 +407,11 @@ export class Evaluation {
     // dépannage : l'aide dit ce que la machine montre, pas comment réparer (l'apprenant suit le guide)
     this.ctx.sys.aideCachee = !!sc.aideCachee;
     sc.init(this.ctx);
+    // scénario impossible dans cet état (scénario 7, trou vide) : pas de note ni d'attente sans fin, la consigne dit par où commencer
+    const empeche = !sc.libre && sc.empeche ? sc.empeche(this.ctx) : null;
+    if (empeche) this.sc = sc = { ...sc, libre: true, desc: empeche, bloque: empeche };
     this.etapes = sc.libre ? [] : [...(sc.poste && !auPoste(this.ctx) ? [ETAPE_POSTE] : []), ...sc.etapes]
+      .filter(e => !(e.aller && this.ctx.f.versPoste))
       .map(e => e.kPoste && this.ctx.f.versPoste ? { ...e, k: e.kPoste } : e);
     this.tHorsMode = -9; this.tDegage = null;
     this.etat = this.etapes.map(() => false);
@@ -389,7 +422,7 @@ export class Evaluation {
     this.ui.mission(sc, this);
     // rien à livrer ou à remonter : on le dit tout de suite (scénario 7 pour remonter les tiges)
     const avis = sc.avis && !sc.libre ? sc.avis(this.ctx) : null;
-    if (avis) this.ui.toast(t(avis));
+    if (avis || empeche) this.ui.toast(t(avis || empeche));
   }
   // Durée du scénario, à l'horloge de la simulation : elle s'arrête quand la page est cachée (appel, écran éteint).
   get duree() { return this.ctx.sys.temps - this.debut; }
@@ -420,10 +453,16 @@ export class Evaluation {
     if (nom === 'au' && this.sc.surAU && !this.sc.libre) { const k = this.sc.surAU(d); if (k) this.faute(k); }
     // événements propres au scénario (scénario 10 : appui sur un arrêt d'urgence)
     if (this.sc.surEvt && !this.sc.libre && !this.fini) this.sc.surEvt(nom, d, this.ctx, this);
+    // l'opérateur a marché jusqu'à une autre place (scénario 10 : tour des flexibles et des câbles)
+    if (nom === 'place' && d !== f.depart) (f.vus = f.vus || new Set()).add(d);
     if (nom === 'inclin') f.inclin = true;
     if (nom === 'inclin_fin' && f.inclin) f.inclinFin = true;
     if (nom === 'config') f.config = true;
     if (nom === 'au' && this.ctx.intrus && this.ctx.intrus.dansZone) { f.auPersonne = true; }
+    // scénario 6 : arrêt d'urgence pendant le mouvement inattendu ; temps de réaction au dixième de seconde
+    if (nom === 'au' && f.tDerive != null && f.reaction == null) f.reaction = Math.round((this.ctx.sys.temps - f.tDerive) * 10) / 10;
+    // scénario 6 : arrêté pour la personne, on réarme ou on choisit un mode avant qu'elle soit sortie (page 11). Une faute, pas deux.
+    if ((nom === 'rearm' || (nom === 'mode' && d !== 'VEILLE')) && this.ctx.intrus && this.ctx.intrus.dansZone && f.arretPersonne && !f.rearmeTot) { f.rearmeTot = true; this.faute('f_rearme_zone'); }
     if (nom === 'veille' && f.auPersonne) f.rearmeApres = true;
     if (nom === 'point') this.controlePoint(d);
     if (nom === 'point_sup') {

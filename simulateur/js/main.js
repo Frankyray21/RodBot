@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, OrbitControls, RoomEnvironment, MeshoptDecoder, SkeletonUtils } from 'three-addons';
 import { t, lang, setLang, appliquer } from './i18n.js';
-import { construireGalerie, construireForeuse, FOREUSE, GALERIE, CONSOLE_POS } from './env.js';
+import { construireGalerie, construireForeuse, construireLiaisons, salirRodbot, FOREUSE, GALERIE, CONSOLE_POS, BARRIERES } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
 import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE, CODEUR, BUTEES_USINE, BUTEE_MIN, BUTEE_MAX } from './controle.js';
@@ -63,7 +63,9 @@ let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null, tele3d = 
 // ecranDiag : numéro de l'écran de diagnostic affiché à l'IHM (0 codeurs, 1 valves, 2 électrique), sinon null (scénario 9)
 // ecranEtal : l'écran d'étalonnage est affiché (il montre aussi la lecture de chaque codeur, « ? » pour un codeur en défaut)
 const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden, ecranDiag: () => !$('panneau').hidden && ihm.page === 'diag' ? diag.page : null,
-  ecranEtal: () => !$('panneau').hidden && ihm.page === 'etal' && !reglage.pave };
+  ecranEtal: () => !$('panneau').hidden && ihm.page === 'etal' && !reglage.pave,
+  derriere: () => !marche && derriere(OP.pos),   // l'opérateur est arrêté derrière la machine (scénario 5)
+  place: () => posteIci() };                     // place où il se tient (scénario 10 : le tour du RodBot)
 const ui = {};
 const bus = {
   toast: (m, c) => ui.toast(m, c),
@@ -132,11 +134,13 @@ async function demarrer() {
   const [machine, w] = await Promise.all([RodBot.creer(scene, p => { $('ch-prog').value = p; }), charge('assets/travailleur.glb').catch(() => null),
     foreuse.charger(loader, 'assets/', inscrireFusion)]);
   rb = machine; rb.foreuse = foreuse;
+  rb.liaison = construireLiaisons(scene);   // câbles et flexibles entre le RodBot et la foreuse (manuel 11.1)
   // Au départ, la foreuse a déjà foré deux tiges : elles sont dans le trou (scénario 7, remontée)
   for (const tg of rb.nouvellesTiges(2)) foreuse.enfoncer(tg);
   placerPoste();
   feux();
   window.SIM.allege = await alleger(rb, { progres: p => { $('ch-prog').value = 0.875 + 0.125 * p; } });   // après feux() : les verres des feux gardent leur matière
+  rb.salete = salirRodbot(rb.racine);   // un peu de boue et de poussière en bas du RodBot, comme sur la foreuse
   sys = new Systeme(rb, foreuse, bus);
   sys.courbe = lireCourbe();   // courbe des manettes choisie à l'IHM (8.4), gardée sur l'appareil
   sys.valves = lireValves();   // limite des consignes de valve (8.5), gardée sur l'appareil
@@ -264,17 +268,18 @@ const chenillesTournent = () => sys.roule && Math.abs(rb.chenilles.g) + Math.abs
 function destinationIntrus() {
   const piv = rb.racine.worldToLocal(rb.axePivot(new THREE.Vector3()));
   const cote = Math.sign(rb.racine.worldToLocal(new THREE.Vector3(REPOS.x, 0, REPOS.z)).z) || 1;
-  const p = rb.racine.localToWorld(new THREE.Vector3(piv.x + 1.21, 0, cote * 2.2));
+  const p = rb.racine.localToWorld(new THREE.Vector3(piv.x + 1.21, 0, cote * 2.0));   // entre la machine et la barrière de l'opérateur
   return { x: p.x, z: p.z };
 }
 function majIntrus(dt) {
   if (!intrus || !travailleur) return;
   const w = travailleur;
   intrus.t += dt;
-  // la personne arrive 1,5 s après l'étape « lever la tige », machine à son poste : pas pendant la saisie dans le bac
+  // la personne arrive après l'étape « lever la tige », machine à son poste : pas pendant la saisie dans le bac. Elle entre
+  // pendant que le mât bouge (1,5 s de commande) : un apprenant qui lit, manettes lâchées, n'a encore rien arrêté.
   const posteFait = !evalu.etapes.some((e, i) => e.poste && !evalu.etat[i]);
   const iLever = evalu.etapes.findIndex(e => e.k === 'st_lever'), leve = iLever >= 0 && !!evalu.etat[iLever];
-  if (intrus.etat === 'attend' && posteFait && leve && rb.tigeTenue) {
+  if (intrus.etat === 'attend' && posteFait && leve && rb.tigeTenue && commandeBras()) {
     intrus.tArme = (intrus.tArme || 0) + dt;
     if (intrus.tArme > 1.5) { intrus.etat = 'entre'; intrus.cible = destinationIntrus(); }
   }
@@ -285,7 +290,10 @@ function majIntrus(dt) {
   // Elle est lue après le pas de la personne : le délai de réaction part de l'image où elle entre.
   const zone = exposition(w.position).mat;
   intrus.dansZone = zone;
-  if (zone && !intrus.tEntree) intrus.tEntree = intrus.t;
+  if (zone && !intrus.tEntree) {
+    intrus.tEntree = intrus.t;
+    if (!commandeDonnee()) ui.toast(t('t_personne_arrete'));   // déjà à l'arrêt quand elle entre : on le dit, l'étape ne se coche pas en silence
+  }
   // réaction : plus aucune commande en moins de 2 s (manettes au neutre ou arrêt déclenché)
   if (intrus.tEntree && !ctx.f.arretPersonne) {
     if (!commandeDonnee()) ctx.f.arretPersonne = true;
@@ -728,7 +736,7 @@ function majZone() {
 // L'opérateur marche vers une place sûre, hors de l'enveloppe de travail du mât, pour mieux voir la prise ou la livraison.
 // Il porte le poste (trépied et télécommande) et le repose devant lui. Il s'arrête sur place si une commande est donnée.
 let marche = null, dpMsg = null;
-const CADRE = { galerie: GALERIE, cubex: FOREUSE.chassis, collet: { x: FOREUSE.x, z: FOREUSE.z }, console: { x: CONSOLE_POS[0], z: CONSOLE_POS[2] } };
+const CADRE = { galerie: GALERIE, cubex: FOREUSE.chassis, collet: { x: FOREUSE.x, z: FOREUSE.z }, console: { x: CONSOLE_POS[0], z: CONSOLE_POS[2] }, barrieres: BARRIERES };
 function poseMachine() {
   rb.racine.updateMatrixWorld(true);
   const e = rb.racine.matrixWorld.elements;
@@ -738,7 +746,7 @@ const pivotSol = () => { const p = rb.axePivot(new THREE.Vector3()); return { x:
 const autresPersonnes = () => travailleur ? [{ x: travailleur.position.x, z: travailleur.position.z }] : [];
 // derrière la machine, dans le sens où elle roule (1 : elle avance, -1 : elle recule)
 const derriere = (p, sens = 1) => !interditDeplacement(rb.racine.worldToLocal(new THREE.Vector3(p.x, 0, p.z)), GABARIT, PRES_CHASSIS, sens);
-const REFUS = { zone: 'dp_r_zone', mur: 'dp_r_mur', personne: 'dp_r_personne' };
+const REFUS = { zone: 'dp_r_zone', mur: 'dp_r_mur', personne: 'dp_r_personne', barriere: 'dp_r_barriere' };
 // Places, avec la raison d'un refus (clé de message) et le chemin depuis l'opérateur.
 // La place où l'on est se calcule à chaque fois : bac, foreuse et arrière suivent la machine qui roule.
 function postes() {
@@ -798,7 +806,8 @@ function majMarche(dt) {
     for (const v of [camera.position, controls.target]) v.add(d).sub(OP.pos).applyAxisAngle(_y, a).add(OP.pos);
   }
   if (!fin) return;
-  marche = null;
+  const id = marche.id; marche = null;
+  if (!arret) bus.evt('place', id);
   if (arret) ui.toast(t('dp_arret'));
   const e = etatOp(); if (e) ui.toast(t(e));   // arrêté dans la zone du mât : il le sait tout de suite
   majZone();
@@ -807,8 +816,10 @@ function majMarche(dt) {
   if (!$('deplacer').hidden) remplirPostes();
 }
 // Mode DÉP. LENTE (manuel) : ne jamais se tenir devant ou à côté de la machine pendant le déplacement.
-// Quand la machine part (ou change de sens) et que l'opérateur n'est pas derrière elle : un avertissement, une fois.
+// Quand la machine part (ou change de sens) et que l'opérateur n'est pas derrière elle : une faute, une fois (DANGER, page 53).
+// Aucune place sûre derrière (elle recule de la zone jaune, la galerie est fermée de ce côté) : un avertissement seulement.
 let sensAverti = 0, tSansRouler = 0;
+const placeDerriere = sens => postesMonde(poseMachine(), pivotSol(), CADRE, autresPersonnes()).some(P => !P.refus && derriere(P.p, sens));
 function surveillerRoulage(dt) {
   const v = (rb.chenilles.g + rb.chenilles.d) / 2;
   if (!chenillesTournent() || Math.abs(v) < 0.02) { if ((tSansRouler += dt) > 2) sensAverti = 0; return; }
@@ -816,7 +827,8 @@ function surveillerRoulage(dt) {
   const sens = Math.sign(v);
   if (sens === sensAverti) return;
   sensAverti = sens;
-  if (!derriere(OP.pos, sens)) ui.toast(t('dp_roule_avert'));
+  if (derriere(OP.pos, sens)) return;
+  if (placeDerriere(sens)) bus.faute('f_a_cote'); else ui.toast(t('dp_roule_avert'));
 }
 // Anneaux au sol, un par place, avec son numéro (le même que sur la carte) : vert permis, gris refusé.
 // Un disque montre où l'on est : blanc, rouge dans la zone du mât, orange en DÉP. LENTE hors de l'arrière. Affichage seulement.
@@ -845,7 +857,7 @@ function marquesPostes() {
   return g;
 }
 // Plan vu de dessus dans la fenêtre (mètres ; x vers la droite, z vers le bas : l'opérateur au poste habituel est en bas).
-// Galerie, Cubex, machine, zone du mât, les 4 places numérotées et l'opérateur.
+// Galerie, Cubex, machine, zone du mât, barrières (orange), les 4 places numérotées et l'opérateur.
 const SVG = 'http://www.w3.org/2000/svg';
 function planFait() {
   const sv = $('dp-plan'); if (sv.childNodes.length) return sv;
@@ -855,6 +867,7 @@ function planFait() {
   el('rect', { x: C.x0, y: C.z0, width: C.x1 - C.x0, height: C.z1 - C.z0, class: 'pl-equip' });
   el('circle', { cx: FOREUSE.x, cy: FOREUSE.z, r: 0.5, class: 'pl-equip' });
   el('circle', { id: 'pl-zone', r: ENV.rayon, class: 'pl-zone' });
+  for (const { a, b } of BARRIERES) el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: '#d9581a', 'stroke-width': 0.16, 'stroke-linecap': 'round' });   // barrières de l'opérateur
   const m = el('g', { id: 'pl-mach' });
   el('rect', { x: GABARIT.x0, y: -GABARIT.z, width: GABARIT.x1 - GABARIT.x0, height: 2 * GABARIT.z, class: 'pl-mach' }, m);
   el('path', { d: `M${GABARIT.x0} -0.45 L${GABARIT.x0 - 0.55} 0 L${GABARIT.x0} 0.45 Z`, class: 'pl-avant' }, m);   // l'avant (-X)
@@ -934,7 +947,7 @@ function remplirPostes() {
 // Scénario noté : rien ne bloque, ou un état que l'étape en cours garde (VEILLE pour les essais, LOCAL pour la batterie,
 // réglage des points ouvert) : l'étape en cours est redonnée.
 const ETAT_GARDE = {
-  q_veille: ['st_veille', 'st_inclin', 'st_v_vide', 'st_v_au_tele', 'st_v_au_panneau', 'st_v_au_chassis', 'st_v_au_leviers',
+  q_veille: ['st_veille', 'st_inclin', 'st_inattendu', 'st_v_vide', 'st_v_flexibles', 'st_v_inclin', 'st_v_au_tele', 'st_v_au_panneau', 'st_v_au_chassis', 'st_v_au_leviers',
     'st_b_local', 'st_b_eteindre', 'st_b_changer', 'st_b_allumer', 'st_b_liaison'],
   q_local: ['st_au', 'st_on', 'st_appair', 'st_b_local', 'st_b_eteindre', 'st_b_changer', 'st_b_allumer', 'st_b_liaison'],
   q_reglage: ['st_config', 'st_pt_foreuse', 'st_pt_attente', 'st_pt_sup', 'st_pt_inf'],
@@ -947,6 +960,7 @@ function messageQuoi() {
   // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
   if (note && ctx.f.rPlus) return t('t_r_plus');   // scénario 7 : plus aucune tige à ranger
+  if (sc && sc.bloque) return t(sc.bloque);        // scénario 7 lancé avec un trou vide : par où commencer
   const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
   const etape = i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) : null;
   if (!b) return etape || t('q_rien').replace('{m}', sys.modeCourant());
@@ -1028,6 +1042,9 @@ ui.mission = (sc, ev, garder) => {
   const signal = !sc.libre && !!sc.signaler;
   $('m-act').innerHTML = sc.libre ? '' : `${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
   $('mission').classList.toggle('a-signal', signal);
+  // scénario impossible pour l'instant : un bouton mène à celui qui le rend possible
+  if (sc.bloque && sc.vers) $('m-act').innerHTML = `<button class="btn petit" id="m-vers">👉 ${t(sc.vers)}</button>`;
+  const va = $('m-vers'); if (va) va.onclick = () => lancerScenario(SCENARIOS.find(x => x.id === sc.vers));
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
   const s = $('m-signaler'); if (s) s.onclick = () => ev.signaler();
   if (!garder) { ui.plier(ui.compact.matches); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
@@ -1075,7 +1092,7 @@ ui.resultat = (sc, r, fautes) => {
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
     ${raisons.length ? `<ul class="raisons">${raisons.map(k => `<li>👉 ${t(k)}</li>`).join('')}</ul>` : ''}
-    ${r.bilan ? `<p class="res-bilan">ℹ️ ${t(r.bilan.cle).replace('{j}', r.bilan.j ? t(r.bilan.j) : '')} ${t(r.bilan.page).replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
+    ${r.bilan ? `<p class="res-bilan">ℹ️ ${t(r.bilan.cle).replace('{j}', r.bilan.j ? t(r.bilan.j) : '').replace('{v}', r.bilan.v != null ? decimale(r.bilan.v) : '')} ${t(r.bilan.page).replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
     <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0)} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
     ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}</li>`).join('')}</ol>` : ''}
     <p class="note">ℹ️ ${t('seuil')}</p>

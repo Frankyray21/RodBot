@@ -89,6 +89,12 @@ test('vérifications du début de quart : chaque arrêt d’urgence a son essai,
   for (const k of ['dv_aucun', 'dv_page', 'dv_page_ok', 'signaler', 'sans_objet', 'reste']) assert.ok(cles.has(k), k);
   // pages [FR, EN] : 2.3, ne pas utiliser un RodBot qui ne marche pas bien ; tableau des inspections régulières (13.2)
   assert.ok(/export const PAGES_VERIF = \{ defaut: \[12, 11\], ok: \[72, 67\] \}/.test(sc), 'pages du manuel');
+  // chaque quart (6.5, page 20) : l'interrupteur d'inclinaison ; chaque jour (13.2, page 72) : flexibles, conduites et câbles, avant « prêt pour le quart »
+  const s10 = sc.match(/id: 's10'[\s\S]*?\n  \},/)[0], rang = k => s10.indexOf("k: '" + k + "'"), T = textes();
+  for (const k of ['st_v_flexibles', 'st_v_inclin']) assert.ok(rang(k) > 0 && rang(k) < rang('st_v_pret') && cles.has(k), k);
+  assert.ok(/flexibles/.test(T.st_v_flexibles[0]) && /câbles/.test(T.st_v_flexibles[0]) && /hoses/.test(T.st_v_flexibles[1]) && /cables/.test(T.st_v_flexibles[1]));
+  assert.ok(T.st_v_inclin[0].includes('page 20') && T.st_v_inclin[1].includes('page 19'));
+  assert.match(lire('simulateur/js/main.js'), /if \(!arret\) bus\.evt\('place', id\);/);
   // les mouvements testés sans tige : les six articulations, puis le grappin
   const mouv = sc.match(/export const MOUVEMENTS = \{([^}]*)\}/)[1];
   for (const k of ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl']) assert.ok(new RegExp('\\b' + k + ': ').test(mouv), k);
@@ -462,6 +468,8 @@ test('dépannage, guide p. 69 : limites de pivotement trop serrées, codeur glis
   assert.match(sc, /j: c\.f\.glisse \? 'et_' \+ c\.f\.glisse : null/);
   assert.match(main, /t\(r\.bilan\.cle\)\.replace\('\{j\}', r\.bilan\.j \? t\(r\.bilan\.j\) : ''\)/);
   assert.ok(T.pn_zero.every(s => s.includes('{j}')));
+  // le guide (page 69) fait d'abord regarder la fixation du codeur ; un codeur abîmé ou desserré se signale
+  assert.match(T.pn_zero[0], /D’abord.*fixation.*Signalez-le.*Ensuite.*point zéro/); assert.match(T.pn_zero[1], /First.*attachment.*Report it.*Then.*zero point/);
   // écran d'étalonnage : la butée de point zéro de chaque articulation (image p. 31)
   assert.match(main, /<span class="et-n">\$\{t\('et_' \+ k\)\}<small>\$\{t\('etb_' \+ k\)\}<\/small><\/span>/);
   for (const k of ['sy_pivot', 'sy_zero', 'pn_butees', 'pn_zero', ...Object.keys(LIMITES).map(k => 'etb_' + k)]) assert.ok(T[k] && T[k].length === 2, k);
@@ -968,7 +976,8 @@ const cadreEnv = () => {
   const env = lire('simulateur/js/env.js'), obj = re => new Function('return ' + env.match(re)[1])();
   const g = obj(/export const GALERIE = (\{[^}]*\})/), c = obj(/chassis: (\{[^}]*\})/), x = +env.match(/x: (-?[\d.]+), z: -?[\d.]+,\s+\/\/ collet/)[1], z = +env.match(/x: -?[\d.]+, z: (-?[\d.]+),\s+\/\/ collet/)[1];
   const cons = env.match(/console: \{ pos: \[(-?[\d.]+), 0, (-?[\d.]+)\]/);
-  return { galerie: g, cubex: c, collet: { x, z }, console: { x: +cons[1], z: +cons[2] } };
+  const barrieres = new Function('return ' + env.match(/export const BARRIERES = (\[[\s\S]*?\n\]);/)[1])();
+  return { galerie: g, cubex: c, collet: { x, z }, console: { x: +cons[1], z: +cons[2] }, barrieres };
 };
 const POSE0 = { x: 0, z: 0, ry: 0 }, PIVOT0 = { x: -1.2, z: 0 };
 
@@ -1034,6 +1043,28 @@ test('se déplacer : chaque chemin reste hors de l’enveloppe, à 1,3 m/s (1,5 
   }
 });
 
+test('se déplacer : une barrière sépare l’opérateur du RodBot et de la foreuse à chaque place offerte (page 45)', async () => {
+  const O = await operateur(), C = cadreEnv(), main = lire('simulateur/js/main.js'), env = lire('simulateur/js/env.js'), T = textes();
+  assert.ok(C.barrieres.length >= 2);
+  for (const [pose, piv] of [[POSE0, PIVOT0], [{ x: -5.3, z: -0.5, ry: 0 }, { x: -6.5, z: -0.5 }]]) {
+    const offertes = O.postesMonde(pose, piv, C, []).filter(P => !P.refus);
+    assert.ok(offertes.length >= 3);
+    for (const P of offertes) for (const q of [pose, piv, C.collet]) for (const o of [P.p, P.tri]) assert.ok(O.separe(o, q, C.barrieres), P.id + ' : aucune barrière vers ' + JSON.stringify(q));
+    for (const P of offertes) for (const b of C.barrieres) assert.ok(O.distBarriere(P.tri, b) >= 0.4, P.id + ' : trépied sur la barrière');
+  }
+  // sans barrière devant elle, la place n'est pas offerte
+  const sans = O.postesMonde(POSE0, PIVOT0, { ...C, barrieres: [C.barrieres[0]] }, []);
+  assert.equal(sans.find(P => P.id === 'foreuse').refus, 'barriere'); assert.equal(sans.find(P => P.id === 'habituel').refus, null);
+  // le RodBot va à la zone jaune (châssis : 0,80 m de chaque côté) sans toucher une barrière
+  for (let x = 0; x >= -5.3; x -= 0.1) for (const z of [0.8, -0.8, -1.3]) for (const b of C.barrieres) assert.ok(O.distBarriere({ x: x - 1.56, z }, b) > 0.2, 'barrière sur la route du RodBot');
+  // dans la scène (aucun mot dessus), sur le plan, dans les textes avec la page, et obstacle pour le mât et le châssis
+  assert.match(env, /const barrieres = construireBarrieres\(scene\);/); assert.ok(!/fillText/.test(env.match(/function construireBarrieres[\s\S]*?\n\}/)[0]));
+  assert.match(main, /barrieres: BARRIERES \};/); assert.match(main, /for \(const \{ a, b \} of BARRIERES\) el\('line'/);
+  assert.ok(T.dp_aide[0].includes('barrière') && T.dp_aide[0].includes('page 45') && T.dp_aide[1].includes('barrier') && T.dp_aide[1].includes('page 42'));
+  assert.ok(T.dp_r_barriere && T.f_poste[0].includes('barrière'));
+  assert.match(lire('simulateur/js/machine.js'), /if \(contreBarriere\(p, r\)\) return 'f_poste';/);
+});
+
 test('se déplacer : machine dans la zone jaune, la place côté foreuse est refusée (paroi)', async () => {
   const O = await operateur(), C = cadreEnv(), pose = { x: -5.3, z: -0.5, ry: 0 };
   const P = O.postesMonde(pose, O.versMonde(pose, { x: -1.2, z: 0 }), C, []);
@@ -1086,7 +1117,8 @@ test('se déplacer : place où l’on est recalculée, zone du mât de l’opér
   assert.ok(!/'STABS'/.test(main.match(/const commandeBras = [^\n]*/)[0]));
   // une commande 3D tenue arrête aussi la marche
   assert.match(main, /const arret = manettes\(\) \|\| levierTenu\(\) \|\| !!\(tactile && tactile\.prises\.size\);/);
-  assert.match(main, /if \(!derriere\(OP\.pos, sens\)\) ui\.toast\(t\('dp_roule_avert'\)\);/);
+  // la machine part, opérateur devant ou à côté : une faute (DANGER, page 53) dès qu'une place sûre existe derrière elle
+  assert.match(main, /if \(derriere\(OP\.pos, sens\)\) return;\n  if \(placeDerriere\(sens\)\) bus\.faute\('f_a_cote'\); else ui\.toast\(t\('dp_roule_avert'\)\);/);
   // zone dessinée jusqu'à l'enveloppe
   assert.match(main, /anneau\(3\.2, ENV\.rayon, 0xffffff, 0\.35\)/);
   // dansZone : le corps ou le trépied

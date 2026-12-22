@@ -57,6 +57,7 @@ export const VALVES_DIAG = [[101, 'slew', 'mat'], [102, 'epaule', 'mat'], [103, 
   [106, 'incl', 'mat'], [107, 'mach', 'mat'], [108, 'chen_d', 'ralenti'], [109, 'chen_g', 'ralenti'], [110, 'stab_avd', 'ralenti'],
   [111, 'stab_avg', 'ralenti'], [112, 'stab_ar', 'ralenti']].map(([n, k, bloc]) => ({ n, k, bloc }));
 export const V_RALENTI = 0.42;   // m/s : vitesse du mode ralenti, 1,5 km/h (11.4.1)
+const DERIVE = 0.25;             // mouvement inattendu (scénario 6) : part de la vitesse de pivotement, lente mais bien visible
 const deux = n => String(n).padStart(2, '0');
 export const horodatage =(d = new Date()) => `${deux(d.getDate())}.${deux(d.getMonth() + 1)}.${d.getFullYear()} ${deux(d.getHours())}:${deux(d.getMinutes())}:${deux(d.getSeconds())}`;
 const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
@@ -134,6 +135,7 @@ export class Systeme {
     this.destBac = 'PLATEAU1'; this.destForeuse = 'FOREUSE'; this.finReglage();
     this.traj = null; this.attendNeutre = false; this.tOuvre = 0; this.refusStabs = false;
     this.foreuseArretee = false; this.auPanneau = false; this.auChassis = false; this.auLeviers = false;
+    this.derive = 0;        // mouvement inattendu du mât (scénario 6) : sens du pivotement que personne ne commande, 0 = aucun
     this.auDefaut = null;   // un arrêt d'urgence signalé défectueux est réparé par l'entretien avant le scénario suivant
     this.codeurDefaut = null;   // de même pour un codeur en défaut
     // chaque scénario commence sur une machine étalonnée, limites d'usine, personne connecté
@@ -245,7 +247,7 @@ export class Systeme {
   arretUrgence(source, message = 't_au_foreuse') {
     // En LOCAL, l'arrêt d'urgence de la télécommande éteint seulement la télécommande (6, 6.3, 10.1)
     if (source === 'tele' && !this.distance) { this.teleOn = false; this.appaire = false; this.toast('t_au_local'); return; }
-    this.securite = false; this.traj = null;
+    this.securite = false; this.traj = null; this.derive = 0;   // plus de pression : le mouvement inattendu s'arrête
     if (source === 'tele' || source === 'cle' || source === 'batterie') { this.teleOn = false; this.appaire = false; }
     if (this.arret !== 'PROTECTION') this.arret = 'AU';
     this.foreuseArretee = true; this.toast(message);
@@ -299,6 +301,8 @@ export class Systeme {
       return;
     }
     if (m === 'DEPLENT' && this.rb.mach < 0.95) { this.toast('t_ralenti_ferme'); this.bus.evt('ralenti_refuse'); return; } // 11.4.1
+    // le manuel ne refuse le mode que mâchoires fermées ; une tige pendue à l'aimant seul n'est pourtant pas la pose de transport
+    if (m === 'DEPLENT' && this.rb.tigeTenue) this.toast('t_ralenti_tige');
     if (this.config) { this.finReglage(); this.toast('t_config_fin'); }
     this.mode = m; this.traj = null; this.butee = null; this.bus.evt('mode', m);
     if (m === 'VEILLE') this.toastAide('t_veille');
@@ -449,6 +453,7 @@ export class Systeme {
     if (this.arret === 'PROTECTION') return { k: 'q_protection' };
     if (!this.securite || this.arret) return { k: 'q_rearmer' };
     if (this.demarrage > 0) return { k: 'q_demarrage' };
+    if (this.derive) return { k: 'q_inattendu' };   // le mât bouge sans commande (page 45) : avant toute autre cause
     if (this.defauts.length) return { k: 'q_defaut' };
     if (this.mode === 'VEILLE') return { k: 'q_veille' };
     if (this.attendNeutre) return { k: 'q_neutre' };
@@ -456,7 +461,9 @@ export class Systeme {
     if (this.codeurDefaut && this.mode === 'LINEAIRE') return { k: 'q_codeur' };
     // la tige ou le grappin bute sur quelque chose, ou les mâchoires sur une tige voisine : le mât ne passe pas.
     // Le grappin posé sur les tiges ou la tige posée au fond du bac (prise, rangement) sont des appuis normaux.
-    if (this.rb.coince || this.rb.contact === 'c_griffes') return { k: 'q_contact' };
+    // Conduites ou toit : l'obstacle est au-dessus, on descend.
+    if (this.rb.touche === 'f_services' || this.rb.touche === 'f_toit') return { k: 'q_contact_haut' };
+    if (this.rb.coince || this.rb.touche || this.rb.contact === 'c_griffes') return { k: 'q_contact' };
     // butée d'une articulation en mode LINÉAIRE (mémorisée par manuel())
     if (this.mode === 'LINEAIRE' && this.butee) return { k: { tele: 'q_butee_tele', tele_max: 'q_butee_tele_max', levage: 'q_butee_levage' }[this.butee] };
     // livraison (scénarios 2, 3 et 6) : grappin vide, une tige échappée au sol
@@ -544,8 +551,12 @@ export class Systeme {
     this.klaxonPrec = R.klaxon; this.ptsPrec = R.pts; this.enrPrec = R.enr;
     // consignes du pas, pour l'écran de diagnostic des valves (position des tiroirs)
     this.cmd = cmd; this.vChen.g = vg / V_RALENTI; this.vChen.d = vd / V_RALENTI;
+    // mouvement inattendu (pages 45 et 58) : le mât pivote lentement sans commande, dans tous les modes. Changer de mode ou
+    // passer en VEILLE n'y fait rien : seul l'arrêt d'urgence l'arrête. Un contact pendant ce mouvement n'est pas la faute de l'opérateur.
+    const subi = !!this.derive && this.actif;
+    if (subi) cmd.slew = (cmd.slew || 0) + this.derive * VITESSES.slew * DERIVE;
     // mouvements
-    const faute = rb.pas(dt, cmd, this);
+    const touche = rb.pas(dt, cmd, this), faute = subi ? null : touche;
     // limite de pivotement atteinte (8.2) : le pivotement s'arrête ; le message dit où elle se règle (au plus toutes les 4 s)
     if (rb.buteeLog && this.temps - (this.tButeeSlew || -9) > 4) { this.tButeeSlew = this.temps; this.toast('t_butee_slew'); this.bus.evt('butee_slew', rb.buteeLog); }
     const roule = rb.rouler(dt, vg, vd);
@@ -580,9 +591,11 @@ export class Systeme {
     this.fauteContact = code; this.bus.faute(code);
   }
 
-  enPoseTransport() {
+  // sansTige : la pose du mât seule, pour dire à l'opérateur que seule la tige est de trop
+  enPoseTransport(sansTige) {
     const j = this.rb.j;
-    // 11.4.1 : pivot droit, mât en bas, télescope rentré, grappin pendant et ouvert
+    // 11.4.1 (page 52) : pivot droit, mât en bas, télescope rentré, grappin pendant, ouvert et vide
+    if (this.rb.tigeTenue && !sansTige) return false;
     return Math.abs(j.slew) < 8 && j.epaule < POSE_TRANSPORT.epaule + 5 && j.tele < 0.03 && Math.abs(this.rb.assiette) < 12 && this.rb.mach > 0.95;
   }
 
@@ -680,6 +693,7 @@ export class Systeme {
           }
           break;
         case 'faute': this.fauteContact1(e.code); break;
+        case 'route': if (this.temps - (this.tRoute ?? -9) > 4) { this.tRoute = this.temps; this.toast('t_route_tige'); } break;
       }
     }
   }

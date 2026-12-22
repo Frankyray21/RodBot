@@ -194,7 +194,7 @@ test('tige échappée : elle finit au sol, hors de la foreuse et à portée du g
 });
 
 test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à portée, il faut la ranger', async () => {
-  const { rb, foreuse, sys } = await monde(0), { THREE } = base;
+  const { rb, foreuse, sys } = await monde(1), { THREE } = base;
   const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
   const dits = [], ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
   sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
@@ -205,7 +205,9 @@ test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à 
     tige.remontee = true; tige.etat = 'sol'; rb.evts.length = 0; rb.evts.push({ t: 'pose', ou: 'sol', chute: 1, tige }); sys.evenementsMachine();
     return tige;
   };
-  ev.demarrer(s7); ctx.f.rRangees = 1; dits.length = 0;
+  ev.demarrer(s7); assert.ok(!ev.sc.libre, 'une tige à remonter : le scénario est noté');
+  foreuse.train.pop(); assert.equal(foreuse.tigesTrou(), 0);   // la dernière tige est remontée : le trou se vide pendant le scénario
+  ctx.f.rRangees = 1; dits.length = 0;
   const pres = tombee('TIGE_10', -1.2, -1.3);
   assert.equal(pres.remontee, true); assert.equal(fin.ok(ctx), false, 'à portée : elle se range');
   pres.etat = 'bac';
@@ -216,4 +218,243 @@ test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à 
   assert.equal(dits.filter(m => m === t('t_r_plus')).length, 1);
   // le RodBot s'est approché et la reprend : elle compte de nouveau comme une tige remontée
   rb.prendre(loin, 'pince'); assert.equal(loin.remontee, true);
+});
+
+/** Manettes au neutre, puis s secondes de commande (js1, js3 : { x, y, tw }). */
+function manette(sys, R, s, js1 = {}, js3 = {}) {
+  R.js1 = { x: 0, y: 0, tw: 0, ...js1 }; R.js3 = { x: 0, y: 0, tw: 0, ...js3 }; R.js2 = 0;
+  for (let i = 0; i < s * 30; i++) sys.pas(1 / 30, { j: {}, mach: 0 });
+  R.js1 = { x: 0, y: 0, tw: 0 }; R.js3 = { x: 0, y: 0, tw: 0 };
+}
+
+test('contact dur : la tige s’arrête au même endroit à toutes les vitesses, sans traverser, et se dégage dans l’autre sens', async () => {
+  const { rb, sys, R, evts, poser } = await monde();
+  sys.pretDirect(); R.evts.push({ t: 'mode', mode: 'DIRECT' }); manette(sys, R, 0.2);
+  tenir(rb, rb.tiges[0].nom);
+  const essai = (depart, cmd, s, valve, k, recul = 1.5) => {
+    sys.valves.epaule = valve; for (const x in rb.v) rb.v[x] = 0; poser(depart); manette(sys, R, 0.6);
+    const n = evts.length; assert.equal(rb.collision(), null, 'départ libre');
+    manette(sys, R, s, cmd); const arret = rb.j[k];
+    assert.equal(rb.collision(), null, 'jamais dans l’obstacle'); assert.equal(evts.length, n + 1, 'une seule faute : ' + evts.slice(n)); assert.equal(rb.enMouvement, false, 'arrêtée');
+    const aide = sys.blocage().k;
+    manette(sys, R, recul, Object.fromEntries(Object.entries(cmd).map(([a, v]) => [a, -v]))); assert.ok(Math.abs(rb.j[k] - arret) > 0.8, 'dégagée : ' + rb.j[k]);
+    assert.equal(sys.blocage(), null, 'dégagée : plus rien ne bloque');
+    return { arret, faute: evts[n], aide };
+  };
+  // levage sous les conduites du toit : manette à fond, à peine poussée, puis limite de valve basse (8.5)
+  const sous = { ...ATTENTE, epaule: 50 };
+  const L = [[{ y: -1 }, 4, 100], [{ y: -0.17 }, 14, 100], [{ y: -1 }, 12, 15]].map(([c, s, v]) => essai(sous, c, s, v, 'epaule'));
+  for (const x of L) { assert.equal(x.faute, 'f_services'); assert.equal(x.aide, 'q_contact_haut', '🆘 : descendre, pas monter'); assert.ok(Math.abs(x.arret - L[0].arret) < 0.1, 'arrêt à ' + x.arret + ' au lieu de ' + L[0].arret); }
+  // pivotement contre la foreuse
+  const cote = { slew: 45, epaule: 8, tele: 0.17, poignet: 30, rot: 90, incl: 0 };
+  const P = [[{ x: -1 }, 4, 0.5], [{ x: -0.2 }, 12, 1.5]].map(([c, s, r]) => essai(cote, c, s, 100, 'slew', r));
+  for (const x of P) { assert.equal(x.faute, 'f_foreuse'); assert.equal(x.aide, 'q_contact'); assert.ok(Math.abs(x.arret - P[0].arret) < 0.1, 'arrêt à ' + x.arret); }
+});
+
+test('tiges au sol : jamais l’une dans l’autre, et le RodBot s’arrête avant d’en écraser une', async () => {
+  const { rb, foreuse, sys, R, evts } = await monde();
+  const { THREE } = base, messages = []; sys.bus.toast = m => messages.push(m);
+  const pas = s => { for (let i = 0; i < s * 30; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); rb.majTiges(1 / 30, foreuse, true); sys.evenementsMachine(); } };
+  const reserve = rb.tiges.filter(t => t.etat === 'bac');
+  const lacher = (x, y, z, cap) => { const t = reserve.pop(); rb.cases[t.cas].occupee = null; t.cas = -1; rb.scene.attach(t.obj); t.obj.position.set(x, y, z); t.obj.quaternion.setFromEuler(new THREE.Euler(0, -cap, 0)); t.etat = 'chute'; t.chute = { v: 0, y0: y }; pas(3); assert.equal(t.etat, 'sol'); return t; };
+  const bouts = t => { const c = rb.centreTige(t.obj, new THREE.Vector3()), a = rb.axeTige(t.obj, new THREE.Vector3()); return [-0.9144, 0.9144].map(k => c.clone().addScaledVector(a, k)); };
+  const ecart = (s, t) => { const [a, b] = bouts(s), [c, d] = bouts(t); let m = 9; for (let i = 0; i <= 50; i++) for (let j = 0; j <= 50; j++) m = Math.min(m, a.clone().lerp(b, i / 50).distanceTo(c.clone().lerp(d, j / 50))); return m; };
+  // trois tiges lâchées au même endroit, une en croix : côte à côte, couchées au sol
+  const L = [lacher(-1.2, 0.8, 2, 0), lacher(-1.2, 0.8, 2, 0), lacher(-1.2, 0.8, 2, 0), lacher(-1.2, 0.8, 2, 1.4)];
+  for (const [i, s] of L.entries()) { assert.ok(s.obj.position.y < 0.07, 'couchée au sol : ' + s.obj.position.y); for (const t of L.slice(i + 1)) assert.ok(ecart(s, t) >= 0.126, 'tiges confondues : ' + ecart(s, t)); }
+  // une tige en travers de la route : la machine s'arrête devant, le dit, et peut reculer
+  const t = lacher(-2.5, 0.5, -0.5, 1.3), p = t.obj.position.clone();
+  sys.pretDirect(); rb.mach = rb.machCible = 1; rb.verins = [0, 0, 0, 0]; Object.assign(rb.j, { slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 }); rb.appliquer();
+  R.evts.push({ t: 'mode', mode: 'DEPLENT' }); pas(0.2); R.js2 = 1; pas(8); const x = rb.racine.position.x;
+  assert.ok(x < -0.5 && x > -1.7, 'arrêtée devant la tige : ' + x); assert.equal(t.obj.position.distanceTo(p), 0);
+  assert.ok(messages.some(m => /tige au sol/i.test(m)), 'message : ' + messages.slice(-3));
+  R.js2 = -1; pas(2); R.js2 = 0; assert.ok(rb.racine.position.x > x + 0.3, 'elle peut reculer'); assert.ok(!evts.includes('f_mur'));
+});
+
+test('pose de transport (page 52) : grappin ouvert et vide ; une tige pendue à l’aimant seul est à ranger d’abord', async () => {
+  const { rb, sys, poser } = await monde(0), dits = [];
+  const { t } = await module_('simulateur/js/i18n.js');
+  sys.pretDirect(); sys.bus.toast = m => dits.push(m);
+  rb.mach = rb.machCible = 1; poser({ slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 });
+  assert.ok(sys.actif, 'RodBot prêt');
+  assert.equal(sys.enPoseTransport(), true, 'grappin vide : la pose est bonne');
+  tenir(rb, rb.tiges.find(x => x.etat === 'bac').nom); rb.tenuePar = 'aimant'; rb.mach = rb.machCible = 1;
+  assert.equal(sys.enPoseTransport(), false, 'une tige à l’aimant : pas la pose de transport');
+  assert.equal(sys.enPoseTransport(true), true, 'seule la tige est de trop');
+  sys.choisirMode('DEPLENT');
+  assert.equal(sys.mode, 'DEPLENT', 'le manuel ne refuse le mode que grappin fermé');
+  assert.ok(dits.includes(t('t_ralenti_tige')), 'le message dit de ranger la tige : ' + dits.join(' | '));
+});
+
+test('scénario 6 : le RodBot ne se remet pas en marche tant que la personne est dans la zone (page 11)', async () => {
+  const { rb, foreuse, sys } = await monde(2);
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js');
+  const ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast() {}, mission() {}, majEtapes() {}, majFautes() {} });
+  const essai = suite => { ev.demarrer(SCENARIOS.find(s => s.id === 's6')); ctx.intrus = { dansZone: true }; ctx.f.arretPersonne = true; suite(); return ev.fautes.map(f => f.code); };
+  assert.deepEqual(essai(() => ev.evt('rearm')), ['f_rearme_zone'], 'réarmé trop tôt');
+  assert.deepEqual(essai(() => ev.evt('mode', 'DIRECT')), ['f_rearme_zone'], 'mode choisi trop tôt');
+  assert.deepEqual(essai(() => { ev.evt('rearm'); sys.temps += 10; ev.evt('mode', 'DIRECT'); }), ['f_rearme_zone'], 'une faute, pas deux');
+  assert.deepEqual(essai(() => ev.evt('mode', 'VEILLE')), [], 'VEILLE arrête : pas une faute');
+  assert.deepEqual(essai(() => { ctx.intrus.dansZone = false; ev.evt('rearm'); ev.evt('mode', 'DIRECT'); }), [], 'personne sortie : aucune faute');
+});
+
+test('scénario 6 : la personne entre pendant que le mât bouge ; rester sans rien faire ne coche pas l’arrêt', () => {
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  const corps = main.match(/function majIntrus\(dt\) \{[\s\S]*?\n\}/)[0];
+  // la personne marche en ligne droite vers la zone (rayon 3,4 m) ; `commande` : l'opérateur tient une manette
+  const essai = (secondes, commande) => {
+    const o = { x: 6, commande: false }, dits = [], fautes = [], ctx = { f: {} }, intrus = { etat: 'attend', t: 0 };
+    const w = { position: o, allerVers(c, dt) { const d = c.x - o.x, p = Math.min(Math.abs(d), 1.2 * dt); o.x += Math.sign(d) * p; return Math.abs(c.x - o.x) < 0.05; } };
+    const maj = new Function('intrus', 'travailleur', 'evalu', 'rb', 'ctx', 'bus', 'ui', 't', 'exposition', 'commandeDonnee', 'commandeBras', 'destinationIntrus', 'REPOS', 'DELAI_REACTION', corps + '; return majIntrus;')(
+      intrus, w, { etapes: [{ k: 'st_lever' }], etat: [true] }, { tigeTenue: {} }, ctx, { faute: c => fautes.push(c) }, { toast: m => dits.push(m) }, k => k,
+      p => ({ mat: p.x < 3.4 }), () => o.commande, () => o.commande, () => ({ x: 2 }), { x: 6 }, 2);
+    for (let i = 0; i < secondes * 30; i++) { o.commande = commande(i / 30, intrus); maj(1 / 30); }
+    return { etat: intrus.etat, f: ctx.f, dits, fautes };
+  };
+  const lit = essai(60, () => false);
+  assert.equal(lit.etat, 'attend', 'manettes lâchées : personne n’entre'); assert.ok(!lit.f.arretPersonne, 'l’étape ne se coche pas seule');
+  const bon = essai(30, (s, i) => !i.dansZone);
+  assert.equal(bon.f.arretPersonne, true); assert.deepEqual(bon.fautes, []); assert.equal(bon.f.personneSortie, true, 'elle ressort ensuite');
+  assert.deepEqual(essai(10, () => true).fautes, ['f_reaction'], 'on continue : réaction trop lente');
+  const pause = essai(30, s => s < 2);
+  assert.equal(pause.f.arretPersonne, true); assert.deepEqual(pause.dits, ['t_personne_arrete'], 'déjà arrêté : on le dit');
+});
+
+test('scénario 6, mouvement inattendu (pages 45 et 58) : le mât bouge sans commande, seul l’arrêt d’urgence l’arrête, le temps est jugé', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(2);
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js');
+  const ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast() {}, mission() {}, majEtapes() {}, majFautes() {}, resultat() {} });
+  sys.bus = { toast() {}, evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  const jouer = s => { for (let i = 0; i < s * 30; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); ev.pas(); } };
+  const debut = () => {
+    ev.demarrer(SCENARIOS.find(s => s.id === 's6')); clearTimeout(ev.tFin);
+    poser({ slew: 80, epaule: 40, tele: 0.2, poignet: 0, rot: 0, incl: 0 }); sys.choisirMode('DIRECT');
+    ev.etat = ev.etapes.map(e => e.k !== 'st_inattendu');   // tige livrée : il ne reste que cette étape
+  };
+  assert.equal(SCENARIOS.find(s => s.id === 's6').etapes.at(-1).k, 'st_inattendu');
+  // manette tenue : rien ne part tout seul ; manettes lâchées : le mât pivote sans commande
+  debut(); manette(sys, R, 0, {}); R.js1 = { x: 0, y: -0.2, tw: 0 }; jouer(2); assert.equal(sys.derive, 0, 'pas pendant un geste');
+  R.js1 = { x: 0, y: 0, tw: 0 }; jouer(1.2); assert.notEqual(sys.derive, 0);
+  assert.equal(sys.blocage().k, 'q_inattendu', '🆘 dit l’arrêt d’urgence');
+  let a = rb.j.slew; jouer(1); assert.ok(Math.abs(rb.j.slew - a) > 2, 'le mât pivote : ' + (rb.j.slew - a).toFixed(1) + '°');
+  // changer de mode ou passer en VEILLE n'y fait rien
+  sys.choisirMode('VEILLE'); a = rb.j.slew; jouer(0.5); assert.ok(Math.abs(rb.j.slew - a) > 1, 'VEILLE ne l’arrête pas');
+  sys.arretUrgence('tele'); jouer(1); a = rb.j.slew; jouer(1);
+  assert.equal(rb.j.slew, a, 'arrêt d’urgence : le mât ne bouge plus'); assert.ok(ev.etat.every(Boolean), 'étape faite');
+  const b = ev.note(); assert.deepEqual(ev.fautes, []); assert.ok(b.reussi && b.bilan.v > 1 && b.bilan.v < 3, 'temps au bilan : ' + b.bilan.v); assert.deepEqual(b.bilan.p, [45, 42]);
+  clearTimeout(ev.tFin);
+  // trop tard : une faute, une seule, et l'étape attend toujours l'arrêt d'urgence
+  debut(); jouer(12); assert.deepEqual(ev.fautes.map(f => f.code), ['f_inattendu']); assert.equal(ev.etat.at(-1), false);
+  sys.arretUrgence('panneau'); jouer(0.2); assert.equal(ev.etat.at(-1), true); clearTimeout(ev.tFin);
+  // le scénario suivant repart sans mouvement inattendu
+  ev.demarrer(SCENARIOS.find(s => s.id === 's6')); assert.equal(sys.derive, 0); clearTimeout(ev.tFin);
+});
+
+test('scénario 7 relancé avec un trou vide : pas d’attente sans fin, la consigne mène à la livraison d’une tige', async () => {
+  const { rb, foreuse, sys } = await monde(0), dits = [], missions = [];
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
+  const ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast: m => dits.push(m), mission: sc => missions.push(sc), majEtapes() {}, majFautes() {}, resultat() { assert.fail('pas de note'); } });
+  const s7 = SCENARIOS.find(s => s.id === 's7');
+  ev.demarrer(s7); ev.pas();
+  assert.deepEqual(ev.etapes, [], 'aucune étape qui ne viendrait jamais');
+  assert.equal(missions[0].desc, 't_trou_vide'); assert.equal(missions[0].vers, 's2'); assert.ok(SCENARIOS.some(s => s.id === missions[0].vers));
+  assert.deepEqual(dits, [t('t_trou_vide')]); assert.match(t('t_trou_vide'), /scénario 2 ou 3/);
+  assert.equal(foreuse.mode, 'forage', 'la foreuse prend la tige qu’on lui livre');
+  // une tige livrée : le même scénario repart normalement
+  for (const x of rb.nouvellesTiges(1)) foreuse.enfoncer(x);
+  ev.demarrer(s7); assert.equal(ev.etapes.at(-1).k, 'st_r_2'); assert.equal(foreuse.mode, 'remontee'); assert.equal(s7.libre, undefined, 'le scénario d’origine n’est pas modifié');
+  // 🆘 et la fenêtre de la mission disent la même chose
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  assert.match(main, /if \(sc && sc\.bloque\) return t\(sc\.bloque\);/); assert.match(main, /lancerScenario\(SCENARIOS\.find\(x => x\.id === sc\.vers\)\)/);
+});
+
+test('câbles et flexibles de liaison (pages 45 à 53) : 10 m, posés au sol, ils suivent le RodBot ; rouler dessus est une faute', async () => {
+  const { rb, evts, sys } = await monde(0), { THREE } = base;
+  const { construireLiaisons, traceLiaison, BARRIERES, FOREUSE, LIAISON } = await module_('simulateur/js/env.js');
+  const L = construireLiaisons(new THREE.Scene()), [a, b] = [BARRIERES[1].a, BARRIERES[1].b];
+  const barriere = p => { const dx = b[0] - a[0], dz = b[1] - a[1], k = Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p.x - a[0] - dx * k, p.z - a[1] - dz * k); };
+  let prec = null;
+  for (let x = 0; x >= -5.31; x -= 0.05) {
+    const P = traceLiaison({ x, z: 0, ry: 0 }), long = P.reduce((l, p, i) => i ? l + p.distanceTo(P[i - 1]) : 0, 0);
+    // la réserve se vide quand le RodBot s'éloigne : la longueur ne change pas (au bout de la zone jaune, la liaison est presque tendue)
+    assert.ok(x > -4.6 ? Math.abs(long - LIAISON.long) < 0.05 : long < 10.6, `longueur ${long.toFixed(2)} m à x = ${x.toFixed(2)}`);
+    assert.ok(P.every(p => p.y >= LIAISON.r), 'jamais dans le sol');
+    const sol = P.filter(p => p.y < 0.1);
+    assert.ok(sol.every(p => barriere(p) > 0.25 && Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z) > 0.7), 'loin de la barrière et du trou');
+    if (prec) assert.ok(P.every((p, i) => p.distanceTo(prec[i]) < 0.2), 'aucun saut quand la machine roule (5 cm)');
+    prec = P;
+  }
+  // RodBot sur ses chenilles : tout droit jusqu'à la zone jaune, aucune faute ; en travers des flexibles, une seule faute
+  rb.liaison = L; sys.bus = { toast() {}, evt() {}, faute: c => evts.push(c) };
+  const rouler = (s, g, d) => { for (let i = 0; i < s * 30; i++) { rb.rouler(1 / 30, g, d); sys.temps += 1 / 30; sys.evenementsMachine(); } };
+  evts.length = 0; rouler(13, 0.42, 0.42); assert.ok(rb.racine.position.x < -5, 'x = ' + rb.racine.position.x.toFixed(2)); assert.deepEqual(evts, [], 'tout droit : aucune faute');
+  rouler(6, -0.2, 0.2); assert.deepEqual(evts, ['f_liaison'], 'pivoté en travers : cap ' + rb.racine.rotation.y.toFixed(2));
+  // une tige tombée ne se couche pas dans les flexibles
+  rb.racine.position.set(0, 0, 0); rb.racine.rotation.y = 0; rb.appliquer();
+  const tige = rb.tiges[0]; tige.obj.position.set(-2.2, 0.06, -1.2);
+  const place = rb.placeAllee(tige); assert.equal(rb.solPris(tige, place.x, place.z, place.cap), false); assert.ok(place.x > -1.6, 'à côté des flexibles : x = ' + place.x);
+});
+
+test('foreuse : ni le pied du mât ni les tables ne s’enfoncent dans le sol de la galerie', async () => {
+  const { THREE, construireForeuse } = await charger();
+  globalThis.self ??= globalThis;
+  for (const k of ['setPriority', 'setCache', 'setOptions']) THREE.Loader.prototype[k] ??= function () { return this; };   // le three de l'atelier 3D ne les a pas
+  const { GLTFLoader } = await module_('simulateur/vendor/three-addons.min.js'), fs = require('node:fs');
+  const loader = { load(url, ok, _p, ko) { const b = fs.readFileSync(url); new GLTFLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '', ok, ko); } };
+  const fo = construireForeuse(new THREE.Scene(), null);
+  await fo.charger(loader, path.join(racine, 'simulateur/assets/'), x => x);
+  fo.groupe.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), bas = {};
+  fo.groupe.traverse(o => {
+    if (!o.isMesh || !/^(Cubex|Table)_/.test(o.name)) return;
+    const a = o.geometry.attributes.position;
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); if (v.y < -0.02) bas[o.name] = Math.min(bas[o.name] || 0, v.y); }
+  });
+  assert.deepEqual(bas, {}, 'sous le sol');
+});
+
+test('suite de la galerie côté bac : elle part du bout du chantier et s’éteint jusqu’au noir, sans bord net', async () => {
+  const { THREE } = await charger(), { construireGalerie, GALERIE } = await module_('simulateur/js/env.js');
+  const dessin = () => new Proxy({}, { get: (_t, k) => k === 'measureText' ? () => ({ width: 10 }) : () => ({ addColorStop() {} }), set: () => true });
+  const el = () => ({ width: 1, height: 1, style: {}, getContext: dessin, addEventListener() {}, removeEventListener() {} });
+  const avant = globalThis.document; globalThis.document = { createElement: el, createElementNS: el };
+  const scene = new THREE.Scene();
+  try { construireGalerie(scene, ''); } finally { if (avant) globalThis.document = avant; else delete globalThis.document; }
+  scene.updateMatrixWorld(true);
+  const bouts = scene.children.filter(o => o.name === 'SuiteGalerie'), v = new THREE.Vector3();
+  assert.equal(bouts.length, 8, 'deux parois, toit, sol, treillis et trois services');
+  for (const o of bouts) {
+    const a = o.geometry.attributes.position, c = o.geometry.attributes.color; let x0 = 99, x1 = -99, clair = 0, bout = 0;
+    for (let i = 0; i < a.count; i++) {
+      v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x);
+      if (v.x < GALERIE.x1 + 0.01) clair = Math.max(clair, c.getX(i));
+    }
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); if (v.x > x1 - 1.5) bout = Math.max(bout, c.getX(i)); }
+    assert.ok(Math.abs(x0 - GALERIE.x1) < 1e-3, `raccordée au chantier : ${x0}`);
+    assert.ok(x1 > GALERIE.x1 + 12, `elle se perd au loin : ${x1}`);
+    assert.ok(clair > 0.99 && bout < 0.01, `claire au raccord (${clair}), noire au bout (${bout})`);
+  }
+});
+
+test('déblais au collet : gravier de moins de 5 mm, posé sur le sol, qui s’efface à son bord', async () => {
+  const { THREE, construireForeuse } = await charger();
+  const g = construireForeuse(new THREE.Scene(), null).groupe, grains = g.getObjectByName('DeblaisGrains'), m = new THREE.Matrix4(), s = new THREE.Vector3();
+  const forme = grains.geometry.attributes.position; let cote = 0;   // plus grande longueur d'un grain de taille 1
+  for (let i = 0; i < forme.count; i++) for (let k = 0; k < i; k++) cote = Math.max(cote, new THREE.Vector3().fromBufferAttribute(forme, i).distanceTo(s.fromBufferAttribute(forme, k)));
+  for (let i = 0; i < grains.count; i++) { grains.getMatrixAt(i, m); s.setFromMatrixScale(m); assert.ok(cote * s.x < 0.005, `grain de ${(cote * s.x * 1000).toFixed(1)} mm`); }
+  const tas = g.getObjectByName('Deblais').geometry.attributes, n = tas.position.count;
+  for (let i = 0; i < n; i++) assert.ok(tas.position.getY(i) >= 0 && tas.position.getY(i) < 0.12, `tas posé sur le sol : ${tas.position.getY(i)}`);
+  for (let i = n - 97; i < n; i++) assert.equal(tas.color.getW(i), 0, 'le bord se perd dans le sol');
+});
+
+test('boue du RodBot : sur les matières pleines, dans le repère de la machine, jamais sur les vitres ni les feux', async () => {
+  const { THREE } = await charger(), { salirRodbot } = await module_('simulateur/js/env.js');
+  const g = new THREE.Group(), piece = o => { const p = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(o)); g.add(p); return p.material; };
+  const tole = piece({ color: 0xa3231c }), vitre = piece({ transparent: true, opacity: 0.4 }), feu = piece({ emissive: 0xffffff, emissiveIntensity: 2 });
+  const suivre = salirRodbot(g), S = THREE.ShaderLib.standard, sh = { uniforms: {}, vertexShader: S.vertexShader, fragmentShader: S.fragmentShader };
+  tole.onBeforeCompile(sh);
+  assert.match(sh.vertexShader, /vRel = \( uInvR \* modelMatrix \* pR \)\.xyz;/); assert.match(sh.fragmentShader, /float boue = smoothstep/);
+  g.position.set(-3, 0, 0.2); g.rotation.y = 0.3; g.updateMatrixWorld(true); suivre();
+  assert.ok(new THREE.Vector3(-3, 0, 0.2).applyMatrix4(sh.uniforms.uInvR.value).length() < 1e-9, 'le motif roule avec la machine');
+  for (const m of [vitre, feu]) assert.doesNotMatch(m.customProgramCacheKey(), /rodbot-boue/);
 });

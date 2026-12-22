@@ -11,6 +11,14 @@ export const SERVICES = [
   { a: new THREE.Vector3(-9, 3.95, -1.6), b: new THREE.Vector3(9, 3.95, -1.6), r: 0.06 },   // air
   { a: new THREE.Vector3(-9, 3.95, -1.35), b: new THREE.Vector3(9, 3.95, -1.35), r: 0.035 }, // eau
 ];
+// Barrières entre l'opérateur et la machine (manuel 11, page 45 : « une barrière sépare l'opérateur du LP Rodbot et de la
+// foreuse »). Le manuel ne donne ni modèle ni distance : barrières de chantier simples, posées à demeure, sans aucun mot.
+// La 1re longe les places du côté de l'opérateur, la 2e protège la place côté foreuse. Bouts [x, z] ; h : hauteur ; e : demi-épaisseur.
+export const BARRIERE = { h: 1.0, e: 0.04 };
+export const BARRIERES = [
+  { a: [-4.95, 2.58], b: [4.2, 2.58] },
+  { a: [-3.75, -1.78], b: [-2.87, -3.34] },
+];
 /* Foreuse : Cubex MRI 5200 (modèle du livre de pièces, site pieces-3d), à côté du RodBot. Elle fore en éventail :
  * son actionneur rotatif roule le mât de 28°, qui se trouve incliné à 62° sur l'horizontale, penché du côté opposé au
  * RodBot (manuel de l'opérateur p. 59, « vue latérale »). L'avance d'extension pose le pied du mât au sol.
@@ -74,7 +82,7 @@ const CUBEX = {
 };
 // Place de la console (repère du monde) : l'opérateur qui se déplace en reste éloigné (operateur.js)
 export const CONSOLE_POS = CUBEX.console.pos;
-const D2R = Math.PI / 180;
+const D2R = Math.PI / 180, lerp = (a, b, k) => a + (b - a) * k;
 const F_U = new THREE.Vector3(0, Math.sin(FOREUSE.angle * D2R), -Math.cos(FOREUSE.angle * D2R));   // le long du mât, vers le haut
 const F_N = new THREE.Vector3(0, Math.cos(FOREUSE.angle * D2R), Math.sin(FOREUSE.angle * D2R));    // face d'avance, vers le RodBot
 const F_O = new THREE.Vector3(FOREUSE.x, 0, FOREUSE.z);
@@ -122,6 +130,51 @@ function treillisTexture() {
   x.strokeStyle = '#9a9a92'; x.lineWidth = 5;
   for (let i = 0; i <= 256; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 256); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(256, i); x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(18, 7); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+// Suite de la galerie au-delà du chantier (x > GALERIE.x1) : mêmes parois, qui s'assombrissent jusqu'au noir du fond.
+// Rien ne s'y passe : la zone de travail, les collisions et les places de l'opérateur restent celles de GALERIE.
+const SUITE = 13;
+// Même matière, éteinte par la couleur de sommet : la lumière renvoyée aussi (reflets d'ambiance), sinon le bout se verrait
+function assombrir(mat) {
+  const m = mat.clone(); m.vertexColors = true;
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= vColor.r;\n#include <opaque_fragment>'); };
+  m.customProgramCacheKey = () => 'suite-galerie';
+  return m;
+}
+/** Prolonge un plan de `paroi()` ou du sol : l0, largeur du plan d'origine ; sens, côté de x1 dans son repère ; relief(x, y) : son déplacement. */
+function suite(h, sx, sy, mat, l0, sens, relief) {
+  const g = new THREE.PlaneGeometry(SUITE, h, sx, sy), p = g.attributes.position, uv = g.attributes.uv, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) + sens * (l0 + SUITE) / 2, y = p.getY(i), loin = Math.max(0, Math.abs(x) - l0 / 2) / (SUITE * 0.85);
+    p.setXYZ(i, x, y, relief(x, y)); uv.setX(i, x / l0 + 0.5);   // même pas d'image que le plan d'origine, sans couture
+    c.fill(Math.pow(Math.max(0, 1 - loin), 1.6), i * 3, i * 3 + 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals();
+  const o = new THREE.Mesh(g, assombrir(mat)); o.name = 'SuiteGalerie'; o.raycast = () => {}; return o;
+}
+
+/** Barrières de chantier (BARRIERES) : deux lisses rayées orange et blanc sur des pieds, un peu de boue en bas. Trois maillages en tout. */
+function construireBarrieres(scene) {
+  const H = BARRIERE.h, LISSE = 0.15, PAS = 1.5;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32;
+  const x = cv.getContext('2d'); x.fillStyle = '#d9d6cf'; x.fillRect(0, 0, 256, 32);
+  x.fillStyle = '#d9581a'; for (let i = -32; i < 288; i += 64) { x.beginPath(); x.moveTo(i, 32); x.lineTo(i + 32, 32); x.lineTo(i + 64, 0); x.lineTo(i + 32, 0); x.fill(); }
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+  const lisses = [], poteaux = [], pieds = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), un = new THREE.Vector3(1, 1, 1);
+  for (const { a, b } of BARRIERES) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / PAS)), l = L / n, ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-uz, ux));
+    for (let i = 0; i < n; i++) for (const y of [H - LISSE / 2, H * 0.55]) lisses.push(m.compose(new THREE.Vector3(a[0] + ux * l * (i + 0.5), y, a[1] + uz * l * (i + 0.5)), q, new THREE.Vector3(l - 0.03, 1, 1)).clone());
+    for (let i = 0; i <= n; i++) {
+      const s = Math.min(L - 0.06, Math.max(0.06, i * l)), p = new THREE.Vector3(a[0] + ux * s, 0, a[1] + uz * s);
+      poteaux.push(m.compose(p.clone().setY(H / 2), q, un).clone()); pieds.push(m.compose(p.clone().setY(0.03), q, un).clone());
+    }
+  }
+  const serie = (geo, mat, M, nom) => { const o = new THREE.InstancedMesh(geo, mat, M.length); M.forEach((k, i) => o.setMatrixAt(i, k)); o.name = nom; o.castShadow = o.receiveShadow = true; o.raycast = () => {}; scene.add(o); return o; };
+  return [serie(new THREE.BoxGeometry(1, LISSE, 0.025), new THREE.MeshStandardMaterial({ map: tx, roughness: 0.65 }), lisses, 'BarriereLisses'),
+    serie(new THREE.CylinderGeometry(0.02, 0.02, H, 10), new THREE.MeshStandardMaterial({ color: 0x55585c, metalness: 0.4, roughness: 0.6 }), poteaux, 'BarrierePoteaux'),
+    serie(new THREE.BoxGeometry(0.1, 0.06, 0.28), new THREE.MeshStandardMaterial({ color: 0x2b2926, roughness: 1 }), pieds, 'BarrierePieds')];
 }
 
 export function construireGalerie(scene, base) {
@@ -216,7 +269,24 @@ export function construireGalerie(scene, base) {
   const poste = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.5), new THREE.MeshStandardMaterial({ map: pt, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
   poste.name = 'zonePoste'; poste.rotation.x = -Math.PI / 2; poste.position.set(-0.2, 0.012, 0); poste.receiveShadow = true; poste.visible = false; scene.add(poste);
 
-  return { sol: msol, zoneJaune: zone, zonePoste: poste, princ, lampes };
+  // Suite de la galerie, côté bac : le bout du chantier ne finit plus par un bord net sur du noir
+  const relief = (hp, amp) => (x, y) => -bruit(x * 0.8, y * 0.9, x * 0.3 + y) * amp * Math.min(1, (hp / 2 - Math.abs(y)) / 0.6 + 0.25), hm = G.h + 0.6;
+  for (const [o, h, sx, sy, sens, r] of [[murN, hm, 50, 24, 1, relief(hm, 0.22)], [murS, hm, 50, 24, -1, relief(hm, 0.22)], [toit, D, 50, 30, 1, relief(D, 0.25)],
+    [msol, D, 40, 24, 1, (x, y) => Math.max(0, Math.abs(y) - D / 2 + 0.7) * 0.25 + bruit(x * 2, y * 2, 0) * 0.004], [tre, D, 20, 1, 1, () => 0]]) {
+    const s = suite(h, sx, sy, o.material, W, sens, r); s.position.copy(o.position); s.quaternion.copy(o.quaternion); s.receiveShadow = false; scene.add(s);
+  }
+  SERVICES.forEach((s, i) => {
+    const g = new THREE.CylinderGeometry(s.r, s.r, SUITE, i === 0 ? 32 : 14, i === 0 ? 30 : 8), p = g.attributes.position, c = new Float32Array(p.count * 3);
+    for (let k = 0; k < p.count; k++) {
+      const y = p.getY(k), f = i === 0 ? 1 + 0.035 * Math.sin((-W / 2 - SUITE / 2 + y) * 9) : 1;   // mêmes plis que la gaine du chantier
+      p.setX(k, p.getX(k) * f); p.setZ(k, p.getZ(k) * f); c.fill(Math.pow(Math.max(0, 1 - (SUITE / 2 - y) / (SUITE * 0.85)), 1.6), k * 3, k * 3 + 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals();
+    const o = new THREE.Mesh(g, assombrir([mVent, mAir, mEau][i])); o.rotation.z = Math.PI / 2; o.position.set(G.x1 + SUITE / 2, s.a.y, s.a.z); o.name = 'SuiteGalerie'; o.raycast = () => {}; scene.add(o);
+  });
+
+  const barrieres = construireBarrieres(scene);
+  return { sol: msol, zoneJaune: zone, zonePoste: poste, princ, lampes, barrieres };
 }
 
 /* ------------------------------------------------------------------ */
@@ -310,17 +380,77 @@ function salir(mat, mobile = false) {
   mat.needsUpdate = true;
 }
 
-/** Anneau de déblais autour du trou (repère : collet à l'origine, sol en y = 0), UV au pas de la texture du sol. */
+// RodBot : même chantier que la foreuse. Un peu de boue sur les chenilles, les stabilisateurs et le bas du châssis, un peu de
+// poussière sur le châssis. Machine neuve : ni rouille ni usure. Le motif est lu dans le repère de la machine : il roule avec elle.
+// Il s'arrête sous le bac (0,66 m) : le grappin, les tiges et la télécommande n'en prennent jamais.
+const BOUE_PARS = USURE_PARS.replace(/varying vec3 vMonde;[\s\S]*?uMatU;\n/, 'varying vec3 vRel;\n');
+const BOUE_FRAG = /* glsl */`
+if ( abs( vRel.x ) < 1.75 && abs( vRel.z ) < 1.05 && vRel.y < 0.72 ) {
+  vec3 nR = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
+  float n1 = usN( vRel * 3.1 + 4.7 ), n2 = usN( vRel * 11.0 + 7.3 ), n3 = usN( vRel * 37.0 + 3.1 );
+  float bord = smoothstep( 1.75, 1.62, abs( vRel.x ) ) * smoothstep( 1.05, 0.96, abs( vRel.z ) );
+  float boue = smoothstep( 0.1, 0.0, vRel.y - 0.25 + ( n1 - 0.5 ) * 0.34 + ( n3 - 0.5 ) * 0.06 );
+  float ecl = smoothstep( 0.74, 0.86, n2 * 0.8 + n3 * 0.2 ) * smoothstep( 0.66, 0.3, vRel.y ) * 0.7;
+  float m = max( boue * 0.9, ecl ) * bord;
+  float d = clamp( nR.y, 0.0, 1.0 ) * smoothstep( 0.3, 0.75, n1 * 0.7 + n3 * 0.3 ) * smoothstep( 0.72, 0.66, vRel.y ) * 0.5 * bord * ( 1.0 - m );
+  diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.036, 0.032, 0.027 ), vec3( 0.085, 0.078, 0.067 ), clamp( n3 * n2 * 1.8, 0.0, 1.0 ) ), m );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.10, 0.094, 0.086 ), d );
+  roughnessFactor = mix( roughnessFactor, 1.0, max( m, d ) );
+  metalnessFactor *= 1.0 - max( m, d );
+}`;
+/** Salit le bas du RodBot (racine). Rend la fonction à appeler quand la machine a bougé. */
+export function salirRodbot(racine) {
+  const inv = { value: new THREE.Matrix4() }, vus = new Set();
+  racine.traverse(o => {
+    for (const mat of o.isMesh ? [].concat(o.material) : []) {
+      // vitres, écrans, feux et étiquettes découpées gardent leur matière
+      if (vus.has(mat) || !mat.isMeshStandardMaterial || mat.transparent || mat.userData.sale !== undefined || (mat.emissive && mat.emissive.getHex() && mat.emissiveIntensity > 0)) continue;
+      vus.add(mat); const cle = mat.customProgramCacheKey(), avant = mat.onBeforeCompile;
+      mat.onBeforeCompile = (sh, r) => {
+        avant.call(mat, sh, r); sh.uniforms.uInvR = inv;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uInvR;\nvarying vec3 vRel;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 pR = vec4( transformed, 1.0 );\n#ifdef USE_INSTANCING\npR = instanceMatrix * pR;\n#endif\nvRel = ( uInvR * modelMatrix * pR ).xyz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + BOUE_PARS).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BOUE_FRAG);
+      };
+      mat.customProgramCacheKey = () => 'rodbot-boue|' + cle; mat.needsUpdate = true;
+    }
+  });
+  return () => { inv.value.copy(racine.matrixWorld).invert(); };
+}
+
+// Déblais d'un forage ITH : petit gravier de moins de 5 mm, avec un peu de boue. Image dessinée une fois, la même à chaque
+// chargement : 512 points pour 40 cm, grains de 1,8 à 4,8 mm. Le relief sort des mêmes grains.
+const GRAVIER = 0.40;
+function imagesGravier() {
+  const N = 512, C = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }), [x, y] = C.map(c => c.getContext('2d'));
+  x.fillStyle = '#2f2b25'; x.fillRect(0, 0, N, N); y.fillStyle = '#202020'; y.fillRect(0, 0, N, N);
+  let g = 7; const al = () => (g = g * 16807 % 2147483647) / 2147483647;
+  const grain = (c, u, v, a, b, r, t) => { c.fillStyle = t; for (const du of [-N, 0, N]) for (const dv of [-N, 0, N]) { if (u + du < -6 || u + du > N + 6 || v + dv < -6 || v + dv > N + 6) continue; c.beginPath(); c.ellipse(u + du, v + dv, a, b, r, 0, Math.PI * 2); c.fill(); } };
+  for (let i = 0; i < 11000; i++) {
+    const u = al() * N, v = al() * N, a = 1.15 + al() * 1.85, b = a * (0.55 + al() * 0.45), r = al() * Math.PI, l = 46 + al() * 62, k = al() < 0.25 ? 0.9 : 1;
+    const gris = m => `rgb(${l * m | 0},${l * m * 0.97 * k | 0},${l * m * 0.91 * k | 0})`;
+    grain(x, u + 0.7, v + 0.8, a, b, r, 'rgba(24,21,17,0.55)'); grain(x, u, v, a, b, r, gris(1)); grain(x, u - a * 0.25, v - b * 0.3, a * 0.5, b * 0.45, r, gris(1.22));
+    const h = 110 + al() * 130 | 0; grain(y, u, v, a, b, r, `rgb(${h},${h},${h})`);
+  }
+  return C.map((c, i) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (!i) t.colorSpace = THREE.SRGBColorSpace; return t; });
+}
+function matiereDeblais() {
+  const [map, bumpMap] = imagesGravier();
+  return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 1.6, vertexColors: true, transparent: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.35 });
+}
+/** Anneau de déblais autour du trou (repère : collet à l'origine, sol en y = 0). Couleur de sommet : gravier, plaques de boue plus
+ *  sombres ; transparence : le tas se perd dans le sol, sans bord de nappe. */
 function tasDeblais() {
-  const NA = 48, NR = 10, R0 = 0.15, R1 = 0.72, W = GALERIE.x1 - GALERIE.x0, D = GALERIE.z1 - GALERIE.z0;
-  const pos = [], uv = [], idx = [];
+  const NA = 96, NR = 14, R0 = 0.15, R1 = 0.72;
+  const pos = [], uv = [], idx = [], col = [];
   for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
     const a = i / NA * Math.PI * 2, t = j / NR;
-    const bos = bruit(Math.cos(a) * 9, Math.sin(a) * 9, t * 6);           // bord irrégulier, petites mottes
+    const bos = bruit(Math.cos(a) * 5, Math.sin(a) * 5, t * 3);           // contour irrégulier
     const r = (R0 + (R1 - R0) * t) * (1 + (t > 0 ? 0.12 * bos : 0));
     const x = Math.cos(a) * r, z = Math.sin(a) * r * 1.25;
-    const h = 0.095 * Math.pow(1 - t, 1.5) + (t > 0 && t < 1 ? 0.012 * bruit(x * 23, z * 23, a) : 0) - (t === 1 ? 0.01 : 0);
-    pos.push(x, h, z); uv.push(x / W, -z / D);
+    const h = 0.095 * Math.pow(1 - t, 1.5) + (t > 0 && t < 1 ? 0.008 * bruit(x * 23, z * 23, a) * (1 - t) : 0) + 0.006;
+    const boue = Math.min(1, Math.max(0, (bruit(x * 7 + 3, a * 2, z * 7) + 0.1) * 1.6)) * (1 - 0.35 * t);
+    pos.push(x, h, z); uv.push(x / GRAVIER, -z / GRAVIER); col.push(1 - 0.50 * boue, 1 - 0.55 * boue, 1 - 0.62 * boue, t === 1 ? 0 : 1 - THREE.MathUtils.smoothstep(t + 0.12 * bruit(x * 17, z * 13, 2), 0.62, 0.98));
   }
   for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) {
     const a = j * (NA + 1) + i, b = a + NA + 1;
@@ -329,8 +459,140 @@ function tasDeblais() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
   g.setIndex(idx); g.computeVertexNormals();
   return g;
+}
+/** Grains épars au bord du tas (moins de 5 mm) : il finit en gravier qui s'éclaircit, pas en bord de nappe. */
+function grainsDeblais() {
+  const n = 1400, o = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1), new THREE.MeshStandardMaterial({ color: 0x57534b, roughness: 1 }), n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+  let g = 11; const al = () => (g = g * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) {
+    const a = al() * Math.PI * 2, d = 0.6 + 0.42 * al() * al(), r = 0.0010 + al() * 0.0012;   // rayon du grain : 1,0 à 2,2 mm
+    o.setMatrixAt(i, m.compose(new THREE.Vector3(Math.cos(a) * d, 0.004 + r * 0.4, Math.sin(a) * d * 1.25), q.setFromEuler(e.set(al() * 6, al() * 6, al() * 6)), new THREE.Vector3(r, r, r)));
+    o.setColorAt(i, c.setScalar(0.65 + al() * 0.6));
+  }
+  o.name = 'DeblaisGrains'; o.receiveShadow = true; o.raycast = () => {};
+  return o;
+}
+
+// Le pied du mât et la demi-table arrière du modèle descendent 10 cm sous le sol de la galerie. Leur bas est ramené à fleur du
+// sol en resserrant peu à peu leurs 45 derniers centimètres : rien n'est coupé, et rien ne bouge au-dessus de 35 cm.
+const PIED = { x0: -0.80, x1: -0.36, z0: -2.55, z1: -1.65 };   // pied du mât (repère du monde)
+const SOUS_SOL = { bas: -0.104, haut: 0.35, sol: -0.012 };
+function poserAuSol(racine, zone = null) {
+  const v = new THREE.Vector3(), inv = new THREE.Matrix4(), { bas, haut, sol } = SOUS_SOL;
+  racine.traverse(o => {
+    if (!o.isMesh || !/^(Cubex|Table)_/.test(o.name) || (zone && !o.name.startsWith('Cubex_'))) return;
+    const a = o.geometry.attributes.position; let touche = false; inv.copy(o.matrixWorld).invert();
+    for (let i = 0; i < a.count; i++) {
+      v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld);
+      if (v.y >= haut || (zone && (v.x < zone.x0 || v.x > zone.x1 || v.z < zone.z0 || v.z > zone.z1))) continue;
+      v.y = sol + (Math.max(v.y, bas) - bas) * (haut - sol) / (haut - bas);
+      v.applyMatrix4(inv); a.setXYZ(i, v.x, v.y, v.z); touche = true;
+    }
+    if (touche) { a.needsUpdate = true; o.geometry.computeBoundingSphere(); o.geometry.computeBoundingBox(); }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Câbles et flexibles de liaison (manuel 11.1, pages 45 à 48)         */
+/* ------------------------------------------------------------------ */
+// Le RodBot n'a pas de source d'énergie : un ensemble de 4 flexibles hydrauliques gainés (278232) et un ensemble électrique sous
+// gaine spirale (24 V et arrêt d'urgence), longs de 10 m, le relient à la foreuse. Ils partent du bloc à l'avant du socle et du
+// dessous du panneau 24 V, descendent du côté de la foreuse, hors du passage des chenilles ; la réserve est posée au sol, en S,
+// derrière le pied du mât. Le RodBot qui avance tire dessus : le S se vide. La cloison et le boîtier (cotes page 46) sont fixés
+// à l'avant du porteur. Le manuel ne donne ni leur place sur la foreuse ni le trajet au sol : choix du simulateur.
+export const LIAISON = { long: 10, r: 0.046, rElec: 0.02, cloison: [0.045, 0.70, -3.31], boitier: [-0.09, 0.66, -3.03] };
+const N_LIAISON = 150, P_MAX = 1.6;
+const S_X = -1.55, S_Z = [-2.82, -3.24, -3.66], S_R = 0.21, S_A = [-2.28, -2.45], S_B = [-0.78, -3.42];   // le S : milieu, passes, rayon des virages ; réserve vidée : droite de S_A à S_B
+// Axe des flexibles pour une machine en M { x, z, ry } ; p : longueur des passes du S (0 : réserve vidée)
+function axeLiaison(M, p) {
+  const c = Math.cos(M.ry), s = Math.sin(M.ry), y = LIAISON.r + 0.003, B = LIAISON.cloison, v = (a, b, d) => new THREE.Vector3(a, b, d);
+  const m = (a, b, d) => v(M.x + a * c + d * s, b, M.z - a * s + d * c);
+  // le S : trois passes et deux virages, ramenés vers la ligne droite quand la réserve se vide
+  const h = p / 2, q = Math.min(1, p / 0.6), virage = (x, z, sens) => [45, 0, -45].map(a => [x + sens * S_R * Math.cos(a * D2R), z + S_R * Math.sin(a * D2R)]);
+  const plis = [[S_X - h - 0.14, S_Z[0] + 0.45], [S_X - h, S_Z[0]], [S_X + h, S_Z[0]], ...virage(S_X + h, S_Z[0] - S_R, 1), [S_X + h, S_Z[1]], [S_X - h, S_Z[1]],
+    ...virage(S_X - h, S_Z[1] - S_R, -1), [S_X - h, S_Z[2]], [S_X + h, S_Z[2]]]
+    .map(([x, z], i, t) => { const k = i / (t.length - 1); return v(lerp(lerp(S_A[0], S_B[0], k), x, q), y, lerp(lerp(S_A[1], S_B[1], k), z, q)); });
+  // RodBot parti vers l'avant : les flexibles longent son passage, puis contournent le bout de la 2e barrière
+  const g = m(-2.24, y, -1.06), w = Math.min(1, Math.max(0, (-2.7 - g.x) / 1.2)), d = m(-2.23, y, -1.36).lerp(v(g.x + 0.22, y, g.z - 0.24), w);
+  const k = d.clone().lerp(plis[0], 0.5).lerp(v(Math.max(g.x + 0.7, -3.5), y, -1.45), w);
+  return [m(-1.505, 0.719, 0.01), m(-1.70, 0.714, 0), m(-1.92, 0.62, -0.10), m(-2.08, 0.42, -0.34), m(-2.18, 0.19, -0.68), g, d, k, ...plis,
+    v(-0.36, 0.13, B[2] - 0.16), v(-0.30, 0.40, B[2] - 0.04), v(-0.23, 0.61, B[2]), v(-0.10, B[1], B[2]), v(B[0] - 0.02, B[1], B[2])];
+}
+const courbe = pts => new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+const longueur = pts => { const P = courbe(pts).getPoints(90); let l = 0; for (let i = 1; i < P.length; i++) l += P[i].distanceTo(P[i - 1]); return l; };
+/** Points régulièrement espacés de l'axe des flexibles (repère du monde), réserve comprise : 10 m tant que le RodBot est à portée. */
+export function traceLiaison(M) {
+  let a = 0, b = P_MAX;
+  if (longueur(axeLiaison(M, 0)) < LIAISON.long) for (let i = 0; i < 12; i++) { const k = (a + b) / 2; if (longueur(axeLiaison(M, k)) < LIAISON.long) a = k; else b = k; }
+  const P = courbe(axeLiaison(M, a)).getSpacedPoints(N_LIAISON);
+  for (const p of P) p.y = Math.max(p.y, LIAISON.r + 0.003);   // posés sur le sol, jamais dedans
+  return P;
+}
+/** Gaine électrique : elle part du panneau 24 V, rejoint les flexibles et les longe jusqu'au boîtier. */
+function traceElec(M, P) {
+  const c = Math.cos(M.ry), s = Math.sin(M.ry), m = (a, b, d) => new THREE.Vector3(M.x + a * c + d * s, b, M.z - a * s + d * c), B = LIAISON.boitier;
+  const suite = [], y = LIAISON.rElec + 0.003;
+  let i0 = P.findIndex(p => p.y < 0.2), i1 = P.length - 1; while (P[i1].y > 0.06) i1--;
+  for (let i = i0; i <= i1; i += 3) {
+    const t = P[Math.min(P.length - 1, i + 1)].clone().sub(P[Math.max(0, i - 1)]), l = Math.hypot(t.x, t.z) || 1;
+    suite.push(new THREE.Vector3(P[i].x - t.z / l * 0.08, Math.max(y, P[i].y - LIAISON.r + LIAISON.rElec), P[i].z + t.x / l * 0.08));
+  }
+  return courbe([m(-1.26, 0.77, -0.625), m(-1.28, 0.66, -0.64), m(-1.50, 0.46, -0.80), m(-1.90, 0.26, -0.92), ...suite,
+    new THREE.Vector3(-0.22, 0.2, B[2] + 0.02), new THREE.Vector3(B[0], 0.42, B[2]), new THREE.Vector3(B[0], B[1] - 0.12, B[2])]).getSpacedPoints(N_LIAISON)
+    .map(p => { p.y = Math.max(p.y, y); return p; });
+}
+// Gaine : tube dont les sommets sont recalculés en place quand le RodBot roule (aucune géométrie recréée)
+function gaine(r, nr, mat, nom) {
+  const n = N_LIAISON + 1, g = new THREE.BufferGeometry(), pos = new Float32Array(n * nr * 3), nor = new Float32Array(n * nr * 3), idx = [];
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < nr; k++) { const a = i * nr + k, b = i * nr + (k + 1) % nr; idx.push(a, a + nr, b, b, a + nr, b + nr); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
+  const o = new THREE.Mesh(g, mat); o.name = nom; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.raycast = () => {};
+  const T = new THREE.Vector3(), U = new THREE.Vector3(), W = new THREE.Vector3();
+  o.tracer = P => {
+    U.set(0, 0, 1);
+    for (let i = 0; i < n; i++) {
+      T.copy(P[Math.min(n - 1, i + 1)]).sub(P[Math.max(0, i - 1)]).normalize();
+      U.addScaledVector(T, -U.dot(T)); if (U.lengthSq() < 1e-6) U.set(T.y, -T.x, 0); U.normalize(); W.crossVectors(T, U);
+      for (let k = 0; k < nr; k++) {
+        const a = k / nr * Math.PI * 2, x = Math.cos(a), z = Math.sin(a), j = (i * nr + k) * 3, p = P[i];
+        nor[j] = U.x * x + W.x * z; nor[j + 1] = U.y * x + W.y * z; nor[j + 2] = U.z * x + W.z * z;
+        pos[j] = p.x + nor[j] * r; pos[j + 1] = p.y + nor[j + 1] * r; pos[j + 2] = p.z + nor[j + 2] * r;
+      }
+    }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  };
+  return o;
+}
+/** Liaisons entre le RodBot et la foreuse. suivre(M) : retrace si la machine a bougé. sousChenille(M, C) : une chenille est-elle dessus ? */
+export function construireLiaisons(scene) {
+  const noir = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.82 }), gris = new THREE.MeshStandardMaterial({ color: 0x8b8f92, roughness: 0.55, metalness: 0.25 });
+  const flex = gaine(LIAISON.r, 10, noir, 'LiaisonHydraulique'), elec = gaine(LIAISON.rElec, 7, noir, 'LiaisonElectrique');
+  const C = LIAISON.cloison, B = LIAISON.boitier;
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.2, 0.2), new THREE.MeshStandardMaterial({ color: 0xa3231c, roughness: 0.6 })); plaque.position.set(C[0] + 0.006, C[1], C[2]);
+  const raccords = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.024, 0.024, 0.09, 12).rotateZ(Math.PI / 2), gris, 4), m4 = new THREE.Matrix4();
+  [[0.045, 0.045], [0.045, -0.045], [-0.045, 0.045], [-0.045, -0.045]].forEach(([y, z], i) => raccords.setMatrixAt(i, m4.makeTranslation(C[0] - 0.045, C[1] + y, C[2] + z)));
+  // boîtier de raccordement : 13 1/2 x 10 x 8 11/16 po (page 46)
+  const boite = new THREE.Mesh(new THREE.BoxGeometry(0.221, 0.254, 0.343), gris); boite.position.set(B[0], B[1], B[2]);
+  const fixes = [plaque, raccords, boite]; for (const o of fixes) { o.castShadow = o.receiveShadow = true; o.raycast = () => {}; }
+  scene.add(flex, elec, ...fixes);
+  let cle = '', P = null;
+  return { flex, elec, fixes, get points() { return P; },
+    suivre(M) {
+      const k = [M.x, M.z, M.ry].map(a => a.toFixed(4)).join(); if (k === cle) return; cle = k;
+      P = traceLiaison(M); flex.tracer(P); elec.tracer(traceElec(M, P));
+    },
+    /** Une tige couchée au sol de a à b (demi-diamètre R) toucherait-elle les flexibles ? */
+    coupe(M, a, b, R) {
+      this.suivre(M); const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz, d = R + LIAISON.r + 0.02;
+      return P.some(p => { if (p.y > 0.2) return false; const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)); return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k) < d; });
+    },
+    sousChenille(M, C) {
+      this.suivre(M); const c = Math.cos(M.ry), s = Math.sin(M.ry), r = LIAISON.r;
+      return P.some(p => { if (p.y > 0.2) return false; const a = p.x - M.x, b = p.z - M.z; return Math.abs(a * c - b * s) < C.x + r && Math.abs(Math.abs(a * s + b * c) - C.z) < C.demi + r; });
+    } };
 }
 
 /** Câble de la console : de sa prise, il descend au sol, longe le porteur et remonte à la prise du porteur. */
@@ -356,11 +618,10 @@ export function construireForeuse(scene, solMat) {
   tables.forEach((g, i) => { g.name = i ? 'Table_D' : 'Table_G'; mt.add(g); });
   let ouvert = 0;   // ouverture des tables, 0 à 1
 
-  // --- trou : collet et déblais de forage (boue grise, roche concassée) ---
-  // Tas de déblais : anneau bosselé autour du collet, texture du sol de la galerie, en plus pâle (poudre de roc sèche).
-  const deblais = new THREE.Mesh(tasDeblais(), solMat ? solMat.clone() : new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 1 }));
-  if (solMat) { deblais.material.color.set(0xb4b0a8); deblais.material.envMapIntensity = 0.4; }
-  deblais.position.set(F.x, 0, F.z); deblais.receiveShadow = true; groupe.add(deblais);
+  // --- trou : collet et déblais de forage ITH (petit gravier, un peu de boue) ---
+  const deblais = new THREE.Mesh(tasDeblais(), solMat ? matiereDeblais() : new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 1 }));
+  deblais.name = 'Deblais'; deblais.position.set(F.x, 0, F.z); deblais.receiveShadow = true; groupe.add(deblais);
+  const grains = grainsDeblais(); grains.position.copy(deblais.position); groupe.add(grains);
   const collet = new THREE.Mesh(new THREE.CircleGeometry(0.16, 28), new THREE.MeshBasicMaterial({ color: 0x050505 }));
   collet.rotation.x = -Math.PI / 2; collet.scale.y = 1.25; collet.position.set(F.x, 0.093, F.z); groupe.add(collet);
 
@@ -523,8 +784,10 @@ export function construireForeuse(scene, solMat) {
         cableConsole(cons);
         verser(n('Table_G'), tables[0]); verser(n('Table_D'), tables[1]);
         tables.forEach((g, i) => g.position.fromArray(K.charnieres[i]));
+        groupe.updateMatrixWorld(true);
+        poserAuSol(tables[1]); poserAuSol(groupe, PIED);
         for (const g of [groupe]) g.traverse(o => {
-          if (!o.isMesh || o === deblais || o === collet) return;
+          if (!o.isMesh || o === deblais || o === grains || o === collet) return;
           o.castShadow = true; o.receiveShadow = true;
           const f = o.userData.fusion;
           if (f && inscrire) inscrire(o, f);
