@@ -86,3 +86,14 @@ test('télécommande interactive : chaque repère est posé sur la commande qu�
   assert.doesNotMatch(fr[11].desc + en[11].desc, /grand mode|major mode/);
   for (const k of [14, 15]) assert.doesNotMatch(fr[k].desc + en[k].desc, /au-dessus de l'écran|above the screen/);
 });
+
+test('les trois dangers que l’évaluation des risques confie à la formation sont enseignés', () => {
+  // Réf. 4.9 (tige présente au démarrage), 7.2 (faisceau de flexibles trop tendu), 8.7 (bout de tige contre le toit).
+  const dit = (cle, fr, en) => {
+    assert.match(textes(ENRICH[cle].blocks).join('\n'), fr, 'leçon ' + cle);
+    assert.match(textes(ENRICH_EN[cle].blocks).join('\n'), en, 'lesson ' + cle);
+  };
+  dit('5-2', /ne sait pas si une tige est dans le grappin/, /does not know if a rod is in the gripper/);
+  dit('5-5', /surveiller le jeu des flexibles pendant le déplacement/, /watch the slack in the hoses while tramming/);
+  dit('6-0', /Si un bout frappe le toit/, /If one end hits the back/);
+});
