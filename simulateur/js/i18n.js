@@ -364,6 +364,11 @@ const T = {
   t_touche_tourelle: ['👉 La tourelle est touchée. Sortez le télescope avant de tourner la tige.', '👉 The turret was hit. Extend the telescope before you turn the rod.'],
   t_touche_tiges: ['👉 La flèche touche les tiges du bac. Montez avant de pivoter.', '👉 The boom hits the rods in the tub. Go up before you swing.'],
   t_touche_foreuse: ['👉 Reculez. Mettez la tige parallèle au mât, au-dessus de son pied, puis avancez tout droit.', '👉 Back off. Set the rod parallel to the mast, above its foot, then move straight in.'],
+  // grappin vide : jamais un mot sur une tige, et le même geste que a_tete_voie, qui peut suivre
+  t_touche_socle_vide: ['👉 Le socle du mât est touché. Levez le grappin plus haut.', '👉 The boom base was hit. Lift the gripper higher.'],
+  t_touche_bac_vide: ['👉 Le bac est touché. Levez le grappin au-dessus des flancs.', '👉 The tub was hit. Lift the gripper above the tub sides.'],
+  t_touche_tourelle_vide: ['👉 La tourelle est touchée. Sortez le télescope avant de tourner le grappin.', '👉 The turret was hit. Extend the telescope before you turn the gripper.'],
+  t_touche_foreuse_vide: ['👉 Le grappin touche la foreuse. Éloignez-le du mât.', '👉 The gripper hits the drill. Move it away from the mast.'],
   t_eloigner: ['👉 Éloignez encore le grappin du mât.', '👉 Move the gripper farther from the mast.'],
   t_foreuse_prend: ['La foreuse descend la tige dans le trou.', 'The drill lowers the rod into the hole.'],
   // remontée (scénario 7)

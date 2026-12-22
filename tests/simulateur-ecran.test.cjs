@@ -353,3 +353,29 @@ test('service worker refusé par le navigateur : le simulateur démarre quand m�
   const demandes = () => dits.filter(x => x === 'PRECACHE').length;
   assert.deepEqual(dits, ['../sw.js']); return pret.then(() => {}).then(() => { assert.equal(demandes(), 1); change(); return pret.then(() => {}); }).then(() => assert.equal(demandes(), 2));
 });
+
+test('grappin vide contre la foreuse, le socle, le bac ou la tourelle : le conseil parle du grappin, jamais d’une tige', () => {
+  const ctl = lire('simulateur/js/controle.js');
+  const vides = new Function('return ' + ctl.match(/const TOUCHE_VIDE = (\[[^\]]*\]);/)[1])();
+  const corps = ctl.match(/\n      this\.fauteContact1\(faute\);\n([\s\S]*?)\n    \}\n/)[1];
+  // une pièce touchée pendant 6 s, à 30 pas par seconde : les messages donnés
+  const toucher = (piece, tige) => {
+    const dit = [], s = { temps: 100, toast: k => dit.push(k) }, faute = piece === 'foreuse' ? 'f_foreuse' : 'f_machine';
+    const pas = new Function('faute', 'rb', 'TOUCHE_VIDE', corps);
+    for (let i = 0; i < 180; i++, s.temps += 1 / 30) pas.call(s, faute, { tigeTenue: tige, pieceFaute: piece === 'foreuse' ? null : piece }, vides);
+    return dit;
+  };
+  const pieces = new Set([...lire('simulateur/js/machine.js').matchAll(/dur\('([a-z]+)'\)/g)].map(m => m[1]).concat('foreuse'));
+  assert.ok(pieces.size >= 6, [...pieces].join());
+  for (const p of pieces) {
+    assert.deepEqual(toucher(p, {}), Array(2).fill('t_touche_' + p), p + ' : tige en main, le conseil habituel, toutes les 4 s');
+    const dit = toucher(p, null); assert.equal(dit.length, 2, p + ' : un seul message à la fois'); assert.equal(dit[0], dit[1]);
+    for (const [i, tige] of [[0, /\btiges?\b/i], [1, /\brods?\b/i]]) {
+      const x = T[dit[0]][i]; assert.ok(x.startsWith('👉 '), x);
+      if (p !== 'tiges') assert.doesNotMatch(x, tige, x);   // « tiges » : la flèche touche celles du bac, elles sont bien là
+    }
+  }
+  // la tête travaille : on s'éloigne, comme le dit aussi le conseil de la foreuse qui suit
+  assert.match(T.t_touche_foreuse_vide[0], /Éloignez/); assert.match(T.a_tete_voie[0], /^Éloignez le grappin/);
+  assert.match(T.t_touche_foreuse_vide[1], /Move it away/); assert.match(T.a_tete_voie[1], /^Move the gripper away/);
+});
