@@ -217,3 +217,34 @@ test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à 
   // le RodBot s'est approché et la reprend : elle compte de nouveau comme une tige remontée
   rb.prendre(loin, 'pince'); assert.equal(loin.remontee, true);
 });
+
+/** Manettes au neutre, puis s secondes de commande (js1, js3 : { x, y, tw }). */
+function manette(sys, R, s, js1 = {}, js3 = {}) {
+  R.js1 = { x: 0, y: 0, tw: 0, ...js1 }; R.js3 = { x: 0, y: 0, tw: 0, ...js3 }; R.js2 = 0;
+  for (let i = 0; i < s * 30; i++) sys.pas(1 / 30, { j: {}, mach: 0 });
+  R.js1 = { x: 0, y: 0, tw: 0 }; R.js3 = { x: 0, y: 0, tw: 0 };
+}
+
+test('contact dur : la tige s’arrête au même endroit à toutes les vitesses, sans traverser, et se dégage dans l’autre sens', async () => {
+  const { rb, sys, R, evts, poser } = await monde();
+  sys.pretDirect(); R.evts.push({ t: 'mode', mode: 'DIRECT' }); manette(sys, R, 0.2);
+  tenir(rb, rb.tiges[0].nom);
+  const essai = (depart, cmd, s, valve, k, recul = 1.5) => {
+    sys.valves.epaule = valve; for (const x in rb.v) rb.v[x] = 0; poser(depart); manette(sys, R, 0.6);
+    const n = evts.length; assert.equal(rb.collision(), null, 'départ libre');
+    manette(sys, R, s, cmd); const arret = rb.j[k];
+    assert.equal(rb.collision(), null, 'jamais dans l’obstacle'); assert.equal(evts.length, n + 1, 'une seule faute : ' + evts.slice(n)); assert.equal(rb.enMouvement, false, 'arrêtée');
+    const aide = sys.blocage().k;
+    manette(sys, R, recul, Object.fromEntries(Object.entries(cmd).map(([a, v]) => [a, -v]))); assert.ok(Math.abs(rb.j[k] - arret) > 0.8, 'dégagée : ' + rb.j[k]);
+    assert.equal(sys.blocage(), null, 'dégagée : plus rien ne bloque');
+    return { arret, faute: evts[n], aide };
+  };
+  // levage sous les conduites du toit : manette à fond, à peine poussée, puis limite de valve basse (8.5)
+  const sous = { ...ATTENTE, epaule: 50 };
+  const L = [[{ y: -1 }, 4, 100], [{ y: -0.17 }, 14, 100], [{ y: -1 }, 12, 15]].map(([c, s, v]) => essai(sous, c, s, v, 'epaule'));
+  for (const x of L) { assert.equal(x.faute, 'f_services'); assert.equal(x.aide, 'q_contact_haut', '🆘 : descendre, pas monter'); assert.ok(Math.abs(x.arret - L[0].arret) < 0.1, 'arrêt à ' + x.arret + ' au lieu de ' + L[0].arret); }
+  // pivotement contre la foreuse
+  const cote = { slew: 45, epaule: 8, tele: 0.17, poignet: 30, rot: 90, incl: 0 };
+  const P = [[{ x: -1 }, 4, 0.5], [{ x: -0.2 }, 12, 1.5]].map(([c, s, r]) => essai(cote, c, s, 100, 'slew', r));
+  for (const x of P) { assert.equal(x.faute, 'f_foreuse'); assert.equal(x.aide, 'q_contact'); assert.ok(Math.abs(x.arret - P[0].arret) < 0.1, 'arrêt à ' + x.arret); }
+});

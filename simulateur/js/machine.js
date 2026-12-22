@@ -170,7 +170,7 @@ export class RodBot {
     this.enMouvement = false;
     this.tigeTenue = null; this.tenuePar = null;
     this.evts = [];                       // événements pour la commande : saisie, relâche, blocage, contact
-    this.contact = null; this.coince = false; this.exces = 0;
+    this.contact = null; this.touche = null; this.coince = false; this.exces = 0;   // touche : dernier contact dur, tant que le mât n'en est pas dégagé
     this.flex = 0;                        // pivotement cédé sous un appui de côté (degrés)
     this.nContact = new THREE.Vector3(0, 1, 0); this.nPince = new THREE.Vector3(0, 1, 0);   // sens de l'appui le plus profond
     this.machCiblePrec = 0; this.tBloque = 0; this.blocageDit = false;
@@ -324,7 +324,7 @@ export class RodBot {
   // cmd : vitesses demandées par articulation (unités/s). Retourne la faute de collision éventuelle.
   pas(dt, cmd, controle) {
     const hyd = !controle || controle.actif || controle.hydrauliqueLocal;   // sans pression, rien ne bouge
-    const avant = { ...this.j }, vAvant = { ...this.v };
+    const avant = { ...this.j }, vAvant = { ...this.v }, verinsAvant = [...this.verins];
     // le débit de la pompe se partage : plusieurs fonctions à fond ralentissent
     let demande = 0; for (const k of JOINTS) demande += Math.abs(cmd[k] || 0) / VITESSES[k];
     const part = hyd ? Math.min(1, 1.6 / Math.max(demande, 1e-6)) : 0;
@@ -359,43 +359,77 @@ export class RodBot {
     let faute = null, c = this.collision();
     if (c && c.startsWith('c_')) c = this.ceder(c);
     else if (!c && this.flex) this.revenir(dt);
-    if (c && !this.coince) {
-      const cible = { ...this.j }, exces = this.exces; let ok = 0, partiel = false;
-      const poser = f => { for (const k of JOINTS) this.j[k] = avant[k] + (cible[k] - avant[k]) * f; this.appliquer(); };
-      if (c.startsWith('c_')) {
-        poser(0);
-        const c0 = this.collision();
-        if (c0) {
-          // Déjà en appui (tige calée par l'aimant, mâchoires entre deux tiges) : tout mouvement qui n'appuie pas plus est permis,
-          // et un appui léger ne gêne pas la flèche.
-          if (c0.startsWith('c_')) {
-            let e = Math.max(this.exces, BANDE_APPUI);
-            if (exces <= e + 1e-7) ok = 1;
-            else {
-              // Sinon on garde, articulation par articulation, celles qui n'appuient pas plus (les vérins ne partent pas tous en même temps).
-              for (const k of JOINTS) {
-                if (cible[k] === avant[k]) continue;
-                this.j[k] = cible[k]; this.appliquer();
-                const ck = this.collision();
-                if (!ck || (ck.startsWith('c_') && this.exces <= e + 1e-7)) { e = Math.max(ck ? this.exces : 0, BANDE_APPUI); partiel = true; }
-                else { this.j[k] = avant[k]; this.v[k] = 0; }
-              }
-              this.appliquer();
-            }
+    const cible = { ...this.j };
+    const poser = f => { for (const k of JOINTS) this.j[k] = avant[k] + (cible[k] - avant[k]) * f; this.appliquer(); };
+    if (contactDur(c)) {
+      // Contact dur (conduites, toit, paroi, sol, foreuse, RodBot, poste de l'opérateur) : rien ne s'y enfonce, même manette
+      // à peine poussée ou limite de valve basse. Le mât s'arrête au même endroit à toutes les vitesses ; dans l'autre sens, il se dégage.
+      const piece = this.pieceTouchee; let ok = 0, partiel = false;
+      poser(0);
+      let c0 = this.collision();
+      // les stabilisateurs poussent le mât contre l'obstacle : ils s'arrêtent aussi
+      if (contactDur(c0) && this.verins.some((x, i) => x !== verinsAvant[i])) { this.verins = verinsAvant; this.appliquer(); c0 = this.collision(); }
+      if (!contactDur(c0)) {
+        // pose d'avant libre : on approche au plus près (jusqu'au seizième du pas), puis on s'arrête
+        if (!c0) for (const f of [0.5, 0.25, 0.125, 0.0625]) { poser(ok + f); if (!this.collision()) ok += f; }
+        poser(ok); for (const k of JOINTS) this.v[k] = 0;
+        faute = c; this.coince = false;
+      } else {
+        // déjà en contact sans avoir poussé (mâchoires qui s'ouvrent contre une paroi, tige qui se cale...) : seul ce qui ne
+        // s'enfonce pas plus est permis, articulation par articulation
+        const immobile = JOINTS.every(k => cible[k] === avant[k]);
+        let e = immobile ? 0 : this.enfoncement();
+        poser(1);
+        if (immobile || this.enfoncement() <= e) ok = 1;
+        else {
+          poser(0);
+          for (const k of JOINTS) {
+            if (cible[k] === avant[k]) continue;
+            this.j[k] = cible[k]; this.appliquer();
+            const ek = this.enfoncement();
+            if (ek <= e) { e = ek; partiel = true; } else { this.j[k] = avant[k]; this.v[k] = 0; }
           }
+          this.appliquer();
         }
-        // Sinon on approche au plus près (moitié, quart, huitième du pas), puis on s'arrête.
-        else for (const f of [0.5, 0.25, 0.125]) { poser(ok + f); if (!this.collision()) ok += f; }
+        if (!this.coince) faute = c;
+        this.coince = true;
       }
+      this.touche = c; this.pieceFaute = c === 'f_machine' ? piece : null;
+      bouge = bouge && (ok > 0 || partiel);
+    } else if (c) {
+      const exces = this.exces; let ok = 0, partiel = false;
+      this.coince = false;
+      poser(0);
+      const c0 = this.collision();
+      if (c0) {
+        // Déjà en appui (tige calée par l'aimant, mâchoires entre deux tiges) : tout mouvement qui n'appuie pas plus est permis,
+        // et un appui léger ne gêne pas la flèche.
+        if (c0.startsWith('c_')) {
+          let e = Math.max(this.exces, BANDE_APPUI);
+          if (exces <= e + 1e-7) ok = 1;
+          else {
+            // Sinon on garde, articulation par articulation, celles qui n'appuient pas plus (les vérins ne partent pas tous en même temps).
+            for (const k of JOINTS) {
+              if (cible[k] === avant[k]) continue;
+              this.j[k] = cible[k]; this.appliquer();
+              const ck = this.collision();
+              if (!ck || (ck.startsWith('c_') && this.exces <= e + 1e-7)) { e = Math.max(ck ? this.exces : 0, BANDE_APPUI); partiel = true; }
+              else { this.j[k] = avant[k]; this.v[k] = 0; }
+            }
+            this.appliquer();
+          }
+        } else ok = 1;   // un contact dur devient un simple appui : la pièce se dégage
+      }
+      // Sinon on approche au plus près (moitié, quart, huitième du pas), puis on s'arrête.
+      else for (const f of [0.5, 0.25, 0.125]) { poser(ok + f); if (!this.collision()) ok += f; }
       if (!partiel) {
         poser(ok);
         if (ok < 1) for (const k of JOINTS) this.v[k] = 0;
       }
-      if (c.startsWith('c_')) { if (ok < 1 && !partiel && demande > 0.02 && this.contact !== c) { this.contact = c; this.evts.push({ t: 'contact', quoi: c }); } }
-      else { faute = c; this.pieceFaute = c === 'f_machine' ? this.pieceTouchee : null; if (vRel <= 0.02 && !bouge) this.coince = true; }   // touché sans bouger : on laisse se dégager
+      if (ok < 1 && !partiel && demande > 0.02 && this.contact !== c) { this.contact = c; this.evts.push({ t: 'contact', quoi: c }); }
       bouge = bouge && (ok > 0 || partiel);
-    } else if (!c) {
-      this.coince = false; if (this.contact && vRel > 0.02) this.contact = null;
+    } else {
+      this.coince = false; if (vRel > 0.02) this.contact = this.touche = null;
     }
     // mâchoires, aimant, saisie et relâche
     if (hyd && this.mouvoirMachoires(dt)) bouge = true;
@@ -541,12 +575,17 @@ export class RodBot {
     // l'avant du RodBot est vers -X
     r.position.x += -Math.cos(a0) * v * dt; r.position.z += Math.sin(a0) * v * dt; r.rotation.y += w * dt;
     this.appliquer();
-    const c = this.heurtChassis() || this.collision();
-    if (c && !c.startsWith('c_') && !this.coince) {
-      r.position.x = x0; r.position.z = z0; r.rotation.y = a0; ch.g = 0; ch.d = 0;
-      this.appliquer();
-      this.evts.push({ t: 'faute', code: c });
-      return false;
+    const h = this.heurtChassis(), c = h || this.collision();
+    if (contactDur(c)) {
+      // la machine s'arrête contre l'obstacle ; un mât déjà en contact peut seulement s'en écarter
+      const x1 = r.position.x, z1 = r.position.z, a1 = r.rotation.y, e1 = h ? Infinity : this.enfoncement();
+      r.position.x = x0; r.position.z = z0; r.rotation.y = a0; this.appliquer();
+      if (!contactDur(this.collision()) || e1 > this.enfoncement()) {
+        ch.g = 0; ch.d = 0;
+        this.evts.push({ t: 'faute', code: c });
+        return false;
+      }
+      r.position.x = x1; r.position.z = z1; r.rotation.y = a1; this.appliquer();
     }
     this.tours.g += ch.g * dt; this.tours.d += ch.d * dt;
     this.depl += Math.abs(v * dt) + Math.abs(w * dt) * 0.6;
@@ -747,6 +786,13 @@ export class RodBot {
     return doux;
   }
 
+  /** Profondeur d'un contact dur (m, au millimètre près), 0 s'il n'y en a pas : la marge en moins qui le ferait disparaître. */
+  enfoncement() {
+    let a = 0, b = 0.32;
+    for (let i = 0; i < 9; i++) { const k = (a + b) / 2; if (this.collision(-k)) a = k; else b = k; }
+    return a;
+  }
+
   // ---------- tiges ----------
   centreTige(o, out = new THREE.Vector3()) { return o.getWorldPosition(out); }
   axeTige(o, out = new THREE.Vector3()) { return out.set(1, 0, 0).applyQuaternion(o.getWorldQuaternion(_q)).normalize(); }
@@ -917,6 +963,7 @@ export class RodBot {
   }
 }
 
+const contactDur = c => !!c && !c.startsWith('c_');   // code de faute (f_...), par opposition à un appui doux (c_...)
 // Barrières de l'opérateur (env.js) : lisse du haut, en segments. Un point plus bas qu'elle touche la barrière à toute hauteur.
 const LISSES = BARRIERES.map(({ a, b }) => ({ a: new THREE.Vector3(a[0], BARRIERE.h, a[1]), b: new THREE.Vector3(b[0], BARRIERE.h, b[1]) }));
 const _pb = new THREE.Vector3();

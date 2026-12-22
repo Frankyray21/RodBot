@@ -58,6 +58,7 @@ export function cibleBlocage(k, e) {
     case 'q_neutre': return C('js3', 'r_lacher_droite');
     // causes ajoutées en 1.167.0 (rapports des apprenants) : le geste dépend de la scène, l'étiquette le rappelle
     case 'q_contact': return C(null, 'r_reculer');
+    case 'q_contact_haut': return C(null, 'r_descendre');
     case 'q_butee_tele': return C('js3', 'r_ext');
     case 'q_butee_tele_max': return C('js3', 'r_int');
     case 'q_butee_levage': return C('mode:DIRECT', 'r_direct');

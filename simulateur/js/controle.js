@@ -456,7 +456,9 @@ export class Systeme {
     if (this.codeurDefaut && this.mode === 'LINEAIRE') return { k: 'q_codeur' };
     // la tige ou le grappin bute sur quelque chose, ou les mâchoires sur une tige voisine : le mât ne passe pas.
     // Le grappin posé sur les tiges ou la tige posée au fond du bac (prise, rangement) sont des appuis normaux.
-    if (this.rb.coince || this.rb.contact === 'c_griffes') return { k: 'q_contact' };
+    // Conduites ou toit : l'obstacle est au-dessus, on descend.
+    if (this.rb.touche === 'f_services' || this.rb.touche === 'f_toit') return { k: 'q_contact_haut' };
+    if (this.rb.coince || this.rb.touche || this.rb.contact === 'c_griffes') return { k: 'q_contact' };
     // butée d'une articulation en mode LINÉAIRE (mémorisée par manuel())
     if (this.mode === 'LINEAIRE' && this.butee) return { k: { tele: 'q_butee_tele', tele_max: 'q_butee_tele_max', levage: 'q_butee_levage' }[this.butee] };
     // livraison (scénarios 2, 3 et 6) : grappin vide, une tige échappée au sol
