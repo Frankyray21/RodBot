@@ -82,7 +82,7 @@ const CUBEX = {
 };
 // Place de la console (repère du monde) : l'opérateur qui se déplace en reste éloigné (operateur.js)
 export const CONSOLE_POS = CUBEX.console.pos;
-const D2R = Math.PI / 180;
+const D2R = Math.PI / 180, lerp = (a, b, k) => a + (b - a) * k;
 const F_U = new THREE.Vector3(0, Math.sin(FOREUSE.angle * D2R), -Math.cos(FOREUSE.angle * D2R));   // le long du mât, vers le haut
 const F_N = new THREE.Vector3(0, Math.cos(FOREUSE.angle * D2R), Math.sin(FOREUSE.angle * D2R));    // face d'avance, vers le RodBot
 const F_O = new THREE.Vector3(FOREUSE.x, 0, FOREUSE.z);
@@ -363,6 +363,106 @@ function tasDeblais() {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
   return g;
+}
+
+/* ------------------------------------------------------------------ */
+/* Câbles et flexibles de liaison (manuel 11.1, pages 45 à 48)         */
+/* ------------------------------------------------------------------ */
+// Le RodBot n'a pas de source d'énergie : un ensemble de 4 flexibles hydrauliques gainés (278232) et un ensemble électrique sous
+// gaine spirale (24 V et arrêt d'urgence), longs de 10 m, le relient à la foreuse. Ils partent du bloc à l'avant du socle et du
+// dessous du panneau 24 V, descendent du côté de la foreuse, hors du passage des chenilles ; la réserve est posée au sol, en S,
+// derrière le pied du mât. Le RodBot qui avance tire dessus : le S se vide. La cloison et le boîtier (cotes page 46) sont fixés
+// à l'avant du porteur. Le manuel ne donne ni leur place sur la foreuse ni le trajet au sol : choix du simulateur.
+export const LIAISON = { long: 10, r: 0.046, rElec: 0.02, cloison: [0.03, 0.70, -3.12], boitier: [-0.052, 0.72, -3.42] };
+const N_LIAISON = 150, P_MAX = 1.6;
+const S_X = -1.55, S_Z = [-2.82, -3.24, -3.66], S_R = 0.21, S_A = [-2.28, -2.45], S_B = [-0.78, -3.42];   // le S : milieu, passes, rayon des virages ; réserve vidée : droite de S_A à S_B
+// Axe des flexibles pour une machine en M { x, z, ry } ; p : longueur des passes du S (0 : réserve vidée)
+function axeLiaison(M, p) {
+  const c = Math.cos(M.ry), s = Math.sin(M.ry), y = LIAISON.r + 0.003, B = LIAISON.cloison, v = (a, b, d) => new THREE.Vector3(a, b, d);
+  const m = (a, b, d) => v(M.x + a * c + d * s, b, M.z - a * s + d * c);
+  // le S : trois passes et deux virages, ramenés vers la ligne droite quand la réserve se vide
+  const h = p / 2, q = Math.min(1, p / 0.6), virage = (x, z, sens) => [45, 0, -45].map(a => [x + sens * S_R * Math.cos(a * D2R), z + S_R * Math.sin(a * D2R)]);
+  const plis = [[S_X - h - 0.14, S_Z[0] + 0.45], [S_X - h, S_Z[0]], [S_X + h, S_Z[0]], ...virage(S_X + h, S_Z[0] - S_R, 1), [S_X + h, S_Z[1]], [S_X - h, S_Z[1]],
+    ...virage(S_X - h, S_Z[1] - S_R, -1), [S_X - h, S_Z[2]], [S_X + h, S_Z[2]]]
+    .map(([x, z], i, t) => { const k = i / (t.length - 1); return v(lerp(lerp(S_A[0], S_B[0], k), x, q), y, lerp(lerp(S_A[1], S_B[1], k), z, q)); });
+  // RodBot parti vers l'avant : les flexibles longent son passage, puis contournent le bout de la 2e barrière
+  const g = m(-2.24, y, -1.06), w = Math.min(1, Math.max(0, (-2.7 - g.x) / 1.2)), d = m(-2.23, y, -1.36).lerp(v(g.x + 0.22, y, g.z - 0.24), w);
+  const k = d.clone().lerp(plis[0], 0.5).lerp(v(Math.max(g.x + 0.7, -3.5), y, -1.45), w);
+  return [m(-1.505, 0.719, 0.01), m(-1.70, 0.714, 0), m(-1.92, 0.62, -0.10), m(-2.08, 0.42, -0.34), m(-2.18, 0.19, -0.68), g, d, k, ...plis,
+    v(-0.36, 0.13, -3.28), v(-0.30, 0.40, -3.16), v(-0.23, 0.61, B[2]), v(-0.10, B[1], B[2]), v(B[0] - 0.02, B[1], B[2])];
+}
+const courbe = pts => new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+const longueur = pts => { const P = courbe(pts).getPoints(90); let l = 0; for (let i = 1; i < P.length; i++) l += P[i].distanceTo(P[i - 1]); return l; };
+/** Points régulièrement espacés de l'axe des flexibles (repère du monde), réserve comprise : 10 m tant que le RodBot est à portée. */
+export function traceLiaison(M) {
+  let a = 0, b = P_MAX;
+  if (longueur(axeLiaison(M, 0)) < LIAISON.long) for (let i = 0; i < 12; i++) { const k = (a + b) / 2; if (longueur(axeLiaison(M, k)) < LIAISON.long) a = k; else b = k; }
+  const P = courbe(axeLiaison(M, a)).getSpacedPoints(N_LIAISON);
+  for (const p of P) p.y = Math.max(p.y, LIAISON.r + 0.003);   // posés sur le sol, jamais dedans
+  return P;
+}
+/** Gaine électrique : elle part du panneau 24 V, rejoint les flexibles et les longe jusqu'au boîtier. */
+function traceElec(M, P) {
+  const c = Math.cos(M.ry), s = Math.sin(M.ry), m = (a, b, d) => new THREE.Vector3(M.x + a * c + d * s, b, M.z - a * s + d * c), B = LIAISON.boitier;
+  const suite = [], y = LIAISON.rElec + 0.003;
+  let i0 = P.findIndex(p => p.y < 0.2), i1 = P.length - 1; while (P[i1].y > 0.06) i1--;
+  for (let i = i0; i <= i1; i += 3) {
+    const t = P[Math.min(P.length - 1, i + 1)].clone().sub(P[Math.max(0, i - 1)]), l = Math.hypot(t.x, t.z) || 1;
+    suite.push(new THREE.Vector3(P[i].x - t.z / l * 0.08, Math.max(y, P[i].y - LIAISON.r + LIAISON.rElec), P[i].z + t.x / l * 0.08));
+  }
+  return courbe([m(-1.26, 0.77, -0.625), m(-1.28, 0.66, -0.64), m(-1.50, 0.46, -0.80), m(-1.90, 0.26, -0.92), ...suite,
+    new THREE.Vector3(-0.22, 0.2, B[2] + 0.02), new THREE.Vector3(B[0], 0.42, B[2]), new THREE.Vector3(B[0], B[1] - 0.12, B[2])]).getSpacedPoints(N_LIAISON)
+    .map(p => { p.y = Math.max(p.y, y); return p; });
+}
+// Gaine : tube dont les sommets sont recalculés en place quand le RodBot roule (aucune géométrie recréée)
+function gaine(r, nr, mat, nom) {
+  const n = N_LIAISON + 1, g = new THREE.BufferGeometry(), pos = new Float32Array(n * nr * 3), nor = new Float32Array(n * nr * 3), idx = [];
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < nr; k++) { const a = i * nr + k, b = i * nr + (k + 1) % nr; idx.push(a, a + nr, b, b, a + nr, b + nr); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
+  const o = new THREE.Mesh(g, mat); o.name = nom; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.raycast = () => {};
+  const T = new THREE.Vector3(), U = new THREE.Vector3(), W = new THREE.Vector3();
+  o.tracer = P => {
+    U.set(0, 0, 1);
+    for (let i = 0; i < n; i++) {
+      T.copy(P[Math.min(n - 1, i + 1)]).sub(P[Math.max(0, i - 1)]).normalize();
+      U.addScaledVector(T, -U.dot(T)); if (U.lengthSq() < 1e-6) U.set(T.y, -T.x, 0); U.normalize(); W.crossVectors(T, U);
+      for (let k = 0; k < nr; k++) {
+        const a = k / nr * Math.PI * 2, x = Math.cos(a), z = Math.sin(a), j = (i * nr + k) * 3, p = P[i];
+        nor[j] = U.x * x + W.x * z; nor[j + 1] = U.y * x + W.y * z; nor[j + 2] = U.z * x + W.z * z;
+        pos[j] = p.x + nor[j] * r; pos[j + 1] = p.y + nor[j + 1] * r; pos[j + 2] = p.z + nor[j + 2] * r;
+      }
+    }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  };
+  return o;
+}
+/** Liaisons entre le RodBot et la foreuse. suivre(M) : retrace si la machine a bougé. sousChenille(M, C) : une chenille est-elle dessus ? */
+export function construireLiaisons(scene) {
+  const noir = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.82 }), gris = new THREE.MeshStandardMaterial({ color: 0x8b8f92, roughness: 0.55, metalness: 0.25 });
+  const flex = gaine(LIAISON.r, 10, noir, 'LiaisonHydraulique'), elec = gaine(LIAISON.rElec, 7, noir, 'LiaisonElectrique');
+  const C = LIAISON.cloison, B = LIAISON.boitier;
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.2, 0.2), new THREE.MeshStandardMaterial({ color: 0xa3231c, roughness: 0.6 })); plaque.position.set(C[0] + 0.006, C[1], C[2]);
+  const raccords = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.024, 0.024, 0.09, 12).rotateZ(Math.PI / 2), gris, 4), m4 = new THREE.Matrix4();
+  [[0.045, 0.045], [0.045, -0.045], [-0.045, 0.045], [-0.045, -0.045]].forEach(([y, z], i) => raccords.setMatrixAt(i, m4.makeTranslation(C[0] - 0.045, C[1] + y, C[2] + z)));
+  // boîtier de raccordement : 13 1/2 x 10 x 8 11/16 po (page 46)
+  const boite = new THREE.Mesh(new THREE.BoxGeometry(0.221, 0.254, 0.343), gris); boite.position.set(B[0], B[1], B[2]);
+  const fixes = [plaque, raccords, boite]; for (const o of fixes) { o.castShadow = o.receiveShadow = true; o.raycast = () => {}; }
+  scene.add(flex, elec, ...fixes);
+  let cle = '', P = null;
+  return { flex, elec, fixes, get points() { return P; },
+    suivre(M) {
+      const k = [M.x, M.z, M.ry].map(a => a.toFixed(4)).join(); if (k === cle) return; cle = k;
+      P = traceLiaison(M); flex.tracer(P); elec.tracer(traceElec(M, P));
+    },
+    /** Une tige couchée au sol de a à b (demi-diamètre R) toucherait-elle les flexibles ? */
+    coupe(M, a, b, R) {
+      this.suivre(M); const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz, d = R + LIAISON.r + 0.02;
+      return P.some(p => { if (p.y > 0.2) return false; const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)); return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k) < d; });
+    },
+    sousChenille(M, C) {
+      this.suivre(M); const c = Math.cos(M.ry), s = Math.sin(M.ry), r = LIAISON.r;
+      return P.some(p => { if (p.y > 0.2) return false; const a = p.x - M.x, b = p.z - M.z; return Math.abs(a * c - b * s) < C.x + r && Math.abs(Math.abs(a * s + b * c) - C.z) < C.demi + r; });
+    } };
 }
 
 /** Câble de la console : de sa prise, il descend au sol, longe le porteur et remonte à la prise du porteur. */

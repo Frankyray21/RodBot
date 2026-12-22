@@ -367,3 +367,30 @@ test('scénario 7 relancé avec un trou vide : pas d’attente sans fin, la cons
   const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
   assert.match(main, /if \(sc && sc\.bloque\) return t\(sc\.bloque\);/); assert.match(main, /lancerScenario\(SCENARIOS\.find\(x => x\.id === sc\.vers\)\)/);
 });
+
+test('câbles et flexibles de liaison (pages 45 à 53) : 10 m, posés au sol, ils suivent le RodBot ; rouler dessus est une faute', async () => {
+  const { rb, evts, sys } = await monde(0), { THREE } = base;
+  const { construireLiaisons, traceLiaison, BARRIERES, FOREUSE, LIAISON } = await module_('simulateur/js/env.js');
+  const L = construireLiaisons(new THREE.Scene()), [a, b] = [BARRIERES[1].a, BARRIERES[1].b];
+  const barriere = p => { const dx = b[0] - a[0], dz = b[1] - a[1], k = Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p.x - a[0] - dx * k, p.z - a[1] - dz * k); };
+  let prec = null;
+  for (let x = 0; x >= -5.31; x -= 0.05) {
+    const P = traceLiaison({ x, z: 0, ry: 0 }), long = P.reduce((l, p, i) => i ? l + p.distanceTo(P[i - 1]) : 0, 0);
+    // la réserve se vide quand le RodBot s'éloigne : la longueur ne change pas (au bout de la zone jaune, la liaison est presque tendue)
+    assert.ok(x > -4.6 ? Math.abs(long - LIAISON.long) < 0.05 : long < 10.6, `longueur ${long.toFixed(2)} m à x = ${x.toFixed(2)}`);
+    assert.ok(P.every(p => p.y >= LIAISON.r), 'jamais dans le sol');
+    const sol = P.filter(p => p.y < 0.1);
+    assert.ok(sol.every(p => barriere(p) > 0.25 && Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z) > 0.7), 'loin de la barrière et du trou');
+    if (prec) assert.ok(P.every((p, i) => p.distanceTo(prec[i]) < 0.2), 'aucun saut quand la machine roule (5 cm)');
+    prec = P;
+  }
+  // RodBot sur ses chenilles : tout droit jusqu'à la zone jaune, aucune faute ; en travers des flexibles, une seule faute
+  rb.liaison = L; sys.bus = { toast() {}, evt() {}, faute: c => evts.push(c) };
+  const rouler = (s, g, d) => { for (let i = 0; i < s * 30; i++) { rb.rouler(1 / 30, g, d); sys.temps += 1 / 30; sys.evenementsMachine(); } };
+  evts.length = 0; rouler(13, 0.42, 0.42); assert.ok(rb.racine.position.x < -5, 'x = ' + rb.racine.position.x.toFixed(2)); assert.deepEqual(evts, [], 'tout droit : aucune faute');
+  rouler(6, -0.2, 0.2); assert.deepEqual(evts, ['f_liaison'], 'pivoté en travers : cap ' + rb.racine.rotation.y.toFixed(2));
+  // une tige tombée ne se couche pas dans les flexibles
+  rb.racine.position.set(0, 0, 0); rb.racine.rotation.y = 0; rb.appliquer();
+  const tige = rb.tiges[0]; tige.obj.position.set(-2.2, 0.06, -1.2);
+  const place = rb.placeAllee(tige); assert.equal(rb.solPris(tige, place.x, place.z, place.cap), false); assert.ok(place.x > -1.6, 'à côté des flexibles : x = ' + place.x);
+});

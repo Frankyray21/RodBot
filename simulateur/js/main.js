@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, OrbitControls, RoomEnvironment, MeshoptDecoder, SkeletonUtils } from 'three-addons';
 import { t, lang, setLang, appliquer } from './i18n.js';
-import { construireGalerie, construireForeuse, FOREUSE, GALERIE, CONSOLE_POS, BARRIERES } from './env.js';
+import { construireGalerie, construireForeuse, construireLiaisons, FOREUSE, GALERIE, CONSOLE_POS, BARRIERES } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
 import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE, CODEUR, BUTEES_USINE, BUTEE_MIN, BUTEE_MAX } from './controle.js';
@@ -134,6 +134,7 @@ async function demarrer() {
   const [machine, w] = await Promise.all([RodBot.creer(scene, p => { $('ch-prog').value = p; }), charge('assets/travailleur.glb').catch(() => null),
     foreuse.charger(loader, 'assets/', inscrireFusion)]);
   rb = machine; rb.foreuse = foreuse;
+  rb.liaison = construireLiaisons(scene);   // câbles et flexibles entre le RodBot et la foreuse (manuel 11.1)
   // Au départ, la foreuse a déjà foré deux tiges : elles sont dans le trou (scénario 7, remontée)
   for (const tg of rb.nouvellesTiges(2)) foreuse.enfoncer(tg);
   placerPoste();

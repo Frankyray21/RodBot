@@ -76,7 +76,7 @@ const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui
 // Chenilles au sol (manuel 1.1, page 9) : 71 po de long, 12 po de large, 46 po d'axe en axe. x, z : demi-longueur et axe (m).
 const CHENILLE = { x: 71 * 0.0254 / 2, z: COTES.track.gaugeHalf, demi: 12 * 0.0254 / 2 };
 const PAS_SOL = 2 * ROD_DIM.R + 0.004;   // deux tiges couchées côte à côte au sol
-const ALLEE = { z: [-1.3, -1.15, -1.45, -1.0], x0: -2.6, x1: 0.2, v: 1.2, tour: 2.6, frein: 1.1 };
+const ALLEE = { z: [-1.3, -1.15, -1.45, -1.0], x0: -2.6, x1: 0.2, flex: -1.25, v: 1.2, tour: 2.6, frein: 1.1 };
 
 const VY = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
@@ -105,7 +105,7 @@ export class RodBot {
     this.scene = scene;
     this.racine = new THREE.Group(); this.racine.name = 'RodBot'; scene.add(this.racine);
     this.caisse = root; this.racine.add(root);
-    // Hors de la scène de travail : articles livrés à part, ombilical (commande par radio), tiges fusionnées du modèle.
+    // Hors de la scène de travail : articles livrés à part, ombilical enroulé (des liaisons souples le remplacent : env.js), tiges fusionnées du modèle.
     const retirer = new Set([...KIT_ITEMS, 'tether', 'rods']);
     const out = []; root.traverse(o => { if (o.userData && retirer.has(o.userData.id)) out.push(o); });
     for (const o of out) { o.removeFromParent(); o.traverse(c => { if (c.isMesh) c.geometry.dispose(); }); }
@@ -239,6 +239,8 @@ export class RodBot {
     this.machoires[0].updateWorldMatrix(false, false); this.machoires[1].updateWorldMatrix(false, false);
   }
   /** Met tout le modèle à jour pour l'affichage, avec le balancement. À appeler une fois par pas, après la logique. */
+  /** Place de la machine au sol : { x, z, ry }. */
+  poseSol() { const r = this.racine; return { x: r.position.x, z: r.position.z, ry: r.rotation.y }; }
   afficher() {
     const j = this.j, o = this.osc, p = this.racine.position;
     const s = [j.slew + this.flex, j.epaule, j.tele, j.poignet, j.rot, j.incl, this.mach, ...this.verins, p.x, p.z, this.racine.rotation.y, o.t, o.fe, o.fs].map(x => x.toFixed(5)).join();
@@ -250,6 +252,7 @@ export class RodBot {
       return;
     }
     this.signature = s; this.appliquer(true, true);
+    if (this.liaison) this.liaison.suivre(this.poseSol());
   }
   pointSerrage(out = new THREE.Vector3()) { return this.centrePince.getWorldPosition(out); }
   /** Axe de la tige tenue par la pince (monde). */
@@ -586,6 +589,8 @@ export class RodBot {
       if (n1 > this.sousChenille() + 1e-5) { ch.g = 0; ch.d = 0; this.evts.push({ t: 'route' }); return false; }
       r.position.x = x1; r.position.z = z1; r.rotation.y = a1; this.appliquer();   // elle s'en écarte
     }
+    // flexibles et câbles de liaison (page 53) : rien n'arrête la machine qui roule dessus, c'est une faute
+    if (this.liaison && this.liaison.sousChenille(this.poseSol(), CHENILLE)) this.evts.push({ t: 'faute', code: 'f_liaison' });
     const h = this.heurtChassis(), c = h || this.collision();
     if (contactDur(c)) {
       // la machine s'arrête contre l'obstacle ; un mât déjà en contact peut seulement s'en écarter
@@ -912,13 +917,14 @@ export class RodBot {
   /** Place libre dans l'allée devant la foreuse, pour la tige t : pas sur une tige déjà au sol. */
   placeAllee(t) {
     const x = Math.max(ALLEE.x0, Math.min(ALLEE.x1, t.obj.position.x));
-    // rangées pleines à cette hauteur de l'allée : l'autre bout
-    for (const q of [x, ALLEE.x0, ALLEE.x1]) for (const z of ALLEE.z) if (!this.solPris(t, q, z, 0)) return { x: q, z, cap: 0 };
+    // rangées pleines à cette hauteur de l'allée, ou flexibles de liaison au sol : juste à côté d'eux, sinon l'autre bout
+    for (const q of [x, ALLEE.flex, ALLEE.x0, ALLEE.x1]) for (const z of ALLEE.z) if (!this.solPris(t, q, z, 0)) return { x: q, z, cap: 0 };
     return { x, z: ALLEE.z[0], cap: 0 };
   }
   /** Une tige couchée au sol, centre (x, z), cap (rad) : en toucherait-elle une autre, déjà au sol ou qui va s'y coucher ? */
   solPris(t, x, z, cap) {
     _sa.set(x - Math.cos(cap) * L_TIGE / 2, 0, z - Math.sin(cap) * L_TIGE / 2); _sb.set(x + Math.cos(cap) * L_TIGE / 2, 0, z + Math.sin(cap) * L_TIGE / 2);
+    if (this.liaison && this.liaison.coupe(this.poseSol(), _sa, _sb, R_TIGE)) return true;
     return this.tiges.some(o => {
       if (o === t || !(o.etat === 'sol' || (o.etat === 'chute' && o.chute.allee))) return false;
       const A = o.etat === 'sol' ? null : o.chute.allee, ax = this.axeTige(o.obj, _sc), c = A ? A.cap || 0 : Math.atan2(ax.z, ax.x), p = A || o.obj.position;
