@@ -123,6 +123,7 @@ const MODES_TOUCHES = { Digit1: 'VEILLE', Digit2: 'DIRECT', Digit3: 'LINEAIRE', 
 // touches lues par la télécommande : leur action par défaut (défilement, recherche rapide...) est bloquée
 const TOUCHES = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyI', 'KeyK', 'KeyJ', 'KeyL', 'KeyU', 'KeyO', 'KeyR', 'KeyF',
   'Space', 'KeyT', 'KeyH', 'KeyG', 'KeyX', 'KeyM', 'KeyV', 'Enter', 'NumpadEnter', 'PageUp', 'PageDown', 'Home', 'End', ...Object.keys(MODES_TOUCHES)]);
+const DEFILER = new Set(['PageUp', 'PageDown', 'Home', 'End']);   // PTS AUTO et ENR ; dans une grande fenêtre, elles font défiler
 const tenusClav = {};   // touches tenues : minuteries (réglage des points, déverrouillage de l'arrêt d'urgence)
 const champ = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 // élément qui s'active lui-même avec Espace ou Entrée (atteint avec Tab)
@@ -196,7 +197,11 @@ export function initTelecommande() {
   // ni menu ni sélection au toucher long sur la télécommande
   tele.addEventListener('contextmenu', e => e.preventDefault());
   // Après un clic ou un toucher, un bouton ne garde pas le focus : Espace ou Entrée reviennent à la télécommande.
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button, a'); if (b && e.detail > 0) b.blur(); }, true);
+  // Dans une grande fenêtre (Commandes, Scénarios, résultat...), il passe à la fenêtre : le clavier continue de la faire défiler.
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button, a'); if (!b || !(e.detail > 0)) return;
+    b.blur(); const f = b.closest('.fenetre.large'); if (f) f.focus({ preventScroll: true });
+  }, true);
 
   // ---------- clavier ----------
   const lacherAU = () => { if (tenusClav.X) { clearTimeout(tenusClav.X); tenusClav.X = null; return true; } return false; };
@@ -207,6 +212,8 @@ export function initTelecommande() {
     // Espace et Entrée sur un bouton atteint avec Tab, ou dans une fenêtre ouverte : comportement normal de la page
     const f = document.activeElement;
     if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') && (activable(f) || (f && f.closest && f.closest('.fenetre')))) return;
+    // on lit une grande fenêtre : Page suivante, Page précédente, Début et Fin la font défiler, sans toucher aux points
+    if (DEFILER.has(e.code) && f && f.closest && f.closest('.fenetre.large')) return;
     // Maj + touche M = « ? » sur un clavier AZERTY : c'est l'aide, pas l'aimant
     if (e.code === 'KeyM' && e.shiftKey) return;
     e.preventDefault();

@@ -379,3 +379,25 @@ test('grappin vide contre la foreuse, le socle, le bac ou la tourelle : le conse
   assert.match(T.t_touche_foreuse_vide[0], /Éloignez/); assert.match(T.a_tete_voie[0], /^Éloignez le grappin/);
   assert.match(T.t_touche_foreuse_vide[1], /Move it away/); assert.match(T.a_tete_voie[1], /^Move the gripper away/);
 });
+
+test('clavier dans une grande fenêtre : Page suivante, Début et Fin la font défiler, sans toucher aux points', () => {
+  const rem = lire('simulateur/js/remote.js');
+  const [TOUCHES, DEFILER] = new Function('MODES_TOUCHES', rem.match(/const TOUCHES = new Set\(\[[\s\S]*?\]\);/)[0] + rem.match(/const DEFILER = [^;]*;/)[0] + 'return [TOUCHES, DEFILER];')({});
+  const corps = rem.match(/addEventListener\('keydown', e => \{\n    \/\/ raccourcis du navigateur([\s\S]*?)\n  \}\);\n  addEventListener\('keyup'/)[1].replace(/^[^\n]*/, '');
+  // code tapé, fenêtre où se trouve le focus -> la commande est donnée à la machine, ou la touche est laissée à la page
+  const taper = (code, fenetre) => {
+    const clav = new Set(); let bloque = false;
+    new Function('e', 'document', 'TOUCHES', 'DEFILER', 'champ', 'activable', 'clav', 'evt', 'R', 'MODES_TOUCHES', corps)(
+      { code, target: {}, preventDefault() { bloque = true; } }, { activeElement: { closest: s => (fenetre && fenetre.includes(s) ? {} : null) } }, TOUCHES, DEFILER, () => false, () => false, clav, () => {}, {}, {});
+    assert.equal(bloque, clav.has(code)); return bloque ? 'machine' : 'page';
+  };
+  for (const code of ['PageUp', 'PageDown', 'Home', 'End']) {
+    assert.equal(taper(code, ['.fenetre', '.fenetre.large']), 'page', code + ' dans Commandes, Scénarios ou résultat');
+    assert.equal(taper(code, null), 'machine', code + ' : PTS AUTO et ENR');
+    assert.equal(taper(code, ['.fenetre']), 'machine', code + ' : panneau 24 V ouvert à côté de la télécommande');
+  }
+  assert.equal(taper('KeyW', ['.fenetre', '.fenetre.large']), 'machine');
+  // un clic de souris sur un bouton de la fenêtre ne rend pas le clavier à la machine
+  assert.match(rem, /b\.blur\(\); const f = b\.closest\('\.fenetre\.large'\); if \(f\) f\.focus\(\{ preventScroll: true \}\);/);
+  for (const id of ['menu', 'resultat', 'aide', 'guide']) assert.match(html, new RegExp('<section id="' + id + '" class="fenetre large"[^>]*tabindex="-1"'));
+});
