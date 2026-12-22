@@ -184,6 +184,13 @@ test('textes gris : assez foncés pour être lus sous terre', () => {
   for (const [part, c] of verts) { const fond = surCreme([62, 156, 90], Number(part)); assert.ok(contraste(c, fond) >= 4.5, `${c} sur ${fond} : ${contraste(c, fond).toFixed(2)}`); }
 });
 
+test('champ du nom : 44 px de haut au moins, sur les quatre écrans qui le montrent (RA-D03)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), css = fs.readFileSync(path.join(__dirname, '..', 'interface.css'), 'utf8');
+  assert.equal(html.split('<input value="{{ traineeName }}"').length - 1, 8);
+  assert.equal((html.match(/<input value="\{\{ traineeName \}\}"[^>]* list="rb-emp-list"/g) || []).length, 8, 'même repère partout');
+  assert.ok(Number(/#app input\[list="rb-emp-list"\] \{[^}]*min-height: (\d+)px/.exec(css)[1]) >= 44);
+});
+
 /* Choix du nom au clavier : la puce touchée disparaît avec le foyer. Sans relais, Tab repartait du haut de la page. */
 test('après le choix du nom, le foyer reste à côté du nom retenu (RA-D20)', () => {
   const vm = require('node:vm');

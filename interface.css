@@ -73,6 +73,7 @@ html, body { overflow-x: clip; }
 .rb-nom-fixe.est-centre { justify-content: center; }
 .rb-nom-fixe-nom { font-weight: 800; font-size: 18px; color: #1d1e1b; overflow-wrap: anywhere; min-width: 0; }
 .rb-nom-fixe.est-grand .rb-nom-fixe-nom { font-weight: 900; font-size: 30px; line-height: 1.15; }
+#app input[list="rb-emp-list"] { min-height: 46px; box-sizing: border-box; }   /* champ du nom : un doigt ganté le touche */
 .rb-nom-fixe button {
   min-height: 44px; padding: 8px 6px; background: none; border: 0; cursor: pointer;
   font: inherit; font-weight: 700; font-size: 13px; color: #535252;
