@@ -190,7 +190,8 @@ async function worker(corps, airtable) {
   };
   try {
     const { default: w } = await chargerWorker();
-    const req = typeof corps === 'string' ? new Request('https://w.test/' + corps)
+    const req = typeof corps === 'string' && corps[0] === '?' ? new Request('https://w.test/' + corps)
+      : typeof corps === 'string' ? new Request('https://w.test/', { method: 'POST', body: corps })
       : new Request('https://w.test/', { method: 'POST', body: JSON.stringify(corps) });
     const r = await w.fetch(req, { AIRTABLE_TOKEN: 'essai' });
     return { statut: r.status, data: await r.json(), appels };
@@ -233,4 +234,52 @@ test('Worker : fiche employé disparue, l\'attestation est enregistrée « À re
   assert.equal(r.statut, 200);
   assert.equal(r.data.linked, false);
   assert.equal(r.appels.at(-1).corps.fields.Statut, 'À relier');
+});
+
+test('Worker : un corps JSON qui n\'est pas une demande est refusé proprement, sans planter', async () => {
+  for (const corps of ['null', '12', '"texte"', '[]', '{', '']) {
+    const r = await worker(corps, () => assert.fail('aucun appel à Airtable'));
+    assert.equal(r.statut, 400, corps);
+    assert.equal(r.data.ok, false, corps);
+  }
+});
+
+test('Worker : l\'annuaire suit toutes les pages d\'Airtable', async () => {
+  const total = 1234;   // plus de 10 pages : l'ancienne limite coupait la liste à 1000 noms
+  const pages = (a) => {
+    const debut = Number((a.url.match(/&offset=(\d+)/) || [])[1] || 0), fin = Math.min(debut + 100, total);
+    const records = Array.from({ length: fin - debut }, (_, i) => ({ id: 'rec' + (debut + i), fields: { Name: 'Employé ' + (debut + i) } }));
+    return [200, { records, ...(fin < total ? { offset: String(fin) } : {}) }];
+  };
+  const r = await worker('?roster=1', pages);
+  assert.equal(r.data.ok, true);
+  assert.equal(r.data.results.length, total);
+  assert.equal(r.data.results.at(-1).name, 'Employé 1233');
+  assert.equal('incomplet' in r.data, false);
+  // Liste sans fin : elle est rendue, mais annoncée incomplète, et sans dépasser 50 appels.
+  const longue = await worker('?roster=1', () => [200, { records: [{ id: 'rec1', fields: { Name: 'Alice' } }], offset: 'suite' }]);
+  assert.equal(longue.data.incomplet, true);
+  assert.ok(longue.appels.length < 50);
+});
+
+test('Worker : une page de l\'annuaire refusée n\'est jamais une liste complète', async () => {
+  const r = await worker('?roster=1', (a) => /&offset=/.test(a.url) ? [429, {}] : [200, { records: [{ id: 'rec1', fields: { Name: 'Alice' } }], offset: 'p2' }]);
+  assert.equal(r.statut, 502);
+  assert.equal(r.data.ok, false);
+});
+
+test('Worker : le détail d\'un refus d\'Airtable reste au journal, le navigateur ne le reçoit pas', async () => {
+  const journal = [], vrai = console.error;
+  console.error = (...a) => journal.push(a.join(' '));
+  try {
+    const refus = () => [403, { error: { type: 'INVALID_PERMISSIONS', message: 'champ secret appXYZ' } }];
+    for (const corps of [ATTEST, { type: 'feedback', vote: 'up', question: 'M02 Q3' }]) {
+      const r = await worker(corps, (a) => a.methode === 'POST' ? refus() : [200, { records: [] }]);
+      assert.equal(r.statut, 502);
+      assert.deepEqual(Object.keys(r.data).sort(), ['error', 'ok']);
+      assert.doesNotMatch(JSON.stringify(r.data), /appXYZ|INVALID_PERMISSIONS/);
+    }
+    assert.equal(journal.length, 2);
+    assert.match(journal[0], /403.*INVALID_PERMISSIONS/);
+  } finally { console.error = vrai; }
 });

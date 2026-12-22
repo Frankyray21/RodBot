@@ -114,6 +114,11 @@ export default {
     try {
       body = await request.json();
     } catch (_) {
+      body = null;
+    }
+    // « null », un nombre ou un tableau sont du JSON valide, mais pas une demande :
+    // sans cette garde, le Worker plante et le site reçoit une page d'erreur illisible.
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       return json({ ok: false, error: "Corps JSON invalide." }, 400, cors);
     }
 
@@ -193,11 +198,8 @@ export default {
       return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
     }
     if (!at.ok) {
-      const detail = await at.text();
-      return json(
-        { ok: false, error: "Airtable a refusé l'enregistrement.", detail },
-        502, cors
-      );
+      await journalRefus("attestation", at);
+      return json({ ok: false, error: "Airtable a refusé l'enregistrement." }, 502, cors);
     }
 
     const rec = await at.json();
@@ -306,6 +308,8 @@ async function searchEmployees(q, env, cors) {
 }
 
 /* ── annuaire complet (autocomplétion hors-ligne, mêmes règles que TMS) ──── */
+/* 100 employés par page. Cloudflare limite un appel à 50 sous-requêtes : on reste dessous. */
+const PAGES_ANNUAIRE = 45;
 async function listRoster(env, cors) {
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
@@ -313,21 +317,24 @@ async function listRoster(env, cors) {
   const results = [];
   let offset = "";
   try {
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < PAGES_ANNUAIRE; page++) {
       const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}`
                 + `?pageSize=100&fields%5B%5D=${encodeURIComponent(EMP_NAME_FIELD)}`
                 + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
       const at = await fetch(url, { headers: { "Authorization": `Bearer ${env.AIRTABLE_TOKEN}` } });
-      if (!at.ok) break;
+      // Une page refusée : une liste coupée ferait croire que les autres employés n'existent
+      // pas. On le dit, et le site garde la liste qu'il a déjà.
+      if (!at.ok) return json({ ok: false, error: "Airtable a refusé l'annuaire." }, 502, cors);
       const data = await at.json();
       for (const r of (data.records || [])) {
         const name = String(r.fields[EMP_NAME_FIELD] || "").trim();
         if (name) results.push({ id: r.id, name });
       }
       offset = data.offset || "";
-      if (!offset) break;
+      if (!offset) return json({ ok: true, results }, 200, cors);
     }
-    return json({ ok: true, results }, 200, cors);
+    // Plus d'employés que PAGES_ANNUAIRE × 100 : la liste est utile, mais elle est annoncée incomplète.
+    return json({ ok: true, results, incomplet: true }, 200, cors);
   } catch (e) {
     return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
   }
@@ -517,8 +524,8 @@ async function saveFeedback(body, env, cors) {
       }
     );
     if (!at.ok) {
-      const detail = await at.text();
-      return json({ ok: false, error: "Airtable a refusé le retour.", detail }, 502, cors);
+      await journalRefus("retour de quiz", at);
+      return json({ ok: false, error: "Airtable a refusé le retour." }, 502, cors);
     }
     const rec = await at.json();
     return json({ ok: true, id: rec.id }, 200, cors);
@@ -544,6 +551,14 @@ function json(obj, status, extra) {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", ...extra },
   });
+}
+
+/* Le détail d'un refus Airtable (noms de tables, de champs, valeurs) reste dans le
+   journal du Worker (Cloudflare → Logs) : le navigateur ne reçoit qu'une phrase. */
+async function journalRefus(quoi, reponse) {
+  let detail = "";
+  try { detail = (await reponse.text()).slice(0, 500); } catch (_) {}
+  console.error("Airtable a refusé : " + quoi + " (" + reponse.status + ") " + detail);
 }
 
 function clean(v, max) {
