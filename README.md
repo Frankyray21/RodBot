@@ -45,7 +45,7 @@ Dix scénarios notés suivent le manuel : mise en marche, livraison d'une tige e
 - `simulateur/index.html` : page et carte d'importation (la version de tous les modules s'y trouve).
 - `simulateur/js/` : `remote.js` (télécommande), `controle.js` (logique et verrouillages), `machine.js` (cinématique, collisions, tiges), `scenarios.js` (étapes, fautes, note), `progres.js` (meilleur résultat de chaque scénario), `env.js` (galerie et foreuse), `travailleur.js` (travailleur du projet DD), `i18n.js` (textes FR et EN), `main.js` (boucle, caméras).
 - La machine est construite par code à partir du modèle de l'atelier 3D (`3d/eclate/model.js`, manuel de pièces PM10654) : flèche télescopique, pince à deux mâchoires, électroaimant, stabilisateurs. `simulateur/assets/` : travailleur. `simulateur/vendor/` : three.js servi depuis le dépôt.
-- Hors ligne : le code est dans la coquille précachée (`CORE` de `sw.js`). Les modèles et les textures sont gardés à leur premier chargement.
+- Hors ligne : le code est dans la coquille précachée (`CORE` de `sw.js`). Les modèles et les textures sont téléchargés avec le reste du contenu, dès la première visite.
 - Essai automatique : `window.SIM.avancer(secondes)` fait avancer le temps simulé sans attendre l'affichage.
 
 Depuis la version 1.136.0, la tige se livre comme sur le terrain : l'aimant la prend dans le bac, les mâchoires la serrent, le grappin la présente dans le mât incliné de la foreuse, bout femelle en haut, et la tête de rotation vient la visser. La TRAJECTOIRE suit le manuel (11.6.4 et 11.6.5) : aucune partie de la tige ne traverse les LIMITES SUPÉRIEURE et INFÉRIEURE, la tige sort du bac à la verticale, et le trajet s'arrête au point d'ATTENTE quand la foreuse travaille encore.
@@ -56,7 +56,7 @@ Depuis la version 1.138.0, le bouton Code QR (barre du haut, ou menu ☰ sur tab
 
 Depuis la version 1.139.0, la TRAJECTOIRE est vérifiée de près, sur la ligne que le mât suit vraiment : un trajet qui frôle la foreuse ou le RodBot est refusé, avec un message qui dit quoi refaire. La LIMITE SUPÉRIEURE retient aussi la flèche et la pince, pas seulement la tige (manuel 11.6.4.3). Un trajet repris après un arrêt repart vers l'avant. Le poste de l'opérateur est un obstacle pour le mât. Le simulateur a des sons synthétisés (groupe hydraulique, vérins, chenilles, pince, klaxon, foreuse), un bouton pour les couper, et il dit pourquoi il ne démarre pas. Ses fichiers lourds font partie du téléchargement « Prêt pour le terrain ».
 
-Depuis la version 1.140.0, le calcul de la trajectoire est deux fois plus rapide (contacts de la pince mesurés seulement près des tiges, poses déjà vérifiées gardées), avec exactement les mêmes trajets. Les tailles annoncées sont à jour : environ 112 Mo pour tout le contenu hors ligne, 111 Mo pour l'application Android, 4 Mo pour la première ouverture de la 3D.
+Depuis la version 1.140.0, le calcul de la trajectoire est deux fois plus rapide (contacts de la pince mesurés seulement près des tiges, poses déjà vérifiées gardées), avec exactement les mêmes trajets. Les tailles annoncées sont à jour : environ 120 Mo pour tout le contenu hors ligne, 111 Mo pour l'application Android, 4 Mo pour la première ouverture de la 3D.
 
 Depuis la version 1.141.0, la télécommande à l'écran a trois dispositions : complète sous la vue sur tablette et ordinateur, comme la vraie sur grand écran, et posée sur la vue sur téléphone (les commandes rares dans un tiroir). Les boutons agissent dès le toucher, avec plusieurs doigts à la fois. L'arrêt d'urgence s'enfonce au premier toucher et se déverrouille quand on le tient 1 seconde (on le tourne). Les fenêtres se rangent côte à côte sans cacher la barre. Le résultat dit pourquoi un scénario est échoué et quelles étapes refaire. Les textes anglais suivent le manuel anglais (ARM, STAGING, NO GO plane, PATH settings) ; les inscriptions gravées restent en français, comme sur la vraie télécommande. Le bouton du son est dans la barre du haut.
 
@@ -217,7 +217,7 @@ et la barre de modes au-dessus.
 ## Interface v1.60.0
 
 - Accès direct aux modules, à la pratique, au suivi et aux documents.
-- Recherche bilingue dans les titres de leçons et les pages du manuel.
+- Recherche bilingue dans les titres des leçons, leur texte et les numéros de page du manuel.
   Les questions et réponses des quiz ne sont pas indexées.
 - Navigation entre leçons, clavier et fenêtres accessibles.
 - Tour guidé à la demande, sans interruption à la première visite.
@@ -236,7 +236,8 @@ Le site est conçu pour la mine, sans réseau :
   reste.
 - La carte **« Hors ligne »** (accueil, section Documents) montre l'avancement
   (fichiers prêts / total) et dit **« Prêt pour le terrain »** quand tout est
-  sur l'appareil. Bouton « Tout télécharger » pour relancer.
+  sur l'appareil. Bouton « Tout télécharger » pour relancer. S'il manque de la
+  place, la carte le dit et offre « Réessayer ».
 - Le stockage persistant est demandé au navigateur : Android ne purge pas le
   contenu quand la place manque.
 - Les polices (Heebo, Barlow) sont dans `fonts/` : aucune ressource externe.
