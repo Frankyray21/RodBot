@@ -217,6 +217,7 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['3-5', /Éteint Panneau sur LOCAL\.\sLes leviers manuels font encore bouger la machine\./, /Off Panel on LOCAL\.\sThe manual levers still move the machine\./, 'voyant éteint : les leviers marchent encore (FR p.20 et 50, EN p.20 et 47)'],
     ['3-1', /bouton vert COMMENCER \(« ON » au manuel\)/, /green COMMENCER button \("ON" in the manual\)/, 'le bouton « ON » du manuel est marqué COMMENCER sur la télécommande (FR p.18 et 21)'],
     ['3-8', /Rallumer la télécommande : bouton vert COMMENCER \(« ON » au manuel\)/, /back on: green COMMENCER button \("ON" in the manual\)/, 'même bouton après la batterie (FR p.21 et 44)'],
+    ['3-8', /Éteindre.*Remplacer la batterie.*Déverrouiller l'arrêt d'urgence en le tournant\. Rallumer/, /Turn the remote off.*Replace the battery.*Release the emergency stop by twisting it\. Turn the remote back on/, 'un champignon resté enfoncé empêche de rallumer (FR p.18, 49 et 67)'],
     ['6-5', /étiquette jaune MAG = PLATEAU/, /yellow labels say MAG = RACK and FOREUSE = DRILL/, 'étiquettes jaunes de la manette droite (photo FR p.21)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
