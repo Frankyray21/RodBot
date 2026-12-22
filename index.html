@@ -915,8 +915,8 @@
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Pratiquer</div>
             <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
-            <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
-              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
+            <ul class="rb-pratique-liens">
+              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li><a href="{{ p.href }}">{{ p.titre }}</a></li></sc-for>
             </ul>
             <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
@@ -1046,8 +1046,8 @@
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Pratiquer</div>
             <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
-            <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
-              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
+            <ul class="rb-pratique-liens">
+              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li><a href="{{ p.href }}">{{ p.titre }}</a></li></sc-for>
             </ul>
             <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
@@ -2430,8 +2430,8 @@
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Practice</div>
             <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
-            <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
-              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
+            <ul class="rb-pratique-liens">
+              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li><a href="{{ p.href }}">{{ p.titre }}</a></li></sc-for>
             </ul>
             <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
@@ -2561,8 +2561,8 @@
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Practice</div>
             <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
-            <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
-              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
+            <ul class="rb-pratique-liens">
+              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li><a href="{{ p.href }}">{{ p.titre }}</a></li></sc-for>
             </ul>
             <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>

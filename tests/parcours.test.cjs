@@ -412,7 +412,7 @@ test('suggestions de nom : redessinées après chaque rendu, et une liste coupé
 });
 
 test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vrais scénarios', () => {
-  const noms = lire('simulateur/js/i18n.js');
+  const noms = lire('simulateur/js/i18n.js'), scenarios = lire('simulateur/js/scenarios.js');
   for (const lang of ['fr', 'en']) {
     const h = harness({ lang });
     for (let i = 0; i < 8; i++) for (const view of ['module', 'quiz']) {
@@ -425,11 +425,23 @@ test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vra
       // Module 7 : le scénario le plus important pour la sécurité vient en premier (RA-C09).
       if (i === 6) assert.equal(p.scenarios[0].titre, lang === 'fr' ? '6. Personne dans la zone' : '6. Person in the zone');
       assert.equal(p.href, 'simulateur/index.html' + (lang === 'en' ? '?lang=en' : ''));
-      p.scenarios.forEach((s) => assert.ok(noms.includes(`'${s.titre}'`), 'scénario inconnu du simulateur : ' + s.titre));
+      const simu = p.scenarios.filter((s) => s.href.startsWith('simulateur/'));
+      simu.forEach((s) => assert.ok(noms.includes(`'${s.titre}'`), 'scénario inconnu du simulateur : ' + s.titre));
+      // Toucher un titre ouvre CE scénario, dans la langue affichée : le numéro du titre est celui de son identifiant (RA-C09).
+      for (const s of simu) {
+        const id = 's' + parseInt(s.titre, 10);
+        assert.equal(s.href, `simulateur/index.html?scenario=${id}&lang=${lang}`);
+        assert.ok(scenarios.includes(`id: '${id}', titre: '${id}'`), 'scénario absent du simulateur : ' + id);
+        assert.match(noms, new RegExp(`\\b${id}: \\['${id.slice(1)}\\. `), 'titre et identifiant ne vont pas ensemble : ' + id);
+      }
+      // Module 4 : l'exercice des commandes radio, dans l'atelier 3D, en plus des scénarios.
+      const reste = p.scenarios.filter((s) => !simu.includes(s));
+      assert.deepEqual(Array.from(reste, (s) => [s.titre, s.href]), i === 3
+        ? [[lang === 'fr' ? 'Atelier 3D : Repérer les commandes radio' : '3D workshop: Find the radio controls', `3d/index.html?exercise=radio-points&lang=${lang}`]] : []);
     }
   }
   const html = lire('index.html');
-  for (const m of ['data-rb-pratique', '{{ pratique.consigne }}', '{{ pratique.bouton }}', '{{ pratique.href }}']) assert.equal(html.split(m).length - 1, 4, m + ' : module et résultat, français et anglais');
+  for (const m of ['data-rb-pratique', '{{ pratique.consigne }}', '{{ pratique.bouton }}', '{{ pratique.href }}', '<a href="{{ p.href }}">{{ p.titre }}</a>']) assert.equal(html.split(m).length - 1, 4, m + ' : module et résultat, français et anglais');
 });
 
 test('modules 2 et 3 : « Pratiquer » mène à leur exercice de l’atelier 3D, dans la langue affichée (RA-C09)', () => {
@@ -444,7 +456,20 @@ test('modules 2 et 3 : « Pratiquer » mène à leur exercice de l’atelier 3D,
     assert.ok(atelier.includes(`id:'${exercice}'`), 'exercice absent de l’atelier : ' + exercice);
     assert.match(p.consigne + p.bouton, lang === 'fr' ? /atelier 3D/ : /3D workshop/);
     assert.equal(p.scenarios.length, 1);
+    assert.equal(p.scenarios[0].href, p.href, 'toucher le titre ouvre le même exercice que le bouton');
     assert.ok(atelier.includes(p.scenarios[0].titre), 'titre inconnu de l’atelier : ' + p.scenarios[0].titre);
+  }
+});
+
+test('module 4 : l’exercice des commandes radio porte le titre et l’identifiant de l’atelier 3D (RA-C09)', () => {
+  const atelier = lire('3d/js/training-ui.js') + lire('3d/js/i18n.js');
+  assert.ok(atelier.includes("id:'radio-points'"));
+  for (const lang of ['fr', 'en']) {
+    const h = harness({ lang });
+    h.lireModule(3);
+    h.app.state.view = 'module';
+    const ex = h.app.renderVals().pratique.scenarios.at(-1);
+    assert.ok(atelier.includes(ex.titre.split(': ')[1]), 'titre inconnu de l’atelier : ' + ex.titre);
   }
 });
 

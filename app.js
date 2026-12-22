@@ -2879,7 +2879,8 @@ class Component extends DCLogic {
     if(res.attestations>0) this.setState({ attQueued:false, attLinked:res.relie }, ()=>this.persist());
     else if(res.refuses>0) this.setState({ attQueued:false, attDone:false, attError:this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again.") });
   }
-  /* Fin d'un module, et après son quiz : les scénarios du simulateur, ou l'exercice de l'atelier 3D, qui font pratiquer ses gestes. */
+  /* Fin d'un module, et après son quiz : les scénarios du simulateur, ou l'exercice de l'atelier 3D, qui font pratiquer ses gestes.
+     Chaque titre ouvre son exercice (RA-C09) : le numéro du titre est celui du scénario, « 6. Personne dans la zone » = s6. */
   pratique(){
     const SCENARIOS={
       3:[["1. Mise en marche","1. Start up"],["8. Changer la batterie","8. Change the battery"]],
@@ -2887,13 +2888,15 @@ class Component extends DCLogic {
       6:[["6. Personne dans la zone","6. Person in the zone"],["2. Livrer une tige en DIRECT","2. Deliver a rod in DIRECT"],["3. Livrer une tige en LINÉAIRE","3. Deliver a rod in LINEAR"],["4. Régler et utiliser la TRAJECTOIRE","4. Set up and use PATH mode"],["7. Remonter les tiges","7. Pull out the rods"]],
       7:[["9. Dépannage","9. Troubleshooting"],["10. Vérifications du début de quart","10. Start-of-shift checks"]]
     };
-    const EXERCICES={ 1:["Trouver les quatre arrêts","Find the four stops","emergency-points"], 2:["Explorer le coffret IHM","Explore the HMI panel","panel"] };
-    const en=this.state.lang==="en", ex=EXERCICES[this.state.activeId];
-    if(ex) return { montrer:true, consigne:this.tr("Dans l'atelier 3D, faites cet exercice :","In the 3D workshop, do this exercise:"), scenarios:[{ titre:this.tr(ex[0],ex[1]) }],
-      bouton:this.tr("Ouvrir l'atelier 3D →","Open the 3D workshop →"), href:"3d/index.html?exercise="+ex[2]+"&lang="+(en?"en":"fr") };
-    const liste=SCENARIOS[this.state.activeId]||[];
-    return { montrer:liste.length>0, consigne:this.tr("Dans le simulateur, choisissez un de ces scénarios :","In the simulator, choose one of these scenarios:"), scenarios:liste.map(t=>({ titre:this.tr(t[0],t[1]) })),
-      bouton:this.tr("Ouvrir le simulateur →","Open the simulator →"), href:"simulateur/index.html"+(en?"?lang=en":"") };
+    const EXERCICES={ 1:["Trouver les quatre arrêts","Find the four stops","emergency-points"], 2:["Explorer le coffret IHM","Explore the HMI panel","panel"], 3:["Repérer les commandes radio","Find the radio controls","radio-points"] };
+    const lang=this.state.lang==="en"?"en":"fr", ex=EXERCICES[this.state.activeId], liste=SCENARIOS[this.state.activeId]||[];
+    const atelier=ex && "3d/index.html?exercise="+ex[2]+"&lang="+lang;
+    if(ex && !liste.length) return { montrer:true, consigne:this.tr("Touchez l'exercice pour l'ouvrir dans l'atelier 3D :","Tap the exercise to open it in the 3D workshop:"), scenarios:[{ titre:this.tr(ex[0],ex[1]), href:atelier }],
+      bouton:this.tr("Ouvrir l'atelier 3D →","Open the 3D workshop →"), href:atelier };
+    const scenarios=liste.map(t=>({ titre:this.tr(t[0],t[1]), href:"simulateur/index.html?scenario=s"+parseInt(t[0],10)+"&lang="+lang }));
+    if(ex) scenarios.push({ titre:this.tr("Atelier 3D : ","3D workshop: ")+this.tr(ex[0],ex[1]), href:atelier });
+    return { montrer:liste.length>0, consigne:this.tr("Touchez un scénario pour l'ouvrir dans le simulateur :","Tap a scenario to open it in the simulator:"), scenarios,
+      bouton:this.tr("Ouvrir le simulateur →","Open the simulator →"), href:"simulateur/index.html"+(lang==="en"?"?lang=en":"") };
   }
   /* Quiz raté : la leçon (numéro affiché) qui porte la réponse de chaque question, dans l'ordre d'origine
      de QUIZ2. La page ne suffit pas : deux leçons peuvent la partager. tests/parcours.test.cjs relit les 40. */

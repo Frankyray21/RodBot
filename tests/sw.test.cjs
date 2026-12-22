@@ -499,7 +499,8 @@ test('le simulateur opérateur démarre hors ligne dès l\'installation, en fran
     assert.equal(await (await h.request(`${file}?v=9.9.9`)).text(), `core:./${file}`);
   }
   // « simulateur/index.html… » : adresses des liens de l'accueil (dans l'APK, une adresse de dossier sert l'accueil).
-  for (const page of ['simulateur/', 'simulateur/?lang=en', 'simulateur/index.html', 'simulateur/index.html?lang=en']) {
+  // « Pratiquer » ouvre un scénario précis (?scenario=) : la même page, hors ligne aussi.
+  for (const page of ['simulateur/', 'simulateur/?lang=en', 'simulateur/index.html', 'simulateur/index.html?lang=en', 'simulateur/index.html?scenario=s6&lang=fr', 'simulateur/index.html?scenario=s10&lang=en']) {
     assert.equal(await (await h.request(page, { mode: 'navigate' })).text(), 'core:./simulateur/index.html');
   }
   // un module absent ne reçoit jamais la page à la place du script
