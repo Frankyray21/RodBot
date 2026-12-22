@@ -127,6 +127,11 @@ test('les figures de sécurité montrent l’objet que la légende nomme (pages 
   for (const [cle, p] of [['4-1', 28], ['4-2', 29], ['5-1', 49], ['5-3', 51]]) assert.deepEqual([page(ENRICH, cle)[0], page(ENRICH_EN, cle)[0]], [p, p], 'leçon ' + cle);
   // Pages de texte seulement : jamais montrées comme figure.
   for (const [t, cle, p] of [[ENRICH, '6-0', 55], [ENRICH, '6-5', 64], [ENRICH_EN, '6-5', 64], [ENRICH_EN, '5-0', 45]]) assert.ok(!page(t, cle).includes(p), `leçon ${cle} : page ${p}`);
+  // Zone de travail (2.3, 7.5) : l'amplitude du mât, pas une page de titre ni les zones interdites du logiciel.
+  for (const cle of ['1-2', '6-4']) assert.deepEqual([[...page(ENRICH, cle)], [...page(ENRICH_EN, cle)].map(p => PAGE_MAP_EN[p])], [[54], [51]], 'leçon ' + cle);
+  // Diagnostics : les trois écrans (FR p.42 et 43, EN p.39 et 40). Mode LINÉAIRE : le dessin des trois directions.
+  assert.deepEqual([[...page(ENRICH, '4-8')], [...page(ENRICH_EN, '4-8')].map(p => PAGE_MAP_EN[p])], [[42, 43], [39, 40]]);
+  assert.deepEqual([page(ENRICH, '6-1')[0], PAGE_MAP_EN[page(ENRICH_EN, '6-1')[0]]], [57, 54]);
   // Amplitude du mât : EN p.51, pas la valve de la page 50.
   for (const cle of ['0-3', '5-6', '6-1']) assert.ok(page(ENRICH_EN, cle).map(p => PAGE_MAP_EN[p]).includes(51), 'lesson ' + cle);
 });
