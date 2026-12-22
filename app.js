@@ -715,6 +715,13 @@ function renderChildren(tnode, scope, parentDom, svg) {
 function getRawAttr(node, name) { return stripBraces(node.getAttribute(name) || ''); }
 function stripBraces(s) { var m = /^\s*\{\{([^}]*)\}\}\s*$/.exec(s); return m ? m[1].trim() : s.trim(); }
 
+/* Figures refaites parce qu'elles étaient coupées. Les appareils gardent les images déjà téléchargées : un fichier
+   qui change porte donc un nouveau nom, ici « -2 ». Les numéros sont ceux des pages du manuel français. */
+var FIGURES_REFAITES = { "img/fig/": [1, 13, 29, 44, 54], "img/fig-en/": [17, 29, 31, 32, 39, 44, 63, 74] };
+function figureFichier(dossier, page) { return dossier + "p" + (page < 10 ? "0" + page : page) + (FIGURES_REFAITES[dossier].indexOf(page) < 0 ? "" : "-2") + ".jpg"; }
+/* L'image française de la même page, quand l'anglaise manque (p54.5 : le dessin seul de la page 54). */
+function imageFrancaise(src) { var m = /\/fig-en\/p0?(\d+)/.exec(src); return m ? figureFichier("img/fig/", +m[1]) : src.replace("/manual-en/", "/manual/"); }
+
 /* Placeholder si les photos du manuel (hors export) ne sont pas présentes. */
 function addImgFallback(img) {
   img.addEventListener('error', function () {
@@ -723,7 +730,7 @@ function addImgFallback(img) {
     var cur = img.getAttribute('src') || '';
     if (!img.__langFb && /\/(manual|fig)-en\//.test(cur)) {
       img.__langFb = true;
-      img.src = cur.replace('/manual-en/', '/manual/').replace('/fig-en/', '/fig/');
+      img.src = imageFrancaise(cur);
       return;
     }
     if (img.__fb) return; img.__fb = true;
@@ -3213,7 +3220,7 @@ class Component extends DCLogic {
           const ENR_SRC = (this.state.lang==="en" && typeof ENRICH_EN!=="undefined") ? ENRICH_EN : (typeof ENRICH!=="undefined"?ENRICH:null);
           const enr = (ENR_SRC && ENR_SRC[key]) ? ENR_SRC[key] : {};
           const figDir = (this.state.lang==="en") ? "img/fig-en/" : "img/fig/";
-          const figBlocks = (enr.figures||[]).map(f=>({ t:"img", src:figDir+"p"+(f.page<10?"0"+f.page:f.page)+".jpg", cap:f.cap||"", page:f.page }));
+          const figBlocks = (enr.figures||[]).map(f=>({ t:"img", src:figureFichier(figDir, f.page), cap:f.cap||"", page:f.page }));
           // Anti-doublon : quand l'enrichissement fournit de la prose/liste (version courte),
           // on retire la prose LONGUE de base mais on garde ses tableaux (specs) et avertissements.
           // On évite aussi d'afficher deux fois le même tableau.
@@ -3693,7 +3700,7 @@ class Component extends DCLogic {
     base.closeImg = this.closeImg;
     base.stopEvt = function(e){ if(e&&e.stopPropagation) e.stopPropagation(); };
     base.rrcAnnotOpen = function(){ self.openImg("img/telecommande-annotee.png", self.tr("Télécommande radio, schéma annoté complet","Radio remote, full annotated diagram")); };
-    base.dirMapOpen = function(){ self.openImg("img/directions-manettes.webp", self.tr("Directions des manettes JS1-JS2-JS3 par mode (manuel p. 22)","Joystick directions JS1-JS2-JS3 by mode (manual p. 22)")); };
+    base.dirMapOpen = function(){ self.openImg("img/directions-manettes-2.webp", self.tr("Directions des manettes JS1-JS2-JS3 par mode (manuel p. 22)","Joystick directions JS1-JS2-JS3 by mode (manual p. 22)")); };
 
     // ===== Installation de l'app (PWA) =====
     var standalone=false;

@@ -11,10 +11,10 @@ const src = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 const lignes = src.split('\n');
 const contexte = vm.createContext({});
 const ligne = debut => lignes.find(l => l.startsWith(debut));
-vm.runInContext(ligne('var PAGE_MAP_EN = ') + '\n' + ligne('var ENRICH = ') + '\n' + ligne('var ENRICH_EN = '), contexte);
+vm.runInContext(['var PAGE_MAP_EN = ', 'var ENRICH = ', 'var ENRICH_EN = ', 'var FIGURES_REFAITES = ', 'function figureFichier(', 'function imageFrancaise('].map(ligne).join('\n'), contexte);
 const i = lignes.indexOf(ligne('var ENRICH_EN = ')) + 1, f = lignes.findIndex(l => l.startsWith('var QUIZ2_EN'));
 vm.runInContext(lignes.slice(i, f).join('\n'), contexte);
-const { ENRICH, ENRICH_EN, PAGE_MAP_EN } = contexte;
+const { ENRICH, ENRICH_EN, PAGE_MAP_EN, FIGURES_REFAITES, figureFichier, imageFrancaise } = contexte;
 
 const textes = (v, suivre = []) => {
   if (typeof v === 'string') suivre.push(v);
@@ -132,13 +132,31 @@ test('l’interrupteur AIMANT de la machine : la leçon 4.7 dit ce que les photo
 test('chaque figure demandée par une leçon existe, en français et en anglais, et part dans la liste hors ligne', () => {
   const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
   let vues = 0;
-  for (const [table, dossier] of [[ENRICH, 'fig'], [ENRICH_EN, 'fig-en']]) for (const [cle, l] of Object.entries(table)) for (const f of l.figures || []) {
-    const nom = `img/${dossier}/p${f.page < 10 ? '0' + f.page : f.page}.jpg`;   // comme app.js
+  const la = (nom, cle) => {
     assert.ok(fs.existsSync(path.join(__dirname, '..', nom)), `leçon ${cle} : ${nom} absent`);
     assert.ok(sw.includes(`'./${nom}'`), `leçon ${cle} : ${nom} hors de la liste de sw.js`);
+  };
+  for (const [table, dossier] of [[ENRICH, 'img/fig/'], [ENRICH_EN, 'img/fig-en/']]) for (const [cle, l] of Object.entries(table)) for (const f of l.figures || []) {
+    const nom = figureFichier(dossier, f.page);
+    la(nom, cle); la(imageFrancaise(nom), cle);   // la française prend la place d'une anglaise absente
     vues++;
   }
   assert.ok(vues > 100, 'figures vues : ' + vues);
+});
+
+test('une figure refaite porte un nouveau nom : les tablettes gardent l’ancienne image sous l’ancien nom', () => {
+  // Texte coupé à droite (p. 54), titre rogné (p. 22), étiquette « SLEW » absente (p. 31 en anglais).
+  const tout = ['app.js', 'index.html', 'sw.js'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+  let vues = 0;
+  for (const dossier of Object.keys(FIGURES_REFAITES)) for (const page of FIGURES_REFAITES[dossier]) {
+    const nom = figureFichier(dossier, page), ancien = nom.replace('-2.jpg', '.jpg');
+    assert.match(nom, /-2\.jpg$/); assert.ok(!fs.existsSync(path.join(__dirname, '..', ancien)) && !tout.includes(ancien), ancien);
+    vues++;
+  }
+  assert.ok(vues >= 13, 'figures refaites : ' + vues);
+  assert.equal(imageFrancaise('img/fig-en/p54.5.jpg'), 'img/fig/p54-2.jpg');
+  assert.equal(imageFrancaise('img/manual-en/p42.jpg'), 'img/manual/p42.jpg');
+  assert.equal(tout.split('img/directions-manettes-2.webp').length - 1, 4); assert.doesNotMatch(tout, /directions-manettes\.webp/);
 });
 
 test('leçon 4.8 : les mots anglais de l’écran et les étiquettes françaises de la télécommande sont traduits', () => {
