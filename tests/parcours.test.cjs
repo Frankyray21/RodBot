@@ -372,3 +372,49 @@ test('les avertissements d’un même niveau tiennent dans une carte, une ligne 
   });
   assert.ok(fr.some((l) => l.blocks.some((b) => b.isWarn && b.lines.length > 2)), 'au moins une carte à plusieurs lignes');
 });
+
+/* RA-C14 : pour chaque question, la leçon proposée après une erreur et les mots de cette leçon qui portent la réponse. */
+const A_RELIRE = [
+  [['1.1', /relie aussi les arrêts d'urgence/, /also links the emergency stops/], ['1.2', /définit et enregistre les points/, /defines and saves the .*points/],
+    ['1.4', /120 lb/, /120 lb/], ['1.4', /308 lb/, /308 lb/], ['1.5', /28°/, /28°/]],
+  [['2.3', /capots de sécurité quand le système est sous tension/, /safety covers while the system is powered/], ['2.3', /bonne condition physique et mentale/, /good physical and mental condition/],
+    ['2.4', /arrête aussitôt tout mouvement/, /immediately stops all machine movement/], ['2.3', /Résoudre tout dysfonctionnement/, /Resolve all malfunctions/],
+    ['2.3', /C'est à l'opérateur de savoir qui est dans la zone/, /The operator must know who is in the work area/]],
+  [['3.3', /déverrouiller le champignon rouge, puis appuyer de nouveau/, /release the red mushroom button, then press the blue button again/], ['3.2', /Aussi sur ce panneau.*Bouton de réarmement de sécurité/, /on this panel.*Safety reset button/i],
+    ['3.3', /Au démarrage : appuyer sur ce bouton/, /At startup: press this button/], ['3.4', /LOCAL.*No Radio/, /LOCAL.*No Radio/], ['2.4', /Juste sous l'écran tactile/, /Just below the touch screen/]],
+  [['4.2', /mettre d'abord le panneau sur LOCAL/, /set the panel to LOCAL first/], ['4.5', /tombée.*l'alimentation hydraulique est coupée/, /dropped.*hydraulic power is cut/],
+    ['4.6', /Clignotant Mât en mode TRAJECTOIRE/, /Flashing Mast in TRAJECTORY/], ['4.1', /clé .*Sans elle, la télécommande ne s'allume pas/, /key .*Without it, the remote does not turn on/],
+    ['4.9', /réagit comme à un arrêt d'urgence/, /reacts as to an emergency stop/]],
+  [['5.2', /Effacer TOUS les défauts, actifs ET inactifs/, /Clear ALL faults, active AND inactive/], ['5.3', /après une collision/, /after a collision/],
+    ['5.5', /dès que l'opérateur quitte l'écran/, /as soon as the operator leaves the screen/], ['5.9', /S'inquiéter seulement si le défaut arrive dans son mode/, /Only worry if the fault happens in its own mode/],
+    ['5.8', /saccad/, /jerk/]],
+  [['6.3', /30 secondes.*bouton vert.*réarmement de sécurité/, /30 seconds.*green.*safety reset/i], ['6.4', /STABILISATEURS \(Jacks\) Les 4 vérins uniquement/, /STABILIZERS The 4 cylinders only/],
+    ['6.7', /restent actifs : arrêt d'urgence, interrupteur d'inclinaison/, /stay active: emergency stop, tilt switch/], ['6.5', /mode LOCAL.*réarmement de sécurité/, /LOCAL mode.*SAFETY RESET/], ['6.1', /barrière/, /barrier/]],
+  [['7.1', /en même temps.*bouton vert/i, /at the same time.*green/i], ['7.6', /revient au mode LINÉAIRE ou DIRECT/, /returns to the previous LINEAR or DIRECT/],
+    ['7.5', /Fin de tâche : les supprimer/, /End of the task: delete them/], ['7.6', /GAUCHE = FOREUSE/, /LEFT = DRILL/], ['7.3', /tige par son centre/, /rod by its center/]],
+  [['8.2', /cadenassage/, /lockout/], ['8.2', /énergie hydraulique.*Elle peut rester même hors tension/, /hydraulic energy.*It can remain even when powered off/],
+    ['8.3', /ne jamais asperger.*codeurs rotatifs/, /never spray.*rotary encoders/], ['8.4', /Test sans tige, mouvements normaux Quotidienne/, /Test without rod, normal movements Daily/],
+    ['8.8', /Fixer solidement la machine.*retirer le bouchon.*AVANT de détacher/, /fasten the machine.*remove the plug.*BEFORE you unhitch/]]
+];
+test('quiz raté : « À relire » mène à la leçon qui porte la réponse, pour les 40 questions, en français et en anglais', () => {
+  for (const lang of ['fr', 'en']) {
+    const h = harness({ lang }), app = h.app;
+    const enrich = vm.runInContext(lang === 'fr' ? 'ENRICH' : 'ENRICH_EN', h.context);
+    const lecon = (n) => {   // texte affiché de la leçon : tableau de base et blocs enrichis, sans les liens
+      const [m, s] = n.split('.').map((x) => x - 1), t = [];
+      const lireBlocs = (x) => { if (typeof x === 'string') t.push(x); else if (Array.isArray(x)) x.forEach(lireBlocs); else if (x && typeof x === 'object') for (const c of Object.keys(x)) if (c !== 't' && c !== 'w') lireBlocs(x[c]); };
+      lireBlocs(app.M()[m].sections[s].blocks.filter((b) => b.t === 'specs')); lireBlocs(enrich[m + '-' + s].blocks.filter((b) => b.t !== 'links'));
+      return t.join(' ').replace(/[*#]/g, '').replace(/\s+/g, ' ');
+    };
+    let vues = 0;
+    for (let m = 0; m < 8; m++) {
+      const liste = app.quizFor(m); app.state.activeId = m;
+      app.state.qResults = liste.map(() => false);
+      assert.deepEqual(Array.from(app.questionsRatees(), (r) => r.lecon.replace(/^\D+/, '')), A_RELIRE[m].map((x) => x[0]), `${lang} module ${m + 1}`);
+      A_RELIRE[m].forEach(([n, fr, en], k) => { assert.match(lecon(n), lang === 'fr' ? fr : en, `${lang} M${m + 1}Q${k + 1} : la réponse est dans la leçon ${n}`); vues++; });
+      // Questions affichées dans un autre ordre : chacune garde sa leçon.
+      Array.from(liste).reverse().forEach((q, k) => assert.equal(Object.values(app.leconDe(m, { ...q })).map((x) => x + 1).join('.'), A_RELIRE[m][4 - k][0]));
+    }
+    assert.equal(vues, 40);
+  }
+});

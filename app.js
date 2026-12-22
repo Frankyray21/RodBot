@@ -2691,6 +2691,26 @@ class Component extends DCLogic {
     const liste=SCENARIOS[this.state.activeId]||[];
     return { montrer:liste.length>0, scenarios:liste.map(t=>({ titre:this.tr(t[0],t[1]) })), href:"simulateur/index.html"+(this.state.lang==="en"?"?lang=en":"") };
   }
+  /* Quiz raté : la leçon (numéro affiché) qui porte la réponse de chaque question, dans l'ordre d'origine
+     de QUIZ2. La page ne suffit pas : deux leçons peuvent la partager. tests/parcours.test.cjs relit les 40. */
+  LECONS_DU_QUIZ = [
+    ["1.1","1.2","1.4","1.4","1.5"],
+    ["2.3","2.3","2.4","2.3","2.3"],
+    ["3.3","3.2","3.3","3.4","2.4"],
+    ["4.2","4.5","4.6","4.1","4.9"],
+    ["5.2","5.3","5.5","5.9","5.8"],
+    ["6.3","6.4","6.7","6.5","6.1"],
+    ["7.1","7.6","7.5","7.6","7.3"],
+    ["8.2","8.2","8.3","8.4","8.8"]
+  ];
+  /* La question est retrouvée par son texte : l'ordre affiché peut changer. */
+  leconDe(mi, q){
+    const k=[QUIZ2,QUIZ2_EN].map(t=>(t[mi]||[]).findIndex(x=>x.text===q.text)).find(i=>i>=0);
+    const n=(this.LECONS_DU_QUIZ[mi]||[])[k];
+    if(!n) return q.page ? this.leconPour(mi,q.page) : null;
+    const [m,s]=n.split(".").map(x=>x-1);
+    return { mi:m, si:s };
+  }
   /* Leçon à relire pour une page du manuel : dans le module d'abord (la dernière leçon qui commence
      à cette page ou avant), sinon dans le reste du parcours. */
   leconPour(mi, page){
@@ -2702,7 +2722,7 @@ class Component extends DCLogic {
   questionsRatees(){
     const mi=this.state.activeId, list=this.quizFor(mi);
     return this.state.qResults.map((ok,i)=>ok ? null : list[i]).filter(Boolean).map(q=>{
-      const l=q.page ? this.leconPour(mi,q.page) : null;
+      const l=this.leconDe(mi,q);
       // Un énoncé « vrai ou faux » peut être faux : ne pas l'afficher comme une consigne.
       return { texte:(q.type==="vf" ? this.tr("Vrai ou faux ? ","True or false? ") : "")+q.text, aLecon:!!l, aPage:!!q.page, page:this.mp(q.page||1),
         lecon:l ? this.tr("Leçon ","Lesson ")+(l.mi+1)+"."+(l.si+1) : "",
