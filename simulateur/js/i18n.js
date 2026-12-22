@@ -368,6 +368,7 @@ const T = {
   t_bac_vide: ['ℹ️ Aucune tige à livrer : elles sont dans le trou. Faites le scénario 7 pour les remonter.', 'ℹ️ No rod to deliver: they are in the hole. Do scenario 7 to pull them out.'],
   t_trou_vide: ['ℹ️ Aucune tige dans le trou. Livrez d’abord une tige à la foreuse.', 'ℹ️ No rod in the hole. Deliver a rod to the drill first.'],
   a_r_machoires: ['Fermez le grappin : la tête lâche la tige quand les mâchoires la serrent.', 'Close the gripper: the head lets the rod go once the jaws clamp it.'],
+  a_tete_voie: ['Éloignez le grappin du mât de la foreuse : il est dans le chemin de la tête.', 'Move the gripper away from the drill mast: it is in the head’s path.'],
   a_r_place: ['Éloignez le grappin du mât : la tête doit descendre chercher la tige.', 'Move the gripper away from the mast: the head must go down for the rod.'],
   // batterie de la télécommande (10.1)
   t_batt_faible: ['🔋 Batterie de la télécommande faible. Changez-la bientôt (manuel 10.1).', '🔋 Remote battery low. Change it soon (manual 10.1).'],

@@ -40,6 +40,16 @@ async function monde(trou = 2) {
   return { rb, foreuse, sys, R, evts, poser, foreuseSeule };
 }
 
+/** La tige `nom`, sortie de sa case, serrée par son centre dans le grappin. */
+function tenir(rb, nom) {
+  const { THREE } = base, tige = rb.tiges.find(x => x.nom === nom);
+  if (tige.cas >= 0) rb.cases[tige.cas].occupee = null;
+  rb.mach = rb.machCible = 0; rb.prendre(tige, 'pince', { decal: 0 }); tige.cale = null;
+  tige.obj.position.set(0, -0.233, 0); tige.obj.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1));
+  rb.appliquer();
+  return tige;
+}
+
 test('scénario 4 : la tête remonte encore, le trajet vers FOREUSE dit d’attendre, puis part sans que le mât ait bougé', async () => {
   const { rb, foreuse, sys, poser } = await monde();
   sys.points.FOREUSE = { j: { ...FOREUSE } };
@@ -126,4 +136,30 @@ test('chronomètre et fautes : à l’horloge de la simulation, arrêtée quand 
   assert.deepEqual(ev.fautes.map(f => Math.round(f.s)), [30, 36], 'moment des fautes');
   // l'affichage lit la même horloge
   assert.match(require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8'), /\$\('m-temps'\)\.textContent = fmt\(evalu\.duree\);/);
+});
+
+test('la tête de la foreuse attend au lieu de traverser le grappin ou sa tige, en montant comme en descendant', async () => {
+  const { rb, foreuse, evts, poser, foreuseSeule } = await monde(2);
+  tenir(rb, 'TIGE_10'); poser(FOREUSE);
+  // surveillé à chaque pas : la tête ne touche jamais la machine
+  const sansContact = (s, fin = () => false) => foreuseSeule(s, () => { assert.equal(rb.collision(), null, 'contact, tête à ' + foreuse.sTete.toFixed(2)); return fin(); });
+  // elle vient de forer : tête en bas ; la tige tenue est au-dessus d'elle, dans le mât, sans la toucher
+  for (const p of [{ slew: 90, epaule: 24, tele: 0.4, poignet: -20, rot: 90, incl: 0 }, { slew: 90, epaule: 20, tele: 0.9, poignet: 20, rot: 90, incl: 0 }]) {
+    foreuse.etat = 'attente'; foreuse.sTete = foreuse.tete.position.y = 0.48; foreuse.tAide = -99; evts.length = 0; poser(p);
+    sansContact(8);
+    assert.ok(foreuse.sTete < 0.5, 'la tête attend en bas : ' + foreuse.sTete.toFixed(2));
+    assert.ok(evts.includes('aide') && foreuse.aide.k === 'a_tete_voie', 'on dit pourquoi : ' + evts.join());
+    poser(ATTENTE);
+    assert.ok(sansContact(6, () => foreuse.teteEnHaut), 'grappin écarté : la tête remonte');
+  }
+  // livraison, puis le grappin revient à côté du mât pendant le forage
+  poser(FOREUSE); assert.ok(foreuseSeule(20, () => foreuse.etat === 'tient'), 'tige prise');
+  rb.mach = rb.machCible = 1; rb.relacher(); assert.equal(foreuse.etat, 'degage');
+  const aCote = { ...FOREUSE, slew: 100 };
+  poser(aCote); sansContact(5); assert.equal(foreuse.etat, 'degage', 'le grappin est encore dans son chemin : elle ne descend pas');
+  poser(ATTENTE); assert.ok(sansContact(20, () => foreuse.etat === 'forage' && foreuse.sTete < 2.2), 'forage');
+  poser(aCote); evts.length = 0; const s = foreuse.sTete; sansContact(8);
+  assert.ok(Math.abs(foreuse.sTete - s) < 1e-9 && evts.includes('aide'), 'le forage attend');
+  poser(ATTENTE); assert.ok(sansContact(30, () => foreuse.etat === 'attente' && foreuse.teteEnHaut), 'le forage reprend et finit');
+  assert.equal(foreuse.tigesTrou(), 3);
 });

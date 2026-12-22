@@ -446,10 +446,11 @@ export class Evaluation {
     if (d === 'PLATEAU2') { f.ptPlateau2 = auCentre; if (!auCentre) this.refuserPoint(d, tt ? 't_pt_centre' : 't_ptr_tige_centre'); }
     if (d === 'ATTENTE') {
       // près de la foreuse, à l'extérieur de son mât : la tige y attend avant le dernier mouvement en ligne droite (11.6.4.1.2)
-      const dd = rb.pointSerrage(new THREE.Vector3()).distanceTo(cible);
-      f.ptAttente = dd > 0.2 && dd < 1.4;
+      // (et hors du chemin de la tête : elle descend et remonte pendant que le grappin attend là)
+      const dd = rb.pointSerrage(new THREE.Vector3()).distanceTo(cible), pres = dd <= 0.2 || !this.ctx.foreuse.voieLibre(rb);
+      f.ptAttente = !pres && dd < 1.4;
       if (dd >= 1.4) this.refuserPoint(d, 't_ptr_loin');
-      else if (dd <= 0.2) this.refuserPoint(d, 't_ptr_pres');
+      else if (pres) this.refuserPoint(d, 't_ptr_pres');
       // 11.6.4.1.2 : d'ATTENTE, le dernier mouvement va tout droit à FOREUSE. Le planificateur l'essaie tout de suite.
       else if (sys.verifierLiaisons && sys.verifierLiaisons() === 't_traj_col_fin') { f.ptAttente = false; this.refuserPoint(d, 't_ptr_col'); }
     }
