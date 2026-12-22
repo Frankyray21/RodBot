@@ -1214,7 +1214,7 @@ class Component extends DCLogic {
     { x:59.5, y:60, name:"ENR / SUPPRIMER", page:58, desc:"Vers le haut : **enregistre** (coche à l'écran). Vers le bas : **supprime**. Même geste pour les limites anti-collision." },
     { x:20.5, y:76, name:"Électroaimant (SOUS TENSION / ARRÊT)", page:21, desc:"Commande l'**électroaimant** du grappin. Saisit les tiges une à une. Charge max avec l'aimant : **120 lb**." },
     { x:26, y:76, name:"Rapide / Lent (Rabbit-Turtle)", page:19, desc:"Règle la vitesse des articulations (DIRECT, LINÉAIRE, TRAJECTOIRE). **Turtle = -50 %**. Le grappin garde sa vitesse." },
-    { x:33.5, y:76, name:"Klaxon & gyrophare", page:21, desc:"Avertisseur sonore et feux. Le klaxon sonne **à chaque changement de mode** pour prévenir le personnel." },
+    { x:33.5, y:76, name:"Klaxon & gyrophare", page:21, desc:"Avertisseur sonore et feux. Le klaxon sonne au passage **entre le déplacement et le mât**, pour prévenir le personnel." },
     { x:79, y:76, name:"MÂT / DÉP. LENTE", page:50, desc:"Choix du grand mode : commande du **mât** (DIRECT, LINÉAIRE, TRAJECTOIRE) ou déplacement (**RALENTI** : chenilles). ##Impossible en RALENTI si le grappin est fermé.##" },
     { x:11, y:86, name:"Interrupteur d'inclinaison (interne)", page:19, desc:"Capteur interne. Manette penchée ou tombée : ##arrêt de sécurité, hydraulique coupée.## Remise à plat + manettes au neutre = retour en veille. **À tester chaque quart.**" },
     { x:50, y:45, name:"Manette centrale (JS2)", page:22, desc:"Manette du **milieu**. Bouge le **grappin** (avec le bouton vert) : haut = ouvrir, bas = fermer. En **RALENTI**, avance et recul de la machine. Directions par mode : page 22." },
@@ -1435,8 +1435,12 @@ class Component extends DCLogic {
   toggleJaw = ()=> this.setState(s=>({ jawOpen: !s.jawOpen }));
   pickMode = (id)=>{
     if(id===this.state.simMode) return;
-    this.setState({ simMode:id, klaxon:true });
+    // Évaluation des risques 4.10 : l'avertisseur sonne au passage entre TRAM et le mât, pas à chaque changement.
+    const m=this.simModesData(), de=m.find(x=>x.id===this.state.simMode)||{}, vers=m.find(x=>x.id===id)||{};
+    const klaxon=!!((de.tracks&&vers.mast)||(de.mast&&vers.tracks));
+    this.setState({ simMode:id, klaxon });
     clearTimeout(this._kt);
+    if(!klaxon) return;
     this._kt = setTimeout(()=>this.setState({ klaxon:false }), 1400);
   };
   /* Mémoire de l'appareil pleine ou bloquée : on le dit sous l'en-tête, sinon la personne
@@ -3144,7 +3148,7 @@ class Component extends DCLogic {
     base.pgPortee = { n:this.mp(54), open:()=>this.openManual(this.mp(54)) };
     base.pgBeacon = { n:this.mp(20), open:()=>this.openManual(this.mp(20)) };
     base.pgVision = { n:this.mp(63), open:()=>this.openManual(this.mp(63)) };
-    base.pgKlaxon = { n:this.mp(16), open:()=>this.openManual(this.mp(16)) };
+    base.pgKlaxon = { n:this.mp(21), open:()=>this.openManual(this.mp(21)) };
     base.pgValves = { n:this.mp(50), open:()=>this.openManual(this.mp(50)) };
     base.klaxonOn = S.klaxon;
     const ouverte=this.tr("OUVERTE","OPEN"), fermee=this.tr("FERMÉE","CLOSED");
@@ -3886,7 +3890,7 @@ var RRC_SPOTS_EN = [
   { x:59.5, y:60, name:"SAVE / DELETE", page:58, desc:"Up: **saves** (checkmark on screen). Down: **deletes**. Same move sets the anti-collision limits." },
   { x:20.5, y:76, name:"Electromagnet (ON / OFF)", page:21, desc:"Controls the gripper **electromagnet**. Picks up rods one at a time. Max load with the magnet: **120 lb**." },
   { x:26, y:76, name:"Fast / Slow (Rabbit-Turtle)", page:19, desc:"Sets joint speed (DIRECT, LINEAR, TRAJECTORY). **Turtle = -50%**. The gripper keeps its speed." },
-  { x:33.5, y:76, name:"Horn & beacon", page:21, desc:"Audible alarm and lights. The horn sounds **at every mode change** to warn nearby personnel." },
+  { x:33.5, y:76, name:"Horn & beacon", page:21, desc:"Audible alarm and lights. The horn sounds when you switch **between tramming and the mast**, to warn nearby personnel." },
   { x:79, y:76, name:"MAST / CRAWL", page:50, desc:"Selects the major mode: **mast** control (DIRECT, LINEAR, TRAJECTORY) or movement (**CRAWL**: tracks). ##No CRAWL if the gripper jaws are closed.##" },
   { x:11, y:86, name:"Tilt switch (internal)", page:19, desc:"Internal sensor. Remote tilted or dropped: ##safety stop, hydraulics cut.## Back to level + joysticks neutral = return to standby. **Test every shift.**" },
   { x:50, y:45, name:"Center joystick (JS2)", page:22, desc:"The **middle** joystick. Moves the **gripper** (with the green button): up = open, down = close. In **CRAWL**, machine forward and reverse. Directions by mode: pages 21 and 22." },
