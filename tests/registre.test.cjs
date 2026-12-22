@@ -238,6 +238,43 @@ test('attestation finale rouverte plus tard : elle garde sa date de délivrance,
   assert.deepEqual([plusTard.app.certPdfPayload().date, plusTard.app.certPdfPayload().heure], ['22 décembre 2026', '']);
 });
 
+test('attestation finale déjà envoyée d\'un autre appareil : le registre le dit, elle n\'est pas offerte deux fois', async () => {
+  const LIGNE = { module: 'Formation complète (8/8)', date: '2026-12-22', score: '90 %', quand: new Date(2026, 11, 22, 14, 7).toISOString() };
+  const ouvrir = async (h, ligne = LIGNE) => {
+    h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+    h.app.ouvrirCert(); h.signer();
+    h.requests.at(-1)?.repondre({ ok: true, results: [ligne], progress: null }); await flush();
+    return h.app.renderVals();
+  };
+  const h = site({ maintenant: new Date(2027, 2, 15).getTime() }); h.resultat(); h.app.state.attEmpId = EMP;
+  const v = await ouvrir(h);
+  assert.equal(v.attest.idle, false);
+  assert.match(v.attest.doneMsg, /Déjà enregistrée le 22 décembre 2026/);
+  assert.deepEqual([v.certDate, h.app.certPdfPayload().heure], ['22 décembre 2026', '14 h 07']);
+  // Un quiz refait ici depuis : une nouvelle attestation est permise. Envoyée d'ailleurs après : non.
+  for (const [refait, offerte] of [[new Date(2026, 11, 22, 15), true], [new Date(2026, 11, 22, 9), false]]) {
+    const b = site({ maintenant: refait.getTime() }); b.resultat(); b.app.state.attEmpId = EMP; b.app.noterQuizRefait();
+    assert.equal((await ouvrir(b)).attest.idle, offerte);
+  }
+  // Nom tapé sans toucher sa fiche : une autre personne peut porter ce nom, on ne conclut rien.
+  const c = site(); c.resultat(); c.app.state.attEmpId = '';
+  assert.equal((await ouvrir(c)).attest.idle, true);
+  assert.equal(c.requests.length, 0);
+});
+
+test('attestation finale gardée hors ligne puis refusée : elle n\'est plus dite « déjà enregistrée »', async () => {
+  const h = site({ onLine: false }); h.resultat();
+  h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+  h.app.ouvrirCert(); h.signer(); h.app.submitAttestation(); await flush();
+  assert.equal(h.app.state.attQueued, true);
+  const apres = site({ storage: h.storage });                        // app fermée, puis rouverte avec du réseau
+  const fini = apres.vider(); await flush();
+  apres.requests[0].repondre({ ok: false, error: 'Nom manquant.' }, 400); await fini;
+  apres.app.ouvrirCert();
+  assert.equal(apres.app.renderVals().attest.idle, true, 'le bouton est de nouveau offert');
+  assert.equal(apres.app.certRemise(), null);
+});
+
 test('deux employés du même nom : la fiche touchée part avec la progression, et sert à la relire', () => {
   const h = site(); h.resultat(); h.app.state.name = 'Marc Roy'; h.app.state.attEmpId = '';
   h.app.pickSuggestion({ id: EMP, name: 'Marc Roy' });

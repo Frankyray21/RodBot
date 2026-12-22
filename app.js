@@ -80,7 +80,7 @@ function envoyerRegistre(payload){
 }
 /* Date du jour sur l'appareil. toISOString donnerait la date UTC : au Québec,
    un quiz fait le soir serait daté du lendemain. */
-function dateLocale(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function dateLocale(d){ d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 /* Dernière activité sur l'appareil, et durée après laquelle on redemande qui est là. */
 var ACTIVITE_KEY = "rodbot_activite_v1";
 /* ---------- App installée et onglet ouverts ensemble ----------
@@ -119,6 +119,15 @@ function annoncer(texte){
   zone.textContent="";
   setTimeout(function(){ zone.textContent=texte; },80);
 }
+var CERT_KEY = "rodbot_cert_remise";
+/* Attestation finale gardée hors ligne, puis refusée par le registre : elle n'y est pas. La note
+   « déjà enregistrée » tombe, même si l'écran a changé depuis, et la page offre de nouveau l'envoi. */
+function certRefusee(p){
+  try {
+    var c = JSON.parse(localStorage.getItem(CERT_KEY) || "null");
+    if (p && p.module === CERT_MODULE && c && c.qui === (p.employeeId || String(p.name || "").toLowerCase())) localStorage.removeItem(CERT_KEY);
+  } catch (e) {}
+}
 var __obEnvoi = null;
 /* Envoie la file dans l'ordre.
    - Réponse du serveur reçue (2xx/4xx) : l'élément sort de la file, accepté ou
@@ -142,7 +151,7 @@ function obVider(){
       vus[e.id] = true;
       var d;
       try { d = await envoyerRegistre(Object.assign({}, e.p, { reprise: true })); } catch (err) { break; }
-      if (d) { obRetirer(e.id); if (d.ok) { envoyes++; if (!(e.p && e.p.type)) { attestations++; relie = !!d.linked; } } else refuses++; continue; }
+      if (d) { obRetirer(e.id); if (d.ok) { envoyes++; if (!(e.p && e.p.type)) { attestations++; relie = !!d.linked; } } else { refuses++; certRefusee(e.p); } continue; }
       var l = obLire().map(function (x) { if (x.id === e.id) x.n = (x.n || 0) + 1; return x; });
       obEcrire(l.filter(function (x) { return !(x.id === e.id && x.n >= 100 && x.p && x.p.type === 'feedback'); }));
     }
@@ -2195,6 +2204,7 @@ class Component extends DCLogic {
       this.progPullNow(true);
       if(this.progDirty()) this.progPushSoon();   // quiz fait avant de donner son nom
       if(this.state.view==="suivi") this.fetchSuiviHist();
+      else if(this.state.view==="cert") this.demanderCertAuRegistre();
     });
   };
   /* Fiche touchée au registre : elle seule distingue deux employés du même nom. Vide si le nom n'est pas confirmé. */
@@ -2227,7 +2237,7 @@ class Component extends DCLogic {
     this.oublierPersonne();
     this._base={};
     try{
-      const keys=[FORMATION_KEY,"rodbot_prog_dirty","rodbot_prog_pull_t","rodbot_reprise_v1","rodbot_cert_remise"];
+      const keys=[FORMATION_KEY,"rodbot_prog_dirty","rodbot_prog_pull_t","rodbot_reprise_v1",CERT_KEY];
       for(let i=0;i<localStorage.length;i++){
         const key=localStorage.key(i);
         if(/^rodbot_pt_(?:page|quiz)_\d+$/.test(key||"")) keys.push(key);
@@ -2432,6 +2442,7 @@ class Component extends DCLogic {
         if(!this.identityCurrent(token) || request!==this._histRequest) return;
         if(!(d && d.ok)){ this.setState({ suiviHistState:"err" }); return; }
         if(d.progress) this.progMerge(d.progress);
+        this.noterCertDuRegistre(d.results);
         if(frappe && !(d.results||[]).length && this.state.attSug.length) return;
         this.setState({ suiviHist:(d.results||[]), suiviHistState:"ok" });
       })
@@ -2665,13 +2676,30 @@ class Component extends DCLogic {
   /* Attestation finale déjà remise par cette personne : la rouvrir le dit, sans l'offrir une deuxième
      fois (deux lignes au registre). Un quiz refait efface la note : une nouvelle attestation est permise. */
   certQui(){ return this.state.attEmpId || (this.state.name||"").trim().toLowerCase(); }
-  certRemise(){
-    try{ const c=JSON.parse(localStorage.getItem("rodbot_cert_remise")||"null"); return c && c.qui && c.qui===this.certQui() ? c : null; }
-    catch(e){ return null; }
+  certNote(){ try{ return JSON.parse(localStorage.getItem(CERT_KEY)||"null") || {}; }catch(e){ return {}; } }
+  certRemise(){ const c=this.certNote(); return c.date && c.qui && c.qui===this.certQui() ? c : null; }
+  noterQuizRefait(){ try{ localStorage.setItem(CERT_KEY, JSON.stringify({ refait:Date.now() })); }catch(e){} }
+  /* Envoyée d'un autre appareil, ou avant « Pas vous ? » sur la tablette partagée : le registre la connaît.
+     Fiche confirmée seulement, et rien si un quiz a été refait ici depuis. */
+  noterCertDuRegistre(lignes){
+    const c=(lignes||[]).find(h=>h.module===CERT_MODULE && /^\d{4}-\d\d-\d\d/.test(h.date)), refait=this.certNote().refait;
+    if(!c || !this.idRegistre() || this.certRemise() || (refait && !(Date.parse(c.quand)>refait))) return;
+    this.noterCertRemise(c.date.slice(0,10), Date.parse(c.quand));
   }
-  noterCertRemise(){
-    const d=new Date();
-    try{ localStorage.setItem("rodbot_cert_remise", JSON.stringify({ qui:this.certQui(), date:dateLocale(), heure:("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2) })); }catch(e){}
+  demanderCertAuRegistre(){
+    const name=(this.state.name||"").trim(), token=this.identityToken();
+    if(!this.idRegistre() || this.certRemise() || !navigator.onLine || !this.allDone()) return;
+    fetch(ATTEST_ENDPOINT+"?hist="+encodeURIComponent(name)+this.idAdresse()).then(r=>r.json()).then(d=>{
+      if(!d || !d.ok || !this.identityCurrent(token)) return;
+      this.noterCertDuRegistre(d.results);
+      if(this.state.view==="cert" && !this.state.attSending && !this.state.attDone && this.certRemise()) this.setState(this.etatCert());
+    }).catch(()=>{});
+  }
+  /* Sans argument : envoyée d'ici, à l'instant. L'heure n'est gardée que si elle est de ce jour-là. */
+  noterCertRemise(jour, recu){
+    const d=jour ? new Date(recu) : new Date(), date=jour || dateLocale();
+    const heure=!isNaN(d) && dateLocale(d)===date ? ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2) : "";
+    try{ localStorage.setItem(CERT_KEY, JSON.stringify({ qui:this.certQui(), date, heure })); }catch(e){}
   }
   /* Date de délivrance, à l'écran et dans le PDF : celle de l'enregistrement si l'attestation est déjà au registre,
      sinon aujourd'hui. Rouverte trois mois plus tard, elle ne rajeunit pas. */
@@ -2684,7 +2712,7 @@ class Component extends DCLogic {
     return { attSending:false, attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
       attQueued:!!c && obLire().some(e=>e.p && e.p.module===CERT_MODULE) };
   }
-  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); window.scrollTo(0,0); };
+  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); window.scrollTo(0,0); this.demanderCertAuRegistre(); };
   /* Attestation FINALE (vue « cert ») : exige les 8 modules validés. */
   submitAttestation = ()=>{
     const S=this.state;
@@ -2916,7 +2944,7 @@ class Component extends DCLogic {
     const pct=Math.round(correct/list.length*100);
     const passed=pct>=70;
     this._attRequest=(this._attRequest||0)+1;   // la réponse d'une ancienne attestation ne vaut pas pour ce résultat
-    try{ localStorage.removeItem("rodbot_cert_remise"); }catch(e){}   // quiz refait : une nouvelle attestation finale est permise
+    this.noterQuizRefait();   // une nouvelle attestation finale est permise
     this.setState(s=>{
       const completed={...s.completed};
       if(passed) completed[s.activeId]={ score: Math.max(pct,(completed[s.activeId]&&completed[s.activeId].score)||0) };
