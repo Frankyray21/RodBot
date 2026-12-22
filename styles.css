@@ -446,3 +446,8 @@ html,body{overflow-x:hidden;max-width:100%}
   [data-rb-dialog="manual"] > div{width:100% !important;max-height:100vh !important;max-height:100dvh !important}
   [data-rb-dialog="manual"] .rb-manuel-barre{padding:4px 12px !important}
 }
+/* Téléphone : sans l'image du livre, le ✕ du manuel reste entier à 360 px de large */
+@media (max-width:480px){
+  [data-rb-dialog="manual"] .rb-manuel-barre{gap:8px !important;padding:8px 10px !important}
+  [data-rb-dialog="manual"] .rb-manuel-barre > span:first-child{display:none}
+}
