@@ -622,6 +622,9 @@ function initUI() {
   brancherMessages(m => ui.toast(m));
   $('btn-langue').onclick = () => {
     setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue);
+    // les messages et la dernière phrase de la consigne restaient dans l'ancienne langue ; la réponse de 🆘 encore à l'écran est redite
+    const aide = $('toasts').querySelector('.quoi:not(.fin)'); ui.viderToasts(); $('m-dernier').textContent = ''; dpMsg = null;
+    if (aide) ui.toast(messageQuoi(), 'quoi');
     if (evalu.sc) ui.mission(evalu.sc, evalu, true);
     remplirMenu(); remplirAide(); remplirGuide(); ui.majLeviers(); remplirPostes();
     if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes(); else if (ihm.page === 'diag') remplirDiag(); else if (ihm.page === 'traj') remplirTraj();

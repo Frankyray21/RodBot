@@ -741,3 +741,20 @@ test('téléphone debout : le menu ☰ s’arrête au-dessus de l’arrêt d’u
     assert.deepEqual([etiquette.hidden, etiquette.style.top, classes.size], [cachee, menu[3] + 8 + 'px', 1], l + ' × ' + h);
   }
 });
+
+test('langue changée : aucun message ni « dernier message » ne reste dans l’ancienne ; la réponse de 🆘 à l’écran est redite', () => {
+  const corps = main.match(/\$\('btn-langue'\)\.onclick = \(\) => \{\n([\s\S]*?)\n  \};/)[1];
+  const jouer = classes => {
+    const j = [], el = {}, toasts = { liste: classes.map(c => ({ c, langue: 'fr' })), querySelector: q => { assert.equal(q, '.quoi:not(.fin)'); return toasts.liste.find(x => x.c === 'quoi') || null; } };
+    const $ = id => (id === 'toasts' ? toasts : el[id] ||= { textContent: 'phrase en français' });
+    const m = { langue: 'fr' }, rien = () => {}, ui = { viderToasts: () => { toasts.liste.length = 0; }, toast: (texte, c) => { toasts.liste.push({ c, langue: texte }); $('m-dernier').textContent = texte; }, mission: () => j.push('mission'), majLeviers: rien, compact: {} };
+    // le reste de la fonction (fenêtres à refaire) n'est pas l'objet de cet essai
+    const debut = corps.slice(0, corps.indexOf('remplirMenu();'));
+    const dpMsg = new Function('$', 'ui', 'setLang', 'lang', 'vue', 'modeVue', 'messageQuoi', 'evalu', 'let dpMsg = { m: "phrase en français" };' + debut + 'return dpMsg;')(
+      $, ui, l => { m.langue = l; }, () => m.langue, rien, 'op', () => m.langue, { sc: { id: 's6' } });
+    return { toasts: toasts.liste, dernier: $('m-dernier').textContent, dpMsg, j };
+  };
+  assert.deepEqual(jouer(['', 'alerte']), { toasts: [], dernier: '', dpMsg: null, j: ['mission'] });
+  assert.deepEqual(jouer(['', 'quoi']), { toasts: [{ c: 'quoi', langue: 'en' }], dernier: 'en', dpMsg: null, j: ['mission'] });
+  assert.deepEqual(jouer([]), { toasts: [], dernier: '', dpMsg: null, j: ['mission'] });
+});
