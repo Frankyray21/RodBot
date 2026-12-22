@@ -530,6 +530,8 @@ function fullRender() {
   try { if (COMP && COMP.setupTocSpy) COMP.setupTocSpy(); } catch (e) {}
   // Le canevas de signature vient d'être recréé : recâble les gestes et redessine les traits
   try { if (COMP && COMP.sigRefresh) COMP.sigRefresh(); } catch (e) {}
+  // La page du manuel garde sa place si l'écran se reconstruit pendant la lecture
+  try { if (COMP && COMP.cadrerManuel) COMP.cadrerManuel(); } catch (e) {}
   // Le gabarit vient d'etre reconstruit : la scene 3D de l'accueil doit
   // retrouver son emplacement, sans etre recreee ni rechargee.
   try { if (window.RBScene3D) window.RBScene3D.monter(ROOT); } catch (e) {}
@@ -1580,7 +1582,39 @@ class Component extends DCLogic {
   // Planches du manuel : dossier anglais img/manual-en/ quand la langue = EN
   // (repli automatique sur la planche française si l'anglaise n'existe pas, voir addImgFallback).
   manualImg(pg){ var n=(pg<10?"0"+pg:pg); return (this.state.lang==="en" ? "img/manual-en/p"+n+".jpg" : "img/manual/p"+n+".jpg"); }
-  openManual = (n)=>{ this.setState({ mpage: Math.max(1, Math.min(this.manualTotal(), n||1)) }); window.scrollTo(0,0); };
+  /* Page du manuel : elle s'ouvre assez grande pour être lue, pas réduite à l'écran. Une page fait
+     612 points de large : à 640 px, le texte courant (12 points) dépasse 12 px. On la fait glisser
+     au doigt ; « + », « − » et le clavier changent sa taille sans reconstruire l'écran. */
+  _mPage = { large:null, page:null, x:0, y:0 };
+  zoneManuel(){ return ROOT && ROOT.querySelector("[data-rb-manual-zone]"); }
+  zoomManuel(sens){
+    var z=this.zoneManuel(), im=z && z.querySelector("img"); if(!im) return;
+    var r=im.getBoundingClientRect(); if(!r.width || !r.height) return;
+    var entiere=Math.min(z.clientWidth-20, (z.clientHeight-20)*r.width/r.height);   // toute la page visible
+    var l=Math.round(sens>0 ? Math.min(r.width*1.4, 2550) : Math.max(r.width/1.4, entiere));
+    var cx=(z.scrollLeft+z.clientWidth/2)/z.scrollWidth, cy=(z.scrollTop+z.clientHeight/2)/z.scrollHeight;
+    im.style.width=l+"px"; this._mPage.large=l;
+    z.scrollLeft=cx*z.scrollWidth-z.clientWidth/2; z.scrollTop=cy*z.scrollHeight-z.clientHeight/2;
+  }
+  // Après un rendu : une nouvelle page s'ouvre en haut, sans sa marge blanche ; la même page ne bouge pas.
+  cadrerManuel(){
+    var z=this.zoneManuel(), m=this._mPage; if(!z){ m.page=null; return; }
+    if(m.page!==this.state.mpage){ m.page=this.state.mpage; m.x=z.scrollWidth>z.clientWidth ? Math.round(z.scrollWidth*.09) : 0; m.y=0; }
+    z.scrollLeft=m.x; z.scrollTop=m.y;
+    z.addEventListener("scroll", ()=>{ m.x=z.scrollLeft; m.y=z.scrollTop; }, {passive:true});
+  }
+  // Flèches : la page glisse ; arrivée au bord, gauche et droite changent de page.
+  toucheManuel(e){
+    var z=this.zoneManuel(), k=e.key;
+    if(k==="+" || k==="="){ this.zoomManuel(1); return true; }
+    if(k==="-" || k==="−"){ this.zoomManuel(-1); return true; }
+    if(!z) return false;
+    var pas=k==="ArrowUp" ? [0,-90] : k==="ArrowDown" ? [0,90] : k==="PageUp" ? [0,-z.clientHeight*.9] : k==="PageDown" ? [0,z.clientHeight*.9]
+      : k==="ArrowLeft" && z.scrollLeft>1 ? [-90,0] : k==="ArrowRight" && z.scrollLeft+z.clientWidth<z.scrollWidth-1 ? [90,0] : null;
+    if(!pas) return false;
+    z.scrollLeft+=pas[0]; z.scrollTop+=pas[1]; return true;
+  }
+  openManual = (n)=>{ this._mPage.large=null; this.setState({ mpage: Math.max(1, Math.min(this.manualTotal(), n||1)) }); window.scrollTo(0,0); };
   closeManual = ()=> this.setState({ mpage:null });
   // Visionneuse d'image (photos d'équipement) : pop-up plein cadre, ne quitte pas la page
   openImg = (src,cap)=>{ this.setState({ imgView:{ src:src, cap:cap||"" } }); };
@@ -3301,6 +3335,7 @@ class Component extends DCLogic {
     base.manual = S.mpage ? {
       page:S.mpage, total:this.manualTotal(), src:this.manualImg(S.mpage), pdfHref:this.pdfAt(S.mpage),
       prev:this.manualPrev, next:this.manualNext, close:this.closeManual,
+      w:this._mPage.large ? this._mPage.large+"px" : "max(100%, 640px)", plus:()=>this.zoomManuel(1), moins:()=>this.zoomManuel(-1),
       hasPrev:S.mpage>1, hasNext:S.mpage<this.manualTotal(), noop:function(e){ if(e&&e.stopPropagation) e.stopPropagation(); }
     } : null;
 
@@ -4092,6 +4127,7 @@ function bootRodbot() {
     if(COMP.state.imgView){ if(e.key==='Escape') COMP.closeImg(); return; }
     if(COMP.state.mpage==null) return;
     if(e.key==='Escape') COMP.closeManual();
+    else if(!e.ctrlKey && !e.metaKey && !e.altKey && COMP.toucheManuel(e)) e.preventDefault();
     else if(e.key==='ArrowLeft') COMP.manualPrev();
     else if(e.key==='ArrowRight') COMP.manualNext();
   });

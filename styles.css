@@ -439,3 +439,10 @@ html,body{overflow-x:hidden;max-width:100%}
 @media(prefers-reduced-motion:reduce){.rb-hero-photo-card,.rb-hero-photo-card img{animation:none !important}.rb-hero-photo-card video{display:none}.rb-hero-photo-card video+img{display:block !important}}
 /* Les puces d'info gardent leur propre taille malgré la règle mobile .rb-hero-copy */
 .rb-hero-chips{max-width:100% !important}
+
+/* Manuel sur un téléphone couché : toute la hauteur va à la page, pas aux barres */
+@media (max-height:480px){
+  [data-rb-dialog="manual"]{padding:0 !important}
+  [data-rb-dialog="manual"] > div{width:100% !important;max-height:100vh !important;max-height:100dvh !important}
+  [data-rb-dialog="manual"] .rb-manuel-barre{padding:4px 12px !important}
+}

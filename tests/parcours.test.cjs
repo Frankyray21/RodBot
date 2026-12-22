@@ -197,3 +197,36 @@ test('attestation finale : des leçons lues sur un autre appareil ne deviennent 
     assert.equal(app.renderVals().certDate, new Date().toLocaleDateString(lang === 'en' ? 'en-CA' : 'fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }));
   }
 });
+
+test('page du manuel : lisible à l\'ouverture, se déplace et change de taille, au doigt et au clavier', () => {
+  const h = harness();
+  const zone = { clientWidth: 340, clientHeight: 520, scrollLeft: 0, scrollTop: 0, addEventListener() {} };
+  let largeur = 640;                       // max(100%, 640px) sur un téléphone de 360 px
+  const page = { style: { set width(v) { largeur = parseFloat(v); } }, getBoundingClientRect: () => ({ width: largeur, height: largeur * 22 / 17 }) };
+  Object.defineProperty(zone, 'scrollWidth', { get: () => Math.max(zone.clientWidth, largeur + 20) });
+  Object.defineProperty(zone, 'scrollHeight', { get: () => Math.max(zone.clientHeight, largeur * 22 / 17 + 20) });
+  zone.querySelector = () => page;
+  h.context.ROOT.querySelector = (s) => s === '[data-rb-manual-zone]' ? zone : null;
+
+  h.app.openManual(22); h.app.cadrerManuel();
+  assert.equal(h.app.renderVals().manual.w, 'max(100%, 640px)');
+  assert.ok(12 * 640 / 612 >= 12, 'texte de 12 points lisible');
+  assert.ok(zone.scrollLeft > 0, 'la marge blanche est passée');
+
+  const touche = (key) => h.app.toucheManuel({ key });
+  assert.equal(touche('ArrowDown'), true); assert.equal(zone.scrollTop, 90);
+  assert.equal(touche('ArrowRight'), true, 'la page glisse d\'abord');
+  h.app.renderVals().manual.plus();
+  assert.equal(largeur, 896);
+  assert.equal(h.app.renderVals().manual.w, '896px', 'la taille choisie survit à un nouveau rendu');
+  for (let i = 0; i < 9; i++) touche('-');
+  assert.equal(largeur, 320, '« − » s\'arrête quand toute la page est visible');
+  zone.scrollLeft = 0;
+  assert.equal(touche('ArrowRight'), false, 'plus rien à faire glisser : la flèche change de page');
+  h.app.openManual(23);
+  assert.equal(h.app.renderVals().manual.w, 'max(100%, 640px)', 'une autre figure s\'ouvre en taille lisible');
+
+  const html = lire('index.html');
+  assert.equal(html.split('data-rb-manual-zone').length - 1, 2);
+  for (const b of ['{{ manual.plus }}', '{{ manual.moins }}']) assert.equal(html.split(b).length - 1, 2, b + ' en français et en anglais');
+});
