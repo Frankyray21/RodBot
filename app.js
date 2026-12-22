@@ -1732,8 +1732,7 @@ class Component extends DCLogic {
   /* Fenêtre du code QR : installer l'app Android en scannant avec la tablette. */
   openApkQr = ()=> this.setState({ apkQr:true });
   closeApkQr = ()=> this.setState({ apkQr:false });
-  /* Carte « Hors ligne » (accueil, Documents) : relance le téléchargement, ou
-     ajoute le modèle 3D (27 Mo) au contenu gardé sur l'appareil. */
+  /* Carte « Hors ligne » (accueil, Documents) : relance le téléchargement du contenu gardé sur l'appareil. */
   dlRelancer = ()=>{
     const dl=Object.assign({}, this.state.dl||{}, { enCours:true, connu:true, plein:false });
     this.setState({ dl }, ()=>dlDemander());

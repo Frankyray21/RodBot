@@ -182,7 +182,7 @@ python3 -m http.server 8000
 | `scene3d.js` | Machine 3D de l'accueil, chargée à la demande. |
 | `pdf.js` | Attestation PDF faite sur l'appareil. |
 | `sw.js` | Hors ligne : `CORE` (code, renouvelé à chaque version) et `PRECACHE` (tout le contenu). |
-| `3d/` | Atelier 3D et vue éclatée. `3d/js/i18n.js` : textes anglais de l'atelier. |
+| `3d/` | Atelier 3D et vue éclatée. `3d/js/i18n.js` : textes anglais de l'atelier. Chaque page qui montre la machine (`index.html`, `3d/index.html`, `3d/eclate.html`) nomme la version de ses modules dans sa carte d'importation : un nouveau module doit y être ajouté. |
 | `simulateur/` | Simulateur opérateur. |
 | `worker/` | Worker Cloudflare qui relie le site à Airtable. |
 | `apk/` | Application Android (Capacitor). |
