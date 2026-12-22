@@ -360,6 +360,9 @@ function fmtDuration(ms) {
   return h + ' h' + (m ? ' ' + ('0' + m).slice(-2) + ' min' : '');
 }
 
+/* Temps écrit au registre. Lu sur un autre appareil et rien de mesuré ici : vide, jamais « 0 s ». */
+function tempsAuRegistre(ms, ailleurs) { return ailleurs && ms < 500 ? '' : fmtDuration(ms); }
+
 /* ---------- Chronomètre de lecture VISIBLE, par leçon ----------
    Contrairement aux chronos ci-dessus (suivi gestionnaire), celui-ci est
    affiché à l'opérateur pendant qu'il lit. Il compte le temps passé sur la
@@ -2541,7 +2544,11 @@ class Component extends DCLogic {
   }
   /* Module validé, mais leçons lues sur un autre appareil : le registre ne garde que les scores.
      Écrire « 0 / 5 leçons lues, 0 s » ferait croire que rien n'a été lu. */
-  luAilleurs(i){ return this.moduleDone(i) && this.lessonsRead(i)<this.lessonsTotal(i); }
+  luAilleurs(i){ return (this.moduleDone(i) || this.state.attempts[i]!=null) && this.lessonsRead(i)<this.lessonsTotal(i); }
+  lectureAuRegistre(i){
+    return this.luAilleurs(i) ? "leçons lues sur un autre appareil"
+      : this.lessonsRead(i)+"/"+this.lessonsTotal(i)+" leçons lues · lecture "+fmtDuration(this.moduleReadMs(i));
+  }
   certPdfPayload(){
     const S=this.state, M=this.M(), en=(S.lang==="en");
     const scores=M.map((m,i)=>this.moduleScore(i));
@@ -2735,16 +2742,15 @@ class Component extends DCLogic {
     if(this.sigEmpty()){ this.setState({ attError:this.tr("Signature obligatoire : signez dans le cadre.","Signature required: sign in the box.") }); return; }
     if(!this.allDone()){ this.setState({ attError:this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first.") }); return; }
     const M=this.M();
-    const detail=M.map((m,i)=>m.num+" : "+this.moduleScore(i)+" % · "
-      +(this.luAilleurs(i) ? "leçons lues sur un autre appareil"
-        : this.lessonsRead(i)+"/"+this.lessonsTotal(i)+" leçons lues · lecture "+fmtDuration(this.moduleReadMs(i)))).join("\n");
+    const detail=M.map((m,i)=>m.num+" : "+this.moduleScore(i)+" % · "+this.lectureAuRegistre(i)).join("\n");
     const scores=M.map((m,i)=>this.moduleScore(i));
     const overall=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):0;
     // Temps total : somme du temps de lecture + quiz des 8 modules.
     let pageMs=0, quizMs=0;
     M.forEach((m,i)=>{ const t=ptSnapshot(i); pageMs+=t.pageMs; quizMs+=t.quizMs; });
+    const ailleurs=M.some((m,i)=>this.luAilleurs(i));
     this.postAttestation({ module:CERT_MODULE, score:overall+" %", modules:detail,
-      moduleTime:fmtDuration(pageMs), quizTime:fmtDuration(quizMs),
+      moduleTime:tempsAuRegistre(pageMs, ailleurs), quizTime:tempsAuRegistre(quizMs, ailleurs),
       moduleSeconds:Math.round(pageMs/1000), quizSeconds:Math.round(quizMs/1000) });
   };
   /* Meilleur score tenté pour un module (même sous 70 %), sinon score validé. */
@@ -2760,10 +2766,9 @@ class Component extends DCLogic {
     if(!hasTry){ this.setState({ attError:this.tr("Faites d'abord le quiz du module.","Take the module quiz first.") }); return; }
     const mFr=this.MODULES[S.activeId];
     const pct=Math.max(this.bestAttempt(S.activeId), (S.view==="quiz"&&S.graded)?(S.lastScore||0):0);
-    const t=ptSnapshot(S.activeId);
-    this.postAttestation({ module:mFr.num+" · "+mFr.title, score:pct+" %", modules:mFr.num+" : "+pct+" % · "+this.lessonsRead(S.activeId)+"/"+this.lessonsTotal(S.activeId)
-        +" leçons lues · lecture "+fmtDuration(this.moduleReadMs(S.activeId)),
-      moduleTime:fmtDuration(t.pageMs), quizTime:fmtDuration(t.quizMs),
+    const t=ptSnapshot(S.activeId), ailleurs=this.luAilleurs(S.activeId);
+    this.postAttestation({ module:mFr.num+" · "+mFr.title, score:pct+" %", modules:mFr.num+" : "+pct+" % · "+this.lectureAuRegistre(S.activeId),
+      moduleTime:tempsAuRegistre(t.pageMs, ailleurs), quizTime:tempsAuRegistre(t.quizMs, ailleurs),
       moduleSeconds:Math.round(t.pageMs/1000), quizSeconds:Math.round(t.quizMs/1000) });
   };
   /* ---------- Pop-up de rappel d'attestation ----------

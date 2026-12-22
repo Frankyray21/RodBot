@@ -275,6 +275,21 @@ test('attestation finale gardée hors ligne puis refusée : elle n\'est plus dit
   assert.equal(apres.app.certRemise(), null);
 });
 
+test('attestation d\'un module revenu du registre : « lues sur un autre appareil », jamais « 0 leçon, 0 s »', async () => {
+  const h = site(); h.resultat(); h.app.state.completed = {}; h.app.state.attempts = {}; h.app.state.graded = false; h.app.state.view = 'module';
+  h.app.progMerge({ pq: { 2: { s: 60, done: false } } });               // essayé ailleurs, pas encore réussi
+  h.app.submitModuleAttestation(); await flush();
+  const ailleurs = h.requests.at(-1).body;
+  assert.match(ailleurs.modules, /03 : 60 % · leçons lues sur un autre appareil$/);
+  assert.deepEqual([ailleurs.moduleTime, ailleurs.quizTime, ailleurs.moduleSeconds], ['', '', 0]);
+  const b = site(); b.resultat();                                        // lu ici : le compte et les temps restent
+  b.app.M()[2].sections.forEach((_, s) => { b.app.state.read['2-' + s] = 1; }); b.app.state.lms = { '2-0': 65000 };
+  b.storage.set('rodbot_pt_page_2', '65000');
+  b.app.submitModuleAttestation(); await flush();
+  assert.match(b.requests.at(-1).body.modules, /03 : 80 % · (\d+)\/\1 leçons lues · lecture 1 min 5 s$/);
+  assert.equal(b.requests.at(-1).body.moduleTime, '1 min 5 s');
+});
+
 test('deux employés du même nom : la fiche touchée part avec la progression, et sert à la relire', () => {
   const h = site(); h.resultat(); h.app.state.name = 'Marc Roy'; h.app.state.attEmpId = '';
   h.app.pickSuggestion({ id: EMP, name: 'Marc Roy' });
