@@ -164,8 +164,8 @@ async function demarrer() {
   vue('op');
   $('chargement').hidden = true;
   lancerScenario(SCENARIOS[0]);
-  if (valvesLimitees()) ui.toast(t('limite_ihm'));   // réglage gardé d'une visite à l'autre : la machine est lente, on dit pourquoi
   quiEstLa(true);
+  if ($('qui').hidden) debut();   // sinon, après la réponse
   horsLigne();
   let prec = performance.now();
   // Affichage lent : plusieurs pas de logique par image, pour que le temps simulé suive le temps réel
@@ -678,8 +678,8 @@ function initUI() {
     e.preventDefault(); quitterScenario(() => { location.href = $('lien-retour').href; });
   });
   $('qt-continuer').onclick = () => ui.fenetre('quitter', false);
-  $('qi-moi').onclick = () => { touche = Date.now(); progres.noterPersonne(); ui.fenetre('qui', false); if (valvesLimitees()) ui.toast(t('limite_ihm')); };
-  $('qi-autre').onclick = () => { touche = Date.now(); ui.fenetre('qui', false); nouvelOperateur(); };
+  $('qi-moi').onclick = () => { touche = Date.now(); progres.noterPersonne(); ui.fenetre('qui', false); debut(); };
+  $('qi-autre').onclick = () => { touche = Date.now(); ui.fenetre('qui', false); nouvelOperateur(); if (debut()) ui.toast(t('res_efface')); };
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => quiEstLa(), true);
   addEventListener('pageshow', e => { if (e.persisted) quiEstLa(true); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) quiEstLa(true); });
@@ -1793,6 +1793,17 @@ function lancerScenario(sc) {
   // (retour devant la foreuse, ou scénario 5 relancé alors que la machine est déjà dans la zone jaune)
   env.zoneJaune.visible = !!sc.zone && !ctx.f.versPoste;
   env.zonePoste.visible = evalu.etapes.some(e => e.poste) || !!ctx.f.versPoste;
+}
+
+// Carte « Pratiquer » de la formation : ?scenario=s1 à s10 ouvre ce scénario, la consigne dépliée. Autre valeur : la pratique libre.
+// L'adresse le perd au départ : recharger la page ensuite ne le relance pas. Vrai si le scénario est lancé.
+let demande = SCENARIOS.find(s => !s.libre && s.id === new URLSearchParams(location.search).get('scenario')) || null;
+function debut() {
+  const sc = scenarioNote() ? null : demande, u = new URL(location.href); demande = null;
+  if (u.searchParams.has('scenario')) { u.searchParams.delete('scenario'); try { history.replaceState(history.state, '', u); } catch (e) {} }
+  if (sc) { lancerScenario(sc); ui.plier(false); }
+  if (valvesLimitees()) ui.toast(t('limite_ihm'));   // réglage gardé d'une visite à l'autre : la machine est lente, on dit pourquoi
+  return !!sc;
 }
 
 // panne : impose la cause du prochain scénario 9 (essais), ex. SIM.panne('cle')

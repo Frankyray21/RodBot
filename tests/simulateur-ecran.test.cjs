@@ -646,3 +646,31 @@ test('repère jaune : l’étiquette ne se pose jamais sur une fenêtre ouverte,
   // sa largeur ne dépend plus de sa place : collée au bord droit, elle se pliait sur trois lignes
   assert.match(lire('simulateur/sim.css'), /#repere-txt \{[^}]*width: max-content;/);
 });
+
+test('carte « Pratiquer » : ?scenario=s1 à s10 lance ce scénario une seule fois, consigne dépliée ; autre valeur, la pratique libre', () => {
+  const liste = [...lire('simulateur/js/scenarios.js').matchAll(/ id: '(libre|s\d+)', titre:/g)].map(m => ({ id: m[1], libre: m[1] === 'libre' })); assert.equal(liste.length, 11);
+  const corps = main.match(/\nlet demande = [\s\S]*?\nfunction debut\(\) \{[\s\S]*?\n\}\n/)[0];
+  const ouvrir = (recherche, { note = false, valves = false } = {}) => {
+    const j = [], location = { href: 'https://x.ca/RodBot/simulateur/index.html' + recherche, get search() { return new URL(this.href).search; } };
+    const history = { state: { a: 1 }, replaceState: (e, _, u) => { assert.deepEqual(e, { a: 1 }, 'l’état de l’historique reste'); location.href = String(u); } };
+    const debut = new Function('SCENARIOS', 'location', 'history', 'lancerScenario', 'scenarioNote', 'ui', 'valvesLimitees', 't', corps + 'return debut;')(
+      liste, location, history, sc => j.push(sc.id), () => note, { plier: p => j.push('plier ' + p), toast: k => j.push(k) }, () => valves, k => k);
+    return { j, debut, location };
+  };
+  for (let i = 1; i <= 10; i++) for (const lang of ['fr', 'en']) {
+    const { j, debut, location } = ouvrir(`?scenario=s${i}&lang=${lang}`);
+    assert.equal(location.search, `?scenario=s${i}&lang=${lang}`, 'le lien reste entier tant que le scénario n’est pas lancé (mise à jour, question « qui »)');
+    assert.equal(debut(), true); assert.deepEqual(j, ['s' + i, 'plier false']); assert.equal(location.search, '?lang=' + lang, 'recharger la page ne le relance pas');
+    assert.equal(debut(), false); assert.equal(j.length, 2, 'réponse à « qui » plus tard : rien ne repart');
+  }
+  for (const r of ['', '?lang=en', '?scenario=', '?scenario=s11', '?scenario=S6', '?scenario=libre', '?scenario=s0&lang=fr', '?scenario=%F0%9F']) {
+    const { j, debut, location } = ouvrir(r); assert.equal(debut(), false, r); assert.deepEqual(j, [], r); assert.ok(!/scenario/.test(location.search), r);
+  }
+  // scénario noté déjà en cours : il ne se perd pas ; réglage lent : toujours dit, après le lancement (qui vide les messages)
+  assert.deepEqual([ouvrir('?scenario=s6', { note: true })].map(o => [o.debut(), o.j.length]), [[false, 0]]);
+  const lent = ouvrir('?scenario=s2', { valves: true }); lent.debut(); assert.deepEqual(lent.j, ['s2', 'plier false', 'limite_ihm']);
+  // au démarrage, ou après la réponse à « Est-ce encore vous ? »
+  assert.match(main, /\n  lancerScenario\(SCENARIOS\[0\]\);\n  quiEstLa\(true\);\n  if \(\$\('qui'\)\.hidden\) debut\(\);/);
+  assert.match(main, /\$\('qi-moi'\)\.onclick = \(\) => \{[^\n]*ui\.fenetre\('qui', false\); debut\(\); \};/);
+  assert.match(main, /\$\('qi-autre'\)\.onclick = \(\) => \{[^\n]*nouvelOperateur\(\); if \(debut\(\)\) ui\.toast\(t\('res_efface'\)\); \};/);
+});
