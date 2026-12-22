@@ -112,7 +112,10 @@ const root = new THREE.Group(); scene.add(root);
 let nodes = [], tops = [];
 let focus = null, sel = null;
 let tCur = 0, tGoal = 0, tFrom = 0, tStart = 0, tDur = 0;
-let showBalloons = true, dirty = true, manualOK = false;
+let showBalloons = true, dirty = true;
+/* Les pages du manuel de pièces (document du fabricant) ne sont pas versées ici : on le déclare au lieu de sonder
+   le dossier (une erreur 404 à chaque ouverture). Mettre true si on ajoute les images manuel/pNNN.jpg. */
+const manualOK = false;
 let camTween = null;
 const highlightCache = new Map();
 
@@ -514,8 +517,6 @@ function loop(now) {
 
 /* ---------------- Démarrage ---------------- */
 applyLang(); resize();
-/* Sous terre, sans réseau : pas de sonde (les pages du manuel ne sont pas en cache). */
-if (navigator.onLine !== false) fetch(`${MANUAL_DIR}p010.jpg`, { method: 'HEAD' }).then(r => { manualOK = r.ok; if (nodes.length) renderCard(); }).catch(() => { manualOK = false; });
 const pmrem = new THREE.PMREMGenerator(renderer);
 /* Éclairage : HDR de l'entrepôt (CC0) ; sinon sa copie encodée en base64 (.txt) ; sinon un atelier généré. */
 async function loadEnv() {

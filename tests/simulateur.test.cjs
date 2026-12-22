@@ -596,6 +596,12 @@ test('chaque fichier demandé par le simulateur est servi hors ligne (coquille o
   }
 });
 
+test('vue éclatée : on ne sonde pas le dossier du manuel, absent du site (erreur 404 à chaque visite)', () => {
+  const src = lire('3d/eclate/main.js');
+  assert.ok(!/fetch\(`\$\{MANUAL_DIR\}/.test(src), 'pas de sonde');
+  assert.equal(/const manualOK = true;/.test(src), fs.existsSync(path.join(racine, '3d/eclate/manuel')), 'le bouton du manuel suit le dossier');
+});
+
 test('le démarrage est gardé : message clair, « Réessayer » et retour, en français et en anglais', () => {
   const bloc = html.match(/<div id="chargement">[\s\S]*?<\/script>/);
   assert.ok(bloc, 'le voile de chargement est suivi de son script');

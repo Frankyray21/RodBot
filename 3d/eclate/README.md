@@ -31,7 +31,8 @@ et la réplique. Elle est dans le cache hors ligne (CORE de `sw.js`).
 - Les formes cachées ou non cotées sont estimées (`approx` dans les métadonnées).
 - La pose de la grue suit la vue de côté p. 79 du manuel opérateur.
 - Les pages du manuel de pièces ne sont pas versionnées ici (document du fabricant).
-  Si des images `manuel/pNNN.jpg` sont ajoutées, le bouton « Voir la page du manuel » apparaît.
+  Si des images `manuel/pNNN.jpg` sont ajoutées, mettre `manualOK` à `true` dans `main.js` :
+  le bouton « Voir la page du manuel » apparaît. (Pas de sonde du dossier : elle faisait une erreur 404 à chaque visite.)
 - Les boyaux hydrauliques (`asm/hoses.js`) sont dessinés pour référence : tracés estimés.
 
 ## Articulations (atelier)
