@@ -185,6 +185,12 @@ test('tige échappée : elle finit au sol, hors de la foreuse et à portée du g
     assert.ok(rb.aPortee(t), nom + ' : hors de portée');
     rb.ranger(t, { i: cas, x: rb.cases[cas].x, sens: 1 });
   }
+  // en travers du RodBot, un bout sur le socle, l'autre sur le bac : elle glisse tout de suite, sans va-et-vient
+  const t = tenir(rb, 'TIGE_10'), o = t.obj; rb.mach = rb.machCible = 1; rb.relacher();
+  o.position.set(0.14, 2.04, -0.2); o.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0.81, -0.41, -0.41).normalize());
+  let n = 0, remontees = 0;
+  while (t.etat === 'chute' && n++ < 300) { const y = o.position.y; rb.majTiges(1 / 30, null, true); if (o.position.y > y + 0.05) remontees++; }
+  assert.equal(t.etat, 'sol'); assert.ok(n < 75 && remontees <= 2, `va-et-vient : ${remontees} remontées en ${(n / 30).toFixed(1)} s`);
 });
 
 test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à portée, il faut la ranger', async () => {

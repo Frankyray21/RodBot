@@ -886,7 +886,10 @@ export class RodBot {
       // Elle glisse du côté du vide jusqu'à ce que plus rien ne la porte, puis elle tombe sur ce qui est dessous.
       const porte = POINTS_APPUI.filter((s, i) => hs[i].h > h - R_TIGE), stable = (porte.some(s => s <= 0) && porte.some(s => s >= 0)) || ch.t > 10;   // jamais en l'air pour toujours
       if (!stable && o.position.y <= h + R_TIGE + 0.02) {
-        o.position.addScaledVector(plat, (porte[0] > 0 ? -1 : 1) * GLISSE * dt);
+        const sens = porte[0] > 0 ? -1 : 1;
+        if (ch.sens === -sens && !ch.allee) ch.allee = this.placeAllee(t);   // en pont sur deux appuis : elle va dans l'allée, sans va-et-vient
+        ch.sens = sens;
+        o.position.addScaledVector(plat, sens * GLISSE * dt);
         o.position.y = h + R_TIGE; ch.v = 0;
         continue;
       }
