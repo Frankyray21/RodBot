@@ -73,7 +73,7 @@ const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui
 // Tige échappée dans la foreuse (mât, tables, porteur) : elle glisse du côté du RodBot et se couche en travers, dans l'allée entre
 // les deux machines, là où le grappin peut la reprendre. z : ses places dans l'allée ; x0, x1 : la portée du grappin au sol ;
 // v (m/s) : glissade ; tour (rad/s) : elle se met dans l'axe de l'allée ; frein (m/s) : chute retenue le long du mât.
-const ALLEE = { z: [-1.3, -1.45, -1.15, -1.0], x0: -2.6, x1: 0.2, v: 1.2, tour: 2.6, frein: 1.1 };
+const ALLEE = { z: [-1.3, -1.15, -1.45, -1.0], x0: -2.6, x1: 0.2, v: 1.2, tour: 2.6, frein: 1.1 };
 
 const VY = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
