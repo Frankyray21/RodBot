@@ -206,8 +206,19 @@ test('en français, la deuxième articulation du mât n’a qu’un nom : épaul
   assert.doesNotMatch(atelier, /levage haut|Levage et pivotement/i);
 });
 
+test('en français, le bouton bleu du panneau n’a qu’un nom, celui de son étiquette : réarmement de sécurité (photo OM p.14)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  for (const [cle, lecon] of Object.entries(ENRICH)) for (const t of textes(lecon)) {
+    // La leçon 3.3 donne une fois l'autre nom, celui du manuel p.15 et des questions M3Q1 à M3Q3.
+    if (cle !== '2-2') assert.doesNotMatch(t, /réinitialisation de sécurité|remise de sécurité/i, 'leçon ' + cle);
+    assert.doesNotMatch(t, /arrêt d'urgence[^.]*réinitialis/i, 'leçon ' + cle + ' : un champignon se déverrouille');
+  }
+  assert.match(textes(ENRICH['2-2']).join(' '), /RÉARMEMENT DE SÉCURITÉ.*réinitialisation de sécurité.*SAFETY RESET/);
+  assert.doesNotMatch(html, /réinitialisation de sécurité/i);
+});
+
 test('dépannage : chaque panne dit quoi faire en phrases, sans flèche ni sigle (FR p.67 à 69, EN p.63 à 65)', () => {
-  for (const [t, remise, codeurs] of [[ENRICH, /réinitialiser\.\nEnsuite, toujours : bouton SAFETY RESET/, /codeur/], [ENRICH_EN, /reset it\.\nThen, always: SAFETY RESET/, /encoder/]]) {
+  for (const [t, remise, codeurs] of [[ENRICH, /déverrouiller\.\nEnsuite, toujours : bouton bleu de réarmement de sécurité/, /codeur/], [ENRICH_EN, /reset it\.\nThen, always: SAFETY RESET/, /encoder/]]) {
     const pannes = t['7-0'].blocks.find((b) => b.t === 'specs').rows;
     assert.equal(pannes.length, 10);
     for (const [panne, geste] of pannes) assert.doesNotMatch(panne + geste, /→|·|\bRRC\b|e-stop/i, panne);
