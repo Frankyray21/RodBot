@@ -2062,7 +2062,7 @@ class Component extends DCLogic {
         b.type="button";
         b.className="rb-name-chip";
         b.textContent="✓ "+sg.name;
-        b.style.cssText="background:#FFFFFF;border:1px solid rgba(29,30,27,.22);color:#1D1E1B;padding:7px 13px;font-weight:700;font-size:12.5px;cursor:pointer;transition:border-color .15s,background .15s";
+        b.style.cssText="background:#FFFFFF;border:1px solid rgba(29,30,27,.22);color:#1D1E1B;min-height:44px;padding:7px 14px;font-weight:700;font-size:14px;cursor:pointer;transition:border-color .15s,background .15s";
         b.addEventListener("click", ()=>self.pickSuggestion(sg));
         box.appendChild(b);
       });

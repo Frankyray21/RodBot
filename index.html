@@ -575,7 +575,7 @@
     <div style="animation:rbFade .35s ease both">
       <div class="mr-ghost mr-ghost-dark mr-grain" data-ghost="Simulateurs" style="background:#141413;color:#FAF9F5">
         <div style="max-width:1180px;margin:0 auto;padding:24px 28px 0;position:relative;z-index:1">
-          <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;padding:0;margin-bottom:18px" style-hover="color:#FAF9F5">← RETOUR À L'ACCUEIL</button>
+          <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;min-height:44px;padding:0 14px 0 0;margin:-14px 0 5px" style-hover="color:#FAF9F5">← RETOUR À L'ACCUEIL</button>
           <h1 style="font-weight:900;font-size:30px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 20px;color:#FAF9F5">Simulateurs interactifs</h1>
           <p class="rb-simulation-note">ℹ️ Simulation pédagogique. Ces commandes ne pilotent aucune machine réelle.</p>
           <div style="display:flex;gap:6px">
@@ -702,9 +702,9 @@
     <div style="animation:rbFade .35s ease both">
       <div class="mr-ghost mr-ghost-dark mr-grain" data-ghost="Module" style="background:#141413;color:#FAF9F5">
         <div style="max-width:1240px;margin:0 auto;padding:26px 28px 34px;position:relative;z-index:1">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px">
-            <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;padding:0" style-hover="color:#FAF9F5">← TOUS LES MODULES</button>
-            <button onClick="{{ mod.openManual }}" style="display:inline-flex;align-items:center;gap:7px;background:none;border:none;font-weight:700;font-size:11px;letter-spacing:.08em;color:#FAF9F5;cursor:pointer;padding:0" style-hover="color:#E8534F">📖 MANUEL p. {{ mod.pages }}</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:-13px 0 9px">
+            <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;min-height:44px;padding:0 14px 0 0" style-hover="color:#FAF9F5">← TOUS LES MODULES</button>
+            <button onClick="{{ mod.openManual }}" style="display:inline-flex;align-items:center;gap:7px;background:none;border:none;font-weight:700;font-size:11px;letter-spacing:.08em;color:#FAF9F5;cursor:pointer;min-height:44px;padding:0 0 0 14px" style-hover="color:#E8534F">📖 MANUEL p. {{ mod.pages }}</button>
           </div>
           <div style="display:flex;align-items:flex-start;gap:20px">
             <span style="font-weight:900;font-size:64px;line-height:.8;color:rgba(250,249,245,.16)">{{ mod.num }}</span>
@@ -923,7 +923,7 @@
             <div style="max-width:430px;margin:0 auto 14px;text-align:left">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
                 <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
-                <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.04em;text-decoration:underline;cursor:pointer;padding:2px">{{ sig.clearLabel }}</button>
+                <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:13px;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 0 0 18px">{{ sig.clearLabel }}</button>
               </div>
               <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
             </div>
@@ -953,7 +953,7 @@
     <!-- ============ QUIZ ============ -->
     <sc-if value="{{ isQuiz }}" hint-placeholder-val="{{ false }}">
     <div style="max-width:720px;margin:0 auto;padding:32px 28px 70px;animation:rbFade .35s ease both">
-      <button onClick="{{ backToModule }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;padding:0;margin-bottom:20px" style-hover="color:#1D1E1B">← RETOUR AU MODULE</button>
+      <button onClick="{{ backToModule }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;min-height:44px;padding:0 14px 0 0;margin:-14px 0 7px" style-hover="color:#1D1E1B">← RETOUR AU MODULE</button>
 
       <sc-if value="{{ quizGraded }}" hint-placeholder-val="{{ false }}">
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.15);padding:36px 30px;text-align:center">
@@ -981,7 +981,7 @@
             <div style="max-width:430px;margin:0 auto 14px;text-align:left">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
                 <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
-                <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.04em;text-decoration:underline;cursor:pointer;padding:2px">{{ sig.clearLabel }}</button>
+                <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:13px;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 0 0 18px">{{ sig.clearLabel }}</button>
               </div>
               <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
             </div>
@@ -1029,7 +1029,7 @@
         <h1 style="font-weight:800;font-size:21px;line-height:1.38;letter-spacing:0;text-transform:none;margin:0 0 20px;color:#1D1E1B">{{ quiz.text }}</h1>
 
         <sc-if value="{{ quiz.isOrder }}" hint-placeholder-val="{{ false }}">
-          <div style="margin-bottom:12px;font-size:12.5px;color:#535252">Toucher les réponses dans le bon ordre. <button onClick="{{ quiz.orderReset }}" style="background:none;border:none;color:#D92624;font-weight:700;font-size:12.5px;cursor:pointer;padding:0;text-decoration:underline">Recommencer</button></div>
+          <div style="margin-bottom:12px;font-size:12.5px;color:#535252">Toucher les réponses dans le bon ordre. <button onClick="{{ quiz.orderReset }}" style="background:none;border:none;color:#D92624;font-weight:700;font-size:14px;cursor:pointer;min-height:44px;padding:0 8px;text-decoration:underline">Recommencer</button></div>
         </sc-if>
 
         <sc-if value="{{ quiz.showTapHint }}" hint-placeholder-val="{{ true }}">
@@ -1051,7 +1051,7 @@
             <div style="font-size:13.5px;line-height:1.55;color:#2A2B28;margin-bottom:10px">{{ quiz.fb.text }}</div>
             <div style="font-weight:700;font-size:12.5px;line-height:1.5;color:#1D1E1B;margin-bottom:12px">{{ quiz.fb.answerText }}</div>
             <sc-if value="{{ quiz.fb.hasPage }}" hint-placeholder-val="{{ true }}">
-              <button onClick="{{ quiz.fb.open }}" style="display:inline-flex;align-items:center;gap:8px;background:none;font-weight:700;font-size:11.5px;letter-spacing:.04em;color:#D92624;border:1px solid rgba(217,38,36,.4);padding:7px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.07)"><span style="font-weight:800;font-size:9.5px;background:#D92624;color:#FFFFFF;padding:2px 5px">PROCÉDURE</span>Voir la page {{ quiz.fb.page }} du manuel 🔍</button>
+              <button onClick="{{ quiz.fb.open }}" style="display:inline-flex;align-items:center;gap:8px;background:none;font-weight:700;font-size:11.5px;letter-spacing:.04em;color:#D92624;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:7px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.07)"><span style="font-weight:800;font-size:9.5px;background:#D92624;color:#FFFFFF;padding:2px 5px">PROCÉDURE</span>Voir la page {{ quiz.fb.page }} du manuel 🔍</button>
             </sc-if>
           </div>
         </sc-if>
@@ -1072,8 +1072,8 @@
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
               <span style="font-size:12.5px;color:#535252">{{ quiz.rate.label }}</span>
               <div style="display:flex;gap:8px">
-                <button onClick="{{ quiz.rate.voteUp }}" title="Question utile" style="width:44px;height:40px;font-size:18px;background: {{ quiz.rate.upBg }};border:1.5px solid {{ quiz.rate.upBorder }};color: {{ quiz.rate.upFg }};cursor:pointer">👍</button>
-                <button onClick="{{ quiz.rate.voteDown }}" title="Question à revoir" style="width:44px;height:40px;font-size:18px;background: {{ quiz.rate.downBg }};border:1.5px solid {{ quiz.rate.downBorder }};color: {{ quiz.rate.downFg }};cursor:pointer">👎</button>
+                <button onClick="{{ quiz.rate.voteUp }}" title="Question utile" style="width:48px;height:44px;font-size:18px;background: {{ quiz.rate.upBg }};border:1.5px solid {{ quiz.rate.upBorder }};color: {{ quiz.rate.upFg }};cursor:pointer">👍</button>
+                <button onClick="{{ quiz.rate.voteDown }}" title="Question à revoir" style="width:48px;height:44px;font-size:18px;background: {{ quiz.rate.downBg }};border:1.5px solid {{ quiz.rate.downBorder }};color: {{ quiz.rate.downFg }};cursor:pointer">👎</button>
               </div>
             </div>
             <sc-if value="{{ quiz.rate.commenting }}" hint-placeholder-val="{{ false }}">
@@ -1092,7 +1092,7 @@
     <!-- ============ MON SUIVI ============ -->
     <sc-if value="{{ isSuivi }}" hint-placeholder-val="{{ false }}">
     <div style="max-width:760px;margin:0 auto;padding:32px 28px 70px;animation:rbFade .35s ease both">
-      <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;padding:0;margin-bottom:20px" style-hover="color:#1D1E1B">← ACCUEIL</button>
+      <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;min-height:44px;padding:0 14px 0 0;margin:-14px 0 7px" style-hover="color:#1D1E1B">← ACCUEIL</button>
       <div style="font-weight:800;font-size:11px;letter-spacing:.2em;color:#D92624;margin-bottom:6px">PROGRESSION</div>
       <h1 style="font-weight:900;font-size:28px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 6px;color:#1D1E1B">Mon suivi</h1>
       <p style="font-size:14px;color:#535252;margin:0 0 22px">{{ suivi.doneN }} / {{ suivi.total }} modules validés sur cet appareil.</p>
@@ -1175,7 +1175,7 @@
           <div style="max-width:430px;margin:0 auto 18px;text-align:left">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
               <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
-              <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.04em;text-decoration:underline;cursor:pointer;padding:2px">{{ sig.clearLabel }}</button>
+              <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:13px;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 0 0 18px">{{ sig.clearLabel }}</button>
             </div>
             <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
           </div>
@@ -1257,7 +1257,7 @@
           <span style="font-weight:700;font-size:12px;color:#B8B7B2;white-space:nowrap">Page {{ manual.page }} / {{ manual.total }}</span>
           <div style="flex:1"></div>
           <a href="{{ manual.pdfHref }}" target="_blank" rel="noopener" title="Ouvre le vrai PDF directement à cette page (idéal sur ordinateur)" style="font-weight:700;font-size:10.5px;letter-spacing:.06em;color:#FAF9F5;border:1px solid rgba(255,255,255,.3);padding:7px 11px;white-space:nowrap" style-hover="border-color:#D92624;color:#FFFFFF">PDF ↗</a>
-          <button onClick="{{ manual.close }}" title="Fermer et revenir à la page" style="flex:none;background:#D92624;color:#FFFFFF;border:none;width:38px;height:38px;font-size:18px;font-weight:800;cursor:pointer" style-hover="background:#B71F1D">✕</button>
+          <button onClick="{{ manual.close }}" title="Fermer et revenir à la page" style="flex:none;background:#D92624;color:#FFFFFF;border:none;width:44px;height:44px;font-size:18px;font-weight:800;cursor:pointer" style-hover="background:#B71F1D">✕</button>
         </div>
         <div style="flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:14px;background:#0D0D0C">
           <img src="{{ manual.src }}" alt="Manuel, page {{ manual.page }}" style="max-width:100%;max-height:calc(92vh - 160px);width:auto;height:auto;object-fit:contain;background:#FFFFFF;box-shadow:0 20px 60px -22px rgba(0,0,0,.9)">
@@ -1304,7 +1304,7 @@
       <div onClick="{{ stopEvt }}" style="width:min(500px,100%);max-height:94vh;overflow:auto;background:#FAF9F5;box-shadow:0 46px 100px -28px rgba(0,0,0,.9);animation:rbPop .22s cubic-bezier(.2,.9,.3,1.15) both">
 
         <div style="display:flex;align-items:center;gap:13px;padding:14px 16px;background:#141413;border-bottom:3px solid #D92624">
-          <button onClick="{{ preQuiz.close }}" aria-label="{{ preQuiz.fermer }}" style="flex:none;background:none;border:none;color:#FAF9F5;width:34px;height:34px;font-size:19px;font-weight:800;cursor:pointer;line-height:1" style-hover="color:#E8534F">&#10005;</button>
+          <button onClick="{{ preQuiz.close }}" aria-label="{{ preQuiz.fermer }}" style="flex:none;background:none;border:none;color:#FAF9F5;width:44px;height:44px;font-size:19px;font-weight:800;cursor:pointer;line-height:1" style-hover="color:#E8534F">&#10005;</button>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8534F" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M3 5h6a2.5 2.5 0 0 1 2.5 2.5V20A2 2 0 0 0 9.5 18.5H3z"/><path d="M21 5h-6a2.5 2.5 0 0 0-2.5 2.5V20a2 2 0 0 1 2-1.5H21z"/></svg>
           <span style="font-weight:900;font-size:12.5px;letter-spacing:.17em;text-transform:uppercase;color:#FAF9F5">{{ preQuiz.heading }}</span>
         </div>
@@ -1412,7 +1412,7 @@
           <span style="font-size:17px;flex:none">🔍</span>
           <span style="font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#FAF9F5">{{ imgView.cap }}</span>
           <div style="flex:1"></div>
-          <button onClick="{{ closeImg }}" title="Fermer et revenir à la page" style="flex:none;background:#D92624;color:#FFFFFF;border:none;width:38px;height:38px;font-size:18px;font-weight:800;cursor:pointer" style-hover="background:#B71F1D">✕</button>
+          <button onClick="{{ closeImg }}" title="Fermer et revenir à la page" style="flex:none;background:#D92624;color:#FFFFFF;border:none;width:44px;height:44px;font-size:18px;font-weight:800;cursor:pointer" style-hover="background:#B71F1D">✕</button>
         </div>
         <div style="flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:14px;background:#0D0D0C">
           <img src="{{ imgView.src }}" alt="{{ imgView.cap }}" style="max-width:100%;max-height:calc(94vh - 96px);width:auto;height:auto;object-fit:contain;background:#FFFFFF;box-shadow:0 20px 60px -22px rgba(0,0,0,.9)">
@@ -2034,7 +2034,7 @@
     <div style="animation:rbFade .35s ease both">
       <div class="mr-ghost mr-ghost-dark mr-grain" data-ghost="Simulators" style="background:#141413;color:#FAF9F5">
         <div style="max-width:1180px;margin:0 auto;padding:24px 28px 0;position:relative;z-index:1">
-          <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;padding:0;margin-bottom:18px" style-hover="color:#FAF9F5">← BACK TO HOME</button>
+          <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;min-height:44px;padding:0 14px 0 0;margin:-14px 0 5px" style-hover="color:#FAF9F5">← BACK TO HOME</button>
           <h1 style="font-weight:900;font-size:30px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 20px;color:#FAF9F5">Interactive simulators</h1>
           <p class="rb-simulation-note">ℹ️ Training simulation. These controls do not operate a real machine.</p>
           <div style="display:flex;gap:6px">
@@ -2161,9 +2161,9 @@
     <div style="animation:rbFade .35s ease both">
       <div class="mr-ghost mr-ghost-dark mr-grain" data-ghost="Module" style="background:#141413;color:#FAF9F5">
         <div style="max-width:1240px;margin:0 auto;padding:26px 28px 34px;position:relative;z-index:1">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px">
-            <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;padding:0" style-hover="color:#FAF9F5">← ALL MODULES</button>
-            <button onClick="{{ mod.openManual }}" style="display:inline-flex;align-items:center;gap:7px;background:none;border:none;font-weight:700;font-size:11px;letter-spacing:.08em;color:#FAF9F5;cursor:pointer;padding:0" style-hover="color:#E8534F">📖 MANUAL p. {{ mod.pages }}</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:-13px 0 9px">
+            <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;min-height:44px;padding:0 14px 0 0" style-hover="color:#FAF9F5">← ALL MODULES</button>
+            <button onClick="{{ mod.openManual }}" style="display:inline-flex;align-items:center;gap:7px;background:none;border:none;font-weight:700;font-size:11px;letter-spacing:.08em;color:#FAF9F5;cursor:pointer;min-height:44px;padding:0 0 0 14px" style-hover="color:#E8534F">📖 MANUAL p. {{ mod.pages }}</button>
           </div>
           <div style="display:flex;align-items:flex-start;gap:20px">
             <span style="font-weight:900;font-size:64px;line-height:.8;color:rgba(250,249,245,.16)">{{ mod.num }}</span>
@@ -2382,7 +2382,7 @@
             <div style="max-width:430px;margin:0 auto 14px;text-align:left">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
                 <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
-                <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.04em;text-decoration:underline;cursor:pointer;padding:2px">{{ sig.clearLabel }}</button>
+                <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:13px;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 0 0 18px">{{ sig.clearLabel }}</button>
               </div>
               <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
             </div>
@@ -2412,7 +2412,7 @@
     <!-- ============ QUIZ ============ -->
     <sc-if value="{{ isQuiz }}" hint-placeholder-val="{{ false }}">
     <div style="max-width:720px;margin:0 auto;padding:32px 28px 70px;animation:rbFade .35s ease both">
-      <button onClick="{{ backToModule }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;padding:0;margin-bottom:20px" style-hover="color:#1D1E1B">← BACK TO MODULE</button>
+      <button onClick="{{ backToModule }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;min-height:44px;padding:0 14px 0 0;margin:-14px 0 7px" style-hover="color:#1D1E1B">← BACK TO MODULE</button>
 
       <sc-if value="{{ quizGraded }}" hint-placeholder-val="{{ false }}">
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.15);padding:36px 30px;text-align:center">
@@ -2440,7 +2440,7 @@
             <div style="max-width:430px;margin:0 auto 14px;text-align:left">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
                 <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
-                <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.04em;text-decoration:underline;cursor:pointer;padding:2px">{{ sig.clearLabel }}</button>
+                <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:13px;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 0 0 18px">{{ sig.clearLabel }}</button>
               </div>
               <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
             </div>
@@ -2488,7 +2488,7 @@
         <h1 style="font-weight:800;font-size:21px;line-height:1.38;letter-spacing:0;text-transform:none;margin:0 0 20px;color:#1D1E1B">{{ quiz.text }}</h1>
 
         <sc-if value="{{ quiz.isOrder }}" hint-placeholder-val="{{ false }}">
-          <div style="margin-bottom:12px;font-size:12.5px;color:#535252">Touch the answers in the right order. <button onClick="{{ quiz.orderReset }}" style="background:none;border:none;color:#D92624;font-weight:700;font-size:12.5px;cursor:pointer;padding:0;text-decoration:underline">Start again</button></div>
+          <div style="margin-bottom:12px;font-size:12.5px;color:#535252">Touch the answers in the right order. <button onClick="{{ quiz.orderReset }}" style="background:none;border:none;color:#D92624;font-weight:700;font-size:14px;cursor:pointer;min-height:44px;padding:0 8px;text-decoration:underline">Start again</button></div>
         </sc-if>
 
         <sc-if value="{{ quiz.showTapHint }}" hint-placeholder-val="{{ true }}">
@@ -2510,7 +2510,7 @@
             <div style="font-size:13.5px;line-height:1.55;color:#2A2B28;margin-bottom:10px">{{ quiz.fb.text }}</div>
             <div style="font-weight:700;font-size:12.5px;line-height:1.5;color:#1D1E1B;margin-bottom:12px">{{ quiz.fb.answerText }}</div>
             <sc-if value="{{ quiz.fb.hasPage }}" hint-placeholder-val="{{ true }}">
-              <button onClick="{{ quiz.fb.open }}" style="display:inline-flex;align-items:center;gap:8px;background:none;font-weight:700;font-size:11.5px;letter-spacing:.04em;color:#D92624;border:1px solid rgba(217,38,36,.4);padding:7px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.07)"><span style="font-weight:800;font-size:9.5px;background:#D92624;color:#FFFFFF;padding:2px 5px">PROCEDURE</span>View manual page {{ quiz.fb.page }} 🔍</button>
+              <button onClick="{{ quiz.fb.open }}" style="display:inline-flex;align-items:center;gap:8px;background:none;font-weight:700;font-size:11.5px;letter-spacing:.04em;color:#D92624;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:7px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.07)"><span style="font-weight:800;font-size:9.5px;background:#D92624;color:#FFFFFF;padding:2px 5px">PROCEDURE</span>View manual page {{ quiz.fb.page }} 🔍</button>
             </sc-if>
           </div>
         </sc-if>
@@ -2531,8 +2531,8 @@
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
               <span style="font-size:12.5px;color:#535252">{{ quiz.rate.label }}</span>
               <div style="display:flex;gap:8px">
-                <button onClick="{{ quiz.rate.voteUp }}" title="Useful question" style="width:44px;height:40px;font-size:18px;background: {{ quiz.rate.upBg }};border:1.5px solid {{ quiz.rate.upBorder }};color: {{ quiz.rate.upFg }};cursor:pointer">👍</button>
-                <button onClick="{{ quiz.rate.voteDown }}" title="Question to review" style="width:44px;height:40px;font-size:18px;background: {{ quiz.rate.downBg }};border:1.5px solid {{ quiz.rate.downBorder }};color: {{ quiz.rate.downFg }};cursor:pointer">👎</button>
+                <button onClick="{{ quiz.rate.voteUp }}" title="Useful question" style="width:48px;height:44px;font-size:18px;background: {{ quiz.rate.upBg }};border:1.5px solid {{ quiz.rate.upBorder }};color: {{ quiz.rate.upFg }};cursor:pointer">👍</button>
+                <button onClick="{{ quiz.rate.voteDown }}" title="Question to review" style="width:48px;height:44px;font-size:18px;background: {{ quiz.rate.downBg }};border:1.5px solid {{ quiz.rate.downBorder }};color: {{ quiz.rate.downFg }};cursor:pointer">👎</button>
               </div>
             </div>
             <sc-if value="{{ quiz.rate.commenting }}" hint-placeholder-val="{{ false }}">
@@ -2552,7 +2552,7 @@
     <!-- ============ MY PROGRESS ============ -->
     <sc-if value="{{ isSuivi }}" hint-placeholder-val="{{ false }}">
     <div style="max-width:760px;margin:0 auto;padding:32px 28px 70px;animation:rbFade .35s ease both">
-      <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;padding:0;margin-bottom:20px" style-hover="color:#1D1E1B">← HOME</button>
+      <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.1em;cursor:pointer;min-height:44px;padding:0 14px 0 0;margin:-14px 0 7px" style-hover="color:#1D1E1B">← HOME</button>
       <div style="font-weight:800;font-size:11px;letter-spacing:.2em;color:#D92624;margin-bottom:6px">PROGRESS</div>
       <h1 style="font-weight:900;font-size:28px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 6px;color:#1D1E1B">My progress</h1>
       <p style="font-size:14px;color:#535252;margin:0 0 22px">{{ suivi.doneN }} / {{ suivi.total }} modules passed on this device.</p>
@@ -2634,7 +2634,7 @@
           <div style="max-width:430px;margin:0 auto 18px;text-align:left">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
               <span style="font-weight:800;font-size:10.5px;letter-spacing:.12em;color:#535252">✍️ {{ sig.label }}</span>
-              <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:11px;letter-spacing:.04em;text-decoration:underline;cursor:pointer;padding:2px">{{ sig.clearLabel }}</button>
+              <button onClick="{{ sig.clear }}" style="background:none;border:none;color:#666560;font-weight:700;font-size:13px;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 0 0 18px">{{ sig.clearLabel }}</button>
             </div>
             <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
           </div>
@@ -2716,7 +2716,7 @@
           <span style="font-weight:700;font-size:12px;color:#B8B7B2;white-space:nowrap">Page {{ manual.page }} / {{ manual.total }}</span>
           <div style="flex:1"></div>
           <a href="{{ manual.pdfHref }}" target="_blank" rel="noopener" title="Opens the real PDF directly at this page (best on a computer)" style="font-weight:700;font-size:10.5px;letter-spacing:.06em;color:#FAF9F5;border:1px solid rgba(255,255,255,.3);padding:7px 11px;white-space:nowrap" style-hover="border-color:#D92624;color:#FFFFFF">PDF ↗</a>
-          <button onClick="{{ manual.close }}" title="Close and return to the page" style="flex:none;background:#D92624;color:#FFFFFF;border:none;width:38px;height:38px;font-size:18px;font-weight:800;cursor:pointer" style-hover="background:#B71F1D">✕</button>
+          <button onClick="{{ manual.close }}" title="Close and return to the page" style="flex:none;background:#D92624;color:#FFFFFF;border:none;width:44px;height:44px;font-size:18px;font-weight:800;cursor:pointer" style-hover="background:#B71F1D">✕</button>
         </div>
         <div style="flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:14px;background:#0D0D0C">
           <img src="{{ manual.src }}" alt="Manual, page {{ manual.page }}" style="max-width:100%;max-height:calc(92vh - 160px);width:auto;height:auto;object-fit:contain;background:#FFFFFF;box-shadow:0 20px 60px -22px rgba(0,0,0,.9)">
@@ -2763,7 +2763,7 @@
       <div onClick="{{ stopEvt }}" style="width:min(500px,100%);max-height:94vh;overflow:auto;background:#FAF9F5;box-shadow:0 46px 100px -28px rgba(0,0,0,.9);animation:rbPop .22s cubic-bezier(.2,.9,.3,1.15) both">
 
         <div style="display:flex;align-items:center;gap:13px;padding:14px 16px;background:#141413;border-bottom:3px solid #D92624">
-          <button onClick="{{ preQuiz.close }}" aria-label="{{ preQuiz.fermer }}" style="flex:none;background:none;border:none;color:#FAF9F5;width:34px;height:34px;font-size:19px;font-weight:800;cursor:pointer;line-height:1" style-hover="color:#E8534F">&#10005;</button>
+          <button onClick="{{ preQuiz.close }}" aria-label="{{ preQuiz.fermer }}" style="flex:none;background:none;border:none;color:#FAF9F5;width:44px;height:44px;font-size:19px;font-weight:800;cursor:pointer;line-height:1" style-hover="color:#E8534F">&#10005;</button>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8534F" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M3 5h6a2.5 2.5 0 0 1 2.5 2.5V20A2 2 0 0 0 9.5 18.5H3z"/><path d="M21 5h-6a2.5 2.5 0 0 0-2.5 2.5V20a2 2 0 0 1 2-1.5H21z"/></svg>
           <span style="font-weight:900;font-size:12.5px;letter-spacing:.17em;text-transform:uppercase;color:#FAF9F5">{{ preQuiz.heading }}</span>
         </div>
@@ -2871,7 +2871,7 @@
           <span style="font-size:17px;flex:none">🔍</span>
           <span style="font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#FAF9F5">{{ imgView.cap }}</span>
           <div style="flex:1"></div>
-          <button onClick="{{ closeImg }}" title="Close and return to the page" style="flex:none;background:#D92624;color:#FFFFFF;border:none;width:38px;height:38px;font-size:18px;font-weight:800;cursor:pointer" style-hover="background:#B71F1D">✕</button>
+          <button onClick="{{ closeImg }}" title="Close and return to the page" style="flex:none;background:#D92624;color:#FFFFFF;border:none;width:44px;height:44px;font-size:18px;font-weight:800;cursor:pointer" style-hover="background:#B71F1D">✕</button>
         </div>
         <div style="flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:14px;background:#0D0D0C">
           <img src="{{ imgView.src }}" alt="{{ imgView.cap }}" style="max-width:100%;max-height:calc(94vh - 96px);width:auto;height:auto;object-fit:contain;background:#FFFFFF;box-shadow:0 20px 60px -22px rgba(0,0,0,.9)">
