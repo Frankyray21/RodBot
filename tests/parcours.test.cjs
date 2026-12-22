@@ -161,11 +161,12 @@ test('les chapitres du manuel se lisent en mots : « Chapitre 1 », « Chapitres
   assert.ok(!/CHAPITRES|CHAPTERS/.test(lire('index.html')), 'le mot vient du module, au singulier ou au pluriel');
 });
 
+/* La vraie recherche, dans les vraies leçons : rend les numéros de leçon, le meilleur résultat d'abord. */
+const chercher = (lang) => { const { searchLessons, phrases } = require('../interface.js'), { app } = harness({ lang }), memo = {};
+  const contenu = (mi, si) => (memo[mi + '-' + si] ||= phrases([...app.lessonPhrases(mi, si)]));
+  return (mot) => searchLessons(app.M(), mot, (p) => p, contenu).map((r) => `${r.module + 1}.${r.lesson + 1}`); };
+
 test('la recherche comprend « panne », « réarmer », « coincée », « JS 1 » et une phrase entière', () => {
-  const { searchLessons, phrases } = require('../interface.js');
-  const chercher = (lang) => { const { app } = harness({ lang }), memo = {};
-    const contenu = (mi, si) => (memo[mi + '-' + si] ||= phrases([...app.lessonPhrases(mi, si)]));
-    return (mot) => searchLessons(app.M(), mot, (p) => p, contenu).map((r) => `${r.module + 1}.${r.lesson + 1}`); };
   const fr = chercher('fr'), en = chercher('en');
   // Le premier résultat est la bonne leçon ; « panneau » ne passe pas avant le dépannage.
   for (const [mot, lecon] of [['panne', '8.1'], ['pannes', '8.1'], ['réarmer', '3.3'], ['remorquer', '8.8'], ['estop', '2.4'], ['e-stop', '2.4'], ['panneau', '3.4']]) assert.equal(fr(mot)[0], lecon, mot);
@@ -176,6 +177,14 @@ test('la recherche comprend « panne », « réarmer », « coincée », « JS 1
   assert.ok(!fr('eau').includes('3.4'), '« eau » n\'est pas « panneau », même dans un titre');
   for (const [mot, lecon] of [['breakdown', '8.1'], ['stuck', '8.6'], ['tow', '8.8'], ['reset', '3.3'], ['e-stop', '2.4']]) assert.equal(en(mot)[0], lecon, mot);
   assert.ok(en('my robot does not move').length > 0);
+});
+
+test('la recherche trouve les étiquettes de la vraie télécommande : MAG, PTS AUTO, COMMENCER (photo OM p.21)', () => {
+  for (const lang of ['fr', 'en']) {
+    const trouve = chercher(lang);
+    assert.equal(trouve('MAG')[0], '7.6', lang); assert.equal(trouve('PTS AUTO')[0], '7.3', lang);
+    for (const lecon of ['4.2', '4.9', '6.3']) assert.ok(trouve('COMMENCER').includes(lecon), lang + ' ' + lecon);
+  }
 });
 
 test('la recherche trouve les mots du terrain dans les vraies leçons, jamais dans les quiz', () => {
