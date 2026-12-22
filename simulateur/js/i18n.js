@@ -369,6 +369,11 @@ const T = {
   t_touche_tourelle: ['👉 La tourelle est touchée. Sortez le télescope avant de tourner la tige.', '👉 The turret was hit. Extend the telescope before you turn the rod.'],
   t_touche_tiges: ['👉 La flèche touche les tiges du bac. Montez avant de pivoter.', '👉 The boom hits the rods in the tub. Go up before you swing.'],
   t_touche_foreuse: ['👉 Reculez. Mettez la tige parallèle au mât, au-dessus de son pied, puis avancez tout droit.', '👉 Back off. Set the rod parallel to the mast, above its foot, then move straight in.'],
+  // grappin vide : jamais un mot sur une tige, et le même geste que a_tete_voie, qui peut suivre
+  t_touche_socle_vide: ['👉 Le socle du mât est touché. Levez le grappin plus haut.', '👉 The boom base was hit. Lift the gripper higher.'],
+  t_touche_bac_vide: ['👉 Le bac est touché. Levez le grappin au-dessus des flancs.', '👉 The tub was hit. Lift the gripper above the tub sides.'],
+  t_touche_tourelle_vide: ['👉 La tourelle est touchée. Sortez le télescope avant de tourner le grappin.', '👉 The turret was hit. Extend the telescope before you turn the gripper.'],
+  t_touche_foreuse_vide: ['👉 Le grappin touche la foreuse. Éloignez-le du mât.', '👉 The gripper hits the drill. Move it away from the mast.'],
   t_eloigner: ['👉 Éloignez encore le grappin du mât.', '👉 Move the gripper farther from the mast.'],
   t_foreuse_prend: ['La foreuse descend la tige dans le trou.', 'The drill lowers the rod into the hole.'],
   // remontée (scénario 7)
@@ -505,7 +510,16 @@ const T = {
   qt_continuer: ['Continuer', 'Continue'], qt_quitter: ['Quitter', 'Leave'],
   effacer_res: ['🗑️ Effacer mes résultats (nouvel opérateur)', '🗑️ Clear my results (new operator)'],
   effacer_conf: ['👉 Touchez encore pour effacer', '👉 Tap again to clear'],
-  res_efface: ['Résultats et réglages effacés. Le prochain opérateur part de zéro.', 'Results and settings cleared. The next operator starts from zero.'],
+  effacer_conf_sc: ['👉 Touchez encore : le scénario en cours s’arrête aussi', '👉 Tap again: the scenario in progress stops too'],
+  res_efface: ['✅ Tout est effacé : résultats, réglages, points. Le prochain opérateur part de zéro.', '✅ All cleared: results, settings, points. The next operator starts from zero.'],
+  // copie pour l'usage sans réseau (sw.js)
+  hr_encours: ['📥 Copie pour l’usage sans réseau : {p}. Gardez la page ouverte.', '📥 Copy for use without network: {p}. Keep the page open.'],
+  hr_pret: ['✅ Le simulateur marche sans réseau. Vous pouvez l’utiliser sous terre.', '✅ The simulator works without network. You can use it underground.'],
+  hr_reste: ['📥 Le reste de la formation : {p}.', '📥 The rest of the training: {p}.'],
+  // tablette partagée : mêmes mots que la question de la formation (app.js)
+  qi_titre: ['Ces résultats sont-ils à vous ?', 'Are these results yours?'],
+  qi_texte: ['Cet appareil garde les résultats et les réglages de la dernière personne.', 'This device keeps the last person’s results and settings.'],
+  qi_moi: ['Oui, je continue', 'Yes, continue'], qi_autre: ['Non, tout effacer et partir de zéro', 'No, clear all and start from zero'],
   // limite des consignes de valve (8.5) laissée sous 100 % : au démarrage, et avec 🆘 quand rien ne bloque
   limite_ihm: ['⚠️ Vitesse limitée à l’IHM. 👉 Panneau 24 V, ⚙️ Paramètres système, ▶, « Valeurs par défaut ».', '⚠️ Speed limited on the HMI. 👉 24 V panel, ⚙️ System Settings, ▶, “Restore default values”.'],
   fin_scenario: ['Terminer et voir la note', 'Finish and see score'],
@@ -652,10 +666,12 @@ const T = {
   q_tige_loin: ['Tige hors de portée du grappin. 👉 Laissez-la et prenez une autre tige dans le bac.', 'Rod out of the gripper’s reach. 👉 Leave it and take another rod from the rack.'],
   q_etape: ['👉 Étape {n} : {texte}', '👉 Step {n}: {texte}'],
   q_inattendu: ['🛑 Le mât bouge sans commande. 👉 Arrêt d’urgence, tout de suite.', '🛑 The arm moves without a command. 👉 E-stop, right away.'],
+  // rappel sous chaque réponse de 🆘 et en haut de « Commandes » : page 45 (manuel français), page 42 (anglais)
+  q_regle: ['🛑 Le mât bouge tout seul ? Arrêt d’urgence, tout de suite (manuel, page 45).', '🛑 The arm moves by itself? E-stop, right away (manual, page 42).'],
   q_personne: ['🛑 Personne dans la zone. 👉 Lâchez les manettes. Attendez qu’elle sorte.', '🛑 Person in the zone. 👉 Release the joysticks. Wait until they leave.'],
   q_v_defaut: ['🛑 Le RodBot s’est-il arrêté ? 👉 Ne bougez plus. Regardez l’IHM, puis signalez le problème.', '🛑 Did the RodBot stop? 👉 Do not move it. Look at the HMI, then report the problem.'],
-  q_guide: ['ℹ️ Dépannage : trouvez la cause vous-même. 👉 Touchez 📖 Guide de dépannage.', 'ℹ️ Troubleshooting: find the cause yourself. 👉 Tap 📖 Troubleshooting guide.'],
-  guide_titre: ['📖 Guide de dépannage', '📖 Troubleshooting guide'], guide_zoom: ['🔍 Agrandir', '🔍 Enlarge'],
+  q_guide: ['ℹ️ Dépannage : trouvez la cause vous-même. 👉 Touchez 📖 Guide de dépannage.', 'ℹ️ Troubleshooting: find the cause yourself. 👉 Tap 📖 Trouble\u00ADshooting guide.'],
+  guide_titre: ['📖 Guide de dépannage', '📖 Trouble\u00ADshooting guide'], guide_zoom: ['🔍 Agrandir', '🔍 Enlarge'],
   guide_page: ['Guide de dépannage, page {p} du manuel', 'Troubleshooting guide, manual page {p}'],
   guide_absent: ['⚠️ Page {p} absente. 👉 Réessayez en surface, avec le réseau.', '⚠️ Page {p} missing. 👉 Try again above ground, with network.'],
   // vue télécommande : la télécommande à l'écran se replie, la 3D sert d'interface

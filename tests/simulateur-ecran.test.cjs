@@ -55,7 +55,7 @@ async function garde(o = {}) {
     (n, cb) => { ecouteurs.page[n] = cb; }, () => 1, () => {},
     (cb, ms) => { minuteries.set(++numero, { quand: maintenant + ms, cb }); return numero; }, id => minuteries.delete(id));
   ecouteurs.page.DOMContentLoaded(); await vider();
-  return { lances, ecrits, recharges, gardes, libelle, window,
+  return { lances, ecrits, recharges, gardes, libelle, window, taille: elements['ch-taille'],
     change: async () => { ecouteurs.sw.controllerchange(); await vider(); },
     // le temps passe : chaque minuterie échue est lancée dans l'ordre
     passer: async ms => {
@@ -352,4 +352,251 @@ test('service worker refusé par le navigateur : le simulateur démarre quand m�
   // la page accompagne le téléchargement du contenu : à son ouverture, et quand une mise à jour prend la main
   const demandes = () => dits.filter(x => x === 'PRECACHE').length;
   assert.deepEqual(dits, ['../sw.js']); return pret.then(() => {}).then(() => { assert.equal(demandes(), 1); change(); return pret.then(() => {}); }).then(() => assert.equal(demandes(), 2));
+});
+
+test('grappin vide contre la foreuse, le socle, le bac ou la tourelle : le conseil parle du grappin, jamais d’une tige', () => {
+  const ctl = lire('simulateur/js/controle.js');
+  const vides = new Function('return ' + ctl.match(/const TOUCHE_VIDE = (\[[^\]]*\]);/)[1])();
+  const corps = ctl.match(/\n      this\.fauteContact1\(faute\);\n([\s\S]*?)\n    \}\n/)[1];
+  // une pièce touchée pendant 6 s, à 30 pas par seconde : les messages donnés
+  const toucher = (piece, tige) => {
+    const dit = [], s = { temps: 100, toast: k => dit.push(k) }, faute = piece === 'foreuse' ? 'f_foreuse' : 'f_machine';
+    const pas = new Function('faute', 'rb', 'TOUCHE_VIDE', corps);
+    for (let i = 0; i < 180; i++, s.temps += 1 / 30) pas.call(s, faute, { tigeTenue: tige, pieceFaute: piece === 'foreuse' ? null : piece }, vides);
+    return dit;
+  };
+  const pieces = new Set([...lire('simulateur/js/machine.js').matchAll(/dur\('([a-z]+)'\)/g)].map(m => m[1]).concat('foreuse'));
+  assert.ok(pieces.size >= 6, [...pieces].join());
+  for (const p of pieces) {
+    assert.deepEqual(toucher(p, {}), Array(2).fill('t_touche_' + p), p + ' : tige en main, le conseil habituel, toutes les 4 s');
+    const dit = toucher(p, null); assert.equal(dit.length, 2, p + ' : un seul message à la fois'); assert.equal(dit[0], dit[1]);
+    for (const [i, tige] of [[0, /\btiges?\b/i], [1, /\brods?\b/i]]) {
+      const x = T[dit[0]][i]; assert.ok(x.startsWith('👉 '), x);
+      if (p !== 'tiges') assert.doesNotMatch(x, tige, x);   // « tiges » : la flèche touche celles du bac, elles sont bien là
+    }
+  }
+  // la tête travaille : on s'éloigne, comme le dit aussi le conseil de la foreuse qui suit
+  assert.match(T.t_touche_foreuse_vide[0], /Éloignez/); assert.match(T.a_tete_voie[0], /^Éloignez le grappin/);
+  assert.match(T.t_touche_foreuse_vide[1], /Move it away/); assert.match(T.a_tete_voie[1], /^Move the gripper away/);
+});
+
+test('clavier dans une grande fenêtre : Page suivante, Début et Fin la font défiler, sans toucher aux points', () => {
+  const rem = lire('simulateur/js/remote.js');
+  const [TOUCHES, DEFILER] = new Function('MODES_TOUCHES', rem.match(/const TOUCHES = new Set\(\[[\s\S]*?\]\);/)[0] + rem.match(/const DEFILER = [^;]*;/)[0] + 'return [TOUCHES, DEFILER];')({});
+  const corps = rem.match(/addEventListener\('keydown', e => \{\n    \/\/ raccourcis du navigateur([\s\S]*?)\n  \}\);\n  addEventListener\('keyup'/)[1].replace(/^[^\n]*/, '');
+  // code tapé, fenêtre où se trouve le focus -> la commande est donnée à la machine, ou la touche est laissée à la page
+  const taper = (code, fenetre) => {
+    const clav = new Set(); let bloque = false;
+    new Function('e', 'document', 'TOUCHES', 'DEFILER', 'champ', 'activable', 'clav', 'evt', 'R', 'MODES_TOUCHES', corps)(
+      { code, target: {}, preventDefault() { bloque = true; } }, { activeElement: { closest: s => (fenetre && fenetre.includes(s) ? {} : null) } }, TOUCHES, DEFILER, () => false, () => false, clav, () => {}, {}, {});
+    assert.equal(bloque, clav.has(code)); return bloque ? 'machine' : 'page';
+  };
+  for (const code of ['PageUp', 'PageDown', 'Home', 'End']) {
+    assert.equal(taper(code, ['.fenetre', '.fenetre.large']), 'page', code + ' dans Commandes, Scénarios ou résultat');
+    assert.equal(taper(code, null), 'machine', code + ' : PTS AUTO et ENR');
+    assert.equal(taper(code, ['.fenetre']), 'machine', code + ' : panneau 24 V ouvert à côté de la télécommande');
+  }
+  assert.equal(taper('KeyW', ['.fenetre', '.fenetre.large']), 'machine');
+  // un clic de souris sur un bouton de la fenêtre ne rend pas le clavier à la machine
+  assert.match(rem, /b\.blur\(\); const f = b\.closest\('\.fenetre\.large'\); if \(f\) f\.focus\(\{ preventScroll: true \}\);/);
+  for (const id of ['menu', 'resultat', 'aide', 'guide']) assert.match(html, new RegExp('<section id="' + id + '" class="fenetre large"[^>]*tabindex="-1"'));
+});
+
+test('🆘, dans tous les scénarios : la règle du mouvement inattendu suit chaque réponse, avec sa page', () => {
+  assert.match(T.q_regle[0], /^🛑 Le mât bouge tout seul \? Arrêt d’urgence, tout de suite \(manuel, page 45\)\.$/);
+  assert.match(T.q_regle[1], /^🛑 The arm moves by itself\? E-stop, right away \(manual, page 42\)\.$/);
+  const code = main.match(/\nconst regleQuoi = [^\n]*;\n/)[0] + main.match(/\nui\.toast = \(m, c\) => \{[\s\S]*?\n\};\n/)[0];
+  // page simulée : les messages affichés, le dernier en bas
+  const jouer = suite => {
+    const el = () => { const e = { enfants: [], dataset: {}, className: '', classList: { contains: c => e.className.split(' ').includes(c), add() {} }, append(...x) { e.enfants.push(...x.filter(y => y !== ' ')); },
+      set textContent(v) { e.propre = v; e.enfants = []; }, get textContent() { return [e.propre, ...e.enfants.map(x => x.textContent)].join(' '); }, remove() { boite.children = boite.children.filter(x => x !== e); } }; return e; };
+    const boite = { children: [], appendChild(x) { boite.children = boite.children.filter(y => y !== x).concat(x); }, get firstChild() { return boite.children[0]; } }, dernier = {}, durees = [], ui = {};
+    new Function('ui', 't', '$', 'document', 'innerHeight', 'innerWidth', 'setTimeout', 'clearTimeout', code)(ui, k => T[k][0], id => (id === 'toasts' ? boite : dernier), { createElement: el }, 740, 360, (f, ms) => { durees.push(ms); return 1; }, () => {});
+    for (const [m, c] of suite) ui.toast(m, c);
+    return { textes: boite.children.map(x => x.textContent), dernier: dernier.textContent, durees };
+  };
+  const r = jouer([[T.q_guide[0], 'quoi']]);
+  assert.deepEqual(r.textes, [T.q_guide[0] + ' ' + T.q_regle[0]]); assert.equal(r.dernier, T.q_guide[0], 'la consigne garde la réponse seule');
+  assert.ok(r.durees[0] > jouer([[T.q_guide[0]]]).durees[0], 'plus de temps pour lire');
+  // une réponse déjà urgente reste seule ; un message ordinaire n'a pas la règle
+  for (const k of ['q_inattendu', 'q_personne', 'q_v_defaut']) assert.deepEqual(jouer([[T[k][0], 'quoi']]).textes, [T[k][0]], k);
+  assert.deepEqual(jouer([[T.t_veille[0]]]).textes, [T.t_veille[0]]);
+  // les réponses de 🆘 se remplacent ; le même message donné ensuite par un geste ignoré n'est pas répété
+  assert.equal(jouer([[T.q_guide[0], 'quoi'], [T.q_rien[0], 'quoi']]).textes.length, 1);
+  assert.deepEqual(jouer([[T.q_veille_doigt[0], 'quoi'], [T.q_veille_doigt[0]]]).textes, [T.q_veille_doigt[0]]);
+  // elle ouvre aussi la fenêtre Commandes, hors des parties repliées
+  assert.match(main, /\$\('aide-corps'\)\.innerHTML = `<p class="regle">\$\{t\('q_regle'\)\}<\/p>` \+ intro \+/);
+});
+
+test('poignée du tiroir : le mode porte le nom que donne l’écran de la télécommande, VEILLE et jamais ATTENTE', () => {
+  const rem = lire('simulateur/js/remote.js');
+  const noms = new Function('return ' + rem.match(/const NOMS_MODES = (\{[^\n]*\});/)[1])();
+  const nom = new Function('etat', 't', 'NOMS_MODES', 'return ' + rem.match(/\n  const nom = ([^\n]*);\n/)[1]);
+  for (const i of [0, 1]) {
+    const dire = (mode, actif = true) => nom({ actif, mode }, k => T[k][i], noms);
+    assert.equal(dire('VEILLE'), T.m_VEILLE[i]); assert.equal(dire('VEILLE', false), '', 'télécommande éteinte : aucun mode');
+    for (const m of ['DIRECT', 'LINEAIRE', 'STABS', 'DEPLENT']) assert.ok(dire(m), m);
+  }
+  assert.ok(!T.m_VEILLE.concat(Object.values(noms)).includes('ATTENTE'), 'ATTENTE : le bouton et le point de la trajectoire');
+  // le bouton gravé garde son nom ; la fenêtre Commandes et le lecteur d'écran font le lien, FR et EN
+  assert.match(html, /data-mode="VEILLE" data-ta="al_attente" aria-pressed="false">ATTENTE</);
+  assert.match(T.al_attente[0], /^ATTENTE : mode VEILLE$/); assert.match(T.al_attente[1], /^ATTENTE: STANDBY mode$/);
+  assert.match(main, /<td>ATTENTE \(mode VEILLE\) \//); assert.match(main, /<td>ATTENTE \(Standby\) \//);
+});
+
+test('tablette partagée : on demande à qui sont les résultats si le nom change dans la formation, ou après 30 min sans toucher', async () => {
+  const P = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/progres.js')).href);
+  const mem = {}, s = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
+  const min = 60000, t0 = 1e12, autre = (min_, touche = 0) => P.autrePersonne(touche, s, t0 + min_ * min);
+  const nom = (name, attEmpId = '') => { mem.rodbot_formation_v3 = JSON.stringify({ name, attEmpId, completed: { 0: true } }); };
+  assert.equal(autre(0), true, 'résultats d’avant cette version : on ne sait pas à qui ils sont');
+  nom('Essai Un', 'recA'); const fiche = mem.rodbot_formation_v3; P.noterPersonne(s, t0);
+  assert.deepEqual([autre(29), autre(31)], [false, true], 'même personne ; appareil laissé 31 min');
+  assert.equal(autre(45, t0 + 40 * min), false, 'la page a été touchée il y a 5 min, stockage refusé ou non');
+  mem.rodbot_activite_v1 = String(t0 + 20 * min);
+  assert.deepEqual([autre(45), autre(51)], [false, true], 'la formation vient de servir : elle a déjà demandé qui est là');
+  // la même personne : nom corrigé, puis nom confirmé par le registre
+  nom('Essai Hun', 'recA'); assert.equal(autre(1), false);
+  nom(' essai un'); assert.equal(autre(1), false);
+  // une autre personne : tout de suite, même si l'appareil n'a pas dormi
+  nom('Essai Deux', 'recB'); assert.equal(autre(1), true);
+  delete mem.rodbot_formation_v3; assert.equal(autre(1), true, '« Pas vous ? » : repartie à zéro dans la formation');
+  // joué sans nom, puis nom donné pour l'attestation : la même personne
+  P.noterPersonne(s, t0); nom('Essai Trois'); assert.equal(autre(1), false);
+  mem.rodbot_formation_v3 = fiche; P.noterPersonne(s, t0); assert.equal(mem.rodbot_formation_v3, fiche, 'le dossier de la formation n’est jamais modifié');
+  for (const abime of ['{abîmé', '[]', '3', 'null']) { mem[P.QUI] = abime; mem.rodbot_formation_v3 = abime; assert.doesNotThrow(() => P.autrePersonne(0, s)); }
+  // même durée que la formation
+  assert.equal(P.VEILLE, new Function('window', 'return ' + lire('app.js').match(/function veilleMs\(\)\{ return ([^;]*); \}/)[1])({}));
+});
+
+test('tablette partagée : la question revient tant qu’elle est sans réponse ; rien ne s’efface sans elle', () => {
+  const corps = main.match(/\nlet touche = 0;\nfunction quiEstLa\(retour\) \{[\s\S]*?\n\}\n/)[0];
+  let maintenant = 1e12, resultats = { s1: {} }, autre = true, note = 0;
+  const el = {}, $ = id => el[id] || (el[id] = { hidden: true, focus() { this.vise = true; } }), sys = { courbe: 0 }, etat = { lent: false, enCours: false };
+  const ui = { viderToasts() {}, fenetre: (id, o) => { $(id).hidden = !o; } };
+  const quiEstLa = new Function('$', 'ui', 'sys', 'progres', 'NOTES', 'valvesLimitees', 'scenarioNote', 'Date', corps + 'return quiEstLa;')(
+    $, ui, sys, { lire: () => resultats, autrePersonne: () => autre, noterPersonne: () => { note++; } }, ['s1'], () => etat.lent, () => etat.enCours, { now: () => maintenant });
+  quiEstLa(true); assert.equal($('qui').hidden, false, 'au démarrage : la question'); assert.ok($('qi-moi').vise, '« Oui, je continue » sous le doigt'); assert.equal(note, 0);
+  ui.fenetre('qui', false); quiEstLa(); assert.equal($('qui').hidden, false, 'fermée sans réponse : elle revient au toucher suivant');
+  // la même personne : aucune question, et l'appareil le note au plus toutes les 15 s
+  ui.fenetre('qui', false); autre = false; quiEstLa(); assert.deepEqual([$('qui').hidden, note], [true, 1]);
+  autre = true; maintenant += 14000; quiEstLa(); assert.equal($('qui').hidden, true); maintenant += 2000; quiEstLa(); assert.equal($('qui').hidden, false);
+  // rien de personnel sur l'appareil : rien à demander ; un seul réglage ou un scénario en cours suffit
+  const poser = () => { ui.fenetre('qui', false); quiEstLa(true); return !$('qui').hidden; };
+  resultats = {}; assert.equal(poser(), false); sys.courbe = 2; assert.equal(poser(), true); sys.courbe = 0;
+  etat.lent = true; assert.equal(poser(), true); etat.lent = false; etat.enCours = true; assert.equal(poser(), true);
+  // branchée : démarrage, retour sur la page, toucher et clavier ; aucune croix, deux réponses
+  assert.match(main, /\n  quiEstLa\(true\);\n/); assert.match(main, /if \(e\.persisted\) quiEstLa\(true\);/); assert.match(main, /if \(!document\.hidden\) quiEstLa\(true\);/);
+  assert.match(main, /for \(const e of \['pointerdown', 'keydown'\]\) addEventListener\(e, \(\) => quiEstLa\(\), true\);/);
+  const boite = html.match(/<section id="qui"[\s\S]*?<\/section>/)[0];
+  assert.doesNotMatch(html, /<section id="\w+" class="fenetre[^>]*>(?:(?!<\/section>)[\s\S])*<section/, 'aucune fenêtre dans une autre : elle resterait cachée avec elle');
+  assert.match(boite, /role="alertdialog"/); assert.deepEqual([...boite.matchAll(/<button[^>]* id="([^"]+)"/g)].map(m => m[1]), ['qi-moi', 'qi-autre']);
+});
+
+test('tablette partagée : « tout effacer » arrête aussi le scénario, le son coupé, les points et la connexion de l’autre', () => {
+  const corps = main.match(/\nfunction nouvelOperateur\(\) \{([\s\S]*?)\n\}\n/)[1], fait = [];
+  const sys = { points: { PLATEAU1: 1, PLATEAU2: 2 }, defautPoints() { this.points.PLATEAU1 = 'usine'; } }, libre = { id: 'libre', libre: true };
+  new Function('progres', 'reglagesUsine', 'sons', 'sys', 'lancerScenario', 'SCENARIOS', 'ui', 't', corps)(
+    { effacer: () => fait.push('résultats'), noterPersonne: () => fait.push('noté') }, () => fait.push('réglages'),
+    { volume: v => fait.push('volume ' + v), muet: m => fait.push('muet ' + m) }, sys, s => fait.push(s.id), [libre], { toast: m => fait.push(m) }, k => k);
+  assert.deepEqual(fait, ['résultats', 'réglages', 'volume 0.8', 'muet false', 'libre', 'noté', 'res_efface'], 'le message vient en dernier : le départ du scénario vide les autres');
+  assert.deepEqual(sys.points, { PLATEAU1: 'usine' });
+  // la pratique libre remet la machine étalonnée, personne connecté
+  assert.match(lire('simulateur/js/scenarios.js'), /id: 'libre'[^\n]*init: c => \{ c\.sys\.pretDirect\(\); \}/);
+  assert.match(lire('simulateur/js/controle.js').match(/\n  pretDirect\(\) \{\n    this\.remiseAZero\(\);/)[0], /remiseAZero/);
+  // chaque clé gardée sur l'appareil : effacée, remise, ou gardée exprès (langue, qualité d'image, qui joue)
+  const cles = new Set(); for (const f of fs.readdirSync(path.join(racine, 'simulateur/js'))) for (const m of lire('simulateur/js/' + f).matchAll(/'(rodbot[-_][a-z0-9_-]+)'/g)) cles.add(m[1]);
+  assert.deepEqual([...cles].filter(k => !/^rodbot-formation-/.test(k)).sort(), ['rodbot-sim-courbe', 'rodbot-sim-meilleurs', 'rodbot-sim-qualite', 'rodbot-sim-qui', 'rodbot-sim-resultats', 'rodbot-sim-son', 'rodbot-sim-valves', 'rodbot_activite_v1', 'rodbot_formation_v3', 'rodbot_lang'],
+    'nouvelle clé : dire ici si elle est à la personne (nouvelOperateur) ou à l’appareil');
+  // rien ne s'efface sans le dire : le second toucher prévient que le scénario s'arrête, le message dit ce qui est parti
+  assert.match(main, /t\(scenarioNote\(\) \? 'effacer_conf_sc' : 'effacer_conf'\)/);
+  assert.match(T.effacer_conf_sc[0], /scénario en cours/); assert.match(T.effacer_conf_sc[1], /scenario in progress/);
+  assert.match(T.res_efface[0], /résultats, réglages, points/); assert.match(T.res_efface[1], /results, settings, points/);
+});
+
+test('première visite : le poids à télécharger est annoncé avant, et c’est le vrai', async () => {
+  const [fr, en] = new Function('return ' + html.match(/\n        taille: (\[[^\n]*\]),/)[1])();
+  const g = await garde({ controle: false });
+  assert.deepEqual([g.taille.textContent, g.taille.hidden], [fr, false]);
+  assert.equal((await garde({ controle: false, storage: { rodbot_lang: 'en' } })).taille.textContent, en);
+  assert.equal((await garde({ caches: { [version]: 'js/main.js?v=' + version + '"' } })).taille, undefined, 'déjà venu : rien à annoncer');
+  assert.match(html, /<small id="ch-taille" hidden><\/small>/);
+  // le nombre suit les fichiers : coquille et contenu gardés par sw.js, chacun compté une fois
+  const sw = lire('sw.js'), listes = new Function('self', sw.slice(0, sw.indexOf('/* Télécharge tout ce qui manque')) + ';return CORE.concat(PRECACHE);')({ location: { href: 'https://exemple.test/RodBot/sw.js' } });
+  const mo = [...new Set(listes)].reduce((n, u) => n + fs.statSync(path.join(racine, u.endsWith('/') ? u + 'index.html' : u)).size, 0) / 1e6;
+  for (const x of [fr, en]) { const dit = Number(x.match(/(\d+) M[oB]/)[1]); assert.ok(Math.abs(dit - mo) < 0.05 * mo, dit + ' annoncés, ' + mo.toFixed(1) + ' Mo en vrai'); }
+});
+
+test('copie sans réseau : la fenêtre Scénarios dit où elle en est, et un message dit quand elle est finie', () => {
+  const corps = main.match(/\nconst copie = \{[\s\S]*?\nfunction remplirCopie\(\) \{[\s\S]*?\n\}\n/)[0];
+  const jouer = (messages, i = 0) => {
+    const dits = [], lus = [], ligne = {}, redemande = [];
+    const majCopie = new Function('$', 'ui', 't', 'lang', corps + 'return majCopie;')(() => ligne, { toast: m => dits.push(m) }, k => T[k][i], () => ['fr', 'en'][i]);
+    for (const [type, prets, total] of messages) { redemande.push(majCopie({ type, prets, total })); lus.push(ligne.textContent); }
+    return { dits, lus, redemande };
+  };
+  const S = n => ['SIMULATEUR_ETAT', n, 18], P = n => ['PRECACHE_ETAT', n, 400];
+  let r = jouer([['SIMULATEUR_ETAT', 0, 1], S(5), P(40), S(18), P(200), P(400), S(18)]);
+  assert.deepEqual(r.lus, ['📥 Copie pour l’usage sans réseau : 0 %. Gardez la page ouverte.', '📥 Copie pour l’usage sans réseau : 27 %. Gardez la page ouverte.', '📥 Copie pour l’usage sans réseau : 27 %. Gardez la page ouverte.',
+    T.hr_pret[0] + ' 📥 Le reste de la formation : 10 %.', T.hr_pret[0] + ' 📥 Le reste de la formation : 50 %.', T.hr_pret[0], T.hr_pret[0]]);
+  assert.deepEqual(r.dits, [T.hr_pret[0]], 'un seul message, à la fin de la copie');
+  assert.deepEqual(r.redemande, [false, false, true, false, false, false, false], 'redemandé pendant le téléchargement, jusqu’à la fin de la copie');
+  assert.match(main.match(/\nfunction horsLigne\(\) \{([\s\S]*?)\n\}\n/)[1], /if \(!controleAuDepart\) majCopie\(\{ type: 'SIMULATEUR_ETAT', prets: 0, total: 1 \}\);/, 'première visite : 0 % tout de suite, sans attendre le service worker');
+  r = jouer([S(18), P(400)], 1); assert.deepEqual([r.dits, r.lus[1]], [[], T.hr_pret[1]], 'visites suivantes : la ligne seule');
+  assert.deepEqual(jouer([[undefined, 1, 2], ['ETAT'], ['SIMULATEUR_ETAT', 0, 0]]).lus, [undefined, undefined, undefined], 'message étranger ignoré');
+  // la ligne ne parle que de l'appareil : « prêt » pourrait se lire comme « vous êtes prêt »
+  for (const k of ['hr_encours', 'hr_pret', 'hr_reste']) { assert.doesNotMatch(T[k][0], /prêt/i); assert.doesNotMatch(T[k][1], /ready/i); }
+  assert.match(html, /<p class="note" id="menu-reseau"><\/p>/); assert.match(main, /remplirCopie\(\); remplirQualite\(\);\n\}/, 'aussi au changement de langue');
+  // les pages du guide (scénario 9) sont gardées dès la première visite, avec les modèles et les textures
+  assert.match(main.match(/const amorcer = \(\) => \{([\s\S]*?)\n  \};/)[1], /for \(const n of PAGES_GUIDE\[l\]\) fetch\(/);
+});
+
+test('IHM, historique, connexion : aucune petite ligne sous 12 px, aucune cible sous 44 px', () => {
+  const css = lire('simulateur/sim.css').replace(/\/\*[\s\S]*?\*\//g, ''), regles = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, corps]) => [sel.trim(), corps]);
+  assert.match(css, /\nsmall \{ font-size: max\(12px, [.\d]+em\); \}/);
+  for (const [sel, corps] of regles) if (/\bsmall\b/.test(sel)) for (const [, v] of corps.matchAll(/font-size: ([0-9.]+)px/g)) assert.ok(+v >= 12, sel + ' : ' + v + ' px');
+  for (const cible of ['.hp-val', '.hp-n', '.hp-f', '.et-zero', '.vt-cams .btn', '.cx-form input', '.fermer']) {
+    const h = regles.filter(([sel]) => sel.split(',').some(x => x.trim() === cible || x.trim().endsWith(' ' + cible))).flatMap(([, c]) => [...c.matchAll(/(?:^|[ ;])(?:min-)?height: ([0-9.]+)px/g)].map(m => +m[1]));
+    assert.ok(h.length && h.every(v => v >= 44), cible + ' : ' + h);
+  }
+});
+
+test('téléphone couché : les fenêtres prennent la hauteur, dans la moitié gauche ; l’arrêt d’urgence commence au milieu', () => {
+  const css = lire('simulateur/sim.css'), couche = css.match(/\n  @media \(orientation: landscape\) \{([\s\S]*?)\n  \}\n/)[1];
+  // la rangée des ronds : deux colonnes de même largeur aux bords, quatre colonnes égales au milieu ; « au » est la première de la moitié droite
+  assert.match(couche, /grid-template-columns: var\(--jw\) repeat\(4, minmax\(0, 1fr\)\) var\(--jw\);/);
+  const bas = [...couche.matchAll(/"([^"]*\bau\b[^"]*)"/g)].map(m => m[1].split(' ')).filter(l => l.includes('j1'));
+  assert.equal(bas.length, 2, 'tiroir fermé et ouvert'); for (const l of bas) assert.deepEqual([l.length, l.indexOf('au'), l.indexOf('pince') > 3, l.indexOf('j3') > 3], [6, 3, true, true]);
+  const f = css.match(/@media \(orientation: landscape\) and \(max-height: 479px\) \{\n    #fenetres > \.fenetre:not\(([^)]*)\) \{([^}]*)\}/);
+  assert.deepEqual(f[1].split(', '), ['#resultat', '#guide', '#deplacer'], 'celles-là prennent déjà tout l’écran');
+  assert.match(f[2], /width: calc\(50% - 10px\); max-height: 100%; margin-right: auto;/);
+  // écran très court, debout : une question garde ses deux boutons entiers
+  assert.match(css, /\n  #quitter\.fenetre, #qui\.fenetre \{ max-height: 100%; \}/);
+});
+
+test('une fenêtre s’ouvre du début : la note du résultat est en vue, même après avoir défilé la dernière fois', () => {
+  const corps = main.match(/\nui\.fenetre = \(id, ouvrir\) => \{[\s\S]*?\n\};\n/)[0], el = {};
+  const $ = id => el[id] || (el[id] = { hidden: true, scrollTop: 0, focus() {}, setAttribute() {} });
+  const ui = { pile: [], LARGES: ['menu', 'resultat', 'guide'], compact: { matches: true }, BOUTONS: {}, caser() {} };
+  new Function('ui', '$', 'majZone', corps)(ui, $, () => {});
+  for (const [id, reste] of [['resultat', 0], ['menu', 0], ['guide', 700]]) {
+    ui.fenetre(id, true); $(id).scrollTop = 700; ui.fenetre(id, true); assert.equal($(id).scrollTop, 700, id + ' : déjà ouverte, elle ne saute pas');
+    ui.fenetre(id, false); ui.fenetre(id, true); assert.equal($(id).scrollTop, reste, id);
+  }
+});
+
+test('repère jaune de 🆘 : jamais par-dessus le résultat, les scénarios ou une question ; il revient quand la fenêtre se ferme', async () => {
+  const { Reperes } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href), classes = new Set();
+  const f = Object.fromEntries(['resultat', 'menu', 'quitter', 'qui'].map(id => [id, { hidden: true }]));
+  const bouton = { getBoundingClientRect: () => ({ left: 700, top: 980, right: 780, bottom: 1024, width: 80, height: 44 }), closest: () => null, classList: { add: c => classes.add(c), remove: c => classes.delete(c) } };
+  const o = { t: k => k, sys: () => ({ blocage: () => ({ k: 'q_veille' }) }), evalu: () => null, R: {}, anneau: { hidden: true, style: {} }, etiquette: { hidden: true, textContent: '', offsetWidth: 170, offsetHeight: 34, style: {} } };
+  const r = new Reperes(o); r.actif = { source: 'blocage', cle: 'q_veille', t0: 0 };
+  Object.assign(globalThis, { document: { getElementById: id => f[id] || null, querySelector: () => bouton }, innerWidth: 800, innerHeight: 1280 });
+  try {
+    r.afficher(); assert.deepEqual([o.etiquette.hidden, o.etiquette.textContent, classes.size], [false, 'r_direct', 1]);
+    for (const id in f) {
+      f[id].hidden = false; r.afficher(); assert.deepEqual([o.etiquette.hidden, o.anneau.hidden, classes.size], [true, true, 0], id);
+      f[id].hidden = true; r.afficher(); assert.deepEqual([o.etiquette.hidden, classes.size], [false, 1], id + ' fermée');
+    }
+  } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
 });

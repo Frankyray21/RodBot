@@ -120,6 +120,7 @@ export const SANS_AUTO = new Set(['q_hmi', 'q_demarrage']);
 const DUREE_MESSAGE = 8;    // s : repère d'un geste refusé
 const DUREE_ETAPE = 15;     // s : repère de l'étape en cours (bouton Aide, rien ne bloque)
 const PULSE = 'repere-pulse';
+const A_LIRE = ['resultat', 'menu', 'quitter', 'qui'];   // fenêtres qu'on lit avant d'agir : le repère en cachait des mots, il attend qu'elles se ferment
 
 export class Reperes {
   /** o : { t, tactile, sys(), evalu(), R, anneau, etiquette, vueTele() } */
@@ -175,7 +176,7 @@ export class Reperes {
   afficher() {
     const c = this.cible(), an = this.anneau, et = this.etiquette;
     const cacher = () => { if (!an.hidden) an.hidden = true; if (!et.hidden) et.hidden = true; this.pulser(null); this.dernier = null; };
-    if (!c) return cacher();
+    if (!c || A_LIRE.some(id => { const f = document.getElementById(id); return !!f && !f.hidden; })) return cacher();
     this.dernier = c;
     // commande 3D : son anneau, seulement si rien ne la couvre (télécommande à l'écran, fenêtre)
     let p3 = null, couvre = null;

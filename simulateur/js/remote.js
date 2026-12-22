@@ -123,6 +123,7 @@ const MODES_TOUCHES = { Digit1: 'VEILLE', Digit2: 'DIRECT', Digit3: 'LINEAIRE', 
 // touches lues par la télécommande : leur action par défaut (défilement, recherche rapide...) est bloquée
 const TOUCHES = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyI', 'KeyK', 'KeyJ', 'KeyL', 'KeyU', 'KeyO', 'KeyR', 'KeyF',
   'Space', 'KeyT', 'KeyH', 'KeyG', 'KeyX', 'KeyM', 'KeyV', 'Enter', 'NumpadEnter', 'PageUp', 'PageDown', 'Home', 'End', ...Object.keys(MODES_TOUCHES)]);
+const DEFILER = new Set(['PageUp', 'PageDown', 'Home', 'End']);   // PTS AUTO et ENR ; dans une grande fenêtre, elles font défiler
 const tenusClav = {};   // touches tenues : minuteries (réglage des points, déverrouillage de l'arrêt d'urgence)
 const champ = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 // élément qui s'active lui-même avec Espace ou Entrée (atteint avec Tab)
@@ -196,7 +197,11 @@ export function initTelecommande() {
   // ni menu ni sélection au toucher long sur la télécommande
   tele.addEventListener('contextmenu', e => e.preventDefault());
   // Après un clic ou un toucher, un bouton ne garde pas le focus : Espace ou Entrée reviennent à la télécommande.
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button, a'); if (b && e.detail > 0) b.blur(); }, true);
+  // Dans une grande fenêtre (Commandes, Scénarios, résultat...), il passe à la fenêtre : le clavier continue de la faire défiler.
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button, a'); if (!b || !(e.detail > 0)) return;
+    b.blur(); const f = b.closest('.fenetre.large'); if (f) f.focus({ preventScroll: true });
+  }, true);
 
   // ---------- clavier ----------
   const lacherAU = () => { if (tenusClav.X) { clearTimeout(tenusClav.X); tenusClav.X = null; return true; } return false; };
@@ -207,6 +212,8 @@ export function initTelecommande() {
     // Espace et Entrée sur un bouton atteint avec Tab, ou dans une fenêtre ouverte : comportement normal de la page
     const f = document.activeElement;
     if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') && (activable(f) || (f && f.closest && f.closest('.fenetre')))) return;
+    // on lit une grande fenêtre : Page suivante, Page précédente, Début et Fin la font défiler, sans toucher aux points
+    if (DEFILER.has(e.code) && f && f.closest && f.closest('.fenetre.large')) return;
     // Maj + touche M = « ? » sur un clavier AZERTY : c'est l'aide, pas l'aimant
     if (e.code === 'KeyM' && e.shiftKey) return;
     e.preventDefault();
@@ -317,7 +324,7 @@ export function lireEntrees() {
 // ---------- affichage : position des pommeaux, bascules, voyants ----------
 // Les attributs ne sont écrits que s'ils changent (appelé à chaque image).
 const ecrire = (el, att, v) => { if (el.getAttribute(att) !== v) el.setAttribute(att, v); };
-const NOMS_MODES = { VEILLE: 'ATTENTE', DIRECT: 'DIRECT', LINEAIRE: 'LINÉAIRE', DEPLENT: 'DÉP. LENTE', STABS: 'STABS' };
+const NOMS_MODES = { DIRECT: 'DIRECT', LINEAIRE: 'LINÉAIRE', DEPLENT: 'DÉP. LENTE', STABS: 'STABS' };
 export function dessinerTelecommande(els, etat) {
   const dep = (pom, j) => { pom.style.transform = `translate(${j.x * 34}%, ${-j.y * 34}%) rotate(${j.tw * 22}deg)`; };
   dep(els.p1, R.js1); dep(els.p3, R.js3);
@@ -335,7 +342,8 @@ export function dessinerTelecommande(els, etat) {
   const voy = 'voyant ' + (etat.voyant || ''); if (els.voyant.className !== voy) els.voyant.className = voy;
   for (const b of els.modes) { const on = etat.actif && etat.mode === b.dataset.mode; b.classList.toggle('actif', on); ecrire(b, 'aria-pressed', String(on)); }
   // tiroir fermé : le mode choisi reste visible sur la poignée
-  const nom = etat.actif && NOMS_MODES[etat.mode] || '';
+  // VEILLE : le mot de l'écran et des messages. ATTENTE est le bouton (et un point de la trajectoire), pas le mode.
+  const nom = etat.actif && (etat.mode === 'VEILLE' ? t('m_VEILLE') : NOMS_MODES[etat.mode]) || '';
   if (els.tiroirMode.textContent !== nom) { els.tiroirMode.textContent = nom; els.tiroirMode.dataset.mode = etat.actif ? etat.mode : ''; }
   els.tele.classList.toggle('inclinee', R.incline);
   ecrire(els.incliner, 'aria-pressed', String(R.incline));

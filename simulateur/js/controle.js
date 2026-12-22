@@ -7,6 +7,7 @@ import { JOINTS, VITESSES, LIMITES, POSE_TRANSPORT, BANDE_APPUI } from './machin
 
 const D2R = Math.PI / 180;
 export const LISTE_POINTS = ['PLATEAU1', 'PLATEAU2', 'ATTENTE', 'FOREUSE', 'POINT1', 'POINT2', 'LIMSUP', 'LIMINF'];
+const TOUCHE_VIDE = ['t_touche_foreuse_vide', 't_touche_socle_vide', 't_touche_bac_vide', 't_touche_tourelle_vide'];   // contact, grappin vide
 export const STAB_SOL = 0.98;   // vérin sorti au delà de cette course : le stabilisateur porte au sol
 export const HMI_DEMARRAGE = 30;   // s : « Attendez que l'écran de l'IHM s'allume (environ 30 secondes) » (11.2)
 // Batterie de la télécommande (10.1) : son niveau s'affiche sur l'écran de la télécommande et en bas de l'IHM.
@@ -605,6 +606,9 @@ export class Systeme {
     if (faute) {
       this.fauteContact1(faute);
       // la pièce touchée, et le geste qui l'évite (au plus toutes les 4 s)
+      // grappin vide : le conseil parle du grappin, jamais d'une tige
+      const vide = 't_touche_' + (faute === 'f_foreuse' ? 'foreuse' : rb.pieceFaute) + '_vide';
+      if (!rb.tigeTenue && TOUCHE_VIDE.includes(vide) && this.temps - (this.tPiece || -9) > 4) { this.tPiece = this.temps; this.toast(vide); }
       if (faute === 'f_machine' && rb.pieceFaute && this.temps - (this.tPiece || -9) > 4) { this.tPiece = this.temps; this.toast('t_touche_' + rb.pieceFaute); }
       else if (faute === 'f_foreuse' && this.temps - (this.tPiece || -9) > 4) { this.tPiece = this.temps; this.toast('t_touche_foreuse'); }
     }

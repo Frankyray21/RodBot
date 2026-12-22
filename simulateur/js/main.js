@@ -165,6 +165,7 @@ async function demarrer() {
   $('chargement').hidden = true;
   lancerScenario(SCENARIOS[0]);
   if (valvesLimitees()) ui.toast(t('limite_ihm'));   // réglage gardé d'une visite à l'autre : la machine est lente, on dit pourquoi
+  quiEstLa(true);
   horsLigne();
   let prec = performance.now();
   // Affichage lent : plusieurs pas de logique par image, pour que le temps simulé suive le temps réel
@@ -204,6 +205,8 @@ function horsLigne() {
     for (const e of performance.getEntriesByType('resource')) {
       if (e.name.startsWith(location.origin) && /\.(?:glb|jpg|png|webp|hdr)(?:\?|$)/.test(e.name)) fetch(e.name).catch(() => {});
     }
+    // guide de dépannage (scénario 9) : ses pages ne se chargent qu'à l'ouverture, on les garde avant de descendre
+    for (const l of ['fr', 'en']) for (const n of PAGES_GUIDE[l]) fetch(`../img/manual${l === 'en' ? '-en' : ''}/p${n}.jpg`).catch(() => {});
   };
   const precache = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'PRECACHE' }); }).catch(() => {});
   // nouveau service worker : cette page accompagne son téléchargement jusqu'au bout
@@ -213,6 +216,28 @@ function horsLigne() {
     .then(() => { if (!controleAuDepart && sw.controller) amorcer(); }).catch(() => {});
   precache();
   window.addEventListener('online', precache);
+  // ce que l'appareil garde déjà du simulateur, redemandé tant que sa copie n'est pas complète. Première visite : rien encore, on le dit.
+  const etat = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'SIMULATEUR' }); }).catch(() => {});
+  sw.addEventListener('message', e => { if (majCopie(e.data || {})) etat(); });
+  if (!controleAuDepart) majCopie({ type: 'SIMULATEUR_ETAT', prets: 0, total: 1 });
+  etat();
+}
+// Parts gardées sur l'appareil, de 0 à 1, dites par le service worker (sw.js) : le simulateur, puis toute la formation.
+// null : pas de réponse (application Android : tout y est déjà ; navigation privée).
+const copie = { sim: null, tout: null };
+// Rend vrai s'il faut redemander l'état du simulateur.
+function majCopie(d) {
+  if (!d.total || (d.type !== 'SIMULATEUR_ETAT' && d.type !== 'PRECACHE_ETAT')) return false;
+  const avant = copie.sim;
+  copie[d.type === 'PRECACHE_ETAT' ? 'tout' : 'sim'] = d.prets / d.total;
+  if (avant !== null && avant < 1 && copie.sim === 1) ui.toast(t('hr_pret'));   // la copie vient de finir
+  remplirCopie();
+  return d.type === 'PRECACHE_ETAT' && copie.sim !== 1;
+}
+// Fenêtre Scénarios : une ligne dit si on peut descendre sous terre avec le simulateur
+function remplirCopie() {
+  const { sim, tout } = copie, p = x => Math.floor(100 * x) + (lang() === 'en' ? '%' : ' %');
+  $('menu-reseau').textContent = sim === null ? '' : sim < 1 ? t('hr_encours').replace('{p}', p(sim)) : t('hr_pret') + (tout !== null && tout < 1 ? ' ' + t('hr_reste').replace('{p}', p(tout)) : '');
 }
 
 // ---------- pannes et interruptions ----------
@@ -653,6 +678,11 @@ function initUI() {
     e.preventDefault(); quitterScenario(() => { location.href = $('lien-retour').href; });
   });
   $('qt-continuer').onclick = () => ui.fenetre('quitter', false);
+  $('qi-moi').onclick = () => { touche = Date.now(); progres.noterPersonne(); ui.fenetre('qui', false); if (valvesLimitees()) ui.toast(t('limite_ihm')); };
+  $('qi-autre').onclick = () => { touche = Date.now(); ui.fenetre('qui', false); nouvelOperateur(); };
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => quiEstLa(), true);
+  addEventListener('pageshow', e => { if (e.persisted) quiEstLa(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) quiEstLa(true); });
   $('gd-zoom').onclick = () => agrandirGuide($('gd-zoom').getAttribute('aria-pressed') !== 'true');
   $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
   $('btn-zone').onclick = () => { const v = $('btn-zone').getAttribute('aria-pressed') !== 'true'; $('btn-zone').classList.toggle('actif', v); $('btn-zone').setAttribute('aria-pressed', String(v)); majZone(); };
@@ -1003,6 +1033,9 @@ function zoneBalayage() {
   return g;
 }
 
+// 🆘, dans tous les scénarios : la règle du mouvement inattendu suit la réponse (manuel, page 45 ; anglais, page 42).
+// Une réponse déjà urgente reste seule : mât qui bouge sans commande, personne dans la zone, arrêt d'urgence sans effet.
+const regleQuoi = m => (['q_inattendu', 'q_personne', 'q_v_defaut'].some(k => t(k) === m) ? '' : t('q_regle'));
 // Messages courts : affichés le temps de les lire (2 s, plus 0,4 s par mot ; une faute reste plus longtemps).
 // Le dernier reste écrit en bas de la consigne.
 // Un même texte déjà à l'écran n'est pas répété : sa durée repart. Les réponses de 🆘 se remplacent entre elles.
@@ -1011,25 +1044,31 @@ ui.toast = (m, c) => {
   m = String(m);
   const boite = $('toasts'), vivants = [...boite.children].filter(x => !x.classList.contains('fin'));
   let el = vivants.find(x => x.textContent === m) || (c === 'quoi' ? vivants.find(x => x.classList.contains('quoi')) : null);
+  if (!el) el = vivants.find(x => x.dataset.m === m);   // la même phrase, déjà donnée par 🆘 avec la règle dessous
   if (el) { clearTimeout(el.tFin); clearTimeout(el.tRetire); } else el = document.createElement('div');
-  el.className = 'toast ' + (c || ''); el.textContent = m; boite.appendChild(el);
+  el.className = 'toast ' + (c || ''); el.textContent = m; el.dataset.m = m; boite.appendChild(el);
+  const regle = c === 'quoi' ? regleQuoi(m) : '';
+  if (regle) { const r = document.createElement('span'); r.className = 'regle'; r.textContent = regle; el.append(' ', r); }
   const max = innerHeight < 900 || innerWidth < 700 ? 2 : 3;
   while (boite.children.length > max) boite.firstChild.remove();
-  const mots = m.trim().split(/\s+/).length, duree = Math.max(c === 'faute' ? 8000 : 5000, 2000 + 400 * mots);
+  const mots = (m + ' ' + regle).trim().split(/\s+/).length, duree = Math.max(c === 'faute' ? 8000 : 5000, 2000 + 400 * mots);
   el.tFin = setTimeout(() => el.classList.add('fin'), duree); el.tRetire = setTimeout(() => el.remove(), duree + 600);
   $('m-dernier').textContent = m;
 };
 ui.viderToasts = () => $('toasts').replaceChildren();
 // Fenêtres : petit écran, une seule à la fois ; ailleurs, une seule grande (scénarios, résultat, commandes) à la fois.
 ui.compact = matchMedia('(max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px)');
-ui.LARGES = ['menu', 'resultat', 'quitter', 'guide', 'aide', 'qr'];
+ui.LARGES = ['menu', 'resultat', 'quitter', 'qui', 'guide', 'aide', 'qr'];
 ui.BOUTONS = { deplacer: 'btn-deplacer', panneau: 'btn-panneau', leviers: 'btn-leviers', aide: 'btn-aide', menu: 'btn-menu', qr: 'btn-qr' };
 ui.pile = [];   // fenêtres ouvertes, la dernière en haut (Échap la ferme)
 ui.fenetre = (id, ouvrir) => {
   const el = $(id); if (ouvrir === undefined) ouvrir = el.hidden;
   if (ouvrir) {
     for (const autre of [...ui.pile]) if (autre !== id && (ui.compact.matches || (ui.LARGES.includes(id) && ui.LARGES.includes(autre)))) ui.fenetre(autre, false);
+    const ferme = el.hidden;
     el.hidden = false; ui.pile = ui.pile.filter(x => x !== id); ui.pile.push(id);
+    // du début : le résultat s'ouvrait là où on avait laissé le précédent, sa note hors de vue. Le guide garde sa page.
+    if (ferme && id !== 'guide') el.scrollTop = 0;
     ui.caser();
     try { el.focus({ preventScroll: true }); } catch (e) {}
   } else { el.hidden = true; ui.pile = ui.pile.filter(x => x !== id); }
@@ -1152,11 +1191,11 @@ function remplirMenu() {
   // tablette partagée : effacer en deux touchers, sans fenêtre de confirmation du navigateur
   const ef = $('h-effacer');
   if (ef) ef.onclick = () => {
-    if (ef.dataset.conf) { progres.effacer(); reglagesUsine(); ui.toast(t('res_efface')); remplirMenu(); const l = document.querySelector('#menu-liste .carte-sc'); if (l) l.focus(); return; }
-    ef.dataset.conf = '1'; ef.textContent = t('effacer_conf'); ef.classList.add('conf');
+    if (ef.dataset.conf) { nouvelOperateur(); remplirMenu(); const l = document.querySelector('#menu-liste .carte-sc'); if (l) l.focus(); return; }
+    ef.dataset.conf = '1'; ef.textContent = t(scenarioNote() ? 'effacer_conf_sc' : 'effacer_conf'); ef.classList.add('conf');
     setTimeout(() => { if (ef.isConnected && ef.dataset.conf) { delete ef.dataset.conf; ef.textContent = t('effacer_res'); ef.classList.remove('conf'); } }, 5000);
   };
-  remplirQualite();
+  remplirCopie(); remplirQualite();
 }
 // Paramètres système de l'IHM (7.1.4) : deux écrans, comme l'IHM réelle, avec les flèches en haut à droite.
 //  1. courbe des manettes (8.4), de 0 (linéaire) à 3 ;
@@ -1181,6 +1220,24 @@ function reglagesUsine() {
   sys.courbe = 0; sys.valves = valvesUsine(); reglage.pave = null;
   try { localStorage.removeItem(CLE_COURBE); localStorage.removeItem(CLE_VALVES); } catch (e) {}
   if (ihm.page === 'reglages') remplirReglages();
+}
+// Tout ce qui est à l'opérateur s'arrête ici : résultats, réglages de l'IHM, son coupé, points enregistrés et scénario en cours
+// (la pratique libre ferme aussi la connexion et l'étalonnage). La machine garde sa place : la simulation est continue.
+// La langue et la qualité d'image vont avec l'appareil : elles restent.
+function nouvelOperateur() {
+  progres.effacer(); reglagesUsine(); sons.volume(0.8); sons.muet(false);
+  sys.points = {}; sys.defautPoints();
+  lancerScenario(SCENARIOS[0]);   // vide aussi les messages de l'autre
+  progres.noterPersonne(); ui.toast(t('res_efface'));
+}
+// Tablette partagée : on demande à qui sont les résultats (progres.js : quand) avant de les montrer à quelqu'un d'autre.
+// Appelée au démarrage, au retour sur la page, puis au toucher, au plus toutes les 15 s. Sans réponse, elle revient.
+let touche = 0;
+function quiEstLa(retour) {
+  if (!$('qui').hidden || (!retour && Math.abs(Date.now() - touche) < 15000)) return;
+  const rien = !Object.keys(progres.lire(NOTES)).length && !sys.courbe && !valvesLimitees() && !scenarioNote();
+  if (rien || !progres.autrePersonne(touche)) { touche = Date.now(); progres.noterPersonne(); return; }
+  ui.viderToasts(); ui.fenetre('qui', true); $('qi-moi').focus({ preventScroll: true });
 }
 // Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4), 'diag' (7.1.6, section 9), 'alarmes' (7.1.7),
 // 'etal' (étalonnage, 8.1 et 8.2), 'connexion' (7.1.5) ou 'traj' (7.1.8). Les boutons suivent la barre latérale du manuel (p. 25).
@@ -1578,7 +1635,7 @@ addEventListener('rodbot:qualite', () => { ui.toast(t('q_lente')); if (!$('menu'
 function remplirAide() {
   remplirAideCorps();
   // au doigt : PINCE et le levier du grappin se tiennent à deux doigts, comme sur la vraie télécommande
-  if (geste()) $('aide-corps').insertAdjacentHTML('afterbegin', `<p>👉 ${t('t_pince_doigt')}</p>`);
+  if (geste()) $('aide-corps').firstElementChild.insertAdjacentHTML('afterend', `<p>👉 ${t('t_pince_doigt')}</p>`);
 }
 // Guide de dépannage du manuel (section 12) : ses trois pages, gardées sur l'appareil avec celles de la formation (sw.js).
 // Sur un écran étroit, elles s'ouvrent agrandies (texte lisible, on glisse) ; « Agrandir » montre la page entière.
@@ -1664,7 +1721,7 @@ function remplirAideCorps() {
         <tr><td>Bouton jaune TRAJ</td><td>T</td><td>Y</td></tr>
         <tr><td>Arrêt d’urgence (GSS)</td><td>X (tenir 1 s pour déverrouiller)</td><td>B (tenir 1 s pour déverrouiller)</td></tr>
         <tr><td>COMMENCER</td><td>Entrée</td><td>Start</td></tr>
-        <tr><td>ATTENTE / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
+        <tr><td>ATTENTE (mode VEILLE) / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
         <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc. / suiv. · Début / Fin</td><td></td></tr>
         <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
         <tr><td>Se déplacer (places sûres)</td><td>P</td><td></td></tr>
@@ -1709,7 +1766,7 @@ function remplirAideCorps() {
         <p>🎯 IHM, Étalonnage (manuel 8.1 et 8.2) : point zéro des codeurs et limites de pivotement. Connectez-vous d’abord avec 🔑 Connexion. Le nom d’utilisateur et le mot de passe sont dans le manuel, section 7.1.5.</p>`],
   ];
   if (doigt) parties.push(clavier); else parties.unshift(clavier);
-  $('aide-corps').innerHTML = intro + parties.map(p => `<details class="aide-p"${p === clavier && !doigt ? ' open' : ''}><summary>${p[0]}</summary>${p[1]}</details>`).join('');
+  $('aide-corps').innerHTML = `<p class="regle">${t('q_regle')}</p>` + intro + parties.map(p => `<details class="aide-p"${p === clavier && !doigt ? ' open' : ''}><summary>${p[0]}</summary>${p[1]}</details>`).join('');
   document.querySelectorAll('[data-guide]').forEach(b => { b.onclick = () => ouvrirGuide(); });
 }
 

@@ -21,6 +21,7 @@ html, body {
 #vue { position: relative; flex: 1 1 auto; min-height: 0; }
 #c3d { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
 button { font: inherit; color: inherit; cursor: pointer; }
+small { font-size: max(12px, .85em); }   /* sans taille à elle, une petite ligne tombait à 10,8 px (diagnostics, alarmes, historique) */
 [hidden] { display: none !important; }
 :focus:not(:focus-visible) { outline: none; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -120,6 +121,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .m-act { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
 .m-act:empty { display: none; }
 .m-signaler { border-color: var(--jaune); }
+#mission .m-act .btn { white-space: normal; text-align: center; }   /* un nom long passe à la ligne : la consigne ne défile pas de côté */
 /* scénario 10 : « Signaler un problème » reste au bas de la consigne quand elle défile */
 #mission.a-signal .m-act { position: sticky; bottom: -10px; z-index: 1; margin-bottom: -10px; padding: 8px 0 10px; background: rgb(18, 20, 24); flex-wrap: nowrap; }
 #mission.a-signal .m-act .btn { flex: 1 1 0; min-width: 0; white-space: normal; text-align: center; }
@@ -141,6 +143,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .toast { max-width: 100%; background: #16191ef7; border: 1px solid var(--bord); border-left: 5px solid var(--jaune); padding: 8px 12px; border-radius: 9px; font-size: 15px; box-shadow: 0 6px 18px #000b; transition: opacity .5s; }
 .toast.faute { border-left-color: var(--rouge); color: #ffd8d2; }
 .toast.quoi { border-left-color: #7dc8ff; font-size: 1.05em; }
+/* règle du mouvement inattendu : sous chaque réponse de 🆘, et en haut de « Commandes » */
+.toast .regle { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--bord); color: #ffd8d2; font-size: 14px; }
+#aide-corps .regle { margin-top: 0; padding: 8px 10px; border-left: 3px solid var(--rouge); border-radius: 6px; background: #3a1210; }
 .toast.fin { opacity: 0; }
 /* fenêtre du résultat ouverte : la note passe avant les messages */
 body:has(#resultat:not([hidden])) #toasts { display: none; }
@@ -158,9 +163,11 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 .fenetre.outil { flex: 0 1 430px; width: 430px; min-width: min(300px, 100%); }
 #leviers.fenetre { flex-basis: 370px; width: 370px; }
 .fenetre.large { order: -1; flex: 0 1 640px; width: 640px; min-width: min(360px, 100%); }
-#quitter.fenetre { flex-basis: 400px; width: 400px; }
+#quitter.fenetre, #qui.fenetre { flex-basis: 400px; width: 400px; }
 #quitter .btn { flex: 1 1 0; min-height: 48px; font-size: 16px; justify-content: center; }
-#qt-continuer { border-color: var(--orange); color: #ffb54d; }
+#qui .m-act { gap: 10px; }
+#qui .btn { flex: 1 1 200px; min-height: 52px; font-size: 16px; justify-content: center; white-space: normal; text-align: center; }
+#qt-continuer, #qi-moi { border-color: var(--orange); color: #ffb54d; }
 /* côte à côte, sans se recouvrir : elles rétrécissent s'il le faut. Sans panneau ni leviers, la grande fenêtre est au centre. */
 #fenetres:not(:has(.fenetre.outil:not([hidden]))) { justify-content: center; }
 .f-tete {
@@ -251,7 +258,7 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 .hp-valves { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 14px; }
 .hp-v { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .hp-v > span { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
-.hp-val { flex: none; min-width: 72px; min-height: 40px; padding: 0 8px; background: #123a5c; color: #ffe9a8; border: 1px solid #2c5a80; border-radius: 6px; font-size: 15px; font-weight: 700; }
+.hp-val { flex: none; min-width: 72px; min-height: 44px; padding: 0 8px; background: #123a5c; color: #ffe9a8; border: 1px solid #2c5a80; border-radius: 6px; font-size: 15px; font-weight: 700; }
 .hp-val.limite { color: #1b1300; background: var(--jaune); border-color: var(--jaune); }
 .hp-defaut { margin-top: 8px; }
 /* pavé numérique (p. 35) : 7 8 9 ⌫ / 4 5 6 Annuler / 1 2 3 Entrée / 0 +/- , */
@@ -262,7 +269,7 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 .hp-erreur { margin: 0; background: #5a1410; color: #fff; padding: 5px 7px; border-radius: 4px; font-size: 13px; }
 .hp-touches { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 46px; gap: 6px; }
 .hp-t { min-width: 0; background: #eef3f7; color: #0a1a26; border: 1px solid #9fb6cc; border-radius: 6px; font-size: 18px; font-weight: 700; }
-.hp-t.f { background: #123a5c; color: #fff; border-color: #2c5a80; font-size: 14px; }
+.hp-t.f { padding: 0 2px; background: #123a5c; color: #fff; border-color: #2c5a80; font-size: 14px; }
 .hp-t.entree { grid-row: span 2; }
 .hp-t:active, .hp-n:active, .hp-val:active, .hp-f:active { filter: brightness(1.25); }
 /* écran ALARMES (7.1.7) : tableau des défauts, une ligne par défaut, choisie en la touchant */
@@ -303,14 +310,14 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 .vt-3d { cursor: zoom-in; touch-action: manipulation; }
 .vt-calque { pointer-events: none; }
 .vt-cams { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.vt-cams .btn { flex: 1 1 70px; min-height: 36px; }
+.vt-cams .btn { flex: 1 1 70px; min-height: 44px; }
 .vt-cams .btn[aria-pressed="true"] { border-color: var(--jaune); color: var(--jaune); }
 .vt-c { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
 .vt-c.violet { background: #9446e0; } .vt-c.rouge { background: #d42a1e; } .vt-c.vert { background: #2fcf52; }
 /* connexion (7.1.5) : nom d'utilisateur et mot de passe, au clavier de l'appareil */
 .cx-form { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 10px; }
 .cx-form label { color: #fff; font-weight: 600; font-size: 13.5px; }
-.cx-form input { min-width: 0; min-height: 42px; padding: 4px 10px; border-radius: 6px; border: 1px solid #9fb6cc; background: #fff; color: #0a1a26; font-size: 16px; }   /* 16 px : pas de zoom sur iPhone */
+.cx-form input { min-width: 0; min-height: 44px; padding: 4px 10px; border-radius: 6px; border: 1px solid #9fb6cc; background: #fff; color: #0a1a26; font-size: 16px; }   /* 16 px : pas de zoom sur iPhone */
 .cx-form input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 .cx-form .hp-erreur, .cx-form .cx-boutons { grid-column: 1 / -1; }
 .cx-boutons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
@@ -325,7 +332,7 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 .et-n { min-width: 0; color: #fff; font-weight: 600; font-size: 13.5px; overflow-wrap: break-word; }
 .et-n small { display: block; margin-top: 1px; color: #b9c8d8; font-weight: 400; font-size: 12px; }   /* butée de point zéro (p. 31) */
 .et-v { text-align: right; white-space: nowrap; font-size: 15px; font-variant-numeric: tabular-nums; }
-.et-zero { min-height: 38px; padding: 0 6px; font-weight: 700; letter-spacing: .03em; }
+.et-zero { min-height: 44px; padding: 0 6px; font-weight: 700; letter-spacing: .03em; }
 .et-sous { display: block; margin: 12px 0 2px; color: #cfe6ff; }
 .et-boutons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .et-boutons .btn { flex: 1 1 170px; white-space: normal; text-align: center; }
@@ -358,6 +365,10 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 #chargement { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: grid; place-items: center; background: #0b0c0e; z-index: 20; }
 .ch-boite { display: grid; gap: 10px; text-align: center; }
 .ch-boite b { font-size: 26px; color: var(--jaune); }
+#ch-taille { max-width: min(30em, 86vw); font-size: 15px; line-height: 1.45; color: var(--doux); }
+#ch-prog[hidden] + #ch-taille { display: none; }   /* panne : son message seul */
+#menu-reseau { margin: 0 0 8px; }
+#menu-reseau:empty { display: none; }
 progress { width: 240px; }
 
 /* ================= télécommande ================= */
@@ -576,9 +587,8 @@ progress { width: 240px; }
     display: flex; flex-direction: column; flex-basis: 440px; width: 440px; padding-bottom: 8px;
     height: min(460px, calc(100% - var(--tele-h, 0px) + 4px)); max-height: calc(100% - var(--tele-h, 0px) + 4px);
   }
-  #panneau .f-tete { flex: none; margin-bottom: 6px; padding-top: 1px; padding-bottom: 1px; }
+  #panneau .f-tete { flex: none; margin-bottom: 2px; padding-top: 1px; padding-bottom: 1px; }
   #panneau .f-tete b { font-size: 14.5px; }
-  #panneau .fermer { width: 40px; height: 40px; }
   #panneau .pn-corps {
     flex: 1 1 auto; min-height: 220px; gap: 6px 8px; align-items: stretch;
     grid-template-columns: 120px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "bout ecran" "bout cmd";
@@ -652,6 +662,8 @@ progress { width: 240px; }
   /* résultat : le scénario est fini, la télécommande ne sert plus. La note et les conseils prennent toute la hauteur. */
   #resultat.fenetre { max-height: 100%; }
   #guide.fenetre { max-height: 100%; }   /* on lit, puis on revient à la machine */
+  /* question courte : ses deux boutons entiers, même au téléphone couché. L'arrêt d'urgence, plus bas, reste libre. */
+  #quitter.fenetre, #qui.fenetre { max-height: 100%; }
   #mission { max-height: max(88px, calc(100% - var(--haut) - var(--tele-h, 0px) - 16px)); font-size: 13.5px; }
   @media (orientation: portrait) {
     .tele-corps {
@@ -681,6 +693,7 @@ progress { width: 240px; }
     }
     #tele.ouvert .cote { gap: 4px; }
     #tele.ouvert .cote.gauche .lat { flex: 1 1 auto; min-width: min-content; }
+    #tele.ouvert .cote.gauche .lat[data-mode="STABS"] { min-width: 44px; }
     #b-cle { grid-area: cle; justify-self: center; align-self: center; }
     #t-aimant { grid-area: ga; justify-self: start; } #t-vitesse { grid-area: ga; justify-self: end; }
     #t-klaxon { grid-area: kla; } #t-pts { grid-area: pts; } #t-enr { grid-area: enr; } #t-aux { grid-area: aux; }
@@ -695,6 +708,16 @@ progress { width: 240px; }
     #tele.ouvert .clav { display: none; }   /* petite fenêtre d'ordinateur : la liste des touches est dans « Commandes » */
     #mission { width: min(320px, 38%); }
     .ecran { align-self: end; }
+  }
+  /* Téléphone couché : il ne reste que 100 px au-dessus de la télécommande, on ne lisait plus une carte de scénario ni le panneau
+     24 V. Les fenêtres prennent toute la hauteur, dans la moitié gauche seulement : l'arrêt d'urgence, PINCE et la manette de
+     droite commencent au milieu de l'écran et restent libres. */
+  @media (orientation: landscape) and (max-height: 479px) {
+    #fenetres > .fenetre:not(#resultat, #guide, #deplacer) { flex: 0 0 calc(50% - 10px); width: calc(50% - 10px); max-height: 100%; margin-right: auto; }
+    #qr .qr-corps { flex-direction: column; align-items: stretch; }
+    #qr .qr-img { width: min(100%, calc(100vh - 150px)); margin: 0 auto; }   /* le code entier, sans défiler */
+    /* les messages passent dans l'autre moitié, au-dessus de la télécommande */
+    body:has(#fenetres > .fenetre:not([hidden])) #toasts { left: auto; right: 8px; width: calc(50% - 12px); transform: none; }
   }
 }
 
