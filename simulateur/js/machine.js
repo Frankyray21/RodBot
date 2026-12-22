@@ -253,6 +253,7 @@ export class RodBot {
     }
     this.signature = s; this.appliquer(true, true);
     if (this.liaison) this.liaison.suivre(this.poseSol());
+    if (this.salete) this.salete();
   }
   pointSerrage(out = new THREE.Vector3()) { return this.centrePince.getWorldPosition(out); }
   /** Axe de la tige tenue par la pince (monde). */

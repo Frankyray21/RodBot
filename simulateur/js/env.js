@@ -380,6 +380,44 @@ function salir(mat, mobile = false) {
   mat.needsUpdate = true;
 }
 
+// RodBot : même chantier que la foreuse. Un peu de boue sur les chenilles, les stabilisateurs et le bas du châssis, un peu de
+// poussière sur le châssis. Machine neuve : ni rouille ni usure. Le motif est lu dans le repère de la machine : il roule avec elle.
+// Il s'arrête sous le bac (0,66 m) : le grappin, les tiges et la télécommande n'en prennent jamais.
+const BOUE_PARS = USURE_PARS.replace(/varying vec3 vMonde;[\s\S]*?uMatU;\n/, 'varying vec3 vRel;\n');
+const BOUE_FRAG = /* glsl */`
+if ( abs( vRel.x ) < 1.75 && abs( vRel.z ) < 1.05 && vRel.y < 0.72 ) {
+  vec3 nR = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
+  float n1 = usN( vRel * 3.1 + 4.7 ), n2 = usN( vRel * 11.0 + 7.3 ), n3 = usN( vRel * 37.0 + 3.1 );
+  float bord = smoothstep( 1.75, 1.62, abs( vRel.x ) ) * smoothstep( 1.05, 0.96, abs( vRel.z ) );
+  float boue = smoothstep( 0.1, 0.0, vRel.y - 0.25 + ( n1 - 0.5 ) * 0.34 + ( n3 - 0.5 ) * 0.06 );
+  float ecl = smoothstep( 0.74, 0.86, n2 * 0.8 + n3 * 0.2 ) * smoothstep( 0.66, 0.3, vRel.y ) * 0.7;
+  float m = max( boue * 0.9, ecl ) * bord;
+  float d = clamp( nR.y, 0.0, 1.0 ) * smoothstep( 0.3, 0.75, n1 * 0.7 + n3 * 0.3 ) * smoothstep( 0.72, 0.66, vRel.y ) * 0.5 * bord * ( 1.0 - m );
+  diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.036, 0.032, 0.027 ), vec3( 0.085, 0.078, 0.067 ), clamp( n3 * n2 * 1.8, 0.0, 1.0 ) ), m );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.10, 0.094, 0.086 ), d );
+  roughnessFactor = mix( roughnessFactor, 1.0, max( m, d ) );
+  metalnessFactor *= 1.0 - max( m, d );
+}`;
+/** Salit le bas du RodBot (racine). Rend la fonction à appeler quand la machine a bougé. */
+export function salirRodbot(racine) {
+  const inv = { value: new THREE.Matrix4() }, vus = new Set();
+  racine.traverse(o => {
+    for (const mat of o.isMesh ? [].concat(o.material) : []) {
+      // vitres, écrans, feux et étiquettes découpées gardent leur matière
+      if (vus.has(mat) || !mat.isMeshStandardMaterial || mat.transparent || mat.userData.sale !== undefined || (mat.emissive && mat.emissive.getHex() && mat.emissiveIntensity > 0)) continue;
+      vus.add(mat); const cle = mat.customProgramCacheKey(), avant = mat.onBeforeCompile;
+      mat.onBeforeCompile = (sh, r) => {
+        avant.call(mat, sh, r); sh.uniforms.uInvR = inv;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uInvR;\nvarying vec3 vRel;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 pR = vec4( transformed, 1.0 );\n#ifdef USE_INSTANCING\npR = instanceMatrix * pR;\n#endif\nvRel = ( uInvR * modelMatrix * pR ).xyz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + BOUE_PARS).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BOUE_FRAG);
+      };
+      mat.customProgramCacheKey = () => 'rodbot-boue|' + cle; mat.needsUpdate = true;
+    }
+  });
+  return () => { inv.value.copy(racine.matrixWorld).invert(); };
+}
+
 // Déblais d'un forage ITH : petit gravier de moins de 5 mm, avec un peu de boue. Image dessinée une fois, la même à chaque
 // chargement : 512 points pour 40 cm, grains de 1,8 à 4,8 mm. Le relief sort des mêmes grains.
 const GRAVIER = 0.40;

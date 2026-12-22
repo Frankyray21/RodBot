@@ -446,3 +446,15 @@ test('déblais au collet : gravier de moins de 5 mm, posé sur le sol, qui s’e
   for (let i = 0; i < n; i++) assert.ok(tas.position.getY(i) >= 0 && tas.position.getY(i) < 0.12, `tas posé sur le sol : ${tas.position.getY(i)}`);
   for (let i = n - 97; i < n; i++) assert.equal(tas.color.getW(i), 0, 'le bord se perd dans le sol');
 });
+
+test('boue du RodBot : sur les matières pleines, dans le repère de la machine, jamais sur les vitres ni les feux', async () => {
+  const { THREE } = await charger(), { salirRodbot } = await module_('simulateur/js/env.js');
+  const g = new THREE.Group(), piece = o => { const p = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(o)); g.add(p); return p.material; };
+  const tole = piece({ color: 0xa3231c }), vitre = piece({ transparent: true, opacity: 0.4 }), feu = piece({ emissive: 0xffffff, emissiveIntensity: 2 });
+  const suivre = salirRodbot(g), S = THREE.ShaderLib.standard, sh = { uniforms: {}, vertexShader: S.vertexShader, fragmentShader: S.fragmentShader };
+  tole.onBeforeCompile(sh);
+  assert.match(sh.vertexShader, /vRel = \( uInvR \* modelMatrix \* pR \)\.xyz;/); assert.match(sh.fragmentShader, /float boue = smoothstep/);
+  g.position.set(-3, 0, 0.2); g.rotation.y = 0.3; g.updateMatrixWorld(true); suivre();
+  assert.ok(new THREE.Vector3(-3, 0, 0.2).applyMatrix4(sh.uniforms.uInvR.value).length() < 1e-9, 'le motif roule avec la machine');
+  for (const m of [vitre, feu]) assert.doesNotMatch(m.customProgramCacheKey(), /rodbot-boue/);
+});

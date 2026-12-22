@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, OrbitControls, RoomEnvironment, MeshoptDecoder, SkeletonUtils } from 'three-addons';
 import { t, lang, setLang, appliquer } from './i18n.js';
-import { construireGalerie, construireForeuse, construireLiaisons, FOREUSE, GALERIE, CONSOLE_POS, BARRIERES } from './env.js';
+import { construireGalerie, construireForeuse, construireLiaisons, salirRodbot, FOREUSE, GALERIE, CONSOLE_POS, BARRIERES } from './env.js';
 import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
 import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE, CODEUR, BUTEES_USINE, BUTEE_MIN, BUTEE_MAX } from './controle.js';
@@ -140,6 +140,7 @@ async function demarrer() {
   placerPoste();
   feux();
   window.SIM.allege = await alleger(rb, { progres: p => { $('ch-prog').value = 0.875 + 0.125 * p; } });   // après feux() : les verres des feux gardent leur matière
+  rb.salete = salirRodbot(rb.racine);   // un peu de boue et de poussière en bas du RodBot, comme sur la foreuse
   sys = new Systeme(rb, foreuse, bus);
   sys.courbe = lireCourbe();   // courbe des manettes choisie à l'IHM (8.4), gardée sur l'appareil
   sys.valves = lireValves();   // limite des consignes de valve (8.5), gardée sur l'appareil
