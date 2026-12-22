@@ -645,8 +645,8 @@ const T = {
   q_regle: ['🛑 Le mât bouge tout seul ? Arrêt d’urgence, tout de suite (manuel, page 45).', '🛑 The arm moves by itself? E-stop, right away (manual, page 42).'],
   q_personne: ['🛑 Personne dans la zone. 👉 Lâchez les manettes. Attendez qu’elle sorte.', '🛑 Person in the zone. 👉 Release the joysticks. Wait until they leave.'],
   q_v_defaut: ['🛑 Le RodBot s’est-il arrêté ? 👉 Ne bougez plus. Regardez l’IHM, puis signalez le problème.', '🛑 Did the RodBot stop? 👉 Do not move it. Look at the HMI, then report the problem.'],
-  q_guide: ['ℹ️ Dépannage : trouvez la cause vous-même. 👉 Touchez 📖 Guide de dépannage.', 'ℹ️ Troubleshooting: find the cause yourself. 👉 Tap 📖 Troubleshooting guide.'],
-  guide_titre: ['📖 Guide de dépannage', '📖 Troubleshooting guide'], guide_zoom: ['🔍 Agrandir', '🔍 Enlarge'],
+  q_guide: ['ℹ️ Dépannage : trouvez la cause vous-même. 👉 Touchez 📖 Guide de dépannage.', 'ℹ️ Troubleshooting: find the cause yourself. 👉 Tap 📖 Trouble\u00ADshooting guide.'],
+  guide_titre: ['📖 Guide de dépannage', '📖 Trouble\u00ADshooting guide'], guide_zoom: ['🔍 Agrandir', '🔍 Enlarge'],
   guide_page: ['Guide de dépannage, page {p} du manuel', 'Troubleshooting guide, manual page {p}'],
   guide_absent: ['⚠️ Page {p} absente. 👉 Réessayez en surface, avec le réseau.', '⚠️ Page {p} missing. 👉 Try again above ground, with network.'],
   // vue télécommande : la télécommande à l'écran se replie, la 3D sert d'interface

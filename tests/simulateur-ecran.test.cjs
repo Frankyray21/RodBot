@@ -551,6 +551,16 @@ test('copie sans réseau : la fenêtre Scénarios dit où elle en est, et un mes
   assert.match(main.match(/const amorcer = \(\) => \{([\s\S]*?)\n  \};/)[1], /for \(const n of PAGES_GUIDE\[l\]\) fetch\(/);
 });
 
+test('IHM, historique, connexion : aucune petite ligne sous 12 px, aucune cible sous 44 px', () => {
+  const css = lire('simulateur/sim.css').replace(/\/\*[\s\S]*?\*\//g, ''), regles = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, corps]) => [sel.trim(), corps]);
+  assert.match(css, /\nsmall \{ font-size: max\(12px, [.\d]+em\); \}/);
+  for (const [sel, corps] of regles) if (/\bsmall\b/.test(sel)) for (const [, v] of corps.matchAll(/font-size: ([0-9.]+)px/g)) assert.ok(+v >= 12, sel + ' : ' + v + ' px');
+  for (const cible of ['.hp-val', '.hp-n', '.hp-f', '.et-zero', '.vt-cams .btn', '.cx-form input', '.fermer']) {
+    const h = regles.filter(([sel]) => sel.split(',').some(x => x.trim() === cible || x.trim().endsWith(' ' + cible))).flatMap(([, c]) => [...c.matchAll(/(?:^|[ ;])(?:min-)?height: ([0-9.]+)px/g)].map(m => +m[1]));
+    assert.ok(h.length && h.every(v => v >= 44), cible + ' : ' + h);
+  }
+});
+
 test('téléphone couché : les fenêtres prennent la hauteur, dans la moitié gauche ; l’arrêt d’urgence commence au milieu', () => {
   const css = lire('simulateur/sim.css'), couche = css.match(/\n  @media \(orientation: landscape\) \{([\s\S]*?)\n  \}\n/)[1];
   // la rangée des ronds : deux colonnes de même largeur aux bords, quatre colonnes égales au milieu ; « au » est la première de la moitié droite
