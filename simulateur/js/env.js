@@ -392,7 +392,7 @@ function poserAuSol(racine, zone = null) {
 // dessous du panneau 24 V, descendent du côté de la foreuse, hors du passage des chenilles ; la réserve est posée au sol, en S,
 // derrière le pied du mât. Le RodBot qui avance tire dessus : le S se vide. La cloison et le boîtier (cotes page 46) sont fixés
 // à l'avant du porteur. Le manuel ne donne ni leur place sur la foreuse ni le trajet au sol : choix du simulateur.
-export const LIAISON = { long: 10, r: 0.046, rElec: 0.02, cloison: [0.03, 0.70, -3.12], boitier: [-0.052, 0.72, -3.42] };
+export const LIAISON = { long: 10, r: 0.046, rElec: 0.02, cloison: [0.045, 0.70, -3.31], boitier: [-0.09, 0.66, -3.03] };
 const N_LIAISON = 150, P_MAX = 1.6;
 const S_X = -1.55, S_Z = [-2.82, -3.24, -3.66], S_R = 0.21, S_A = [-2.28, -2.45], S_B = [-0.78, -3.42];   // le S : milieu, passes, rayon des virages ; réserve vidée : droite de S_A à S_B
 // Axe des flexibles pour une machine en M { x, z, ry } ; p : longueur des passes du S (0 : réserve vidée)
@@ -408,7 +408,7 @@ function axeLiaison(M, p) {
   const g = m(-2.24, y, -1.06), w = Math.min(1, Math.max(0, (-2.7 - g.x) / 1.2)), d = m(-2.23, y, -1.36).lerp(v(g.x + 0.22, y, g.z - 0.24), w);
   const k = d.clone().lerp(plis[0], 0.5).lerp(v(Math.max(g.x + 0.7, -3.5), y, -1.45), w);
   return [m(-1.505, 0.719, 0.01), m(-1.70, 0.714, 0), m(-1.92, 0.62, -0.10), m(-2.08, 0.42, -0.34), m(-2.18, 0.19, -0.68), g, d, k, ...plis,
-    v(-0.36, 0.13, -3.28), v(-0.30, 0.40, -3.16), v(-0.23, 0.61, B[2]), v(-0.10, B[1], B[2]), v(B[0] - 0.02, B[1], B[2])];
+    v(-0.36, 0.13, B[2] - 0.16), v(-0.30, 0.40, B[2] - 0.04), v(-0.23, 0.61, B[2]), v(-0.10, B[1], B[2]), v(B[0] - 0.02, B[1], B[2])];
 }
 const courbe = pts => new THREE.CatmullRomCurve3(pts, false, 'centripetal');
 const longueur = pts => { const P = courbe(pts).getPoints(90); let l = 0; for (let i = 1; i < P.length; i++) l += P[i].distanceTo(P[i - 1]); return l; };
