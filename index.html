@@ -282,7 +282,7 @@
       <section class="mr-ghost" data-ghost="3D" data-rb-scroll-section="machine3d" style="max-width:1180px;margin:0 auto;padding:44px 28px 10px">
         <div style="font-weight:800;font-size:12px;letter-spacing:.13em;color:#D92624;margin-bottom:8px">02 : LA MACHINE EN 3D</div>
         <h2 style="font-weight:900;font-size:30px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 6px;color:#1D1E1B">Ouvrir, toucher, essayer</h2>
-        <p style="font-size:14.5px;line-height:1.6;color:#535252;max-width:62ch;margin:0 0 16px">La réplique articulée réagit comme la vraie machine. Chaque carte ouvre directement le bon exercice.</p>
+        <p style="font-size:14.5px;line-height:1.6;color:#535252;max-width:62ch;margin:0 0 16px">L'atelier sert à repérer les pièces et les arrêts sur la machine. Pour la piloter, ouvrez le simulateur.</p>
         <div class="rb-3d-note">⚠️ Première fois : environ 4 Mo à charger. Faites-le en surface.</div>
         <div class="rb-3d-grid">
           <a class="rb-3d-carte rb-3d-carte-sim" href="simulateur/index.html">
@@ -467,8 +467,8 @@
               <div style="background:#D92624;color:#fff;padding:22px;box-shadow:0 18px 44px -20px rgba(217,38,36,.6)">
                 <div style="font-weight:800;font-size:12px;letter-spacing:.03em;margin-bottom:8px">⚠ ARRÊT D'URGENCE ACTIVÉ</div>
                 <div style="font-weight:900;font-size:19px;text-transform:uppercase;margin-bottom:8px">Tout mouvement est interrompu</div>
-                <div style="font-size:13.5px;line-height:1.55;margin-bottom:16px;color:#FFE9E8">Le relais en série a coupé le RodBot ET la foreuse mère. Pour réarmer : tournez la tête rouge en champignon, puis appuyez sur le bouton de réinitialisation de sécurité du panneau.</div>
-                <button onClick="{{ resetEstop }}" style="background:#fff;color:#B71F1D;border:none;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;width:100%">↻ Tourner le champignon & réarmer</button>
+                <div style="font-size:13.5px;line-height:1.55;margin-bottom:16px;color:#FFE9E8">Le relais en série a coupé le RodBot ET la foreuse mère. Pour repartir : trouvez la cause. Déverrouillez le champignon rouge en le tournant. Puis appuyez sur le bouton bleu de réarmement de sécurité, au panneau.</div>
+                <button onClick="{{ resetEstop }}" style="background:#fff;color:#B71F1D;border:none;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;width:100%">↻ Déverrouiller et réarmer</button>
               </div>
             </sc-if>
             <div data-rb-rrc-card="1" class="rb-rrc-card {{ rrcCardCls }}">
@@ -617,8 +617,8 @@
               <div style="background:#D92624;color:#fff;padding:22px;box-shadow:0 18px 44px -20px rgba(217,38,36,.6)">
                 <div style="font-weight:800;font-size:12px;letter-spacing:.03em;margin-bottom:8px">⚠ ARRÊT D'URGENCE ACTIVÉ</div>
                 <div style="font-weight:900;font-size:19px;text-transform:uppercase;margin-bottom:8px">Tout mouvement est interrompu</div>
-                <div style="font-size:13.5px;line-height:1.55;margin-bottom:16px;color:#FFE9E8">Le relais en série a coupé le RodBot ET la foreuse mère. Pour réarmer : tournez la tête rouge en champignon, puis appuyez sur le bouton de réinitialisation de sécurité du panneau.</div>
-                <button onClick="{{ resetEstop }}" style="background:#fff;color:#B71F1D;border:none;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;width:100%">↻ Tourner le champignon & réarmer</button>
+                <div style="font-size:13.5px;line-height:1.55;margin-bottom:16px;color:#FFE9E8">Le relais en série a coupé le RodBot ET la foreuse mère. Pour repartir : trouvez la cause. Déverrouillez le champignon rouge en le tournant. Puis appuyez sur le bouton bleu de réarmement de sécurité, au panneau.</div>
+                <button onClick="{{ resetEstop }}" style="background:#fff;color:#B71F1D;border:none;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;width:100%">↻ Déverrouiller et réarmer</button>
               </div>
             </sc-if>
             <div data-rb-rrc-card="1" class="rb-rrc-card {{ rrcCardCls }}">
@@ -914,11 +914,11 @@
         <sc-if value="{{ pratique.montrer }}" hint-placeholder-val="{{ false }}">
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Pratiquer</div>
-            <div style="font-size:15px;line-height:1.5;color:#535252">Dans le simulateur, choisissez un de ces scénarios :</div>
+            <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
             <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
               <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
             </ul>
-            <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">Ouvrir le simulateur →</a>
+            <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
         </sc-if>
 
@@ -1045,11 +1045,11 @@
         <sc-if value="{{ pratique.montrer }}" hint-placeholder-val="{{ false }}">
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Pratiquer</div>
-            <div style="font-size:15px;line-height:1.5;color:#535252">Dans le simulateur, choisissez un de ces scénarios :</div>
+            <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
             <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
               <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
             </ul>
-            <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">Ouvrir le simulateur →</a>
+            <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
         </sc-if>
       </sc-if>
@@ -1796,7 +1796,7 @@
       <section class="mr-ghost" data-ghost="3D" data-rb-scroll-section="machine3d" style="max-width:1180px;margin:0 auto;padding:44px 28px 10px">
         <div style="font-weight:800;font-size:12px;letter-spacing:.13em;color:#D92624;margin-bottom:8px">02 : THE MACHINE IN 3D</div>
         <h2 style="font-weight:900;font-size:30px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 6px;color:#1D1E1B">Open it, touch it, try it</h2>
-        <p style="font-size:14.5px;line-height:1.6;color:#535252;max-width:62ch;margin:0 0 16px">The articulated replica behaves like the real machine. Each card opens the right exercise.</p>
+        <p style="font-size:14.5px;line-height:1.6;color:#535252;max-width:62ch;margin:0 0 16px">The workshop is for finding the parts and the stops on the machine. To operate it, open the simulator.</p>
         <div class="rb-3d-note">⚠️ First time: about 4 MB to load. Do it on the surface.</div>
         <div class="rb-3d-grid">
           <a class="rb-3d-carte rb-3d-carte-sim" href="simulateur/index.html?lang=en">
@@ -1873,7 +1873,7 @@
       </section>
 
       <!-- MAT ARTICULE : figure du manuel (deplacee des simulateurs) -->
-      <section class="mr-ghost" data-ghost="Mât" style="max-width:1180px;margin:0 auto;padding:44px 28px 10px">
+      <section class="mr-ghost" data-ghost="Mast" style="max-width:1180px;margin:0 auto;padding:44px 28px 10px">
         <div style="font-weight:800;font-size:12px;letter-spacing:.13em;color:#D92624;margin-bottom:8px">THE ARTICULATED MAST</div>
         <h2 style="font-weight:900;font-size:30px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 24px;color:#1D1E1B">Every movement, from slew to gripper</h2>
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.15);overflow:hidden;display:flex;flex-direction:column">
@@ -1881,12 +1881,12 @@
             <div style="font-weight:800;font-size:12px;letter-spacing:.03em;color:#666560">MANUAL FIGURE</div>
             <button onClick="{{ pgMat.open }}" title="Open manual page {{ pgMat.n }}" style="font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;background:none;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:5px 12px;white-space:nowrap;cursor:pointer" style-hover="background:rgba(217,38,36,.08)">📖 MANUAL · P. {{ pgMat.n }}</button>
           </div>
-          <div style="background:#fff;padding:24px 28px 22px"><img src="img/mat-annote.png" alt="Annotated figure of the articulated mast: slew, joint (shoulder), telescope, wrist, rotation, tilt, gripper" loading="lazy" width="628" height="762" style="display:block;width:100%;max-width:530px;margin:0 auto;height:auto"></div>
+          <div style="background:#fff;padding:24px 28px 22px"><img src="img/fig-en/p13.jpg" alt="Manual figure of the mast: J1 slew, J2 hoist, J3 telescope, J4 wrist, J5 rotate, J6 tilt, J7 gripper" loading="lazy" width="977" height="1495" style="display:block;width:100%;max-width:530px;margin:0 auto;height:auto"></div>
         </div>
       </section>
 
       <!-- ZONE DE TRAVAIL / PORTEE (manuel p.54) -->
-      <section class="mr-ghost" data-ghost="Portée" style="max-width:1180px;margin:0 auto;padding:18px 28px 10px">
+      <section class="mr-ghost" data-ghost="Reach" style="max-width:1180px;margin:0 auto;padding:18px 28px 10px">
         <div style="font-weight:800;font-size:12px;letter-spacing:.13em;color:#D92624;margin-bottom:8px">WORK AREA</div>
         <h2 style="font-weight:900;font-size:30px;letter-spacing:.01em;text-transform:uppercase;margin:0 0 24px;color:#1D1E1B">The machine reach</h2>
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.15);overflow:hidden">
@@ -1981,8 +1981,8 @@
               <div style="background:#D92624;color:#fff;padding:22px;box-shadow:0 18px 44px -20px rgba(217,38,36,.6)">
                 <div style="font-weight:800;font-size:12px;letter-spacing:.03em;margin-bottom:8px">⚠ EMERGENCY STOP ACTIVATED</div>
                 <div style="font-weight:900;font-size:19px;text-transform:uppercase;margin-bottom:8px">All motion is halted</div>
-                <div style="font-size:13.5px;line-height:1.55;margin-bottom:16px;color:#FFE9E8">The series relay cut both the RodBot AND the parent drill. To reset: twist the red mushroom head, then press the safety reset button on the panel.</div>
-                <button onClick="{{ resetEstop }}" style="background:#fff;color:#B71F1D;border:none;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;width:100%">↻ Twist the mushroom & reset</button>
+                <div style="font-size:13.5px;line-height:1.55;margin-bottom:16px;color:#FFE9E8">The series relay cut both the RodBot AND the parent drill. To restart: find the cause. Release the red mushroom button by twisting it. Then press the blue SAFETY RESET button, on the panel.</div>
+                <button onClick="{{ resetEstop }}" style="background:#fff;color:#B71F1D;border:none;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;width:100%">↻ Release and reset</button>
               </div>
             </sc-if>
             <div data-rb-rrc-card="1" class="rb-rrc-card {{ rrcCardCls }}">
@@ -2131,8 +2131,8 @@
               <div style="background:#D92624;color:#fff;padding:22px;box-shadow:0 18px 44px -20px rgba(217,38,36,.6)">
                 <div style="font-weight:800;font-size:12px;letter-spacing:.03em;margin-bottom:8px">⚠ EMERGENCY STOP ACTIVATED</div>
                 <div style="font-weight:900;font-size:19px;text-transform:uppercase;margin-bottom:8px">All motion is stopped</div>
-                <div style="font-size:13.5px;line-height:1.55;margin-bottom:16px;color:#FFE9E8">The series relay has shut down the RodBot AND the parent drill. To reset: turn the red mushroom head, then press the safety reset button on the panel.</div>
-                <button onClick="{{ resetEstop }}" style="background:#fff;color:#B71F1D;border:none;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;width:100%">↻ Turn the mushroom button & reset</button>
+                <div style="font-size:13.5px;line-height:1.55;margin-bottom:16px;color:#FFE9E8">The series relay has shut down the RodBot AND the parent drill. To restart: find the cause. Release the red mushroom button by twisting it. Then press the blue SAFETY RESET button, on the panel.</div>
+                <button onClick="{{ resetEstop }}" style="background:#fff;color:#B71F1D;border:none;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;width:100%">↻ Release and reset</button>
               </div>
             </sc-if>
             <div data-rb-rrc-card="1" class="rb-rrc-card {{ rrcCardCls }}">
@@ -2428,11 +2428,11 @@
         <sc-if value="{{ pratique.montrer }}" hint-placeholder-val="{{ false }}">
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Practice</div>
-            <div style="font-size:15px;line-height:1.5;color:#535252">In the simulator, choose one of these scenarios:</div>
+            <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
             <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
               <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
             </ul>
-            <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">Open the simulator →</a>
+            <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
         </sc-if>
 
@@ -2559,11 +2559,11 @@
         <sc-if value="{{ pratique.montrer }}" hint-placeholder-val="{{ false }}">
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Practice</div>
-            <div style="font-size:15px;line-height:1.5;color:#535252">In the simulator, choose one of these scenarios:</div>
+            <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
             <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
               <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
             </ul>
-            <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">Open the simulator →</a>
+            <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
         </sc-if>
       </sc-if>

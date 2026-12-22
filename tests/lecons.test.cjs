@@ -81,14 +81,17 @@ test('télécommande interactive : chaque repère est posé sur la commande qu�
     const r = fr[n - 1], [w, h] = zones[n - 1];
     assert.ok(Math.abs(x - r.x) <= w / 2 && Math.abs(y - r.y) <= h / 2, `repère ${n} « ${r.name} » à côté de sa commande`);
   }
+  assert.match(fr[20].desc, /Toute la bascule est \*\*libre/); assert.match(en[20].desc, /whole toggle is \*\*free/);
   // La bascule DÉP. LENTE / MÂT allume des feux : elle ne choisit pas le mode.
   assert.match(fr[11].desc, /feux/); assert.match(en[11].desc, /lights/i);
   assert.doesNotMatch(fr[11].desc + en[11].desc, /grand mode|major mode/);
   for (const k of [14, 15]) assert.doesNotMatch(fr[k].desc + en[k].desc, /au-dessus de l'écran|above the screen/);
 });
 
-test('les trois dangers que l’évaluation des risques confie à la formation sont enseignés', () => {
-  // Réf. 4.9 (tige présente au démarrage), 7.2 (faisceau de flexibles trop tendu), 8.7 (bout de tige contre le toit).
+test('les dangers que l’évaluation des risques confie à la formation sont enseignés', () => {
+  // Réf. 4.9 (tige présente au démarrage), 7.2 (faisceau de flexibles trop tendu), 8.7 (bout de tige contre le toit),
+  // 5.3 (rouler bras levé), 5.8 (frein avant de détacher), 8.3 et 8.4 (leviers et charge), 8.6 et 9.6 (deux personnes aux commandes),
+  // 9.8 (nouvelle installation avec d'anciens points en mémoire).
   const dit = (cle, fr, en) => {
     assert.match(textes(ENRICH[cle].blocks).join('\n'), fr, 'leçon ' + cle);
     assert.match(textes(ENRICH_EN[cle].blocks).join('\n'), en, 'lesson ' + cle);
@@ -96,6 +99,31 @@ test('les trois dangers que l’évaluation des risques confie à la formation s
   dit('5-2', /ne sait pas si une tige est dans le grappin/, /does not know if a rod is in the gripper/);
   dit('5-5', /surveiller le jeu des flexibles pendant le déplacement/, /watch the slack in the hoses while tramming/);
   dit('6-0', /Si un bout frappe le toit/, /If one end hits the back/);
+  dit('5-5', /Bras levé, le RodBot peut accrocher les conduites et les câbles du plafond/, /With the arm raised, the RodBot can catch the pipes and cables overhead/);
+  dit('7-7', /Remettre les deux bouchons de frein AVANT de détacher la machine/, /Put both brake plugs back BEFORE you unhitch the machine/);
+  dit('6-4', /Nouvelle installation\*\* : supprimer les anciens points.*refaire les essais/, /New setup\*\*: delete the old points.*repeat the tests/);
+  dit('5-4', /Personne sous la charge[\s\S]*grappin \*\*en vue\*\*[\s\S]*Une seule personne aux commandes/, /Nobody under the load[\s\S]*gripper \*\*in sight\*\*[\s\S]*Only one person at the controls/);
+});
+
+test('l’arrêt d’urgence lâche une tige tenue par l’aimant seul : dit en 4.7, en 7.1 et sur la fiche AIMANT (autocollant du panneau, OM p.14 ; évaluation 10.4)', () => {
+  const dit = (t, cle) => textes(t[cle].blocks).join(' ').replace(/[*#]/g, '');
+  for (const cle of ['3-6', '6-0']) {
+    assert.match(dit(ENRICH, cle), /L'arrêt d'urgence coupe l'aimant.*fermer le grappin.*avant de/i, 'leçon ' + cle);
+    assert.match(dit(ENRICH_EN, cle), /The emergency stop cuts the magnet.*close the gripper.*before you move/i, 'lesson ' + cle);
+  }
+  assert.match(src, /name:"Électroaimant[^}]*L'arrêt d'urgence coupe l'aimant## : une tige tenue par l'aimant seul tombe\. Fermer la pince avant/);
+  assert.match(src, /name:"Electromagnet[^}]*The emergency stop cuts the magnet##: a rod held by the magnet alone falls\. Close the gripper before/);
+  // Deux règles qui n'étaient que dans les repères courts, jamais affichés.
+  assert.match(dit(ENRICH, '2-2'), /Ne jamais réarmer avant d'avoir trouvé la cause/); assert.match(dit(ENRICH_EN, '2-2'), /Never reset before you find the cause/);
+  assert.match(dit(ENRICH, '6-0'), /Ne jamais manipuler une tige à la main/); assert.match(dit(ENRICH_EN, '6-0'), /Never handle a rod by hand/);
+});
+
+test('l’interrupteur AIMANT de la machine : la leçon 4.7 dit ce que les photos montrent, et que le manuel ne l’explique pas (OM FR p.16 et 49, EN p.16 et 46)', () => {
+  const fr = textes(ENRICH['3-6'].blocks).join('\n'), en = textes(ENRICH_EN['3-6'].blocks).join('\n');
+  assert.match(fr, /Un autre interrupteur \*\*AIMANT\*\* est sur la machine[\s\S]*\*\*ARRÊT\*\* et \*\*SOUS TENSION\*\*[\s\S]*Il ne dit pas quand s'en servir/);
+  assert.match(en, /Another \*\*AIMANT\*\* \(magnet\) switch is on the machine[\s\S]*\*\*ARRÊT\*\* \(off\) and \*\*SOUS TENSION\*\* \(on\)[\s\S]*It does not say when to use it/);
+  for (const T of [ENRICH, ENRICH_EN]) assert.ok(T['3-6'].blocks.at(-1).items.some(l => l.page === 49), 'lien vers la photo');
+  assert.equal(PAGE_MAP_EN[49], 46);
 });
 
 test('chaque figure demandée par une leçon existe, en français et en anglais, et part dans la liste hors ligne', () => {
@@ -123,6 +151,11 @@ test('en français, l’arrêt d’urgence, les manettes et la machine gardent u
   assert.doesNotMatch(dit, /joystick|RRC e-|(?<!« )Rod Handler/i);
   const d = src.indexOf('SIM_MODES = ['), modes = src.slice(d, src.indexOf('];', d));
   assert.doesNotMatch(modes, /e-stop|"TRAM"/i); assert.equal((modes.match(/id:"/g) || []).length, 7);
+});
+
+test('leçon 1.4 : la portée de 159 po ne cache pas les 180 po de la figure (OM FR p.8 et 54, EN p.8 et 51)', () => {
+  assert.match(src, /\["Portée verticale max \(du sol, tige verticale\)","159 po"\],\["Haut de la zone de travail \(figure\)","180 po \(5 m\), et la tige dépasse au-dessus"\]/);
+  assert.match(src, /\["Max vertical reach \(from ground, vertical rod\)","159 in"\],\["Top of the work area \(figure\)","180 in \(5 m\), and the rod sticks out above it"\]/);
 });
 
 test('IHM et OVERRIDE sont expliqués dès leur première apparition', () => {
@@ -162,14 +195,27 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['1-2', /capots de sécurité quand le système est sous tension et en marche/, /covers while the system is powered and running/, 'capots : la condition entière (FR p.11)'],
     ['1-3', /marche seulement si le panneau est sur À DISTANCE/, /only works? .*REMOTE/, 'l’arrêt de la télécommande est sans effet en LOCAL (FR p.17)'],
     ['3-1', /ON.*voyant.*vert.*À DISTANCE/, /ON.*green.*REMOTE/, 'allumer d’abord, puis passer à distance (FR p.18)'],
+    ['3-8', /LOCAL.*Rallumer la télécommande.*liaison radio.*À DISTANCE/, /LOCAL.*Turn the remote back on.*radio link.*REMOTE/, 'batterie changée : rallumer, vérifier la liaison, puis passer à distance (FR p.44)'],
+    ['7-0', /Télécommande allumée après le sélecteur : l'allumer avant/, /Remote turned on after the selector: turn it on first/, 'passer à distance avant d’allumer arrête la machine (FR p.67)'],
     ['4-5', /deux cas/i, /two cases/i, 'contournement permis dans deux cas seulement (FR p.32)'],
+    ['4-6', /1 La plus vive.*2 et 3 Moins vives/, /1 Most sensitive.*2 and 3 Less sensitive/, 'la courbe 1 est la plus sensible (EN p.33)'],
+    ['6-1', /Étiquettes bleues, lettres blanches/, /Blue labels, white letters/, 'mode DIRECT : couleur vue sur la photo de la télécommande (FR p.21)'],
+    ['3-6', /AUX : bascule libre/, /AUX: spare toggle/, 'AUX : toute la bascule est libre (FR p.21)'],
     ['4-6', /mode DIRECT/, /DIRECT/, 'limites de valve : mode DIRECT seulement (FR p.34)'],
     ['5-4', /Jamais pour rouler/, /Never to travel/, 'les leviers ne servent pas à rouler (FR p.51)'],
     ['5-4', /Condition : .*LOCAL/, /Condition: .*LOCAL/, 'leviers : seulement en LOCAL (FR p.50)'],
     ['6-2', /ATTENTE/, /WAIT|STAGING/, 'le point ATTENTE est obligatoire (FR p.60)'],
     ['6-3', /obligatoires/i, /mandatory|required/i, 'limites obligatoires en TRAJECTOIRE (FR p.61)'],
+    ['6-3', /ne voit ni les conduites ni le toit.*plus bas que les conduites, les câbles et le toit/, /sees neither the pipes nor the back.*lower than the pipes, the cables and the back/, 'le logiciel ne respecte que les deux plans réglés (FR p.29, 62 et 64)'],
+    ['6-3', /LIMITE INFÉRIEURE.*ENR.*LIMITE SUPÉRIEURE.*enregistrer/, /LOWER LIMIT.*ENR.*UPPER LIMIT.*save/, 'choisir la limite à l’écran avant d’enregistrer (FR p.59 et 63)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
+});
+
+test('aucun texte ne promet que le logiciel évite les collisions : il ne connaît que ses deux plans, le RodBot et la foreuse (FR p.29)', () => {
+  const app = lignes.filter((l) => !l.startsWith('var QUIZ2')).join('\n');
+  assert.doesNotMatch(app, /(?:éviter|évite|évitant) les collisions|avoid(?:s|ing)? collisions|trajectoire sans collision|collision-free path/i);
+  assert.match(app, /Il évite seulement le RodBot, la foreuse et les deux limites réglées/); assert.match(app, /It only avoids the RodBot, the drill and the two limits you set/);
 });
 
 test('en français, la deuxième articulation du mât n’a qu’un nom : épaule', () => {
@@ -181,8 +227,19 @@ test('en français, la deuxième articulation du mât n’a qu’un nom : épaul
   assert.doesNotMatch(atelier, /levage haut|Levage et pivotement/i);
 });
 
+test('en français, le bouton bleu du panneau n’a qu’un nom, celui de son étiquette : réarmement de sécurité (photo OM p.14)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  for (const [cle, lecon] of Object.entries(ENRICH)) for (const t of textes(lecon)) {
+    // La leçon 3.3 donne une fois l'autre nom, celui du manuel p.15 et des questions M3Q1 à M3Q3.
+    if (cle !== '2-2') assert.doesNotMatch(t, /réinitialisation de sécurité|remise de sécurité/i, 'leçon ' + cle);
+    assert.doesNotMatch(t, /arrêt d'urgence[^.]*réinitialis/i, 'leçon ' + cle + ' : un champignon se déverrouille');
+  }
+  assert.match(textes(ENRICH['2-2']).join(' '), /RÉARMEMENT DE SÉCURITÉ.*réinitialisation de sécurité.*SAFETY RESET/);
+  assert.doesNotMatch(html, /réinitialisation de sécurité/i);
+});
+
 test('dépannage : chaque panne dit quoi faire en phrases, sans flèche ni sigle (FR p.67 à 69, EN p.63 à 65)', () => {
-  for (const [t, remise, codeurs] of [[ENRICH, /réinitialiser\.\nEnsuite, toujours : bouton SAFETY RESET/, /codeur/], [ENRICH_EN, /reset it\.\nThen, always: SAFETY RESET/, /encoder/]]) {
+  for (const [t, remise, codeurs] of [[ENRICH, /déverrouiller\.\nEnsuite, toujours : bouton bleu de réarmement de sécurité/, /codeur/], [ENRICH_EN, /reset it\.\nThen, always: SAFETY RESET/, /encoder/]]) {
     const pannes = t['7-0'].blocks.find((b) => b.t === 'specs').rows;
     assert.equal(pannes.length, 10);
     for (const [panne, geste] of pannes) assert.doesNotMatch(panne + geste, /→|·|\bRRC\b|e-stop/i, panne);
@@ -212,4 +269,22 @@ test('sur un téléphone, une ponctuation, une page ou une unité ne passe jamai
   assert.match(c.richHtml('coupée : ##NON##'), /^coupée\u00a0: <strong/);
   // Les trois chemins du texte affiché passent par là : texte fixe, texte calculé, mise à jour douce.
   assert.equal(src.match(/createTextNode\(insec\(|nodeValue = insec\(/g).length, 3);
+});
+
+test('les leçons se lisent sans effort : phrases courtes, aucun tiret long, mêmes blocs en français et en anglais', () => {
+  // Règle du projet : 15 mots environ. 18 au plus : une seule règle du manuel les atteint (2.3, capots).
+  const longues = [];
+  for (const [langue, T] of [['fr', ENRICH], ['en', ENRICH_EN]]) for (const [cle, lecon] of Object.entries(T)) for (const b of lecon.blocks) {
+    if (b.t === 'links') continue;
+    for (const t of textes(b)) {
+      assert.doesNotMatch(t, /[—–]/, `${langue} ${cle} : tiret long`);
+      for (const phrase of t.replace(/[*#]/g, '').split(/(?<=[.!?:;])\s+/)) {
+        const mots = phrase.split(/\s+/).filter(m => /[\p{L}\d]/u.test(m)).length;
+        if (mots > 18) longues.push(`${langue} ${cle} (${mots} mots) : ${phrase}`);
+      }
+    }
+  }
+  assert.deepEqual(longues, []);
+  const forme = lecon => lecon.blocks.map(b => b.t + (b.w || '') + (b.items || b.rows || []).length).join(' ');
+  for (const cle of Object.keys(ENRICH)) assert.equal(forme(ENRICH_EN[cle]), forme(ENRICH[cle]), 'leçon ' + cle);
 });

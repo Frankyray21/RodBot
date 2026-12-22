@@ -92,7 +92,18 @@ test('voyant ambre en anglais : aucun mot français', () => {
     const v = h.app.renderVals();
     assert.equal(v.simModeName, m.name);
     assert.equal([...v.simModes].filter((x) => x.on).length, 1);
-    assert.ok(['OPEN', 'CLOSED'].includes(v.valveTracks) && ['OPEN', 'CLOSED'].includes(v.valveMast));
+    const etats = m.name === 'LOCAL' ? ['LEVERS ACTIVE'] : ['OPEN', 'CLOSED'];
+    assert.ok(etats.includes(v.valveTracks) && etats.includes(v.valveMast), m.name);
+  }
+});
+
+test('voyant éteint, panneau en LOCAL : l’écran dit que les leviers bougent encore la machine, jamais « FERMÉE » (OM FR p.50, EN p.47)', () => {
+  for (const [lang, texte, valve] of [['fr', /Les leviers manuels font encore bouger la machine.*NE FONCTIONNE PAS/, 'LEVIERS ACTIFS'], ['en', /The manual levers still move the machine.*DOES NOT WORK/, 'LEVERS ACTIVE']]) {
+    const h = harness({ lang });
+    [...h.app.renderVals().simModes].find((m) => m.name === 'LOCAL').pick();
+    const v = h.app.renderVals();
+    assert.match(v.simModeDesc, texte); assert.equal(v.beaconState, 'off');
+    assert.deepEqual([v.valveTracks, v.valveMast], [valve, valve]);
   }
 });
 
@@ -288,12 +299,33 @@ test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vra
       h.lireModule(i);
       Object.assign(h.app.state, { view, graded: view === 'quiz', lastScore: 40, qResults: [false, true, false, true, false] });
       const p = h.app.renderVals().pratique;
+      if ([1, 2].includes(i)) continue; // l'exercice de l'atelier 3D : essai suivant
       assert.equal(p.montrer, [3, 5, 6, 7].includes(i), `${lang} ${view} module ${i + 1}`);
+      assert.match(p.consigne + p.bouton, lang === 'fr' ? /simulateur/ : /simulator/);
+      // Module 7 : le scénario le plus important pour la sécurité vient en premier (RA-C09).
+      if (i === 6) assert.equal(p.scenarios[0].titre, lang === 'fr' ? '6. Personne dans la zone' : '6. Person in the zone');
       assert.equal(p.href, 'simulateur/index.html' + (lang === 'en' ? '?lang=en' : ''));
       p.scenarios.forEach((s) => assert.ok(noms.includes(`'${s.titre}'`), 'scénario inconnu du simulateur : ' + s.titre));
     }
   }
-  assert.equal(lire('index.html').split('data-rb-pratique').length - 1, 4, 'module et résultat, français et anglais');
+  const html = lire('index.html');
+  for (const m of ['data-rb-pratique', '{{ pratique.consigne }}', '{{ pratique.bouton }}', '{{ pratique.href }}']) assert.equal(html.split(m).length - 1, 4, m + ' : module et résultat, français et anglais');
+});
+
+test('modules 2 et 3 : « Pratiquer » mène à leur exercice de l’atelier 3D, dans la langue affichée (RA-C09)', () => {
+  const atelier = lire('3d/js/training-ui.js') + lire('3d/js/i18n.js');
+  for (const lang of ['fr', 'en']) for (const [i, exercice] of [[1, 'emergency-points'], [2, 'panel']]) for (const view of ['module', 'quiz']) {
+    const h = harness({ lang });
+    h.lireModule(i);
+    Object.assign(h.app.state, { view, graded: view === 'quiz', lastScore: 40, qResults: [false, true, false, true, false] });
+    const p = h.app.renderVals().pratique;
+    assert.equal(p.montrer, true, `${lang} ${view} module ${i + 1}`);
+    assert.equal(p.href, `3d/index.html?exercise=${exercice}&lang=${lang}`);
+    assert.ok(atelier.includes(`id:'${exercice}'`), 'exercice absent de l’atelier : ' + exercice);
+    assert.match(p.consigne + p.bouton, lang === 'fr' ? /atelier 3D/ : /3D workshop/);
+    assert.equal(p.scenarios.length, 1);
+    assert.ok(atelier.includes(p.scenarios[0].titre), 'titre inconnu de l’atelier : ' + p.scenarios[0].titre);
+  }
 });
 
 test('application Android : une version publiée plus récente s\'annonce en ligne, jamais hors ligne ni sur le site', async () => {
@@ -371,4 +403,76 @@ test('les avertissements d’un même niveau tiennent dans une carte, une ligne 
     for (const b of lecon.blocks) if (b.isWarn) for (const l of b.lines) assert.ok(l.text && l.text.length > 8, `leçon ${lecon.ref} : ligne vide`);
   });
   assert.ok(fr.some((l) => l.blocks.some((b) => b.isWarn && b.lines.length > 2)), 'au moins une carte à plusieurs lignes');
+});
+
+/* RA-C14 : pour chaque question, la leçon proposée après une erreur et les mots de cette leçon qui portent la réponse. */
+const A_RELIRE = [
+  [['1.1', /relie aussi les arrêts d'urgence/, /also links the emergency stops/], ['1.2', /définit et enregistre les points/, /defines and saves the .*points/],
+    ['1.4', /120 lb/, /120 lb/], ['1.4', /308 lb/, /308 lb/], ['1.5', /28°/, /28°/]],
+  [['2.3', /capots de sécurité quand le système est sous tension/, /safety covers while the system is powered/], ['2.3', /bonne condition physique et mentale/, /good physical and mental condition/],
+    ['2.4', /arrête aussitôt tout mouvement/, /immediately stops all machine movement/], ['2.3', /Résoudre tout dysfonctionnement/, /Resolve all malfunctions/],
+    ['2.3', /C'est à l'opérateur de savoir qui est dans la zone/, /The operator must know who is in the work area/]],
+  [['3.3', /déverrouiller le champignon rouge, puis appuyer de nouveau/, /release the red mushroom button, then press the blue button again/], ['3.2', /Aussi sur ce panneau.*Bouton de réarmement de sécurité/, /on this panel.*Safety reset button/i],
+    ['3.3', /Au démarrage : appuyer sur ce bouton/, /At startup: press this button/], ['3.4', /LOCAL.*No Radio/, /LOCAL.*No Radio/], ['2.4', /Juste sous l'écran tactile/, /Just below the touch screen/]],
+  [['4.2', /mettre d'abord le panneau sur LOCAL/, /set the panel to LOCAL first/], ['4.5', /tombée.*l'alimentation hydraulique est coupée/, /dropped.*hydraulic power is cut/],
+    ['4.6', /Clignotant Mât en mode TRAJECTOIRE/, /Flashing Mast in TRAJECTORY/], ['4.1', /clé .*Sans elle, la télécommande ne s'allume pas/, /key .*Without it, the remote does not turn on/],
+    ['4.9', /réagit comme à un arrêt d'urgence/, /reacts as to an emergency stop/]],
+  [['5.2', /Effacer TOUS les défauts, actifs ET inactifs/, /Clear ALL faults, active AND inactive/], ['5.3', /après une collision/, /after a collision/],
+    ['5.5', /dès que l'opérateur quitte l'écran/, /as soon as the operator leaves the screen/], ['5.9', /S'inquiéter seulement si le défaut arrive dans son mode/, /Only worry if the fault happens in its own mode/],
+    ['5.8', /saccad/, /jerk/]],
+  [['6.3', /30 secondes.*bouton vert.*réarmement de sécurité/, /30 seconds.*green.*safety reset/i], ['6.4', /STABILISATEURS \(Jacks\) Les 4 vérins uniquement/, /STABILIZERS The 4 cylinders only/],
+    ['6.7', /restent actifs : arrêt d'urgence, interrupteur d'inclinaison/, /stay active: emergency stop, tilt switch/], ['6.5', /mode LOCAL.*réarmement de sécurité/, /LOCAL mode.*SAFETY RESET/], ['6.1', /barrière/, /barrier/]],
+  [['7.1', /en même temps.*bouton vert/i, /at the same time.*green/i], ['7.6', /revient au mode LINÉAIRE ou DIRECT/, /returns to the previous LINEAR or DIRECT/],
+    ['7.5', /Fin de tâche : les supprimer/, /End of the task: delete them/], ['7.6', /GAUCHE = FOREUSE/, /LEFT = DRILL/], ['7.3', /tige par son centre/, /rod by its center/]],
+  [['8.2', /cadenassage/, /lockout/], ['8.2', /énergie hydraulique.*Elle peut rester même hors tension/, /hydraulic energy.*It can remain even when powered off/],
+    ['8.3', /ne jamais asperger.*codeurs rotatifs/, /never spray.*rotary encoders/], ['8.4', /Test sans tige, mouvements normaux Quotidienne/, /Test without rod, normal movements Daily/],
+    ['8.8', /Fixer solidement la machine.*retirer le bouchon.*AVANT de détacher/, /fasten the machine.*remove the plug.*BEFORE you unhitch/]]
+];
+test('quiz raté : « À relire » mène à la leçon qui porte la réponse, pour les 40 questions, en français et en anglais', () => {
+  for (const lang of ['fr', 'en']) {
+    const h = harness({ lang }), app = h.app;
+    const enrich = vm.runInContext(lang === 'fr' ? 'ENRICH' : 'ENRICH_EN', h.context);
+    const lecon = (n) => {   // texte affiché de la leçon : tableau de base et blocs enrichis, sans les liens
+      const [m, s] = n.split('.').map((x) => x - 1), t = [];
+      const lireBlocs = (x) => { if (typeof x === 'string') t.push(x); else if (Array.isArray(x)) x.forEach(lireBlocs); else if (x && typeof x === 'object') for (const c of Object.keys(x)) if (c !== 't' && c !== 'w') lireBlocs(x[c]); };
+      lireBlocs(app.M()[m].sections[s].blocks.filter((b) => b.t === 'specs')); lireBlocs(enrich[m + '-' + s].blocks.filter((b) => b.t !== 'links'));
+      return t.join(' ').replace(/[*#]/g, '').replace(/\s+/g, ' ');
+    };
+    let vues = 0;
+    for (let m = 0; m < 8; m++) {
+      const liste = app.quizFor(m); app.state.activeId = m;
+      app.state.qResults = liste.map(() => false);
+      assert.deepEqual(Array.from(app.questionsRatees(), (r) => r.lecon.replace(/^\D+/, '')), A_RELIRE[m].map((x) => x[0]), `${lang} module ${m + 1}`);
+      A_RELIRE[m].forEach(([n, fr, en], k) => { assert.match(lecon(n), lang === 'fr' ? fr : en, `${lang} M${m + 1}Q${k + 1} : la réponse est dans la leçon ${n}`); vues++; });
+      // Questions affichées dans un autre ordre : chacune garde sa leçon.
+      Array.from(liste).reverse().forEach((q, k) => assert.equal(Object.values(app.leconDe(m, { ...q })).map((x) => x + 1).join('.'), A_RELIRE[m][4 - k][0]));
+    }
+    assert.equal(vues, 40);
+  }
+});
+
+test('en anglais, chaque renvoi ouvre la page qui porte le sujet : VEILLE 51, pose de transport 49, points supprimés en CRAWL 60, portée 51 (RA-A10)', () => {
+  const h = harness({ lang: 'en' }), app = h.app;
+  const liens = (cle) => vm.runInContext('ENRICH_EN', h.context)[cle].blocks.find((b) => b.t === 'links').items;
+  const page = (cle, label) => { const l = liens(cle).find((x) => x.label === label); assert.ok(l, label); return app.mp(l.page); };
+  assert.equal(page('3-5', 'CRAWL mode and setpoints'), 60);   // EN p.60 : « all setpoints will be deleted except for RACK POINT 1 »
+  assert.equal(page('7-7', 'Transport arm pose'), 49);         // EN p.49 : « position the arm in the pose shown above »
+  assert.equal(page('2-0', 'Mast range of motion'), 51);
+  assert.equal(app.renderVals().pgPortee.n, 51);
+  assert.doesNotMatch(source.replace(/^var QUIZ2.*$/gm, ''), /\bIDLE\b(?!_)/, 'aucun mode ne s’appelle IDLE dans le manuel anglais');
+  // M6Q3 (mode VEILLE), écran du quiz et liste « À relire ». La question n'est pas touchée.
+  h.lireModule(5); Object.assign(app.state, { view: 'quiz', qIdx: 2, qChecked: true, qSel: 0, qResults: [true, true, false, true, true] });
+  assert.equal(app.pageQuiz(app.quizFor(5)[2]), 51);
+  assert.equal(app.questionsRatees()[0].page, 51);
+  const fr = harness().app; assert.equal(fr.pageQuiz(fr.quizFor(5)[2]), 54);
+  // La figure du mât de la base de connaissances anglaise est celle du manuel anglais, gardée hors ligne (RA-A22).
+  const html = lire('index.html'), anglais = html.slice(html.indexOf('id="rb-template-en"'));
+  assert.match(anglais, /img\/fig-en\/p13\.jpg/); assert.doesNotMatch(anglais, /mat-annote/); assert.ok(lire('sw.js').includes("'./img/fig-en/p13.jpg'"));
+});
+
+test('en anglais, les grands mots en arrière-plan sont en anglais', () => {
+  const html = lire('index.html'), en = html.slice(html.indexOf('id="rb-template-en"'));
+  const mots = [...en.matchAll(/data-ghost="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(mots.length >= 9, 'mots lus : ' + mots.length);
+  for (const mot of mots) assert.doesNotMatch(mot, /[À-ÿ]|^(Parcours|Pratique|Simulateurs|Attestation)$/, mot);
 });
