@@ -1,38 +1,35 @@
-# Attestations RodBot → Airtable (déploiement en 5 minutes)
+# Attestations RodBot vers Airtable
 
-Même mécanique que les sites **Prévention TMS** et **Procédures de forage** :
-le site envoie l'attestation à un **Worker Cloudflare** qui l'enregistre dans
-Airtable (base **« Formations »**, table **« Attestations RodBot (web) »**,
-`tbla1k6GBJMr2afmH`) et la relie automatiquement à l'employé
-(« Liste employé (registre formation) »).
+Même mécanique que les sites **Prévention TMS** et **Procédures de forage** : le site envoie
+l'attestation à un **Worker Cloudflare** (`worker/worker.js`). Le Worker l'enregistre dans Airtable
+(base **« Formations »**, table **« Attestations RodBot (web) »**, `tbla1k6GBJMr2afmH`) et la relie à
+l'employé (« Liste employé (registre formation) »). Le navigateur n'appelle jamais Airtable.
 
-## Ce qui est déjà fait
-- ✅ Table Airtable **« Attestations RodBot (web) »** créée dans la base Formations
-  (Nom, Statut Reçu/À relier/Traité, Employé lié, Formation, Date, Score global,
-  Détail modules, Langue, Source, Version app).
-- ✅ Code du Worker : `worker/worker.js` (+ `worker/wrangler.toml`).
-- ✅ Site câblé : bouton **« Enregistrer mon attestation »**
-  + suggestions de noms tirées du registre des employés.
-  Endpoint attendu : `https://attestations-rodbot.frankyray-21.workers.dev`
-- ✅ **Une attestation PAR MODULE** : offerte sur l'écran de résultat, après
-  **chaque quiz réussi** (champ « Module », ex. « 02 · Travailler en sécurité »),
-  puis une attestation **« Formation complète (8/8) »** à la toute fin.
+## État : en service
 
-## Les 2 étapes manuelles (tableau de bord Cloudflare)
-1. **Créer le Worker connecté au dépôt** (comme `attestations-procedures`) :
-   Cloudflare → Workers & Pages → Create → **Import a repository** →
-   `Frankyray21/RodBot` → Root directory = `worker` → nom : **attestations-rodbot**.
-   Chaque push sur la branche le redéploie automatiquement.
-   *(Alternative CLI : `cd worker && npx wrangler deploy`.)*
-2. **Ajouter le secret** : Worker → Settings → Variables and Secrets →
-   `AIRTABLE_TOKEN` = ton jeton Airtable (celui des Workers TMS / procédures
-   convient tel quel : il a déjà accès à la base Formations).
+- Worker : `https://attestations-rodbot.frankyray-21.workers.dev`. Il est redéployé à chaque push
+  sur `main` (dossier `worker/`).
+- **Une attestation par module**, offerte après **chaque quiz fait, réussi ou non**. Le meilleur
+  score obtenu est envoyé (champ « Module », exemple « 02 · Travailler en sécurité »).
+- Une attestation **« Formation complète (8/8) »** à la fin, quand les 8 modules sont réussis.
+- **Sans réseau, ou si le service ne répond pas** : l'attestation est gardée sur l'appareil et part
+  toute seule au retour du réseau. L'employé n'a rien à refaire.
+- Nom choisi dans la liste, ou écrit exactement pareil : statut « Reçu ». Sinon : « À relier ».
+- Le Worker garde aussi la progression de chaque employé et les avis donnés sur les questions.
+
+## Remettre le Worker en place (nouveau compte Cloudflare)
+
+1. **Créer le Worker relié au dépôt** : Cloudflare, Workers & Pages, Create, **Import a repository**,
+   `Frankyray21/RodBot`, Root directory = `worker`, nom **attestations-rodbot**.
+   *(Autre voie : `cd worker && npx wrangler deploy`.)*
+2. **Ajouter le secret** : Worker, Settings, Variables and Secrets, `AIRTABLE_TOKEN` = un jeton
+   Airtable qui a accès à la base Formations. Ne jamais l'écrire dans le dépôt.
 
 ## Vérifier
-- `https://attestations-rodbot.frankyray-21.workers.dev` → `{"ok":true,...}`
-- Compléter la formation sur le site → écrire son nom → « Enregistrer mon
-  attestation » → la ligne apparaît dans **Attestations RodBot (web)**
-  (Statut « Reçu » si le nom correspond à un employé, sinon « À relier »).
 
-Tant que le Worker n'est pas déployé, le site reste fonctionnel : le bouton
-affiche « Service injoignable » et le travailleur peut réessayer plus tard.
+- L'adresse du Worker répond `{"ok":true,...}`.
+- Sur le site : faire un quiz, choisir son nom, « Enregistrer mon attestation ». La ligne apparaît
+  dans **Attestations RodBot (web)**.
+- Une demande refusée par Airtable : le détail est dans le journal du Worker (Cloudflare, Logs),
+  pas dans la réponse envoyée à l'appareil.
+- Essais sans écrire dans la vraie base : `node --test tests/registre.test.cjs`.

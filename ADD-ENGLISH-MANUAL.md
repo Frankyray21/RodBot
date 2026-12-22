@@ -1,26 +1,33 @@
-# Où ajouter le manuel anglais / Where to add the English manual
+# Manuel anglais : en place / English manual: in place
 
-## 🇫🇷 Le plus simple
-1. Dépose le **PDF anglais** à la racine du dépôt, nommé :
-   ```
-   manual-en.pdf
-   ```
-2. Dis-le-moi (ou relance l'agent). Je génère automatiquement, à partir de ce PDF :
-   - les pages du visionneur → `img/manual-en/p01.jpg … p87.jpg`
-   - les figures des leçons → `img/fig-en/pNN.jpg`
-   et je bascule le lien « MANUAL ↗ » sur le PDF anglais (`MANUAL_EN` dans `app.js`).
+Le manuel anglais (82 pages) est dans le dépôt. Il s'affiche dès que la langue du site est EN.
+Il n'y a rien à ajouter. Cette page dit où il est, et comment le remplacer.
 
-En attendant, la version anglaise du site fonctionne : le visionneur affiche
-la planche **française** correspondante (repli automatique), donc aucun lien mort.
+## Où il est
 
-## Emplacements exacts dans git
-| Élément | Chemin dans le dépôt |
-|---|---|
-| PDF anglais complet | `manual-en.pdf` (racine) |
-| Pages du visionneur (EN) | `img/manual-en/p01.jpg` … `p87.jpg` |
-| Figures des leçons (EN) | `img/fig-en/pNN.jpg` |
+| Élément | Chemin | Numéro du fichier |
+|---|---|---|
+| PDF complet | `manual-en.pdf` (racine), lié par `MANUAL_EN` dans `app.js` | |
+| Pages du visionneur | `img/manual-en/p01.jpg` à `p82.jpg` | page du manuel **anglais** |
+| Figures des leçons | `img/fig-en/pNN.jpg` | page du manuel **français**, comme `img/fig/` |
 
-## 🇬🇧 In short
-Drop the English PDF at the repo root as **`manual-en.pdf`**. Everything else
-(page images, lesson figures, PDF link) is generated/wired from it. Until then,
-the English site falls back to the French plates automatically.
+Les leçons et les quiz citent la page du manuel français (87 pages). À l'affichage en anglais,
+`PAGE_MAP_EN` (`app.js`) donne la page anglaise. L'atelier 3D a sa table : `PAGES_EN` dans
+`3d/js/i18n.js`. Une page écrite dans le texte d'une leçon anglaise n'est pas convertie : il faut
+écrire la page anglaise (`tests/lecons.test.cjs` le vérifie).
+
+Image anglaise absente : le site montre l'image française du même nom.
+
+## Remplacer le manuel anglais (nouvelle révision)
+
+1. Refaire les pages en JPG (1275 x 1650 pixels), puis les figures des leçons.
+2. Mettre à jour `PAGE_MAP_EN`, `PAGES_EN` et les pages écrites dans les leçons anglaises.
+3. ⚠️ Les tablettes gardent les images et les PDF (cache de contenu, nom stable). Un fichier qui
+   change doit donc changer de nom, ici et dans la liste `PRECACHE` de `sw.js`.
+4. Lancer `node --test tests/*.test.cjs`.
+
+## In short
+
+The English manual is already wired: `manual-en.pdf`, 82 page images in `img/manual-en/`, lesson
+figures in `img/fig-en/`. To replace it, follow the four steps above. Tablets keep old images, so a
+changed file needs a new name.

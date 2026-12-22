@@ -1,16 +1,8 @@
-# English manual — lesson figure crops (`img/fig-en/`)
+# English manual: lesson figures
 
-Place **English** manual figure images here (used inside lessons), one JPG per
-source page, same naming as the French `img/fig/` folder:
+Figures of the English manual, shown inside the lessons when the site language is EN.
+The number is the page of the **French** manual, so that each file has the same name as its French
+twin in `img/fig/` (example: `p76.jpg` shows page 71 of the English manual).
 
-```
-img/fig-en/p06.jpg
-img/fig-en/p13.jpg
-...
-```
-
-- Shown inside lessons when the site language is **EN**.
-- Missing English figures fall back automatically to the French `img/fig/` crop.
-
-**Easiest option:** add the English PDF at the repo root and ask to have these
-generated automatically.
+If a figure is missing, the app shows the French one.
+To replace the manual, see [`ADD-ENGLISH-MANUAL.md`](../../ADD-ENGLISH-MANUAL.md).
