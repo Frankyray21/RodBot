@@ -738,6 +738,21 @@ test('en anglais, chaque renvoi ouvre la page qui porte le sujet : VEILLE 51, po
   assert.match(anglais, /img\/fig-en\/p13\.jpg/); assert.doesNotMatch(anglais, /mat-annote/); assert.ok(lire('sw.js').includes("'./img/fig-en/p13.jpg'"));
 });
 
+/* Téléphone debout : avec un nom, l'en-tête collé prenait 151 px, le quart d'un petit écran. */
+test('téléphone debout : la rangée du nom part au défilement, et les leçons se posent sous ce qui reste', () => {
+  const h = harness(), css = lire('interface.css');
+  const telephone = css.slice(css.indexOf('@media (max-width: 720px)'));
+  const rangee = +telephone.match(/:has\(\.rb-worker-badge\) \{ grid-template-rows: (\d+)px/)[1];
+  assert.equal(+telephone.match(/\.rb-topbar:has\(\.rb-worker-badge\) \{ top: -(\d+)px !important/)[1], rangee, 'ce qui dépasse en haut est la rangée du nom, juste elle');
+  assert.doesNotMatch(css, /:root:has\(\.rb-worker-badge\) \{ --rb-sticky-height: 1/, 'même hauteur collée avec ou sans nom');
+  const mesure = (position, top, hauteur) => { h.context.getComputedStyle = () => ({ position, top }); return h.context.enTeteCollant({ offsetHeight: hauteur }); };
+  assert.equal(mesure('sticky', '-' + rangee + 'px', 108 + rangee), 108);
+  assert.equal(mesure('sticky', '0px', 108), 108);
+  assert.equal(mesure('sticky', 'auto', 116), 116);
+  assert.equal(mesure('static', '-' + rangee + 'px', 152), 0, 'téléphone couché');
+  assert.equal(h.context.enTeteCollant(null), 0);
+});
+
 /* Historique du navigateur. Des sauts rapprochés (deux « Retour », ou « Fermer » puis « Retour ») n'en font souvent
    qu'un, avec un seul avis ; séparés, chacun a le sien. */
 function avecHistorique(h, { separes = false } = {}) {

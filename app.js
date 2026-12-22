@@ -119,8 +119,12 @@ function melanger(n, refuser){
 function estMelange(a, n){ return Array.isArray(a) && a.length === n && a.slice().sort(function (x, y) { return x - y; }).every(function (v, i) { return v === i; }); }
 /* Noms proposés à la fois, au plus : le Worker n'en rend pas davantage. */
 var SUG_MAX = 8;
-/* Hauteur que l'en-tête cache en haut de l'écran : 0 quand il défile avec la page (téléphone couché). */
-function enTeteCollant(header){ return header && getComputedStyle(header).position==="sticky" ? header.offsetHeight : 0; }
+/* Hauteur que l'en-tête cache en haut de l'écran : 0 quand il défile avec la page (téléphone couché) ;
+   téléphone debout, la rangée du nom part au défilement (« top » négatif, interface.css). */
+function enTeteCollant(header){
+  var s=header && getComputedStyle(header);
+  return s && s.position==="sticky" ? header.offsetHeight + Math.min(0, parseFloat(s.top)||0) : 0;
+}
 function veilleMs(){ return (typeof window !== 'undefined' && window.__RB_IDLE_MS_OVERRIDE) || (30 * 60 * 1000); }
 /* Zone lue par les lecteurs d'écran. Elle vit hors de #app : le gabarit est redessiné à chaque
    changement, et une zone recréée avec son texte n'est pas lue. */

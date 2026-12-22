@@ -429,7 +429,6 @@ html, body { overflow-x: clip; }
   .rb-path-actions > button { width: 100%; justify-content: center; }
   .rb-savoir-visuel { padding: 16px 20px 0; }
   :root { --rb-sticky-height: 110px; }
-  :root:has(.rb-worker-badge) { --rb-sticky-height: 154px; }
   #app .rb-topbar-inner {
     display: grid !important; grid-template-columns: minmax(0, 1fr) auto auto;
     padding: 6px 12px !important; gap: 0 8px !important; min-height: 60px;
@@ -447,6 +446,12 @@ html, body { overflow-x: clip; }
   #app .rb-topbar-inner > div:first-of-type:has(.rb-worker-badge),
   #app .rb-topbar-inner > div:first-of-type:has(button) { display: flex !important; }
   #app .rb-worker-badge { display: inline-flex !important; min-height: 42px; max-width: none !important; flex: 1; }
+  /* Le nom se range au-dessus et part avec la page : en haut restent la langue, le manuel et les onglets, comme sans nom. */
+  #app .rb-topbar-inner:has(.rb-worker-badge) { grid-template-rows: 44px minmax(48px, auto); }
+  #app .rb-topbar-inner:has(.rb-worker-badge) > * { grid-row: 2; }
+  #app .rb-topbar-inner:has(.rb-worker-badge) > div:first-of-type { grid-row: 1; border-top: 0; }
+  #app .rb-topbar:has(.rb-worker-badge) { top: -44px !important; }
+  #app .rb-topbar:has(.rb-worker-badge ~ button:focus-visible) { top: 0 !important; }
   #app .rb-worker-name { overflow: hidden; }
   #app .rb-lang-switch { margin: 0 !important; grid-column: 2; grid-row: 1; }
   #app .rb-lang-switch button { min-width: 44px !important; padding: 7px 8px !important; font-size: 13px !important; }
