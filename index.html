@@ -825,11 +825,15 @@
                         </div>
                       </sc-if>
                       <sc-if value="{{ b.isWarn }}" hint-placeholder-val="{{ false }}">
-                        <div style="padding:15px 17px;border:1px solid {{ b.wBorder }};border-left:7px solid {{ b.wSolid }};background: {{ b.wBg }};display:flex;gap:13px;align-items:flex-start">
-                          <span style="font-size:24px;flex:none;line-height:1.1">{{ b.wIcon }}</span>
-                          <div style="flex:1">
-                            <div style="font-weight:900;font-size:12.5px;letter-spacing:.1em;color: {{ b.wFg }};margin-bottom:6px">{{ b.wLabel }}</div>
-                            <div sc-html="{{ b.text }}" style="font-size:15px;line-height:1.5;color:#1D1E1B"></div>
+                        <div style="padding:14px 15px;border:1px solid {{ b.wBorder }};border-left:7px solid {{ b.wSolid }};background: {{ b.wBg }}">
+                          <div style="display:flex;gap:9px;align-items:center;margin-bottom:8px">
+                            <span aria-hidden="true" style="font-size:22px;flex:none;line-height:1">{{ b.wIcon }}</span>
+                            <span style="font-weight:900;font-size:12.5px;letter-spacing:.1em;color: {{ b.wFg }}">{{ b.wLabel }}</span>
+                          </div>
+                          <div style="display:flex;flex-direction:column;gap:8px">
+                            <sc-for list="{{ b.lines }}" as="ln" hint-placeholder-count="2">
+                              <div sc-html="{{ ln.text }}" style="font-size:15px;line-height:1.5;color:#1D1E1B;border-top: {{ ln.trait }};padding-top: {{ ln.haut }}"></div>
+                            </sc-for>
                           </div>
                         </div>
                       </sc-if>
@@ -2335,11 +2339,15 @@
                         </div>
                       </sc-if>
                       <sc-if value="{{ b.isWarn }}" hint-placeholder-val="{{ false }}">
-                        <div style="padding:15px 17px;border:1px solid {{ b.wBorder }};border-left:7px solid {{ b.wSolid }};background: {{ b.wBg }};display:flex;gap:13px;align-items:flex-start">
-                          <span style="font-size:24px;flex:none;line-height:1.1">{{ b.wIcon }}</span>
-                          <div style="flex:1">
-                            <div style="font-weight:900;font-size:12.5px;letter-spacing:.1em;color: {{ b.wFg }};margin-bottom:6px">{{ b.wLabel }}</div>
-                            <div sc-html="{{ b.text }}" style="font-size:15px;line-height:1.5;color:#1D1E1B"></div>
+                        <div style="padding:14px 15px;border:1px solid {{ b.wBorder }};border-left:7px solid {{ b.wSolid }};background: {{ b.wBg }}">
+                          <div style="display:flex;gap:9px;align-items:center;margin-bottom:8px">
+                            <span aria-hidden="true" style="font-size:22px;flex:none;line-height:1">{{ b.wIcon }}</span>
+                            <span style="font-weight:900;font-size:12.5px;letter-spacing:.1em;color: {{ b.wFg }}">{{ b.wLabel }}</span>
+                          </div>
+                          <div style="display:flex;flex-direction:column;gap:8px">
+                            <sc-for list="{{ b.lines }}" as="ln" hint-placeholder-count="2">
+                              <div sc-html="{{ ln.text }}" style="font-size:15px;line-height:1.5;color:#1D1E1B;border-top: {{ ln.trait }};padding-top: {{ ln.haut }}"></div>
+                            </sc-for>
                           </div>
                         </div>
                       </sc-if>

@@ -130,3 +130,28 @@ test('les figures de sécurité montrent l’objet que la légende nomme (pages 
   // Amplitude du mât : EN p.51, pas la valve de la page 50.
   for (const cle of ['0-3', '5-6', '6-1']) assert.ok(page(ENRICH_EN, cle).map(p => PAGE_MAP_EN[p]).includes(51), 'lesson ' + cle);
 });
+
+test('les règles gardent la condition que le manuel leur donne', () => {
+  const dit = (t, cle) => textes(t[cle].blocks).join(' ').replace(/[*#]/g, '');
+  for (const [cle, fr, en, source] of [
+    ['1-2', /(?:sait|savoir|connaît).*zone/i, /know.*(?:zone|area)/i, 'l’opérateur sait qui est dans la zone (FR p.11)'],
+    ['1-3', /marche seulement si le panneau est sur À DISTANCE/, /only works? .*REMOTE/, 'l’arrêt de la télécommande est sans effet en LOCAL (FR p.17)'],
+    ['3-1', /ON.*voyant.*vert.*À DISTANCE/, /ON.*green.*REMOTE/, 'allumer d’abord, puis passer à distance (FR p.18)'],
+    ['4-5', /deux cas/i, /two cases/i, 'contournement permis dans deux cas seulement (FR p.32)'],
+    ['4-6', /mode DIRECT/, /DIRECT/, 'limites de valve : mode DIRECT seulement (FR p.34)'],
+    ['5-4', /Jamais pour rouler/, /Never to travel/, 'les leviers ne servent pas à rouler (FR p.51)'],
+    ['5-4', /Condition : .*LOCAL/, /Condition: .*LOCAL/, 'leviers : seulement en LOCAL (FR p.50)'],
+    ['6-2', /ATTENTE/, /WAIT|STAGING/, 'le point ATTENTE est obligatoire (FR p.60)'],
+    ['6-3', /obligatoires/i, /mandatory|required/i, 'limites obligatoires en TRAJECTOIRE (FR p.61)'],
+    ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
+  ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
+});
+
+test('en français, la deuxième articulation du mât n’a qu’un nom : épaule', () => {
+  // « Levage » désigne une charge soulevée. Il ne reste que là où la leçon traduit le mot du manuel ou de l'écran.
+  const app = lignes.filter((l) => !/^var (QUIZ2|ENRICH|FIELD_GUIDES|MODULES)_?EN/.test(l) && !l.startsWith('var QUIZ2')).join('\n');
+  assert.doesNotMatch(app, /pivotement et levage|Levage abaissé|J2 · (?!ÉPAULE|ARTICULATION \(shoulder\))/);
+  assert.match(app, /J2 · ÉPAULE/);
+  const atelier = fs.readFileSync(path.join(__dirname, '../3d/js/training-ui.js'), 'utf8');
+  assert.doesNotMatch(atelier, /levage haut|Levage et pivotement/i);
+});
