@@ -170,9 +170,10 @@ function suivreDepannage(c, ev) {
   if (auTravail(c) || !d) c.f.avisZero = d ? d.k : null;
 }
 
-// Vérifications du début de quart (13.2) : les quatre arrêts d'urgence (2.4, hebdomadaire) et le RodBot testé sans tige
-// (quotidien). Une fois sur deux, un arrêt d'urgence est défectueux : il s'enfonce sans rien couper. Le RodBot ne doit
-// alors plus être utilisé (2.3) ; on le signale tout de suite (13.2). Pages [manuel FR, manuel EN].
+// Vérifications du début de quart (13.2) : le tour des flexibles et des câbles (quotidien), l'interrupteur d'inclinaison
+// (6.5, chaque quart), les quatre arrêts d'urgence (2.4, hebdomadaire) et le RodBot testé sans tige (quotidien). Une fois
+// sur deux, un arrêt d'urgence est défectueux : il s'enfonce sans rien couper. Le RodBot ne doit alors plus être utilisé
+// (2.3) ; on le signale tout de suite (13.2). Pages [manuel FR, manuel EN].
 export const ARRETS = ['tele', 'panneau', 'chassis', 'leviers'];
 export const PAGES_VERIF = { defaut: [12, 11], ok: [72, 67] };   // 2.3 (ne pas utiliser) ; tableau des inspections de 13.2
 // Mouvements à vérifier dans les deux sens, sans tige : course minimale de chaque articulation (degrés, mètres pour le télescope)
@@ -196,6 +197,8 @@ function choisirDefaut(c) {
 const mouvFait = (c, k) => k === 'mach' ? !!c.f.machOk : !!c.f.mv && !!c.f.mv[k] && c.f.mv[k].plus >= MOUVEMENTS[k] && c.f.mv[k].moins >= MOUVEMENTS[k];
 const mouvReste = c => [...Object.keys(MOUVEMENTS), 'mach'].filter(k => !mouvFait(c, k));
 const auOk = (c, q) => !!c.f.auOk && !!c.f.auOk[q];
+// 13.2, chaque jour : flexibles, conduites hydrauliques et câbles électriques, vus de 2 autres places (🚶 Se déplacer)
+const TOUR = 2, tourFait = c => Math.min(TOUR, c.f.vus ? c.f.vus.size : 0);
 // défaut trouvé et signalé : l'essai de ce bouton est fait, le reste est sans objet (RodBot hors service)
 const signale = c => !!c.f.signale;
 const arretTeste = q => c => auOk(c, q) || (signale(c) && c.f.defaut === q);
@@ -346,7 +349,7 @@ export const SCENARIOS = [
     // Vérifications du début de quart (13.2) : les essais se font dans n'importe quel ordre, RodBot réarmé à chaque fois.
     // Un défaut trouvé et signalé arrête la vérification : le RodBot reste hors service (2.3).
     id: 's10', titre: 's10', desc: 's10_d',
-    init: c => { forage(c); c.f.defaut = choisirDefaut(c); c.sys.auDefaut = c.f.defaut; c.f.auOk = {}; },
+    init: c => { forage(c); c.f.defaut = choisirDefaut(c); c.sys.auDefaut = c.f.defaut; c.f.auOk = {}; c.f.depart = c.place ? c.place() : null; },
     avis: c => c.rb.tigeTenue ? 't_v_tige' : null,
     suivre: suivreVerif, surEvt: appuiVerif, arreter: signale,
     // bouton « Signaler un problème » : accepté si un arrêt d'urgence est resté sans effet
@@ -354,6 +357,9 @@ export const SCENARIOS = [
     bilan: c => c.f.defaut ? { cle: 'dv_' + c.f.defaut, page: 'dv_page', p: PAGES_VERIF.defaut } : { cle: 'dv_aucun', page: 'dv_page_ok', p: PAGES_VERIF.ok },
     etapes: [
       { k: 'st_v_vide', ok: c => !c.rb.tigeTenue },
+      { k: 'st_v_flexibles', ok: c => tourFait(c) >= TOUR, compte: c => [tourFait(c), TOUR, []] },
+      // 6.5 (page 20) : l'interrupteur d'inclinaison se vérifie au début de chaque quart
+      { k: 'st_v_inclin', ok: c => !!c.f.inclin && !!c.f.inclinFin },
       { k: 'st_v_au_tele', ok: arretTeste('tele') },
       { k: 'st_v_au_panneau', ok: arretTeste('panneau') },
       { k: 'st_v_au_chassis', ok: arretTeste('chassis') },
@@ -424,6 +430,8 @@ export class Evaluation {
     if (nom === 'au' && this.sc.surAU && !this.sc.libre) { const k = this.sc.surAU(d); if (k) this.faute(k); }
     // événements propres au scénario (scénario 10 : appui sur un arrêt d'urgence)
     if (this.sc.surEvt && !this.sc.libre && !this.fini) this.sc.surEvt(nom, d, this.ctx, this);
+    // l'opérateur a marché jusqu'à une autre place (scénario 10 : tour des flexibles et des câbles)
+    if (nom === 'place' && d !== f.depart) (f.vus = f.vus || new Set()).add(d);
     if (nom === 'inclin') f.inclin = true;
     if (nom === 'inclin_fin' && f.inclin) f.inclinFin = true;
     if (nom === 'config') f.config = true;

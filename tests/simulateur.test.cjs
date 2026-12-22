@@ -89,6 +89,12 @@ test('vérifications du début de quart : chaque arrêt d’urgence a son essai,
   for (const k of ['dv_aucun', 'dv_page', 'dv_page_ok', 'signaler', 'sans_objet', 'reste']) assert.ok(cles.has(k), k);
   // pages [FR, EN] : 2.3, ne pas utiliser un RodBot qui ne marche pas bien ; tableau des inspections régulières (13.2)
   assert.ok(/export const PAGES_VERIF = \{ defaut: \[12, 11\], ok: \[72, 67\] \}/.test(sc), 'pages du manuel');
+  // chaque quart (6.5, page 20) : l'interrupteur d'inclinaison ; chaque jour (13.2, page 72) : flexibles, conduites et câbles, avant « prêt pour le quart »
+  const s10 = sc.match(/id: 's10'[\s\S]*?\n  \},/)[0], rang = k => s10.indexOf("k: '" + k + "'"), T = textes();
+  for (const k of ['st_v_flexibles', 'st_v_inclin']) assert.ok(rang(k) > 0 && rang(k) < rang('st_v_pret') && cles.has(k), k);
+  assert.ok(/flexibles/.test(T.st_v_flexibles[0]) && /câbles/.test(T.st_v_flexibles[0]) && /hoses/.test(T.st_v_flexibles[1]) && /cables/.test(T.st_v_flexibles[1]));
+  assert.ok(T.st_v_inclin[0].includes('page 20') && T.st_v_inclin[1].includes('page 19'));
+  assert.match(lire('simulateur/js/main.js'), /if \(!arret\) bus\.evt\('place', id\);/);
   // les mouvements testés sans tige : les six articulations, puis le grappin
   const mouv = sc.match(/export const MOUVEMENTS = \{([^}]*)\}/)[1];
   for (const k of ['slew', 'epaule', 'tele', 'poignet', 'rot', 'incl']) assert.ok(new RegExp('\\b' + k + ': ').test(mouv), k);

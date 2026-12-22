@@ -64,7 +64,8 @@ let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null, tele3d = 
 // ecranEtal : l'écran d'étalonnage est affiché (il montre aussi la lecture de chaque codeur, « ? » pour un codeur en défaut)
 const ctx = { f: {}, foreuse, panneauOuvert: () => !$('panneau').hidden, ecranDiag: () => !$('panneau').hidden && ihm.page === 'diag' ? diag.page : null,
   ecranEtal: () => !$('panneau').hidden && ihm.page === 'etal' && !reglage.pave,
-  derriere: () => !marche && derriere(OP.pos) };   // l'opérateur est arrêté derrière la machine (scénario 5)
+  derriere: () => !marche && derriere(OP.pos),   // l'opérateur est arrêté derrière la machine (scénario 5)
+  place: () => posteIci() };                     // place où il se tient (scénario 10 : le tour du RodBot)
 const ui = {};
 const bus = {
   toast: (m, c) => ui.toast(m, c),
@@ -799,7 +800,8 @@ function majMarche(dt) {
     for (const v of [camera.position, controls.target]) v.add(d).sub(OP.pos).applyAxisAngle(_y, a).add(OP.pos);
   }
   if (!fin) return;
-  marche = null;
+  const id = marche.id; marche = null;
+  if (!arret) bus.evt('place', id);
   if (arret) ui.toast(t('dp_arret'));
   const e = etatOp(); if (e) ui.toast(t(e));   // arrêté dans la zone du mât : il le sait tout de suite
   majZone();
@@ -939,7 +941,7 @@ function remplirPostes() {
 // Scénario noté : rien ne bloque, ou un état que l'étape en cours garde (VEILLE pour les essais, LOCAL pour la batterie,
 // réglage des points ouvert) : l'étape en cours est redonnée.
 const ETAT_GARDE = {
-  q_veille: ['st_veille', 'st_inclin', 'st_v_vide', 'st_v_au_tele', 'st_v_au_panneau', 'st_v_au_chassis', 'st_v_au_leviers',
+  q_veille: ['st_veille', 'st_inclin', 'st_v_vide', 'st_v_flexibles', 'st_v_inclin', 'st_v_au_tele', 'st_v_au_panneau', 'st_v_au_chassis', 'st_v_au_leviers',
     'st_b_local', 'st_b_eteindre', 'st_b_changer', 'st_b_allumer', 'st_b_liaison'],
   q_local: ['st_au', 'st_on', 'st_appair', 'st_b_local', 'st_b_eteindre', 'st_b_changer', 'st_b_allumer', 'st_b_liaison'],
   q_reglage: ['st_config', 'st_pt_foreuse', 'st_pt_attente', 'st_pt_sup', 'st_pt_inf'],

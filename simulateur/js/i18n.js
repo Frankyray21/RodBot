@@ -462,7 +462,7 @@ const T = {
   s9: ['9. Dépannage', '9. Troubleshooting'],
   s9_d: ['Le RodBot ne marche pas comme d’habitude. Trouvez la cause avec le guide de dépannage du manuel (section 12).', 'The RodBot does not work as usual. Find the cause with the troubleshooting guide of the manual (section 12).'],
   s10: ['10. Vérifications du début de quart', '10. Start-of-shift checks'],
-  s10_d: ['Testez les 4 arrêts d’urgence et chaque mouvement du mât, sans tige (manuel 13.2). Un arrêt d’urgence ne marche pas ? N’utilisez plus le RodBot : signalez-le.', 'Test the 4 e-stops and each arm motion, without a rod (manual 13.2). An e-stop does not work? Stop using the RodBot: report it.'],
+  s10_d: ['Faites le tour du RodBot. Testez l’inclinaison, les 4 arrêts d’urgence et chaque mouvement du mât, sans tige (manuel 13.2). Un arrêt d’urgence ne marche pas ? N’utilisez plus le RodBot : signalez-le.', 'Walk around the RodBot. Test the tilt switch, the 4 e-stops and each arm motion, without a rod (manual 13.2). An e-stop does not work? Stop using the RodBot: report it.'],
   commencer_s: ['Commencer', 'Start'], recommencer: ['Recommencer', 'Restart'], fermer_f: ['Fermer', 'Close'],
   note: ['Note', 'Score'], reussi: ['Réussi', 'Passed'], echoue: ['À reprendre', 'Try again'], temps: ['Temps', 'Time'],
   etapes_ok: ['Étapes réussies', 'Steps done'], fautes: ['Fautes', 'Faults'], aucune_faute: ['Aucune faute.', 'No fault.'],
@@ -558,6 +558,8 @@ const T = {
   pn_page: ['Guide de dépannage du manuel : section 12, page {p}.', 'Troubleshooting guide of the manual: section 12, page {p}.'],
   // vérifications du début de quart (13.2) : arrêts d'urgence (2.4) et mouvements sans tige
   st_v_vide: ['Grappin vide : le test se fait sans tige', 'Empty gripper: the test is done without a rod'],
+  st_v_flexibles: ['🚶 Se déplacer : faire le tour et regarder les flexibles, conduites et câbles, de 2 autres places. Dommage ou fuite ? Signalez-le', '🚶 Move: walk around and look at the hoses, lines and cables, from 2 other spots. Damage or leak? Report it'],
+  st_v_inclin: ['Télécommande : l’incliner. Le RodBot doit s’arrêter. Puis la remettre à plat (chaque quart, manuel page 20)', 'Remote: tilt it. The RodBot must stop. Then put it back level (every shift, manual page 19)'],
   st_v_au_tele: ['Télécommande, en À DISTANCE : appuyer sur son arrêt d’urgence. Le RodBot doit s’arrêter', 'Remote, in REMOTE: press its e-stop. The RodBot must stop'],
   st_v_au_panneau: ['Panneau 24 V : appuyer sur l’arrêt d’urgence sous l’écran. Le RodBot doit s’arrêter', '24 V panel: press the e-stop below the screen. The RodBot must stop'],
   st_v_au_chassis: ['Châssis, coin avant droit (fenêtre Panneau 24 V) : appuyer sur l’arrêt d’urgence. Le RodBot doit s’arrêter', 'Chassis, front right corner (24 V panel window): press the e-stop. The RodBot must stop'],
