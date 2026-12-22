@@ -952,6 +952,8 @@ const ETAT_GARDE = {
   q_reglage: ['st_config', 'st_pt_foreuse', 'st_pt_attente', 'st_pt_sup', 'st_pt_inf'],
 };
 ETAT_GARDE.q_local_tele = ETAT_GARDE.q_local;
+// Scénario 7, trou vide et aucune tige remontée en route vers le bac : la tête n'a rien à présenter, attendre ne sert à rien.
+const rienARemonter = () => !ctx.f.rRangees && !ctx.f.rLiberees && foreuse.tigesTrou() === 0 && !foreuse.tige && !rb.tiges.some(x => x.remontee && x.etat !== 'bac');
 function messageQuoi() {
   if (sys.aideCachee) return t('q_guide');
   if (intrus && (intrus.dansZone || intrus.etat === 'entre')) return t('q_personne');
@@ -959,9 +961,12 @@ function messageQuoi() {
   // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
   if (note && ctx.f.rPlus) return t('t_r_plus');   // scénario 7 : plus aucune tige à ranger
+  if (note && sc.id === 's7' && rienARemonter()) return t('q_trou_vide');
   const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
   const lent = valvesLimitees() ? ' ' + t('limite_ihm') : '';
-  const etape = i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) + lent : null;
+  // scénario 7, grappin vide laissé dans le mât : la tête attend qu'il en sorte, l'étape « Attendre » n'avancerait jamais
+  const voie = note && sc.id === 's7' && !rb.tigeTenue && foreuse.etat === 'r_attend' && !foreuse.voieLibre(rb);
+  const etape = voie ? '👉 ' + t('a_r_place') : i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) + lent : null;
   if (!b) return etape || t('q_rien').replace('{m}', sys.modeCourant()) + lent;
   if (etape && (ETAT_GARDE[b.k] || []).includes(evalu.etapes[i].k)) return etape;
   return sys.messageBlocage(b);
@@ -1036,19 +1041,22 @@ ui.mission = (sc, ev, garder) => {
   $('m-desc').textContent = t(sc.desc);
   // dépannage : le symptôme, en gras sous la consigne
   if (!sc.libre && ev.symptome) { const b = document.createElement('b'); b.className = 'm-symptome'; b.textContent = t(ev.symptome); $('m-desc').append(b); }
+  // scénario 7, trou vide : on le dit sous la consigne, avec un bouton vers le scénario qui livre une tige
+  const vide = sc.id === 's7' && !sc.libre && !ev.fini && rienARemonter();
+  if (vide) { const b = document.createElement('b'); b.className = 'm-symptome'; b.textContent = t('q_trou_vide'); $('m-desc').append(b); }
   $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li value="${i + 1}" data-i="${i}">${t(e.k)}</li>`).join('');
   // vérifications du début de quart : « Signaler un problème » reste visible, même la consigne repliée ; en dépannage, le guide aussi
   const signal = !sc.libre && !!sc.signaler, guide = !sc.libre && !!sc.aideCachee;
   // pratique libre : le scénario à faire ensuite, à un toucher ; à la première visite, la consigne s'ouvre et dit par où commencer
   const faits = progres.lire(NOTES), premiere = sc.libre && !Object.keys(faits).length;
-  const suite = sc.libre && SCENARIOS.find(s => s.id === progres.bilan(faits, NOTES).suivant);
-  $('m-act').innerHTML = sc.libre ? (suite ? `<button class="btn" id="m-suite">👉 ${t(premiere ? 'commencer_ici' : 'prochain').replace('{s}', t(suite.titre))}</button>` : '') : `${guide ? `<button class="btn petit m-signaler" id="m-guide">${t('guide_titre')}</button>` : ''}${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
+  const suite = vide ? SCENARIOS.find(s => s.id === 's2') : sc.libre && SCENARIOS.find(s => s.id === progres.bilan(faits, NOTES).suivant);
+  $('m-act').innerHTML = sc.libre ? (suite ? `<button class="btn" id="m-suite">👉 ${t(premiere ? 'commencer_ici' : 'prochain').replace('{s}', t(suite.titre))}</button>` : '') : `${vide ? `<button class="btn" id="m-suite">👉 ${t(suite.titre)}</button>` : ''}${guide ? `<button class="btn petit m-signaler" id="m-guide">${t('guide_titre')}</button>` : ''}${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
   $('mission').classList.toggle('a-signal', signal);
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
   const s = $('m-signaler'); if (s) s.onclick = () => ev.signaler();
   const g = $('m-guide'); if (g) g.onclick = () => ouvrirGuide();
   const s1 = $('m-suite'); if (s1) s1.onclick = () => lancerScenario(suite);
-  if (!garder) { ui.plier(ui.compact.matches && !premiere); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
+  if (!garder) { ui.plier(ui.compact.matches && !premiere && !vide); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
   ui.majEtapes(ev); ui.majFautes(ev);
 };
 ui.majEtapes = ev => {
