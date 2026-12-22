@@ -394,3 +394,21 @@ test('câbles et flexibles de liaison (pages 45 à 53) : 10 m, posés au sol, il
   const tige = rb.tiges[0]; tige.obj.position.set(-2.2, 0.06, -1.2);
   const place = rb.placeAllee(tige); assert.equal(rb.solPris(tige, place.x, place.z, place.cap), false); assert.ok(place.x > -1.6, 'à côté des flexibles : x = ' + place.x);
 });
+
+test('foreuse : ni le pied du mât ni les tables ne s’enfoncent dans le sol de la galerie', async () => {
+  const { THREE, construireForeuse } = await charger();
+  globalThis.self ??= globalThis;
+  for (const k of ['setPriority', 'setCache', 'setOptions']) THREE.Loader.prototype[k] ??= function () { return this; };   // le three de l'atelier 3D ne les a pas
+  const { GLTFLoader } = await module_('simulateur/vendor/three-addons.min.js'), fs = require('node:fs');
+  const loader = { load(url, ok, _p, ko) { const b = fs.readFileSync(url); new GLTFLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '', ok, ko); } };
+  const fo = construireForeuse(new THREE.Scene(), null);
+  await fo.charger(loader, path.join(racine, 'simulateur/assets/'), x => x);
+  fo.groupe.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), bas = {};
+  fo.groupe.traverse(o => {
+    if (!o.isMesh || !/^(Cubex|Table)_/.test(o.name)) return;
+    const a = o.geometry.attributes.position;
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); if (v.y < -0.02) bas[o.name] = Math.min(bas[o.name] || 0, v.y); }
+  });
+  assert.deepEqual(bas, {}, 'sous le sol');
+});

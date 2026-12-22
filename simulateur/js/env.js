@@ -365,6 +365,25 @@ function tasDeblais() {
   return g;
 }
 
+// Le pied du mât et la demi-table arrière du modèle descendent 10 cm sous le sol de la galerie. Leur bas est ramené à fleur du
+// sol en resserrant peu à peu leurs 45 derniers centimètres : rien n'est coupé, et rien ne bouge au-dessus de 35 cm.
+const PIED = { x0: -0.80, x1: -0.36, z0: -2.55, z1: -1.65 };   // pied du mât (repère du monde)
+const SOUS_SOL = { bas: -0.104, haut: 0.35, sol: -0.012 };
+function poserAuSol(racine, zone = null) {
+  const v = new THREE.Vector3(), inv = new THREE.Matrix4(), { bas, haut, sol } = SOUS_SOL;
+  racine.traverse(o => {
+    if (!o.isMesh || !/^(Cubex|Table)_/.test(o.name) || (zone && !o.name.startsWith('Cubex_'))) return;
+    const a = o.geometry.attributes.position; let touche = false; inv.copy(o.matrixWorld).invert();
+    for (let i = 0; i < a.count; i++) {
+      v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld);
+      if (v.y >= haut || (zone && (v.x < zone.x0 || v.x > zone.x1 || v.z < zone.z0 || v.z > zone.z1))) continue;
+      v.y = sol + (Math.max(v.y, bas) - bas) * (haut - sol) / (haut - bas);
+      v.applyMatrix4(inv); a.setXYZ(i, v.x, v.y, v.z); touche = true;
+    }
+    if (touche) { a.needsUpdate = true; o.geometry.computeBoundingSphere(); o.geometry.computeBoundingBox(); }
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Câbles et flexibles de liaison (manuel 11.1, pages 45 à 48)         */
 /* ------------------------------------------------------------------ */
@@ -655,6 +674,8 @@ export function construireForeuse(scene, solMat) {
         cableConsole(cons);
         verser(n('Table_G'), tables[0]); verser(n('Table_D'), tables[1]);
         tables.forEach((g, i) => g.position.fromArray(K.charnieres[i]));
+        groupe.updateMatrixWorld(true);
+        poserAuSol(tables[1]); poserAuSol(groupe, PIED);
         for (const g of [groupe]) g.traverse(o => {
           if (!o.isMesh || o === deblais || o === collet) return;
           o.castShadow = true; o.receiveShadow = true;
