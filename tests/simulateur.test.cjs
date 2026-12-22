@@ -870,7 +870,14 @@ test('🆘 Que faire ? (rapports des apprenants) : sécurité d’abord, téléc
   assert.equal(b({ mode: 'DIRECT', butee: 'tele' }), null, 'la butée ne compte qu’en LINÉAIRE');
   assert.equal(b({ livraison: true, rb: { ...pret.rb, tiges: [{ etat: 'sol' }] } }).k, 'q_tige_sol');
   assert.equal(b({ livraison: false, rb: { ...pret.rb, tiges: [{ etat: 'sol' }] } }), null);
-  for (const k of ['q_contact', 'q_butee_tele', 'q_butee_tele_max', 'q_butee_levage', 'q_tige_sol', 'q_personne', 'q_v_defaut', 'q_etape', 't_butee_tele', 't_butee_levage', 't_touche_foreuse', 't_contact_griffes', 't_touche_socle']) {
+  // posée en douceur, à portée : 🆘 demande la même chose que le message, et ne dit pas « échappée »
+  const dehors = (d, etat = 'sol') => b({ livraison: true, rb: { ...pret.rb, tiges: [{ etat, dehors: d }] } });
+  assert.equal(dehors('posee').k, 'q_tige_posee'); assert.equal(dehors('posee', 'pose').k, 'q_tige_posee');
+  assert.equal(dehors('loin').k, 'q_tige_loin'); assert.equal(dehors('echappee').k, 'q_tige_sol');
+  const geste = k => T[k][0].slice(T[k][0].indexOf('Reprenez-la'));
+  assert.equal(geste('q_tige_posee'), geste('t_posee'), 'même consigne, mot pour mot');
+  assert.deepEqual(['q_tige_posee', 'q_tige_loin', 't_posee', 't_hors_portee'].filter(k => /échapp|dropped/i.test(T[k].join())), [], '« échappée » : une tige lâchée de haut');
+  for (const k of ['q_contact', 'q_butee_tele', 'q_butee_tele_max', 'q_butee_levage', 'q_tige_sol', 'q_tige_posee', 'q_tige_loin', 'q_personne', 'q_v_defaut', 'q_etape', 't_butee_tele', 't_butee_levage', 't_touche_foreuse', 't_contact_griffes', 't_touche_socle']) {
     assert.ok(T[k], k); for (const x of T[k]) { assert.ok(x.includes('👉'), k + ' : geste 👉'); assert.ok(!/[—–]/.test(x), k); }
   }
   assert.ok(!T.q_rien[0].includes('Mode {m}'), '« Mode MODE RALENTI » évité');

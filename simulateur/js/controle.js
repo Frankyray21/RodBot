@@ -473,8 +473,10 @@ export class Systeme {
     if (this.rb.coince || this.rb.touche || this.rb.contact === 'c_griffes') return { k: 'q_contact' };
     // butée d'une articulation en mode LINÉAIRE (mémorisée par manuel())
     if (this.mode === 'LINEAIRE' && this.butee) return { k: { tele: 'q_butee_tele', tele_max: 'q_butee_tele_max', levage: 'q_butee_levage' }[this.butee] };
-    // livraison (scénarios 2, 3 et 6) : grappin vide, une tige échappée au sol
-    if (this.livraison && !this.rb.tigeTenue && this.rb.tiges.some(x => x.etat === 'sol')) return { k: 'q_tige_sol' };
+    // livraison (scénarios 2, 3 et 6) : grappin vide, une tige hors du bac. Le même geste que le message donné quand elle s'y est posée :
+    // posée en douceur, on la reprend ; hors de portée ou échappée de haut, on en prend une autre.
+    const dehors = this.livraison && !this.rb.tigeTenue ? this.rb.tiges.filter(x => x.etat === 'sol' || (x.etat === 'pose' && x.dehors === 'posee')) : [];
+    if (dehors.length) return { k: dehors.some(x => x.dehors === 'posee') ? 'q_tige_posee' : dehors.some(x => x.dehors === 'loin') ? 'q_tige_loin' : 'q_tige_sol' };
     return null;
   }
   // Un stabilisateur porte au sol quand son vérin est sorti à fond
@@ -698,6 +700,7 @@ export class Systeme {
           else if (e.ou === 'bac') this.toast('t_rangee');
           else if (e.surTiges) this.toast('t_posee_tiges');
           else { if (!loin) this.toast('t_posee'); this.bus.faute('f_tige_posee'); }
+          e.tige.dehors = e.chute >= 0.15 ? 'echappee' : loin ? 'loin' : 'posee';   // pour 🆘, tant qu'elle n'est pas reprise
           if (au && (e.chute >= 0.15 || e.ou !== 'bac')) this.toast('t_au_aimant');
           // hors de portée du grappin : on ne demande pas de la reprendre, et la remontée (scénario 7) ne l'attend plus
           if (loin) { this.toast('t_hors_portee'); if (e.tige.remontee) { e.tige.remontee = false; e.tige.perdue = true; } }

@@ -63,7 +63,8 @@ export function cibleBlocage(k, e) {
     case 'q_butee_tele': return C('js3', 'r_ext');
     case 'q_butee_tele_max': return C('js3', 'r_int');
     case 'q_butee_levage': return C('mode:DIRECT', 'r_direct');
-    case 'q_tige_sol': return C(null, 'r_autre_tige');
+    case 'q_tige_posee': return C(null, 'r_reprendre');
+    case 'q_tige_sol': case 'q_tige_loin': return C(null, 'r_autre_tige');
     default: return null;
   }
 }
