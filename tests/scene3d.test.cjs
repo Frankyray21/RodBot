@@ -195,6 +195,20 @@ test('accueil, atelier 3D et vue éclatée : chaque module est demandé avec la 
   }
 });
 
+/* Centré, le titre rouge s'écrivait sur la machine rouge : 73 % de ses pixels sous 3:1 à 1280 px. */
+test('atelier 3D : le titre part du bord gauche, sur la bande sombre, à toutes les largeurs (RA-G06)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', '3d/css/training.css'), 'utf8');
+  assert.match(css, /\.hero-content\{width:100%\}/);
+  // Le voile reste foncé (90 % et plus) jusqu'au bout du titre : 45 % de la largeur, 42 % sur tablette où il tient sur deux lignes.
+  const voiles = [...css.matchAll(/\.hero-scrim\{background:linear-gradient\(90deg,([^)]*)\)/g)].map(m => m[1]);
+  assert.equal(voiles.length, 2);
+  for (const [i, fin] of [[0, 45], [1, 42]]) {
+    const arrets = [...voiles[i].matchAll(/#101419([0-9a-f]{2})? (\d+)%/g)].map(m => [m[1] ? parseInt(m[1], 16) / 255 : 1, +m[2]]);
+    assert.ok(arrets.some(([, p]) => p === fin) && arrets.filter(([, p]) => p <= fin).every(([o]) => o >= .9), voiles[i]);
+  }
+  assert.match(css, /@media\(min-width:761px\) and \(max-width:1000px\)\{\.hero h1\{max-width:400px\}/);
+});
+
 test('les listes du service worker ne citent que des fichiers qui existent', () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   const racine = path.join(__dirname, '..');
