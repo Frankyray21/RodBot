@@ -267,6 +267,17 @@ test('leçon 8.4 : la liste quotidienne compte l’interrupteur d’inclinaison,
   assert.match(textes(ENRICH['3-4'].blocks).join(' '), /À chaque début de quart/); assert.match(textes(ENRICH_EN['3-4'].blocks).join(' '), /At the start of every shift/);
 });
 
+test('leçon 2.3 : son titre annonce un tour avant de démarrer, son texte le décrit (FR p.11, 12 et 72)', () => {
+  assert.match(src, /title:"Faire le tour avant de démarrer"/); assert.match(src, /title:"Walk around before starting"/);
+  for (const [T, tour, arrets] of [[ENRICH, /^👉 Le tour/, [/personnel.*savoir qui est dans la zone/i, /flexibles.*fuites/i, /protections/i, /étiquettes/i, /alarmes.*Ne pas utiliser/i]],
+    [ENRICH_EN, /^👉 The walk-around/, [/people/i, /hoses.*leaks/i, /guards/i, /labels/i, /alarms.*Do not operate/i]]]) {
+    const b = T['1-2'].blocks, i = b.findIndex((x) => x.t === 'sub' && tour.test(x.text));
+    assert.ok(i > 0 && b[i + 1].t === 'steps'); assert.equal(b[i + 1].items.length, arrets.length);
+    arrets.forEach((r, k) => assert.match(b[i + 1].items[k].replace(/[*#]/g, ''), r, 'arrêt ' + (k + 1)));
+    assert.equal(b[i - 1].w, 'danger', 'le danger des fuites se lit avant d’en chercher');
+  }
+});
+
 test('en français, le bouton bleu du panneau n’a qu’un nom, celui de son étiquette : réarmement de sécurité (photo OM p.14)', () => {
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   for (const [cle, lecon] of Object.entries(ENRICH)) for (const t of textes(lecon)) {
