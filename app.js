@@ -2357,7 +2357,7 @@ class Component extends DCLogic {
     const iso=now.getFullYear()+"-"+("0"+(now.getMonth()+1)).slice(-2)+"-"+("0"+now.getDate()).slice(-2);
     const nMod=M.length;
     return {
-      name:(S.name||"").trim(), employeeId:S.attEmpId||"",
+      name:(S.name||"").trim(),
       date:dateLongue, heure:heure,
       phrase: en
         ? "has completed and passed the field training for the Borterra RodBot LP robotic system: "+nMod+" modules and "+nSec+" lessons from operator manual OM 10667. The pass mark is 70 % per module."
@@ -2388,7 +2388,6 @@ class Component extends DCLogic {
         marque:"BORTERRA RODBOT LP", ref:"OM 10667 · R0 · BM260024",
         titre:this.tr("ATTESTATION DE FORMATION","TRAINING CERTIFICATE"),
         atteste:this.tr("Ce document atteste que","This document certifies that"),
-        matricule:this.tr("Matricule","Employee ID"),
         detail:this.tr("DÉTAIL PAR MODULE","MODULE BY MODULE"),
         colModule:this.tr("MODULE","MODULE"), colScore:this.tr("SCORE","SCORE"),
         colLues:this.tr("LEÇONS LUES","LESSONS READ"), colLecture:this.tr("LECTURE","READING"),

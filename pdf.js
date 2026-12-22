@@ -51,10 +51,31 @@
     return 63;                                          // '?' plutot qu'un trou
   }
 
+  /* Lettres que WinAnsi ne connait pas : la lettre la plus proche, jamais « ? ».
+     Un nom polonais, vietnamien ou croate reste lisible (Łukasz -> Lukasz). */
+  var PROCHE = {
+    'Ł':'L','ł':'l','Đ':'D','đ':'d','Ħ':'H','ħ':'h','ı':'i','Ŋ':'N','ŋ':'n','Ŧ':'T','ŧ':'t','ĸ':'k',
+    '\u2010':'-','\u2011':'-','\u2012':'-','\u2212':'-','\u02BC':"'",'\u02BB':"'",'\u2032':"'",
+    '\u202F':' ','\u2009':' ','\u2007':' ','\u200B':'','\u200E':'','\u200F':'','\uFEFF':''
+  };
+  function lisible(s) {
+    var out = '', i, c, nu, j;
+    s = String(s == null ? '' : s);
+    if (s.normalize) s = s.normalize('NFC');       // « e » + accent separe -> « é »
+    for (i = 0; i < s.length; i++) {
+      c = s.charAt(i);
+      if (c === '?' || octet(c.charCodeAt(0)) !== 63) { out += c; continue; }
+      if (PROCHE[c] != null) { out += PROCHE[c]; continue; }
+      nu = c.normalize ? c.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : c;
+      for (j = 0; j < nu.length; j++) out += octet(nu.charCodeAt(j)) !== 63 ? nu.charAt(j) : (PROCHE[nu.charAt(j)] || '?');
+    }
+    return out;
+  }
+
   /* Chaine PDF litterale : tout ce qui n'est pas ASCII sur devient \ooo. */
   function esc(s) {
     var out = '', i, b;
-    s = String(s == null ? '' : s);
+    s = lisible(s);
     for (i = 0; i < s.length; i++) {
       b = octet(s.charCodeAt(i));
       if (b === 40 || b === 41 || b === 92) out += '\\' + String.fromCharCode(b);
@@ -112,7 +133,7 @@
 
   function larg(str, taille, gras, track) {
     var t = gras ? W_BOLD : W_REG, total = 0, i, c;
-    str = String(str == null ? '' : str);
+    str = lisible(str);
     for (i = 0; i < str.length; i++) {
       c = str.charAt(i);
       if (t[c] != null) { total += t[c]; continue; }
@@ -196,6 +217,20 @@
       this.texte(lignes[i], px, y + taille * 0.78 + i * inter, o);
     }
     return lignes.length * inter;
+  };
+
+  /* Nom de la personne : deux lignes au plus, police reduite s'il le faut. Jamais coupe
+     par le bord de la page. Rend la hauteur ajoutee par la deuxieme ligne. */
+  Doc.prototype.nom = function (str, x, y, maxi, o) {
+    var taille = o.size, lignes = couper(str, maxi, taille, !!o.bold), i;
+    var trop = function () {
+      return lignes.length > 2 || lignes.some(function (l) { return larg(l, taille, !!o.bold) > maxi; });
+    };
+    while (taille > 5 && trop()) { taille -= 0.5; lignes = couper(str, maxi, taille, !!o.bold); }
+    for (i = 0; i < lignes.length; i++) {
+      this.texte(lignes[i], x, y + i * taille * 1.2, { size: taille, bold: o.bold, color: o.color });
+    }
+    return (lignes.length - 1) * taille * 1.2;
   };
 
   /* ---------- Signature vectorielle ----------
@@ -289,13 +324,8 @@
     /* --- Qui, et ce qu'il a fait --- */
     doc.texte(L.atteste || 'Ce document atteste que', MG, doc.y, { size: 9.5, color: GRIS });
     doc.y += 24;
-    doc.texte(d.name || '', MG, doc.y, { size: 20, bold: true, color: NOIR });
-    doc.y += 8;
-    if (d.employeeId) {
-      doc.texte((L.matricule || 'Matricule') + ' : ' + d.employeeId, MG, doc.y + 9, { size: 9, color: GRIS });
-      doc.y += 14;
-    }
-    doc.y += 12;
+    doc.y += doc.nom(d.name || '', MG, doc.y, largeur, { size: 20, bold: true, color: NOIR });
+    doc.y += 20;
     doc.y += doc.para(d.phrase || '', MG, doc.y, largeur, { size: 10.5, leading: 15 });
     doc.y += 16;
 
@@ -373,8 +403,8 @@
     doc.filet(MG, doc.y, MG + colL - 30, 0.8, NOIR);
     doc.filet(MG + colL, doc.y, COL_R, 0.8, NOIR);
     doc.y += 12;
-    doc.texte(d.name || '', MG, doc.y, { size: 8.5, color: GRIS });
     doc.texte(L.registre || '', MG + colL, doc.y, { size: 8.5, color: GRIS });
+    doc.y += doc.nom(d.name || '', MG, doc.y, colL - 30, { size: 8.5, color: GRIS });
 
     /* --- Remarques : ce qu'il faut savoir pour lire ce document --- */
     var notes = d.notes || [];

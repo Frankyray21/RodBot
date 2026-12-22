@@ -100,6 +100,40 @@ test("l'attestation PDF se fabrique sans réseau et se lit", () => {
   assert.ok(!/[\u0080-\uffff]/.test(txt.slice(0, startxref)), 'le corps reste en ASCII');
 });
 
+test("l'attestation PDF écrit tous les noms, sans « ? », sans coupure et sans code interne", () => {
+  const sandbox = { window: {} };
+  new Function('window', fs.readFileSync(path.join(__dirname, '..', 'pdf.js'), 'utf8'))(sandbox.window);
+  const P = sandbox.window.RodbotPdf;
+  const BORD = 595.28 - 46;
+  // Chaque morceau de texte : police, taille, position x et contenu tel que le lecteur l'affiche.
+  const textes = (name) => {
+    const txt = Buffer.from(P.attestation({ name, employeeId: 'recABCDEFGHIJKLMN', phrase: 'a suivi la formation.', labels: {} })).toString('latin1');
+    assert.ok(!txt.includes('recABCDEFGHIJKLMN'), 'le code interne du registre ne sort pas sur le PDF');
+    return [...txt.matchAll(/BT \/(F[12]) ([\d.]+) Tf .*? 1 0 0 1 ([\d.]+) [\d.]+ Tm \((.*?)\) Tj ET/g)].map((m) => ({
+      gras: m[1] === 'F2', taille: +m[2], x: +m[3],
+      dit: m[4].replace(/\\([0-7]{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8))).replace(/\\(.)/g, '$1')
+    }));
+  };
+  const cas = [
+    ['Łukasz Żółć', 'Lukasz Zólc'], ['Đỗ Thị Hằng', 'Do Thi Hang'], ['Šćepan Čović', 'Šcepan Covic'],
+    ['E\u0301ric Co\u0302te\u0301', 'Éric Côté'], ['Éric Côté', 'Éric Côté'], ['Ștefan O’Brien', 'Stefan O’Brien']
+  ];
+  for (const [nom, attendu] of cas) {
+    const lus = textes(nom).map((t) => t.dit.replace(/\x8a/g, 'Š').replace(/\x92/g, '’'));
+    assert.equal(lus.filter((t) => t === attendu).length, 2, nom + ' : ' + JSON.stringify(lus.slice(0, 6)));
+  }
+  for (const nom of [
+    'Marie-Alexandrine Charbonneau-Desrosiers de la Bruyère-Montpetit III',
+    'Jean-Christophe-Maximilien-Alexandre-Emmanuel-Barthélemy-Desrochers-Villeneuve', 'Li Bo'
+  ]) {
+    const lignes = textes(nom).filter((t) => t.dit && nom.includes(t.dit));
+    for (const t of lignes) assert.ok(t.x + P._larg(t.dit, t.taille, t.gras) <= BORD + 0.5, 'dépasse la page : ' + t.dit);
+    const grand = lignes.filter((t) => t.gras).map((t) => t.dit).join(' ');
+    assert.equal(grand, nom, 'nom complet en titre');
+    assert.equal(lignes.filter((t) => !t.gras).map((t) => t.dit).join(' '), nom, 'nom complet sous la signature');
+  }
+});
+
 test("le bouton de fin de leçon ne se confond plus avec l'état « lue »", () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const VERT = '#2F7D48';
