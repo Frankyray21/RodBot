@@ -100,8 +100,19 @@ const ETAPE_POSTE = { k: 'st_poste', poste: true, ok: auPoste };
 // elle présentait une tige et disait « Venez la serrer », alors qu'il faut un grappin vide ou un RodBot qui s'en va.
 // Aucune tige n'apparaît : s'il n'y a rien à livrer ou à remonter, un message le dit au début du scénario.
 const forage = c => { c.sys.pretDirect(); c.foreuse.remonter(false); };
-const rienALivrer = c => !c.rb.tigeTenue && !c.rb.tiges.some(x => x.etat === 'bac' || x.etat === 'sol' || x.etat === 'pose');
-const AVIS_LIVRAISON = c => rienALivrer(c) ? 't_bac_vide' : null;
+// Rien à livrer : aucune tige tenue, au bac, en train de tomber ou posée à portée. Une tige échappée ou hors de portée reste où elle
+// est : 🆘 dit d'en prendre une autre au bac.
+const rienALivrer = c => !c.rb.tigeTenue && !c.rb.tiges.some(x => x.etat === 'bac' || x.etat === 'chute' || ((x.etat === 'sol' || x.etat === 'pose') && x.dehors === 'posee'));
+// Scénarios de livraison (2, 3, 4 et 6). Bac vide au lancement : la consigne et 🆘 mènent au scénario 7. Dernière tige livrée ou perdue
+// en route : l'étape qui attend une tige ne viendrait jamais ; on le dit une fois, et 🆘 le redit tant que c'est vrai (f.bacFin).
+const LIVRER = {
+  empeche: c => rienALivrer(c) ? 't_bac_vide' : null, vers: 's7',
+  suivre: (c, ev) => {
+    const i = ev.etat.indexOf(false), fin = i >= 0 && ev.etapes[i].k !== 'st_inattendu' && !c.foreuse.tige && rienALivrer(c);
+    if (fin && !c.f.bacFin) ev.ui.toast(t('t_bac_fin'), 'faute');
+    c.f.bacFin = fin;
+  },
+};
 // Remontée : tige venue de la foreuse, tenue par le grappin
 const tigeRemontee = c => !!c.rb.tigeTenue && !!c.rb.tigeTenue.remontee;
 const plusRienARemonter = c => c.foreuse.tigesTrou() === 0 && !c.foreuse.tige;
@@ -281,10 +292,10 @@ export const SCENARIOS = [
       { k: 'st_direct', ok: c => c.sys.actif && c.sys.mode === 'DIRECT' },
     ],
   },
-  { id: 's2', titre: 's2', desc: 's2_d', poste: true, mode: 'DIRECT', init: forage, avis: AVIS_LIVRAISON, etapes: livraison('DIRECT') },
-  { id: 's3', titre: 's3', desc: 's3_d', poste: true, mode: 'LINEAIRE', init: forage, avis: AVIS_LIVRAISON, etapes: livraison('LINEAIRE') },
+  { id: 's2', titre: 's2', desc: 's2_d', poste: true, mode: 'DIRECT', init: forage, ...LIVRER, etapes: livraison('DIRECT') },
+  { id: 's3', titre: 's3', desc: 's3_d', poste: true, mode: 'LINEAIRE', init: forage, ...LIVRER, etapes: livraison('LINEAIRE') },
   {
-    id: 's4', titre: 's4', desc: 's4_d', poste: true, init: forage, avis: AVIS_LIVRAISON,
+    id: 's4', titre: 's4', desc: 's4_d', poste: true, init: forage, ...LIVRER,
     etapes: [
       { k: 'st_config', ok: c => c.f.config },
       { k: 'st_pt_foreuse', ok: c => c.f.ptForeuse },
@@ -318,7 +329,7 @@ export const SCENARIOS = [
     ],
   },
   {
-    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: forage, avis: AVIS_LIVRAISON, suivre: suivreInattendu,
+    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: forage, ...LIVRER, suivre: (c, ev) => { LIVRER.suivre(c, ev); suivreInattendu(c, ev); },
     bilan: c => c.f.reaction == null ? null : { cle: 'bi_inattendu', v: c.f.reaction, page: 'cs_page', p: [45, 42] },
     etapes: [
       { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
@@ -437,7 +448,7 @@ export class Evaluation {
     // dépannage : l'aide dit ce que la machine montre, pas comment réparer (l'apprenant suit le guide)
     this.ctx.sys.aideCachee = !!sc.aideCachee;
     sc.init(this.ctx);
-    // scénario impossible dans cet état (scénario 7, trou vide) : pas de note ni d'attente sans fin, la consigne dit par où commencer
+    // scénario impossible dans cet état (scénario 7, trou vide ; livraison, bac vide) : pas de note ni d'attente sans fin, la consigne dit par où commencer
     const empeche = !sc.libre && sc.empeche ? sc.empeche(this.ctx) : null;
     if (empeche) this.sc = sc = { ...sc, libre: true, desc: empeche, bloque: empeche };
     this.etapes = sc.libre ? [] : [...(sc.poste && !auPoste(this.ctx) ? [ETAPE_POSTE] : []), ...sc.etapes]
@@ -452,7 +463,7 @@ export class Evaluation {
     // dépannage : le symptôme est écrit sous la consigne (clé de texte, traduite à l'affichage)
     this.symptome = sc.symptome && !sc.libre ? sc.symptome(this.ctx) : null;
     this.ui.mission(sc, this);
-    // rien à livrer ou à remonter : on le dit tout de suite (scénario 7 pour remonter les tiges)
+    // rien à livrer ou à remonter, ou une tige à ranger d'abord : on le dit tout de suite
     const avis = sc.avis && !sc.libre ? sc.avis(this.ctx) : null;
     if (avis || empeche) this.ui.toast(t(avis || empeche));
   }

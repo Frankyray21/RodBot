@@ -822,3 +822,33 @@ test('grappin posé de travers sur les tiges du bac : chaque nouveau geste bloqu
     assert.deepEqual(ev.fautes, []);
   }
 });
+
+test('livraison (scénarios 2, 3, 4 et 6), bac vide : la consigne et 🆘 disent « aucune tige à livrer » et mènent au scénario 7 ; dernière tige perdue en route, on le dit aussi', async () => {
+  const { rb, foreuse, sys } = await monde(2), dits = [], missions = [], T = textesSim();
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
+  const ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast: m => dits.push(m), mission: sc => missions.push(sc), majEtapes() {}, majFautes() {}, resultat() { assert.fail('pas de note'); } });
+  const lancer = id => { dits.length = missions.length = 0; ev.demarrer(SCENARIOS.find(s => s.id === id)); clearTimeout(ev.tFin); ev.pas(); };
+  // 🆘 : la vraie fonction de main.js ; la machine, elle, n'a rien à dire
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8'), corps = main.match(/function messageQuoi\(\) \{([\s\S]*?)\n\}/)[1];
+  const quoi = () => new Function('sys', 't', 'intrus', 'evalu', 'ctx', 'foreuse', 'rb', 'valvesLimitees', 'ETAT_GARDE', corps)({ blocage: () => null, modeCourant: () => '' }, t, null, ev, ev.ctx, foreuse, rb, () => false, {});
+  const sortir = x => { rb.cases[x.cas].occupee = null; foreuse.enfoncer(x); }, [garde, ...autres] = rb.tiges.filter(x => x.etat === 'bac');
+  autres.forEach(sortir);
+  // une seule tige au bac : tout commence comme d'habitude
+  for (const id of ['s2', 's3', 's4', 's6']) { lancer(id); assert.ok(ev.etapes.length > 5 && !ev.sc.bloque, id); assert.deepEqual(dits, [], id); }
+  // elle tombe hors de portée : dit une fois, 🆘 le redit ; reprise ou remise au bac, on n'en parle plus
+  lancer('s2'); const cas = garde.cas, etat = (e, dehors) => { garde.etat = e; garde.dehors = dehors; for (let i = 0; i < 5; i++) ev.pas(); };
+  etat('chute'); assert.deepEqual(dits, [], 'elle tombe encore'); etat('sol', 'posee'); assert.deepEqual(dits, [], 'posée à portée : on la reprend');
+  etat('sol', 'loin'); assert.deepEqual(dits, [t('t_bac_fin')]); assert.equal(quoi(), t('t_bac_fin')); assert.ok(!ev.sc.bloque && ev.etapes.length, 'la note reste possible');
+  etat('bac'); assert.notEqual(quoi(), t('t_bac_fin'));
+  // bac vide : aucune étape qui ne viendrait jamais, une tige hors de portée n'y change rien
+  for (const dehors of [null, 'loin', 'echappee']) {
+    if (dehors) etat('sol', dehors); else { sortir(garde); }
+    for (const id of ['s2', 's3', 's4', 's6']) {
+      lancer(id); assert.deepEqual(ev.etapes, [], id); assert.equal(missions[0].desc, 't_bac_vide'); assert.equal(missions[0].vers, 's7'); assert.deepEqual(dits, [t('t_bac_vide')]); assert.equal(quoi(), t('t_bac_vide'));
+      assert.equal(SCENARIOS.find(s => s.id === id).libre, undefined, 'le scénario d’origine n’est pas modifié');
+    }
+  }
+  assert.match(T.t_bac_vide[0], /^ℹ️ Aucune tige à livrer.*👉.*scénario 7/); assert.match(T.t_bac_vide[1], /^ℹ️ No rod to deliver.*👉.*scenario 7/); assert.ok(cas >= 0);
+  // le scénario 7, lui, a de quoi faire
+  lancer('s7'); assert.ok(ev.etapes.length > 0 && !ev.sc.bloque); assert.equal(foreuse.mode, 'remontee');
+});

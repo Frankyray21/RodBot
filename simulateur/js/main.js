@@ -1022,7 +1022,8 @@ function messageQuoi() {
   // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
   if (note && ctx.f.rPlus) return t('t_r_plus');   // scénario 7 : plus aucune tige à ranger
-  if (sc && sc.bloque) return t(sc.bloque);        // scénario 7 lancé avec un trou vide : par où commencer
+  if (note && ctx.f.bacFin) return t('t_bac_fin'); // livraison : plus aucune tige à prendre
+  if (sc && sc.bloque) return t(sc.bloque);        // trou vide (scénario 7) ou bac vide (livraison) : par où commencer
   const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
   const lent = valvesLimitees() ? ' ' + t('limite_ihm') : '';
   // scénario 7, grappin vide laissé dans le mât : la tête attend qu'il en sorte, l'étape « Attendre » n'avancerait jamais
