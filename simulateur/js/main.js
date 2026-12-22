@@ -26,7 +26,7 @@ const balise = document.querySelector('script[type="module"][src*="js/main.js"]'
 export const VERSION = ((balise && balise.getAttribute('src').match(/[?&]v=([0-9.]+)/)) || [])[1] || 'dev';
 const $ = id => document.getElementById(id);
 appliquer();
-$('version').textContent = 'v' + VERSION;
+$('version').textContent = 'v' + VERSION; $('outils').dataset.version = 'RodBot LP v' + VERSION;
 
 // ---------- rendu ----------
 // Niveau de qualité (qualite.js) : choix gardé par l'utilisateur, sinon d'après l'appareil. Il fixe l'anticrénelage.

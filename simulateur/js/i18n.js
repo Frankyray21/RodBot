@@ -46,11 +46,11 @@ const T = {
   aide: ['Commandes', 'Controls'],
   scenarios: ['Scénarios', 'Scenarios'],
   menu: ['Menu', 'Menu'],
-  tiroir: ['Télécommande', 'Remote'],
+  tiroir: ['Télécom\u00ADmande', 'Remote'],   // trait d'union conditionnel : le mot se coupe quand le bouton est étroit
   panneau_titre: ['Panneau de commande basse tension (24 V)', 'Low voltage control panel (24 V)'],
   cmd_operateur: ['Commande par l’opérateur', 'Operator control'],
   distance: ['À DISTANCE', 'REMOTE'],
-  rearm: ['Réarmement de sécurité', 'Safety reset'],
+  rearm: ['Réarme\u00ADment de sécurité', 'Safety reset'],
   // bouton « Paramètres système » de l'IHM (7.1.4, image p. 25) : écrans « Joystick Curve Factor » (8.4) et des valves (8.5)
   reglages: ['⚙️ Paramètres système', '⚙️ System Settings'],
   // la page ouverte : on touche de nouveau son bouton pour revenir au menu principal (7.1)
@@ -190,7 +190,7 @@ const T = {
   fermer: ['FERMER', 'CLOSE'],
   supprimer: ['SUPPRIMER', 'DELETE'],
   pince: ['PINCE', 'GRIPPER'],
-  incliner: ['Incliner la télécommande', 'Tilt the remote'],
+  incliner: ['Incliner la télécom\u00ADmande', 'Tilt the remote'],
   redresser: ['Remettre à plat', 'Put it back level'],
   batterie_changer: ['🔋 Changer la batterie', '🔋 Change the battery'],
   clavier: ['Clavier : touche ? pour la liste', 'Keyboard: press ? for the list'],
@@ -229,7 +229,7 @@ const T = {
   js2_h_r: ['AVANCER', 'FORWARD'], js2_b_r: ['RECULER', 'REVERSE'],
   // stabilisateurs : ▲ = monte, ▼ = descend vers le sol (tableau du manuel, page 23)
   js1_h_s: ['AVANT DROIT ▲', 'FRONT RIGHT ▲'], js1_b_s: ['AVANT DROIT ▼', 'FRONT RIGHT ▼'],
-  js1_g_s: ['AVANT GAUCHE ▲', 'FRONT LEFT ▲'], js1_d_s: ['AVANT GAUCHE ▼', 'FRONT LEFT ▼'],
+  js1_g_s: ['▲ AVANT GAUCHE', '▲ FRONT LEFT'], js1_d_s: ['▼ AVANT GAUCHE', '▼ FRONT LEFT'],   // flèche d'abord : deux lignes au plus
   js3_h_s: ['LES 2 ARRIÈRE ▲', 'BOTH REAR ▲'], js3_b_s: ['LES 2 ARRIÈRE ▼', 'BOTH REAR ▼'],
   js2_h_s: ['TOUS ▲', 'ALL ▲'], js2_b_s: ['TOUS ▼', 'ALL ▼'], rien: ['', ''],
   // torsion des manettes (manuel, page 22) : inclinaison et rotation du grappin ; virage en mode ralenti

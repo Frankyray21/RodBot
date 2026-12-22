@@ -45,7 +45,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .btn.actif, .btn[aria-pressed="true"], .btn[aria-expanded="true"] { border-color: var(--orange); color: #ffb54d; }
 @media (hover: hover) { .btn:hover, .btn-lien:hover { border-color: #6d7783; } }
-@media (max-width: 1599px) { #barre .t-long { display: none; } }
+@media (max-width: 1699px) { #barre .t-long { display: none; } }
 /* outils sur la barre, de 1280 à 1439 px : la place manque pour l'étiquette « version d'essai » */
 @media (min-width: 1280px) and (max-width: 1439px) { #barre .essai { display: none; } }
 /* sous 1280 px, les outils se rangent sous le bouton Menu */
@@ -62,13 +62,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .outils .btn { justify-content: flex-start; }
 }
 @media (max-width: 699px) {
-  #barre .essai { display: none; }
   #barre .titre { font-size: 13.5px; }
   #lien-retour [data-t] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .btn, .btn-lien { padding: 6px 10px; font-size: 13.5px; }
 }
+@media (max-width: 779px) { #barre .essai { display: none; } }
+/* téléphone debout : le titre n'a plus sa place. Il garde l'espace vide ; le numéro de version se lit au bas du menu ☰ */
 @media (max-width: 479px) {
-  #barre .titre b { display: none; }
+  #barre .titre > * { display: none; }
+  #outils[data-version]::after { content: attr(data-version); padding: 6px 4px 2px; color: var(--jaune); font-size: 13.5px; font-weight: 700; text-align: center; }
   /* place pour 🆘 Aide : le nom de la vue passe sur deux lignes */
   #btn-vue { white-space: normal; max-width: 104px; padding: 3px 8px; font-size: 12.5px; line-height: 1.1; text-align: center; }
 }
@@ -337,19 +339,20 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 .commut.distance i { transform: rotate(40deg); }
 .rearm { background: #1f5fb0; border: 3px solid #0f3970; border-radius: 50%; width: 92px; height: 92px; font-size: 12.5px; font-weight: 700; padding: 6px; touch-action: none; }
 .rearm:active { transform: scale(.96); }
-.champi { background: radial-gradient(circle at 40% 35%, #ff5a4a, #b5160d 60%, #7d0c06); border: 4px solid #f2c200; border-radius: 50%; width: 86px; height: 86px; color: #fff; font-weight: 800; font-size: 11px; line-height: 1.15; padding: 4px; box-shadow: 0 5px 0 #4b0804; transition: transform .1s, box-shadow .1s; touch-action: none; }
-.champi.petit { width: 92px; height: 92px; font-size: 11.5px; }
+.champi { background: radial-gradient(circle at 40% 35%, #ff5a4a, #b5160d 60%, #7d0c06); border: 4px solid #f2c200; border-radius: 50%; width: 86px; height: 86px; color: #fff; font-weight: 800; font-size: 12px; line-height: 1.15; padding: 4px; box-shadow: 0 5px 0 #4b0804; transition: transform .1s, box-shadow .1s; touch-action: none; }
+.champi.petit { width: 92px; height: 92px; }
 .champi.enfonce { transform: translateY(4px) scale(.96); box-shadow: 0 1px 0 #4b0804; filter: brightness(.8); }
 /* champignon tenu pour le déverrouiller (on le tourne) */
 .champi.tourne { animation: tourne 1s linear; }
 @keyframes tourne { to { transform: translateY(4px) scale(.96) rotate(90deg); } }
+@keyframes nomDroit { to { transform: rotate(-90deg); } }
 #leviers .lev { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 #leviers .lev span { flex: 1; font-size: 14px; }
 #leviers .lev button { width: 58px; height: 44px; background: #2a2e35; border: 1px solid #59606a; border-radius: 8px; touch-action: none; }
 #leviers .lev button.appuye { background: var(--orange); color: #000; }
 .lev-haut { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
 .lev-haut .note { flex: 1; margin: 0; }
-.lev-haut .champi { flex: 0 0 auto; width: 78px; height: 78px; font-size: 10.5px; }
+.lev-haut .champi { flex: 0 0 auto; }
 
 /* chargement */
 #chargement { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: grid; place-items: center; background: #0b0c0e; z-index: 20; }
@@ -360,8 +363,9 @@ progress { width: 240px; }
 /* ================= télécommande ================= */
 #tele {
   /* tailles : tablette en paysage et portable (vue 3D d'au moins 45 % de la hauteur à 1024 x 768) */
-  --cible: 44px; --lat-w: 80px; --bas-w: 66px; --fs-et: 11px; --fs-bas: 11px; --fs-ins: 11px; --socle: 100px;
-  --fs-cote: 11px; --et-w: 60px;   /* étiquettes gauche et droite des manettes : police, place gardée de chaque côté du socle */
+  /* textes : 12 px au moins, 13 px pour les directions des manettes */
+  --cible: 44px; --lat-w: 82px; --bas-w: 74px; --fs-et: 13px; --fs-bas: 12px; --fs-ins: 12px; --socle: 100px;
+  --fs-cote: 13px; --et-w: 70px;   /* étiquettes gauche et droite des manettes : police, place gardée de chaque côté du socle */
   --rond: 54px; --au: 66px; --pal-w: 84px; --pal-h: 48px; --ecran-h: 190px; --ecran-w: clamp(290px, 28vw, 330px); --gap: 6px;
   position: relative; z-index: 3; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 4px 8px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
@@ -400,7 +404,7 @@ progress { width: 240px; }
 .cote { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; }
 .lat {
   min-height: var(--cible); width: 100%; padding: 4px 2px; border-radius: 8px; touch-action: none;
-  background: #33373c; border: 1px solid #50555b; color: #f4f4f4; font-size: 11px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1;
+  background: #33373c; border: 1px solid #50555b; color: #f4f4f4; font-size: 12px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.1;
 }
 .lat.vert { background: #18753a; border-color: #2aa356; }
 .lat.bleu { background: #1d5ca8; border-color: #3a86e0; }
@@ -408,7 +412,7 @@ progress { width: 240px; }
 .lat.appuye { transform: scale(.95); filter: brightness(1.3); }
 .lat.actif { box-shadow: 0 0 0 2px #fff, 0 0 12px #fff8; }
 /* clé */
-.cle { width: var(--cible); min-height: var(--cible); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding: 2px; background: none; border: 1px solid transparent; border-radius: 8px; color: var(--doux); font-size: 11px; touch-action: none; }
+.cle { width: var(--cible); min-height: var(--cible); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding: 2px; background: none; border: 1px solid transparent; border-radius: 8px; color: var(--doux); font-size: 12px; touch-action: none; }
 .cle i { width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(#d8d8d8, #8a8a8a); border: 2px solid #444; position: relative; margin-top: 10px; }
 .cle i::after { content: ''; position: absolute; left: 6px; top: -12px; width: 4px; height: 16px; background: #c9a227; border-radius: 2px; }
 .cle.absente i::after { display: none; }
@@ -434,14 +438,19 @@ progress { width: 240px; }
 .manette.tenu .socle { box-shadow: inset 0 4px 10px #000, 0 0 0 3px #ffffff38; }
 .pommeau { position: absolute; left: 50%; top: 50%; width: 58%; height: 58%; margin: -29% 0 0 -29%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f3f3f0, #bdbdb8 70%, #8d8d88); box-shadow: 0 6px 10px #000c, inset 0 -3px 6px #0005; display: grid; place-items: center; text-align: center; pointer-events: none; }
 #js3 .pommeau { background: radial-gradient(circle at 40% 35%, #3a3a3a, #161616 70%); }
-.pommeau b { font-size: 9.5px; color: #222; line-height: 1.1; }
-/* zone étroite : le socle rapetisse, l'inscription du pommeau n'y tient plus (elle est aussi sur les boutons de torsion) */
-@container zone (max-width: 209px) { .pommeau b { display: none; } }
+/* l'inscription du pommeau ne tient, lisible, que sur un grand socle ; ailleurs, les boutons de torsion disent la même chose */
+.pommeau b { display: none; font-size: 12px; color: #222; line-height: 1.1; }
+/* zone étroite (téléphone, tablette de 980 à 1279 px) : gauche et droite montent dans les coins, le socle descend et garde
+   sa taille. Rien ne se couvre. */
+@container zone (max-width: 239px) {
+  .et.g, .et.d { top: calc(1.15 * var(--fs-et) + 6px); transform: none; max-width: min(50% - 2px, 72px); }
+  .socle { top: auto; bottom: calc(1.15 * var(--fs-et) + 6px); transform: translateX(-50%); width: min(var(--socle), 100%); }
+}
 #js3 .pommeau b { color: #ddd; }
 .torsion { display: flex; gap: 6px; justify-content: center; }
 .torsion button { flex: 1 1 0; max-width: 112px; min-width: 0; min-height: var(--cible); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 4px; background: #2a2d31; border: 1px solid #4d5258; border-radius: 8px; line-height: 1.05; touch-action: none; }
 .torsion b { font-size: 13px; }
-.torsion small { font-size: var(--fs-ins); color: #d2d6db; white-space: nowrap; }
+.torsion small { font-size: var(--fs-ins); color: #d2d6db; }
 .torsion small:empty { display: none; }
 .torsion button.appuye { background: var(--orange); color: #000; }
 .torsion button.appuye small { color: #111; }
@@ -509,9 +518,9 @@ progress { width: 240px; }
 
 /* poignée du tiroir (petit écran seulement) */
 .tiroir { flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: var(--cible); padding: 4px; border-radius: 10px; background: #2a2e35; border: 1px solid #5a616b; color: #fff; font-size: 12px; font-weight: 700; line-height: 1.1; touch-action: none; }
-.tiroir i::before { content: '▲'; font-style: normal; font-size: 11px; }
+.tiroir i::before { content: '▲'; font-style: normal; font-size: 12px; }
 #tele.ouvert .tiroir i::before { content: '▼'; }
-.tiroir b { font-size: 11px; padding: 1px 5px; border-radius: 4px; background: #33373c; }
+.tiroir b { font-size: 12px; padding: 1px 4px; border-radius: 4px; background: #33373c; }
 .tiroir b:empty { display: none; }
 .tiroir b[data-mode="DIRECT"] { background: #1d5ca8; } .tiroir b[data-mode="LINEAIRE"] { background: #b3590a; } .tiroir b[data-mode="DEPLENT"], .tiroir b[data-mode="STABS"] { background: #4b5158; }
 
@@ -533,17 +542,16 @@ progress { width: 240px; }
 }
 /* ----- grand écran : même disposition, plus grande ----- */
 @media (min-width: 1400px) and (min-height: 1000px) {
-  #tele { --lat-w: 92px; --bas-w: 74px; --fs-et: 12px; --fs-bas: 11.5px; --fs-ins: 11.5px; --socle: 120px; --fs-cote: 11.5px; --et-w: 64px; --rond: 60px; --au: 76px; --pal-w: 92px; --pal-h: 60px; --ecran-h: 200px; --ecran-w: 340px; --gap: 8px; }
+  #tele { --lat-w: 92px; --bas-w: 78px; --fs-et: 13.5px; --fs-bas: 12.5px; --fs-ins: 12.5px; --socle: 120px; --fs-cote: 13.5px; --et-w: 72px; --rond: 60px; --au: 76px; --pal-w: 92px; --pal-h: 60px; --ecran-h: 200px; --ecran-w: 340px; --gap: 8px; }
   .tele-corps { padding: 6px 10px; }
-  .lat { font-size: 12px; }
-  .pommeau b { font-size: 10px; }
+  .lat { font-size: 12.5px; }
+  .pommeau b { display: block; }
   .ecran { font-size: 12.5px; }
   .ec-aide, .ec-bas { font-size: 13.5px; }
 }
 
 /* ----- disposition empilée : tablette en portrait ----- */
 @media (min-width: 700px) and (max-width: 979px) and (min-height: 1000px) {
-  #tele { --lat-w: 80px; }
   .tele-corps {
     grid-template-columns: var(--lat-w) minmax(0, 1fr) minmax(0, 1fr) var(--pal-w) minmax(0, 1fr) minmax(0, 1fr) var(--lat-w);
     grid-template-rows: minmax(170px, auto) auto auto;
@@ -554,6 +562,7 @@ progress { width: 240px; }
   }
   #b-cle { grid-area: cle; }
   #t-pts { justify-self: end; } #t-enr { justify-self: start; }
+  #t-trav, #t-mat { width: 60px; }   /* « TRAVAIL AV » et « DÉP. LENTE » sur deux lignes, sans se toucher */
   .zone { min-height: 190px; }
 }
 
@@ -572,7 +581,7 @@ progress { width: 240px; }
   #panneau .fermer { width: 40px; height: 40px; }
   #panneau .pn-corps {
     flex: 1 1 auto; min-height: 220px; gap: 6px 8px; align-items: stretch;
-    grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "bout ecran" "bout cmd";
+    grid-template-columns: 120px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "bout ecran" "bout cmd";
   }
   #panneau .hmi-col { display: contents; }
   #panneau .hmi { grid-area: ecran; min-height: 0; overflow: auto; overscroll-behavior: contain; border-width: 5px; padding: 6px 9px; }
@@ -580,26 +589,29 @@ progress { width: 240px; }
   #panneau .hmi-boutons { grid-area: bout; display: flex; flex-direction: column; flex-wrap: nowrap; gap: 3px; min-height: 0; overflow: auto; }
   #panneau .hmi-boutons > .btn {
     flex: 1 0 34px; min-height: 34px; max-height: 56px; min-width: 0; padding: 2px 5px; gap: 4px; border-radius: 7px;
-    justify-content: flex-start; text-align: left; white-space: normal; font-size: 11.5px; line-height: 1.1;
+    justify-content: flex-start; text-align: left; white-space: normal; font-size: 12px; line-height: 1.1;
   }
   #panneau .hb-i { flex: none; width: 18px; text-align: center; font-size: 14px; }   /* icône de la barre, puis son nom */
   #panneau .hb-t { min-width: 0; }
   /* commandes du panneau en une rangée : sélecteur (LOCAL à gauche, À DISTANCE à droite), réarmement, deux arrêts d'urgence */
-  #panneau .pn-cmd { grid-area: cmd; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-  #panneau .selecteur { width: auto; flex: 0 1 auto; grid-template-columns: auto auto; gap: 0 6px; }
+  #panneau .pn-cmd { grid-area: cmd; display: flex; align-items: flex-start; justify-content: space-between; gap: 2px; }
+  #panneau .selecteur { width: auto; flex: 0 1 auto; grid-template-columns: auto auto; gap: 0 4px; }
   #panneau .sel-titre { display: none; }
-  #panneau .sel-g, #panneau .sel-d { grid-row: 1; font-size: 10.5px; line-height: 1.1; }
+  #panneau .sel-g, #panneau .sel-d { grid-row: 1; font-size: 12px; letter-spacing: -0.03em; line-height: 1.1; }
   #panneau .commut { grid-row: 2; grid-column: 1 / -1; width: 50px; height: 50px; }
   #panneau .commut i { top: 4px; height: 36px; width: 10px; margin-left: -5px; transform-origin: 50% 18px; }
-  #panneau .rearm, #panneau .champi.petit { flex: none; width: 58px; height: 58px; font-size: 9.5px; line-height: 1.1; padding: 2px; hyphens: auto; -webkit-hyphens: auto; }
+  /* boutons ronds : leur nom dessous, en 12 px, comme une plaque (il ne tenait pas, lisible, dans le rond) ; il se touche aussi */
+  #panneau .rearm, #panneau .champi.petit { flex: none; position: relative; width: 46px; height: 46px; margin: 0 6px 44px; padding: 0; }
   #panneau .champi.petit { box-shadow: 0 4px 0 #4b0804; }
+  #panneau .pn-cmd > button > span { position: absolute; left: 50%; top: calc(100% + 5px); width: 58px; margin-left: -29px; color: var(--texte); font-size: 12px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
+  #panneau .champi.tourne > span { transform-origin: 50% -28px; animation: nomDroit 1s linear; }   /* le champignon tourne, son nom reste droit */
 }
 #panneau .hmi-boutons > .btn:disabled { opacity: .45; cursor: default; }   /* l'IHM démarre (11.2) */
 
 /* ----- disposition compacte : téléphone, petit écran ----- */
 @media (max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px) {
   #tele {
-    --socle: 80px; --fs-cote: 10px; --et-w: 54px; --fs-bas: 10.5px; --fs-ins: 10.5px; --rond: 54px; --au: 62px; --pal-w: 66px; --pal-h: 62px; --fs-et: 10.5px; --gap: 6px;
+    --socle: 70px; --rond: 54px; --au: 62px; --pal-w: 66px; --pal-h: 62px; --gap: 6px;
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; max-height: calc(100% - var(--haut)); gap: 6px;
     padding: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
     padding-left: max(6px, env(safe-area-inset-left, 0px)); padding-right: max(6px, env(safe-area-inset-right, 0px));
@@ -615,7 +627,7 @@ progress { width: 240px; }
   #tele:not(.ouvert) .tele-pied { justify-content: flex-end; }
   #b-tiroir { display: flex; }
   .cote { flex-direction: row; gap: 6px; }
-  .lat { flex: 1 1 0; width: auto; min-width: 0; font-size: 11.5px; }
+  .lat { flex: 1 1 0; width: auto; min-width: 0; }
   .bascule { width: min(100%, 96px); justify-self: center; align-self: center; }
   .manette { align-self: end; }
   .zone { min-height: 146px; }
@@ -632,6 +644,7 @@ progress { width: 240px; }
   .tiroir { align-self: stretch; }
   /* une seule fenêtre à la fois ; au-dessus de la télécommande si la place le permet */
   .fenetre, .fenetre.outil, #leviers.fenetre, .fenetre.large { flex: 1 1 100%; width: 100%; min-width: 0; }
+  #panneau .hmi-boutons > .btn { white-space: normal; text-align: left; }
   /* messages : jamais sur l'arrêt d'urgence (--au-haut : haut du champignon). Le plus récent en haut. */
   #toasts { flex-direction: column-reverse; justify-content: flex-end; overflow: hidden; max-height: max(46px, calc(var(--au-haut, 100vh) - var(--haut) - 14px)); }
   /* une fenêtre ne couvre pas la télécommande (ni 🆘) ; tiroir ouvert, elle garde au moins 96 px */
@@ -658,14 +671,16 @@ progress { width: 240px; }
     #mission { width: calc(100% - 16px); }
   }
   @media (orientation: landscape) {
-    #tele { --jw: 186px; }
+    #tele { --jw: 186px; --socle: 62px; }
     .tele-corps {
       grid-template-columns: var(--jw) repeat(4, minmax(0, 1fr)) var(--jw);
       grid-template-areas: "j1 ecran ecran ecran tir j3" "j1 traj js2 au pince j3";
     }
     #tele.ouvert .tele-corps {
-      grid-template-areas: "cg cg cle cd cd ." "ga kla pts enr aux gb" "j1 ecran ecran ecran tir j3" "j1 traj js2 au pince j3";
+      grid-template-areas: "cg cle cd cd cd ." "ga kla pts enr aux gb" "j1 ecran ecran ecran tir j3" "j1 traj js2 au pince j3";
     }
+    #tele.ouvert .cote { gap: 4px; }
+    #tele.ouvert .cote.gauche .lat { flex: 1 1 auto; min-width: min-content; }
     #b-cle { grid-area: cle; justify-self: center; align-self: center; }
     #t-aimant { grid-area: ga; justify-self: start; } #t-vitesse { grid-area: ga; justify-self: end; }
     #t-klaxon { grid-area: kla; } #t-pts { grid-area: pts; } #t-enr { grid-area: enr; } #t-aux { grid-area: aux; }
@@ -673,9 +688,11 @@ progress { width: 240px; }
     #b-traj { grid-area: traj; } #js2 { grid-area: js2; } .au-zone { grid-area: au; } #b-pince { grid-area: pince; }
     .bascule { width: min(100%, 88px); }
     #t-aimant, #t-vitesse, #t-trav, #t-mat { width: 88px; }
-    .zone { min-height: 120px; }
-    /* tiroir ouvert : « Incliner » à droite de la rangée des modes */
-    #tele.ouvert .tele-pied { position: absolute; top: 6px; right: 6px; right: max(6px, env(safe-area-inset-right, 0px)); width: calc(var(--jw) - 2px); order: 0; justify-content: center; }
+    .zone { min-height: 128px; }
+    /* tiroir ouvert : « Incliner » et la batterie côte à côte, à droite de la rangée des modes, sans couvrir les interrupteurs */
+    #tele.ouvert .tele-pied { position: absolute; top: 6px; right: 6px; right: max(6px, env(safe-area-inset-right, 0px)); width: calc(var(--jw) - 2px); order: 0; justify-content: center; gap: 4px; }
+    #tele.ouvert .tele-pied > .btn { flex: 1 1 40%; min-width: 0; min-height: 50px; padding: 2px; white-space: normal; font-size: 12px; line-height: 1.1; text-align: center; }
+    #tele.ouvert .clav { display: none; }   /* petite fenêtre d'ordinateur : la liste des touches est dans « Commandes » */
     #mission { width: min(320px, 38%); }
     .ecran { align-self: end; }
   }

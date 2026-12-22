@@ -308,3 +308,24 @@ test('téléphone debout, vue opérateur : un fond plein cache la télécommande
   // 🆘 : une commande 3D couverte n'a pas d'anneau, la commande de l'écran pulse
   assert.match(lire('simulateur/js/repere.js'), /if \(h === this\.tactile\.canvas\) p3 = q;/);
 });
+
+test('télécommande et panneau 24 V : 12 px au moins partout, 13 px pour les directions des manettes', () => {
+  const css = lire('simulateur/sim.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const vars = n => [...css.matchAll(new RegExp('--' + n + ': ([0-9.]+)px', 'g'))].map(m => +m[1]);
+  for (const n of ['fs-et', 'fs-cote']) { assert.ok(vars(n).length); assert.ok(vars(n).every(v => v >= 13), n + ' ' + vars(n)); }
+  for (const n of ['fs-bas', 'fs-ins']) { assert.ok(vars(n).length); assert.ok(vars(n).every(v => v >= 12), n + ' ' + vars(n)); }
+  // toute taille écrite en px dans une règle de la télécommande ou du panneau
+  for (const [, sel, corps] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/#tele|#panneau|\.(lat|cle|tiroir|champi|rearm|pommeau|torsion|bascule|palette|ecran|ec-|rond|et|sel-|hmi|hb-)\b/.test(sel)) continue;
+    for (const [, v] of corps.matchAll(/font-size: ([0-9.]+)px/g)) assert.ok(+v >= 12, sel.trim() + ' : ' + v + ' px');
+  }
+});
+
+test('barre du haut : aucun titre coupé ; au téléphone debout, le numéro de version se lit au bas du menu', () => {
+  const css = lire('simulateur/sim.css');
+  assert.match(css, /@media \(max-width: 479px\) \{\n  #barre \.titre > \* \{ display: none; \}\n  #outils\[data-version\]::after \{ content: attr\(data-version\);/);
+  assert.match(css, /@media \(max-width: 779px\) \{ #barre \.essai \{ display: none; \} \}/);
+  assert.match(main, /\$\('outils'\)\.dataset\.version = 'RodBot LP v' \+ VERSION;/);
+  // mots longs dans un bouton étroit : ils se coupent là où il faut (trait d'union conditionnel), le texte lu reste le même
+  for (const k of ['tiroir', 'rearm', 'incliner']) assert.ok(T[k][0].includes('\u00AD'), k);
+});
