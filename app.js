@@ -733,6 +733,13 @@ function addImgFallback(img) {
     img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
   });
 }
+/* Langue et titre de la page : onglet, lecteur d'écran, application installée. */
+function langueDuDocument(l) {
+  try {
+    document.documentElement.setAttribute('lang', l);
+    document.title = l === 'en' ? 'Operator training, RodBot LP' : 'Formation opérateur, RodBot LP';
+  } catch (e) {}
+}
 function esc(s) { return String(s).replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }); }
 /* Texte enrichi des leçons : **gras** et ##gras rouge## (mots-clés / sécurité).
    On échappe d'abord le HTML, puis on convertit nos marqueurs, contenu maison, sûr. */
@@ -1620,7 +1627,7 @@ class Component extends DCLogic {
     if(l===this.state.lang) return;
     this.state.lang = l;
     try { localStorage.setItem("rodbot_lang", l); } catch(e){}
-    try { document.documentElement.setAttribute("lang", l); } catch(e){}
+    langueDuDocument(l);
     // Recharge le gabarit dans la bonne langue puis rendu complet
     var id = (l==="en") ? "rb-template-en" : "rb-template";
     var node = document.getElementById(id) || document.getElementById("rb-template");
@@ -4180,7 +4187,7 @@ function bootRodbot() {
   var tplNode = document.getElementById(tplId) || document.getElementById('rb-template');
   var doc = new DOMParser().parseFromString('<div id="rb-wrap">' + tplNode.textContent + '</div>', 'text/html');
   TPL_ROOT = doc.getElementById('rb-wrap');
-  try { document.documentElement.setAttribute('lang', COMP.state.lang); } catch (e) {}
+  langueDuDocument(COMP.state.lang);
   // App fermée depuis plus de 30 min : la question passe avant le premier écran.
   try {
     COMP._activite = parseInt(localStorage.getItem(ACTIVITE_KEY), 10) || 0;

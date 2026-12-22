@@ -366,6 +366,15 @@ test('écran allumé, 30 min sans toucher : la question est posée, rien n\'est 
   }
 });
 
+test('le titre de l\'onglet suit la langue', () => {
+  const h = harness(); const pose = {};
+  h.context.document.documentElement = { setAttribute(k, v) { pose[k] = v; } };
+  h.app.setLang('en');
+  assert.deepEqual([pose.lang, h.context.document.title], ['en', 'Operator training, RodBot LP']);
+  h.app.setLang('fr');
+  assert.deepEqual([pose.lang, h.context.document.title], ['fr', 'Formation opérateur, RodBot LP']);
+});
+
 test('quitter un quiz raté sans l\'enregistrer : on parle du résultat, pas d\'une réussite', () => {
   const h = harness(); h.answerModule(); h.app.state.lastPassed = false; h.app.state.lastScore = 0;
   h.app.state.attRemind = true;
