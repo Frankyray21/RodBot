@@ -194,7 +194,7 @@ test('tige échappée : elle finit au sol, hors de la foreuse et à portée du g
 });
 
 test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à portée, il faut la ranger', async () => {
-  const { rb, foreuse, sys } = await monde(0), { THREE } = base;
+  const { rb, foreuse, sys } = await monde(1), { THREE } = base;
   const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
   const dits = [], ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
   sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
@@ -205,7 +205,9 @@ test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à 
     tige.remontee = true; tige.etat = 'sol'; rb.evts.length = 0; rb.evts.push({ t: 'pose', ou: 'sol', chute: 1, tige }); sys.evenementsMachine();
     return tige;
   };
-  ev.demarrer(s7); ctx.f.rRangees = 1; dits.length = 0;
+  ev.demarrer(s7); assert.ok(!ev.sc.libre, 'une tige à remonter : le scénario est noté');
+  foreuse.train.pop(); assert.equal(foreuse.tigesTrou(), 0);   // la dernière tige est remontée : le trou se vide pendant le scénario
+  ctx.f.rRangees = 1; dits.length = 0;
   const pres = tombee('TIGE_10', -1.2, -1.3);
   assert.equal(pres.remontee, true); assert.equal(fin.ok(ctx), false, 'à portée : elle se range');
   pres.etat = 'bac';
@@ -346,4 +348,22 @@ test('scénario 6, mouvement inattendu (pages 45 et 58) : le mât bouge sans com
   sys.arretUrgence('panneau'); jouer(0.2); assert.equal(ev.etat.at(-1), true); clearTimeout(ev.tFin);
   // le scénario suivant repart sans mouvement inattendu
   ev.demarrer(SCENARIOS.find(s => s.id === 's6')); assert.equal(sys.derive, 0); clearTimeout(ev.tFin);
+});
+
+test('scénario 7 relancé avec un trou vide : pas d’attente sans fin, la consigne mène à la livraison d’une tige', async () => {
+  const { rb, foreuse, sys } = await monde(0), dits = [], missions = [];
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
+  const ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast: m => dits.push(m), mission: sc => missions.push(sc), majEtapes() {}, majFautes() {}, resultat() { assert.fail('pas de note'); } });
+  const s7 = SCENARIOS.find(s => s.id === 's7');
+  ev.demarrer(s7); ev.pas();
+  assert.deepEqual(ev.etapes, [], 'aucune étape qui ne viendrait jamais');
+  assert.equal(missions[0].desc, 't_trou_vide'); assert.equal(missions[0].vers, 's2'); assert.ok(SCENARIOS.some(s => s.id === missions[0].vers));
+  assert.deepEqual(dits, [t('t_trou_vide')]); assert.match(t('t_trou_vide'), /scénario 2 ou 3/);
+  assert.equal(foreuse.mode, 'forage', 'la foreuse prend la tige qu’on lui livre');
+  // une tige livrée : le même scénario repart normalement
+  for (const x of rb.nouvellesTiges(1)) foreuse.enfoncer(x);
+  ev.demarrer(s7); assert.equal(ev.etapes.at(-1).k, 'st_r_2'); assert.equal(foreuse.mode, 'remontee'); assert.equal(s7.libre, undefined, 'le scénario d’origine n’est pas modifié');
+  // 🆘 et la fenêtre de la mission disent la même chose
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  assert.match(main, /if \(sc && sc\.bloque\) return t\(sc\.bloque\);/); assert.match(main, /lancerScenario\(SCENARIOS\.find\(x => x\.id === sc\.vers\)\)/);
 });

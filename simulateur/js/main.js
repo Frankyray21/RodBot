@@ -958,6 +958,7 @@ function messageQuoi() {
   // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
   if (note && ctx.f.rPlus) return t('t_r_plus');   // scénario 7 : plus aucune tige à ranger
+  if (sc && sc.bloque) return t(sc.bloque);        // scénario 7 lancé avec un trou vide : par où commencer
   const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
   const etape = i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) : null;
   if (!b) return etape || t('q_rien').replace('{m}', sys.modeCourant());
@@ -1039,6 +1040,9 @@ ui.mission = (sc, ev, garder) => {
   const signal = !sc.libre && !!sc.signaler;
   $('m-act').innerHTML = sc.libre ? '' : `${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
   $('mission').classList.toggle('a-signal', signal);
+  // scénario impossible pour l'instant : un bouton mène à celui qui le rend possible
+  if (sc.bloque && sc.vers) $('m-act').innerHTML = `<button class="btn petit" id="m-vers">👉 ${t(sc.vers)}</button>`;
+  const va = $('m-vers'); if (va) va.onclick = () => lancerScenario(SCENARIOS.find(x => x.id === sc.vers));
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
   const s = $('m-signaler'); if (s) s.onclick = () => ev.signaler();
   if (!garder) { ui.plier(ui.compact.matches); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }

@@ -310,7 +310,9 @@ export const SCENARIOS = [
     // Remontée (manuel 1) : la tête de la foreuse remonte le train de tiges et présente la tige du haut.
     // Le grappin la serre par son centre, la tête la lâche, la tige retourne dans le bac. Une étape déjà dépassée compte comme faite.
     id: 's7', titre: 's7', desc: 's7_d', poste: true, init: c => { c.sys.pretDirect(); c.foreuse.remonter(true); },
-    avis: c => plusRienARemonter(c) ? 't_trou_vide' : null,
+    // trou vide (scénario déjà fait, tiges perdues) : rien à remonter, la tête ne présenterait jamais rien. On dit de livrer
+    // d'abord une tige ; la foreuse reste au forage pour la prendre.
+    empeche: c => { if (!plusRienARemonter(c)) return null; c.foreuse.remonter(false); return 't_trou_vide'; }, vers: 's2',
     // tiges tombées hors de portée, plus rien à remonter, aucune au bac : l'étape « ranger » ne peut plus se faire. On le dit, une fois.
     suivre: (c, ev) => {
       if (c.f.rPlus || c.f.rRangees || !plusRienARemonter(c) || tigeRemontee(c) || !c.rb.tiges.some(x => x.perdue) || c.rb.tiges.some(x => x.remontee && x.etat !== 'bac')) return;
@@ -405,6 +407,9 @@ export class Evaluation {
     // dépannage : l'aide dit ce que la machine montre, pas comment réparer (l'apprenant suit le guide)
     this.ctx.sys.aideCachee = !!sc.aideCachee;
     sc.init(this.ctx);
+    // scénario impossible dans cet état (scénario 7, trou vide) : pas de note ni d'attente sans fin, la consigne dit par où commencer
+    const empeche = !sc.libre && sc.empeche ? sc.empeche(this.ctx) : null;
+    if (empeche) this.sc = sc = { ...sc, libre: true, desc: empeche, bloque: empeche };
     this.etapes = sc.libre ? [] : [...(sc.poste && !auPoste(this.ctx) ? [ETAPE_POSTE] : []), ...sc.etapes]
       .filter(e => !(e.aller && this.ctx.f.versPoste))
       .map(e => e.kPoste && this.ctx.f.versPoste ? { ...e, k: e.kPoste } : e);
@@ -417,7 +422,7 @@ export class Evaluation {
     this.ui.mission(sc, this);
     // rien à livrer ou à remonter : on le dit tout de suite (scénario 7 pour remonter les tiges)
     const avis = sc.avis && !sc.libre ? sc.avis(this.ctx) : null;
-    if (avis) this.ui.toast(t(avis));
+    if (avis || empeche) this.ui.toast(t(avis || empeche));
   }
   // Durée du scénario, à l'horloge de la simulation : elle s'arrête quand la page est cachée (appel, écran éteint).
   get duree() { return this.ctx.sys.temps - this.debut; }
