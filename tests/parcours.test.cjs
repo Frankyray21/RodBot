@@ -256,3 +256,23 @@ test('après un quiz, les questions ratées mènent à la leçon et à la page, 
   const html = lire('index.html');
   assert.equal(html.split('{{ result.ratees }}').length - 1, 2);
 });
+
+test('nom absent du registre : l\'écran le dit et laisse continuer', async () => {
+  for (const [lang, attendu] of [['fr', /Nom pas trouvé au registre.*continuez/], ['en', /Name not found in the register.*continue/]]) {
+    const h = harness({ lang });
+    const boite = { enfants: [], set innerHTML(_) { this.enfants = []; }, appendChild(x) { this.enfants.push(x); } };
+    Object.assign(h.context.document, {
+      querySelectorAll: (s) => s === '.rb-name-sugg' ? [boite] : [],
+      createElement: () => ({ style: {}, addEventListener() {} })
+    });
+    const repondre = async (texte, results) => {
+      h.context.fetch = () => Promise.resolve({ json: async () => ({ ok: true, results }) });
+      h.app.fetchEmpSuggestions(texte); h.passer(250);
+      for (let i = 0; i < 4; i++) await new Promise((ok) => setImmediate(ok));
+    };
+    await repondre('Alise', []);
+    assert.match(boite.enfants.map((x) => x.textContent).join(' '), attendu);
+    await repondre('Alice', [{ id: 'a', name: 'Alice Tremblay' }]);
+    assert.deepEqual(boite.enfants.map((x) => x.textContent), ['✓ Alice Tremblay']);
+  }
+});

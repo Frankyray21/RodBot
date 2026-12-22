@@ -283,3 +283,40 @@ test('Worker : le détail d\'un refus d\'Airtable reste au journal, le navigateu
     assert.match(journal[0], /403.*INVALID_PERMISSIONS/);
   } finally { console.error = vrai; }
 });
+
+/* Calcule une formule Airtable sur un nom, avec les seules fonctions dont le Worker se sert. */
+function formuleSur(nom, formule) {
+  const js = formule.split(/("[^"]*")/).map((m) => m[0] === '"' ? JSON.stringify(m.slice(1, -1))
+    : m.replace(/\{[^}]+\}/g, 'NOM').replace(/&/g, '+').replace(/=/g, '===')).join('');
+  return !!vm.runInNewContext(js, { NOM: nom, LOWER: (s) => s.toLowerCase(), TRIM: (s) => s.trim(), FIND: (a, b) => b.indexOf(a) + 1,
+    SUBSTITUTE: (s, a, b) => s.split(a).join(b), AND: (...x) => x.every(Boolean), OR: (...x) => x.some(Boolean) });
+}
+const NOMS = ['Alice Tremblay', 'Jean-François Archambault-Desrochers', "Luc D'Amours", 'Élodie Côté', 'Martin Simon'];
+const registre = (a) => {
+  const formule = /filterByFormula=(.*?)&(?:maxRecords|sort)/.exec(a.url)[1];
+  return [200, { records: NOMS.filter((n) => formuleSur(n, formule)).map((n) => ({ id: 'rec' + String(NOMS.indexOf(n)).repeat(14), fields: { Name: n, Nom: n } })) }];
+};
+
+test('Worker : un nom tapé sans trait d\'union, avec une apostrophe d\'iPad ou à l\'envers est trouvé', async () => {
+  const attendu = { "D'Am": 2, 'D’Am': 2, 'Luc D’Amours': 2, damours: 2, 'Jean-Fr': 1, 'Jean Fr': 1, 'jean francois archambault': 1,
+    'Archambault Desrochers': 1, cote: 3, 'Tremblay Alice': 0, 'Alice  Tremblay': 0, 'alice tremblay ': 0, Alise: null };
+  for (const [frappe, i] of Object.entries(attendu)) {
+    const r = await worker('?q=' + encodeURIComponent(frappe), registre);
+    assert.deepEqual(r.data.results.map((x) => x.name), i === null ? [] : [NOMS[i]], frappe);
+    assert.ok(encodeURI(r.appels[0].url).length < 15000, 'adresse trop longue pour Airtable');
+  }
+});
+
+test('Worker : sans choix touché, seule une orthographe équivalente relie ; un nom à l\'envers ne relie jamais', async () => {
+  const relie = async (name) => {
+    let ecrit = null;
+    await worker({ ...ATTEST, name, employeeId: '' }, (a) => {
+      if (a.methode === 'GET') return a.url.includes('filterByFormula') ? registre(a) : [200, { records: [] }];
+      ecrit = ecrit || a.corps; return [200, { id: 'rec' + 'A'.repeat(14), records: [{ id: 'rec' + 'A'.repeat(14) }] }];
+    });
+    return /rec1{14}|rec4{14}/.test(JSON.stringify(ecrit));
+  };
+  assert.equal(await relie('jean francois  archambault desrochers'), true);
+  assert.equal(await relie('Martin Simon'), true);
+  assert.equal(await relie('Simon Martin'), false, 'une autre personne');
+});

@@ -2087,6 +2087,7 @@ class Component extends DCLogic {
           // Mise à jour SANS re-render (sinon le champ perd le focus pendant la frappe).
           this.state.attSug=d.results.slice(0,8);
           this.renderSuggestionsUI();
+          if(!this.state.attSug.length && v.trim().length>2) this.direNomInconnu();
         })
         .catch(()=>{});
     }, 250);
@@ -2110,6 +2111,16 @@ class Component extends DCLogic {
         box.appendChild(b);
       });
     });
+  }
+  /* Le registre a répondu et ne connaît pas ce nom : le dire, sans bloquer la personne. */
+  direNomInconnu(){
+    const t=this.tr("Nom pas trouvé au registre. Vérifiez l'orthographe ou continuez.","Name not found in the register. Check the spelling, or continue.");
+    document.querySelectorAll(".rb-name-sugg").forEach(box=>{
+      const p=document.createElement("p");
+      p.textContent="ℹ️ "+t; p.style.cssText="margin:0;font-size:14px;line-height:1.4;font-weight:700;color:#535252";
+      box.appendChild(p);
+    });
+    annoncer(t);
   }
   clearSuggestionsUI(){
     this.state.attSug=[];

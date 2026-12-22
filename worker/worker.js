@@ -282,14 +282,17 @@ async function dejaEnregistree(name, fields, env) {
 
 /* ── recherche d'employés (autocomplétion, insensible casse + accents) ───── */
 async function searchEmployees(q, env, cors) {
-  const term = deburr(clean(q, 50).toLowerCase());
+  const term = cleNom(clean(q, 50));
   if (term.length < 2) return json({ ok: true, results: [] }, 200, cors);
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
   }
-  const field = stripAccentsFormula(`LOWER({${EMP_NAME_FIELD}})`);
-  const safe = term.replace(/["\\]/g, " ");
-  const formula = `FIND("${safe}", ${field})`;
+  // Le texte sans ses espaces (« damours » trouve D'Amours) ; ou chaque mot au début d'un mot, dans
+  // n'importe quel ordre (« Tremblay Alice »). La personne touche ensuite son nom : rien n'est relié ici.
+  const field = cleNomFormula(EMP_NAME_FIELD);
+  const mots = term.split(" ").slice(0, 4).map((m) => `FIND(" ${m}"," "&${field})`);
+  const colle = `FIND("${term.replace(/ /g, "")}",SUBSTITUTE(${field}," ",""))`;
+  const formula = mots.length > 1 ? `OR(${colle},AND(${mots.join(",")}))` : colle;
   const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}`
             + `?filterByFormula=${encodeURIComponent(formula)}`
             + `&maxRecords=8&fields%5B%5D=${encodeURIComponent(EMP_NAME_FIELD)}`;
@@ -350,9 +353,10 @@ async function findEmployeeByName(name, env) {
    n'est lu que si withProgress est vrai. null si aucun employé unique ;
    { id:"", progress:null, erreur:true } si Airtable n'a pas répondu. */
 async function findEmployee(name, env, withProgress) {
-  const term = deburr(clean(name, 120).toLowerCase()).replace(/["\\]/g, " ").trim();
+  // Même ordre des mots exigé : « Martin Simon » et « Simon Martin » sont deux personnes.
+  const term = cleNom(clean(name, 120));
   if (term.length < 2) return null;
-  const field = stripAccentsFormula(`LOWER({${EMP_NAME_FIELD}})`);
+  const field = cleNomFormula(EMP_NAME_FIELD);
   const formula = `TRIM(${field})="${term}"`;
   const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}`
             + `?filterByFormula=${encodeURIComponent(formula)}`
@@ -378,12 +382,12 @@ async function findEmployee(name, env, withProgress) {
    Correspondance EXACTE du nom (casse/accents ignorés). Ne renvoie JAMAIS les
    champs de temps (« Temps sur le module », etc.) : réservés aux gestionnaires. */
 async function listAttestations(name, env, cors) {
-  const term = deburr(clean(name, 120).toLowerCase()).replace(/["\\]/g, " ").trim();
+  const term = cleNom(clean(name, 120));
   if (term.length < 2) return json({ ok: true, results: [] }, 200, cors);
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
   }
-  const field = stripAccentsFormula(`LOWER({Nom})`);
+  const field = cleNomFormula("Nom");
   const formula = `TRIM(${field})="${term}"`;
   const wanted = ["Module", "Date", "Score global"];
   const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${AIRTABLE_TABLE}`
@@ -583,6 +587,18 @@ function validSeconds(v) {
 
 function deburr(s) {
   return String(s).normalize("NFD").replace(/[̀-ͯ]/g, "");
+}
+
+/* Un nom, écrit comme on l'a tapé ou comme il est au registre, donne la même clé : sans accent, et avec
+   une espace à la place d'un trait d'union, d'une apostrophe (droite ou courbe) ou d'un point. */
+const SIGNES_NOM = ["-", "‑", "'", "’", "."];
+function cleNom(s) {
+  return deburr(String(s).toLowerCase()).replace(/["\\\s\-‑'’.]+/g, " ").trim();
+}
+function cleNomFormula(champ) {
+  let f = stripAccentsFormula(`LOWER({${champ}})`);
+  for (const s of SIGNES_NOM) f = `SUBSTITUTE(${f},"${s}"," ")`;
+  return f;
 }
 
 function stripAccentsFormula(expr) {
