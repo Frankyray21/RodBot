@@ -272,3 +272,12 @@ test('grappin sur la tige offerte par la tête : « fermez le grappin », jamais
   assert.equal(jouer({ d: 3, aimant: true }), 't_contact_tiges'); assert.equal(jouer({ quoi: 'c_griffes' }), 't_contact_griffes');
   assert.match(T.t_contact_offerte[0], /PINCE \+ levier vers le bas/); assert.match(T.t_contact_offerte[1], /PINCE \+ lever down/);
 });
+
+test('au doigt, aucun message ne cite une touche du clavier', () => {
+  // seuls gardent des touches : la ligne « Clavier » (cachée au doigt, .clav) et les deux textes qui ont une version au doigt
+  const permis = new Set(['clavier', 't_veille', 'q_veille']), touche = [/\btouches? (?:[A-Z0-9?]\b|Entrée|Espace|Échap)|barre d.espace/, /\bkeys? [A-Z0-9?]\b|\b(?:Enter|Space|Escape|Esc) key|space ?bar|\bpress \?/i];
+  for (const k in T) if (!permis.has(k)) for (const i of [0, 1]) assert.doesNotMatch(T[k][i], touche[i], k);
+  for (const k of permis) assert.ok(touche.some((r, i) => r.test(T[k][i])), k + ' : la règle le voit');
+  for (const k of ['t_veille', 'q_veille']) for (const v of ['doigt', 'tact']) for (const i of [0, 1]) assert.doesNotMatch(T[k + '_' + v][i], touche[i], k + '_' + v);
+  assert.match(lire('simulateur/sim.css'), /@media \(pointer: coarse\) \{ \.clav \{ display: none; \} \}/);
+});
