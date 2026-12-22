@@ -597,7 +597,17 @@ export class Systeme {
   fauteContact1(code) {
     this.tFauteContact = this.temps;
     if (code === this.fauteContact) return;
-    this.fauteContact = code; this.bus.faute(code);
+    this.fauteContact = code; this.faute(code, this.causeContact(code));
+  }
+  // Ce qui a mené au contact : la machine roulait, le mât suivait un trajet, la pièce du RodBot touchée, le grappin vide,
+  // une tige à reprendre au sol. Le même code de faute demande alors un autre geste.
+  causeContact(code) {
+    const rb = this.rb;
+    if (this.mode === 'DEPLENT') return 'route';
+    if (code === 'f_machine') return rb.pieceFaute;
+    if (this.traj) return 'traj';
+    if (rb.tigeTenue) return null;
+    return code === 'f_foreuse' ? 'vide' : code === 'f_sol' && rb.tiges.some(x => x.etat === 'sol') ? 'ramasser' : null;
   }
 
   // sansTige : la pose du mât seule, pour dire à l'opérateur que seule la tige est de trop

@@ -1111,7 +1111,7 @@ ui.resultat = (sc, r, fautes) => {
   const el = $('resultat'), en = lang() === 'en', dp = en ? ':' : ' :', pc = en ? '%' : ' %';
   const manque = r.manque || [];
   // le conseil du manuel vient avec la première faute de sa sorte
-  const conseil = (f, i) => { const c = conseilDe(f); return c && fautes.findIndex(x => conseilDe(x) === c) === i ? `<div class="conseil">👉 ${t(c[0])} <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small></div>` : ''; };
+  const conseil = (f, i) => { const c = conseilDe(f); return c && fautes.findIndex(x => conseilDe(x) === c) === i ? `<div class="conseil">👉 ${t(c[0])}${c[1] ? ` <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small>` : ''}</div>` : ''; };
   const raisons = r.reussi ? [] : [manque.length ? 'res_manque' : '', r.critique ? 'res_critique' : '', r.score < 70 ? 'res_note' : ''].filter(Boolean);
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>

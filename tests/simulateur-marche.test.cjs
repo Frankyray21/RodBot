@@ -505,3 +505,28 @@ test('redémarrer avec une tige dans le grappin : l’étape et le réarmement d
   // mêmes mots que la leçon 5.2 (app.js, DANGER)
   assert.ok(app.includes('Regarder d\'abord le grappin : une tige qui tombe peut tuer.') && app.includes('Look at the gripper first: a falling rod can kill.'));
 });
+
+test('bilan : le conseil est celui de la cause (pièce touchée, aimant coupé, paroi en DIRECT, en roulant), pas seulement du code de la faute', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(2), { SCENARIOS, Evaluation, conseilDe } = await module_('simulateur/js/scenarios.js');
+  const ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast() {}, mission() {}, majEtapes() {}, majFautes() {} });
+  sys.bus = { toast() {}, evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  const conseil = (mode, prepare, js1 = {}, js3 = {}, s = 12) => {
+    ev.demarrer(SCENARIOS.find(x => x.id === 's2')); clearTimeout(ev.tFin); sys.mode = mode; rb.contact = rb.touche = null; rb.coince = false; sys.fauteContact = null;
+    for (const k in rb.v) rb.v[k] = 0;
+    prepare(); sys.pas(1 / 30, { j: {}, mach: 0 });
+    for (let i = 0; i < s * 10 && !ev.fautes.length; i++) { manette(sys, R, 0.1, js1, js3); for (let n = 0; n < 3; n++) rb.majTiges(1 / 30, foreuse, false); sys.evenementsMachine(); }
+    assert.ok(ev.fautes.length, 'une faute'); const f = ev.fautes[0], c = conseilDe(f);
+    return [f.code, c[0], c[1]];
+  };
+  rb.mach = rb.machCible = 1;
+  // grappin vide descendu sur le châssis, à côté du bac
+  assert.deepEqual(conseil('DIRECT', () => poser({ slew: 155, epaule: 20, tele: 0, poignet: -20, rot: 90, incl: 0 }), { y: 1 }), ['f_machine', 'cs_chassis', null]);
+  // tige tournée, télescope rentré : la tourelle
+  assert.deepEqual(conseil('DIRECT', () => { poser({ slew: 90, epaule: 40, tele: 0, poignet: -40, rot: 90, incl: 0 }); tenir(rb, 'TIGE_10'); }, {}, { tw: 1 }), ['f_machine', 'cs_tourelle', null]);
+  // aimant coupé, mâchoires ouvertes
+  assert.deepEqual(conseil('DIRECT', () => { poser({ slew: -60, epaule: 40, tele: 0.2, poignet: -40, rot: 90, incl: 0 }); rb.mach = rb.machCible = 1; rb.tenuePar = 'aimant'; rb.aimantOn = true; R.aimant = 'bas'; }), ['f_chute', 'cs_chute_aimant', 14]);
+  // paroi touchée en pivotant, en DIRECT : pas un mot sur la TRAJECTOIRE
+  assert.deepEqual(conseil('DIRECT', () => { rb.racine.position.x = -6.2; poser({ slew: 90, epaule: 30, tele: 0.8, poignet: -30, rot: 0, incl: 0 }); }, { x: -1 }), ['f_mur', 'cs_mur_direct', null]);
+  // en reculant contre la foreuse : regarder le chemin (page 53)
+  assert.deepEqual(conseil('DEPLENT', () => { rb.verins = [0, 0, 0, 0]; rb.racine.position.x = 0; rb.racine.rotation.y = 1.57; poser({ slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 }); }, { y: -1 }, { y: -1 }), ['f_foreuse', 'cs_route', 53]);
+});

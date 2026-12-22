@@ -19,16 +19,21 @@ export const GRAVITE = {
   f_c_defaut: ['majeure', 10],
 };
 // Écran de résultat : le geste qui évite chaque faute, tiré du manuel. [texte, page du manuel FR, page du manuel EN]
-// Sans page sûre au manuel, pas de conseil : stabilisateurs au sol, tige bougée dans la tête, tige posée hors du bac.
+// Le geste vient des messages du simulateur quand aucune page du manuel ne le donne : page null, le bilan n'en cite pas.
 export const CONSEILS = {
   f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11], f_rearme_zone: ['cs_rearme_zone', 11, 11], f_inattendu: ['cs_inattendu', 45, 42], f_liaison: ['cs_liaison', 53, 49],
   f_poste: ['cs_poste', 45, 42], f_services: ['cs_services', 55, 52], f_foreuse: ['cs_foreuse', 60, 56], f_machine: ['cs_machine', 60, 56],
-  f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur', 61, 57], f_toit: ['cs_toit', 62, 59], f_pose: ['cs_pose', 52, 49], f_a_cote: ['cs_a_cote', 53, 49],
+  f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur_direct', null, null], f_toit: ['cs_toit_direct', null, null], f_pose: ['cs_pose', 52, 49], f_a_cote: ['cs_a_cote', 53, 49],
   f_protection: ['cs_protection', 50, 47], f_hors_centre: ['cs_hors_centre', 60, 57],
   f_batt_au: ['cs_batt', 44, 41], f_batt_ordre: ['cs_batt', 44, 41], f_batt_vide: ['cs_batt_vide', 44, 41],
   f_v_defaut: ['cs_defaut', 12, 11], f_c_defaut: ['cs_defaut', 12, 11],
+  f_stabs_sol: ['cs_stabs', null, null], f_arrache: ['cs_arrache', null, null], f_tige_posee: ['cs_tige_posee', null, null],
   // une faute peut avoir plusieurs causes (controle.js, faute()) : « faute:cause » donne le geste qui aurait évité celle-là
   'f_chute:au': ['cs_chute_au', 14, 14], 'f_chute:aimant': ['cs_chute_aimant', 14, 14],
+  'f_machine:chassis': ['cs_chassis', null, null], 'f_machine:socle': ['cs_socle', null, null], 'f_machine:tourelle': ['cs_tourelle', null, null],
+  'f_foreuse:vide': ['cs_foreuse_vide', null, null], 'f_sol:ramasser': ['cs_ramasser', null, null],
+  'f_mur:traj': ['cs_mur', 61, 57], 'f_toit:traj': ['cs_toit', 62, 59],
+  'f_mur:route': ['cs_route', 53, 49], 'f_foreuse:route': ['cs_route', 53, 49], 'f_poste:route': ['cs_route', 53, 49], 'f_machine:route': ['cs_route', 53, 49],
 };
 /** Conseil d'une faute du bilan : celui de sa cause, sinon celui de la faute. */
 export const conseilDe = f => CONSEILS[f.code + ':' + f.cause] || CONSEILS[f.code] || null;
