@@ -10,12 +10,12 @@ const html = lire('simulateur/index.html');
 const version = lire('app.js').match(/var APP_VERSION = '([^']+)'/)[1];
 
 // ---------- Démarrage : tous les modules dans la même version (garde de simulateur/index.html) ----------
-const attendre = ms => new Promise(ok => setTimeout(ok, ms));
+// Horloge simulée : les essais ne dépendent pas de la charge de la machine.
+const vider = async () => { for (let i = 0; i < 4; i++) await new Promise(ok => setImmediate(ok)); };
 
 /** Exécute la garde du démarrage dans une page simulée. o : { controle, caches: {version: page gardée}, enregistrement, storage, adresse } */
 async function garde(o = {}) {
-  const script = html.match(/<div id="chargement">[\s\S]*?<script>([\s\S]*?)<\/script>/)[1]
-    .replace('RESEAU = 4000, INSTALLATION = 15000', 'RESEAU = 60, INSTALLATION = 120');
+  const script = html.match(/<div id="chargement">[\s\S]*?<script>([\s\S]*?)<\/script>/)[1];
   const lances = [], ecrits = [], ecouteurs = { page: {}, sw: {} }, elements = {};
   const el = (props = {}) => ({ hidden: false, textContent: '', style: {}, value: 0, addEventListener() {}, remove() { this.retire = true; }, after(n) { lances.push({ css: n.href }); }, ...props });
   const gabarit = id => {
@@ -48,27 +48,36 @@ async function garde(o = {}) {
   };
   const serviceWorker = { controller: o.controle === false ? null : {}, addEventListener: (n, f) => { ecouteurs.sw[n] = f; }, getRegistration: async () => o.enregistrement || {} };
   const window = { HTMLScriptElement: null };
-  const minuteries = [];
-  const f = new Function('window', 'document', 'location', 'localStorage', 'navigator', 'caches', 'performance', 'addEventListener', 'setInterval', 'clearInterval', script);
+  const minuteries = new Map(); let maintenant = 0, numero = 0;
+  const f = new Function('window', 'document', 'location', 'localStorage', 'navigator', 'caches', 'performance', 'addEventListener', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', script);
   window.caches = caches;
   f(window, document, location, { getItem: k => (o.storage || {})[k] || null }, { serviceWorker }, caches, { getEntriesByType: () => [] },
-    (n, cb) => { ecouteurs.page[n] = cb; }, () => (minuteries.push(1), 1), () => {});
-  ecouteurs.page.DOMContentLoaded();
+    (n, cb) => { ecouteurs.page[n] = cb; }, () => 1, () => {},
+    (cb, ms) => { minuteries.set(++numero, { quand: maintenant + ms, cb }); return numero; }, id => minuteries.delete(id));
+  ecouteurs.page.DOMContentLoaded(); await vider();
   return { lances, ecrits, recharges, gardes, libelle, window,
-    change: () => ecouteurs.sw.controllerchange(),
+    change: async () => { ecouteurs.sw.controllerchange(); await vider(); },
+    // le temps passe : chaque minuterie échue est lancée dans l'ordre
+    passer: async ms => {
+      for (const fin = maintenant + ms; ;) {
+        const suite = [...minuteries].filter(([, m]) => m.quand <= fin).sort((a, b) => a[1].quand - b[1].quand)[0];
+        if (!suite) { maintenant = fin; break; }
+        minuteries.delete(suite[0]); maintenant = suite[1].quand; suite[1].cb(); await vider();
+      }
+    },
     versions: () => [...new Set(lances.flatMap(l => [...((l.src || '') + (l.texte || '') + (l.css || '')).matchAll(/\?v=(\d+\.\d+\.\d+)/g)].map(m => m[1])))] };
 }
 const pageDe = v => `<script type="module" src="js/main.js?v=${v}"></script>`;
 
 test('démarrage : sans service worker, ou appareil déjà à cette version, les modules partent tout de suite', async () => {
   for (const o of [{ controle: false, caches: { '1.0.0': pageDe('1.0.0') } }, { caches: { [version]: pageDe(version) } }, { caches: {} }]) {
-    const g = await garde(o); await attendre(10);
+    const g = await garde(o);
     assert.deepEqual(g.versions(), [version]);
     assert.deepEqual(g.lances.map(l => l.type), ['importmap', 'module'], 'la carte avant le module');
   }
   // la version suivante est en train de s'installer (cache encore vide, puis complet) : rien n'attend
   for (const suite of [null, pageDe('99.0.0')]) {
-    const g = await garde({ caches: { [version]: pageDe(version), '99.0.0': suite } }); await attendre(10);
+    const g = await garde({ caches: { [version]: pageDe(version), '99.0.0': suite } });
     assert.deepEqual(g.versions(), [version]);
   }
 });
@@ -77,44 +86,46 @@ test('démarrage après une mise à jour : la nouvelle version entière dès que
   let g;
   const reg = { installing: null, update: async () => { reg.installing = { state: 'installing', addEventListener() {} }; return reg; } };
   g = await garde({ caches: { '1.0.0': pageDe(version) }, enregistrement: reg });
-  await attendre(10);
+  await g.passer(10000);
   assert.deepEqual(g.lances, [], 'rien ne part pendant la mise à jour');
   assert.match(g.libelle.textContent, /Mise à jour/);
-  delete g.gardes['1.0.0']; g.gardes[version] = pageDe(version); g.change(); await attendre(10);
+  delete g.gardes['1.0.0']; g.gardes[version] = pageDe(version); await g.change();
   assert.deepEqual(g.versions(), [version]);
   assert.ok(g.lances.some(l => l.css), 'feuille de style redemandée');
-  await attendre(150); assert.equal(g.lances.filter(l => l.type === 'module').length, 1, 'un seul démarrage');
+  await g.passer(60000); assert.equal(g.lances.filter(l => l.type === 'module').length, 1, 'un seul démarrage');
 });
 
 test('démarrage après une mise à jour, réseau faible ou coupé : tout dans la version de l’appareil, jamais un mélange', async () => {
+  // [état de la mise à jour, attente avant de démarrer quand même]
   const cas = {
-    coupe: { update: async () => { throw new TypeError('réseau'); } },
-    muet: { update: () => new Promise(() => {}) },
-    rien: { update: async function () { return this; } },
-    lent: { installing: { state: 'installing', addEventListener() {} } },
-    rate: { installing: { state: 'redundant', addEventListener: (n, f) => setTimeout(f, 5) } },
+    coupe: [{ update: async () => { throw new TypeError('réseau'); } }, 0],
+    muet: [{ update: () => new Promise(() => {}) }, 4000],
+    rien: [{ update: async function () { return this; } }, 0],
+    lent: [{ installing: { state: 'installing', addEventListener() {} } }, 15000],
+    rate: [{ installing: { state: 'redundant', addEventListener: (n, f) => queueMicrotask(f) } }, 0],
   };
-  for (const [nom, enregistrement] of Object.entries(cas)) {
+  for (const [nom, [enregistrement, attente]] of Object.entries(cas)) {
     // l'ancien service worker a déjà remplacé sa page par la nouvelle : les modules, eux, sont tous à l'ancienne version
-    let g = await garde({ caches: { '1.0.0': pageDe(version) }, enregistrement }); await attendre(200);
+    let g = await garde({ caches: { '1.0.0': pageDe(version) }, enregistrement });
+    if (attente) { await g.passer(attente - 1); assert.deepEqual(g.lances, [], nom + ' : on attend encore'); await g.passer(1); }
     assert.deepEqual(g.versions(), ['1.0.0'], nom);
     assert.equal(g.lances.filter(l => l.type === 'module').length, 1, nom + ' : un seul démarrage');
     // l'appareil a encore sa page : c'est elle qui s'affiche
-    g = await garde({ caches: { '1.0.0': pageDe('1.0.0') }, enregistrement }); await attendre(200);
+    g = await garde({ caches: { '1.0.0': pageDe('1.0.0') }, enregistrement }); await g.passer(attente);
     assert.deepEqual(g.ecrits, [pageDe('1.0.0')], nom);
     assert.deepEqual(g.lances, [], nom);
   }
   // page plus ancienne que l'appareil (copie du navigateur) : celle de l'appareil
-  const g = await garde({ caches: { '99.0.0': pageDe('99.0.0') } }); await attendre(10);
+  const g = await garde({ caches: { '99.0.0': pageDe('99.0.0') } });
   assert.deepEqual(g.ecrits, [pageDe('99.0.0')]);
 });
 
 test('démarrage : les copies de cette version partent pendant le chargement, la page se recharge ; jamais pendant l’usage', async () => {
-  let g = await garde({ caches: { [version]: pageDe(version) } }); await attendre(10);
-  g.change(); await attendre(10); assert.equal(g.recharges.length, 0, 'ses copies sont là');
-  delete g.gardes[version]; g.gardes['99.0.0'] = pageDe('99.0.0'); g.change(); await attendre(10);
+  const g = await garde({ caches: { [version]: pageDe(version) } });
+  await g.change(); assert.equal(g.recharges.length, 0, 'ses copies sont là');
+  delete g.gardes[version]; g.gardes['99.0.0'] = pageDe('99.0.0'); await g.change();
   assert.equal(g.recharges.length, 1);
-  g.window.simGarde.demarre = true; g.change(); await attendre(10);
+  g.window.simGarde.demarre = true; await g.change();
   assert.equal(g.recharges.length, 1, 'le simulateur tourne : on n’y touche pas');
 });
 
@@ -159,4 +170,11 @@ test('tablette partagée : « Effacer mes résultats (nouvel opérateur) » reme
   assert.match(main, /if \(valvesLimitees\(\)\) ui\.toast\(t\('limite_ihm'\)\);/);
   assert.match(main.match(/function messageQuoi\(\) \{([\s\S]*?)\n\}/)[1], /const lent = valvesLimitees\(\) \? ' ' \+ t\('limite_ihm'\) : '';/);
   T.limite_ihm.forEach((s, i) => { for (const k of ['panneau', 'reglages', 'valve_defaut']) assert.ok(s.includes(T[k][i]), T[k][i] + ' : le nom du bouton'); });
+});
+
+test('chargement et panne dans la langue de l’opérateur : même clé que le reste du site', async () => {
+  const cle = lire('simulateur/js/i18n.js').match(/localStorage\.setItem\('([^']+)', LANG\)/)[1];
+  const g = await garde({ controle: false, storage: { [cle]: 'en' } });
+  assert.equal(g.libelle.textContent, 'Loading the machine…');
+  assert.equal((await garde({ controle: false, storage: { [cle]: 'fr' } })).libelle.textContent, 'Chargement de la machine…');
 });

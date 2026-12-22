@@ -186,7 +186,7 @@
        textes (js/i18n.js) peut justement ne pas s'être chargé. main.js s'en sert aussi (window.simGarde). */
     (function () {
       var EN = false;
-      try { EN = (new URLSearchParams(location.search).get('lang') || localStorage.getItem('rodbot-sim-lang')) === 'en'; } catch (e) {}
+      try { EN = (new URLSearchParams(location.search).get('lang') || localStorage.getItem('rodbot_lang')) === 'en'; } catch (e) {}
       var T = {
         chargement: ['Chargement de la machine…', 'Loading the machine…'],
         maj: ['Mise à jour du simulateur…', 'Updating the simulator…'],
