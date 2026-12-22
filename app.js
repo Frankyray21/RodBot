@@ -106,6 +106,15 @@ function fusionner(base, garde, ici, deux){
   });
   return r;
 }
+/* Une suite 0..n-1 mélangée ; « refuser » écarte un tirage (jamais celui qu'on vient de voir). */
+function melanger(n, refuser){
+  for (var essai = 0; ; essai++) {
+    var a = Array.from({ length: n }, function (_, i) { return i; });
+    for (var i = n - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    if (essai > 50 || !refuser(a)) return a;
+  }
+}
+function estMelange(a, n){ return Array.isArray(a) && a.length === n && a.slice().sort(function (x, y) { return x - y; }).every(function (v, i) { return v === i; }); }
 /* Noms proposés à la fois, au plus : le Worker n'en rend pas davantage. */
 var SUG_MAX = 8;
 /* Hauteur que l'en-tête cache en haut de l'écran : 0 quand il défile avec la page (téléphone couché). */
@@ -1292,7 +1301,7 @@ class Component extends DCLogic {
       lang: (savedLang==="en" ? "en" : "fr"),
       view:"home", home:"choix", activeId:null, openKey:null,
       answers:{}, graded:false, lastScore:0, lastPassed:false,
-      qIdx:0, qSel:null, qChecked:false, qResults:[], mpage:null, manualDetailKey:null,
+      qIdx:0, qSel:null, qChecked:false, qResults:[], qOrdre:null, mpage:null, manualDetailKey:null,
       imgView:null,
       canInstall:false, showInstallHelp:false, apkQr:false,
       // Bannière « Installer l'app » : fermée une fois, elle ne revient plus.
@@ -1333,12 +1342,15 @@ class Component extends DCLogic {
         this.state.view = rzView;
         this.state.activeId = rz.activeId;
         this.state.openKey = (rz.openKey!=null) ? rz.openKey : null;
-        if (rzView==="quiz") {
+        // Quiz mélangé (nouvel essai) : ses réponses ne se lisent qu'avec son ordre.
+        if (rzView==="quiz" && (!rz.qOrdre || this.ordreValide(rz.qOrdre, rz.activeId))) {
+          this.state.qOrdre = rz.qOrdre || null;
           var qn = this.quizFor(rz.activeId).length || 1;
           this.state.qIdx = Math.min(Math.max(rz.qIdx|0, 0), qn-1);
           this.state.qSel = (typeof rz.qSel==="number" || Array.isArray(rz.qSel)) ? rz.qSel : null;
           this.state.qChecked = !!rz.qChecked;
           this.state.qResults = Array.isArray(rz.qResults) ? rz.qResults.slice(0, qn) : [];
+          if (this.state.qResults.length) this._quizVu = rz.activeId;
           this.state.graded = !!rz.graded;
           this.state.lastScore = rz.lastScore|0;
           this.state.lastPassed = !!rz.lastPassed;
@@ -1375,7 +1387,7 @@ class Component extends DCLogic {
       if (S.view!=="module" && S.view!=="quiz") { if (localStorage.getItem("rodbot_reprise_v1")===this._rz) localStorage.removeItem("rodbot_reprise_v1"); return; }
       localStorage.setItem("rodbot_reprise_v1", this._rz = JSON.stringify({
         ts:Date.now(), v:APP_VERSION, view:S.view, activeId:S.activeId, openKey:S.openKey,
-        qIdx:S.qIdx, qSel:S.qSel, qChecked:S.qChecked, qResults:S.qResults,
+        qIdx:S.qIdx, qSel:S.qSel, qChecked:S.qChecked, qResults:S.qResults, qOrdre:S.qOrdre,
         graded:S.graded, lastScore:S.lastScore, lastPassed:S.lastPassed,
         // Attestation déjà remise : ne pas la redemander après un rechargement.
         // Un envoi en cours est déjà dans la file (voir postAttestation).
@@ -2093,12 +2105,12 @@ class Component extends DCLogic {
   /* « J'ai lu, commencer le quiz » : le verrou est revérifié ici aussi. */
   confirmQuiz = ()=> {
     if(!this.quizUnlocked(this.state.activeId)){ this.setState({ preQuiz:false }); this.goFirstUnread(); return; }
-    ptEnter(this.state.activeId,'quiz'); this._attRemindShown=false; this.setState({ preQuiz:false, view:"quiz", qIdx:0, qSel:null, qChecked:false, qResults:[], graded:false, qbCommentKey:null, qbComment:"", attRemind:false }); window.scrollTo(0,0);
+    ptEnter(this.state.activeId,'quiz'); this._attRemindShown=false; this.setState({ preQuiz:false, view:"quiz", qIdx:0, qSel:null, qChecked:false, qResults:[], qOrdre:this.nouvelOrdre(), graded:false, qbCommentKey:null, qbComment:"", attRemind:false }); window.scrollTo(0,0);
   };
   backToModule = ()=> { ptEnter(this.state.activeId,'module'); this.setState({ view:"module", graded:false }); };
   retryQuiz = ()=> {
     if(!this.quizUnlocked(this.state.activeId)){ this.backToModule(); this.goFirstUnread(); return; }
-    ptEnter(this.state.activeId,'quiz'); this._attRemindShown=false; this.setState({ qIdx:0, qSel:null, qChecked:false, qResults:[], graded:false, qbCommentKey:null, qbComment:"", attRemind:false }); window.scrollTo(0,0);
+    ptEnter(this.state.activeId,'quiz'); this._attRemindShown=false; this.setState({ qIdx:0, qSel:null, qChecked:false, qResults:[], qOrdre:this.nouvelOrdre(), graded:false, qbCommentKey:null, qbComment:"", attRemind:false }); window.scrollTo(0,0);
   };
   /* « Choisir, pas taper » : TAPER ne confirme plus jamais l'identité, même si
      le texte correspond mot pour mot à un employé. Seul un TOUCHER sur une
@@ -2258,13 +2270,13 @@ class Component extends DCLogic {
     PT.pid=null; PT.page=null; PT.quiz=null;
     this.sigStrokes=[]; this._sigSent=null;   // sinon le PDF du suivant porterait la signature du précédent
     this._attRemindAction=null;
-    this._attRemindShown=false;
+    this._attRemindShown=false; this._quizVu=null;
     this.clearSuggestionsUI();
     this.setState({
       name:"", attEmpId:"", nomUtilise:false, recus:{}, quiEst:"", attSug:[], completed:{}, attempts:{}, read:{}, lms:{},
       preQuiz:false, view:"home", home:"choix", activeId:null, openKey:null, manualDetailKey:null, mpage:null, imgView:null,
       answers:{}, graded:false, lastScore:0, lastPassed:false,
-      qIdx:0, qSel:null, qChecked:false, qResults:[], qbFb:{}, qbCommentKey:null, qbComment:"",
+      qIdx:0, qSel:null, qChecked:false, qResults:[], qOrdre:null, qbFb:{}, qbCommentKey:null, qbComment:"",
       attDone:false, attQueued:false, attLinked:false, attError:"", attSending:false, attRemind:false,
       pdfError:"", pdfOk:false,
       progRestoredMsg:"", suiviHist:null, suiviHistState:"", showInstallHelp:false,
@@ -2796,6 +2808,40 @@ class Component extends DCLogic {
     const mod=this.M()[idx];
     return (mod?mod.quiz:[]).map(q=>({ type:"qcm", text:q.text, options:q.options, correct:q.correct, page:0, fb:"" }));
   }
+  /* Questions telles qu'elles sont à l'écran. Premier essai : l'ordre du module. Nouvel essai : les mêmes questions,
+     mais questions et choix changent de place (nouvelOrdre), pour qu'on relise au lieu de retenir « B, puis C ».
+     La bonne réponse suit son choix. Les résultats, eux, restent rangés dans l'ordre du module (rangQuestion). */
+  quizAffiche(){
+    const banque=this.quizFor(this.state.activeId), o=this.state.qOrdre;
+    if(!o || o.m!==this.state.activeId) return banque;
+    return o.l.map(x=>{
+      const q=banque[x.q], place=i=>x.o.indexOf(i);
+      return { ...q, options:x.o.map(i=>q.options[i]),
+        correct:!Array.isArray(q.correct) ? place(q.correct) : q.type==="order" ? q.correct.map(place) : q.correct.map(place).sort((a,b)=>a-b) };
+    });
+  }
+  rangQuestion(){
+    const S=this.state, o=S.qOrdre, i=Math.min(S.qIdx, this.quizFor(S.activeId).length-1);
+    return o && o.m===S.activeId ? o.l[i].q : i;
+  }
+  ordreValide(o, mi){
+    const banque=this.quizFor(mi), l=(o && o.l) || [];
+    return !!o && o.m===mi && estMelange(l.map(x=>x && x.q), banque.length) && l.every(x=>estMelange(x.o, banque[x.q].options.length));
+  }
+  /* null au premier essai, tant qu'aucune réponse n'a été montrée. Ensuite, un ordre différent du dernier vu, où aucune bonne réponse n'est restée à sa place.
+     « Vrai » reste avant « Faux », et une remise en ordre n'arrive jamais déjà faite. */
+  nouvelOrdre(){
+    const S=this.state, mi=S.activeId, banque=this.quizFor(mi), dernier=S.qOrdre && S.qOrdre.m===mi ? S.qOrdre.l : null;
+    if((S.attempts[mi]==null && !this.moduleDone(mi) && !dernier && this._quizVu!==mi) || banque.length<2) return null;
+    const avant=dernier || banque.map((q,i)=>({ q:i, o:q.options.map((_,k)=>k) }));
+    const l=melanger(banque.length, a=>pareil(a, avant.map(x=>x.q))).map(i=>{
+      const q=banque[i], o0=avant.find(x=>x.q===i).o, bonnes=o=>[].concat(q.correct).map(k=>o.indexOf(k));
+      if(q.type==="vf") return { q:i, o:o0 };
+      if(q.type==="order") return { q:i, o:melanger(q.options.length, o=>pareil(o,o0) || pareil(o,q.correct)) };
+      return { q:i, o:melanger(q.options.length, o=>pareil(bonnes(o).sort(), bonnes(o0).sort())) };
+    });
+    return { m:mi, l };
+  }
   /* App Android : aucun service worker ne la met à jour. En ligne, on compare avec l'APK publié et
      on le dit sur l'accueil. Hors ligne ou sans réponse : rien ne s'affiche. */
   chercherNouvelApk(){
@@ -2852,9 +2898,9 @@ class Component extends DCLogic {
   quizPickOne = (oi)=>{
     if(this.state.qChecked) return;
     if(!this.quizUnlocked(this.state.activeId)){ this.backToModule(); this.goFirstUnread(); return; }
-    const q=this.quizFor(this.state.activeId)[this.state.qIdx];
+    const q=this.quizAffiche()[this.state.qIdx];
     const ok=this.quizCorrect(q,oi);
-    this.setState(s=>({ qSel:oi, qChecked:true, qResults:s.qResults.concat([ok]) }));
+    this.setState({ qSel:oi, qChecked:true, qResults:this.noterResultat(ok) });
     this.direResultat(q,ok);
   };
   quizToggle = (oi)=>{ if(this.state.qChecked) return; this.setState(s=>{ const cur=Array.isArray(s.qSel)?s.qSel.slice():[]; const j=cur.indexOf(oi); if(j>=0) cur.splice(j,1); else cur.push(oi); return { qSel:cur }; }); };
@@ -2868,15 +2914,16 @@ class Component extends DCLogic {
   quizCheck = ()=>{
     if(this.state.qChecked) return;
     if(!this.quizUnlocked(this.state.activeId)){ this.backToModule(); this.goFirstUnread(); return; }
-    const q=this.quizFor(this.state.activeId)[this.state.qIdx];
+    const q=this.quizAffiche()[this.state.qIdx];
     if(!this.quizHasAnswer(q,this.state.qSel)) return;
     const ok=this.quizCorrect(q,this.state.qSel);
-    this.setState(s=>({ qChecked:true, qResults:s.qResults.concat([ok]) }));
+    this.setState({ qChecked:true, qResults:this.noterResultat(ok) });
     this.direResultat(q,ok);
     window.scrollTo(0,0);
   };
+  noterResultat(ok){ this._quizVu=this.state.activeId; const r=this.state.qResults.slice(); r[this.rangQuestion()]=ok; return r; }
   // ===== Retour du travailleur sur la QUALITÉ d'une question (site bêta) =====
-  qbKey(){ return this.state.activeId + "-" + this.state.qIdx; }
+  qbKey(){ return this.state.activeId + "-" + this.rangQuestion(); }
   quizFbUp = ()=>{
     const key=this.qbKey();
     if(this.state.qbFb[key] && this.state.qbFb[key].sent) return;
@@ -2903,10 +2950,10 @@ class Component extends DCLogic {
   sendQuizFeedback(vote, comment){
     if(!ATTEST_ENDPOINT) return;
     const S=this.state, mi=S.activeId, mod=this.MODULES[mi];
-    const q=this.quizFor(mi)[S.qIdx];
+    const rang=this.rangQuestion(), q=this.quizFor(mi)[rang];
     if(!mod) return;
     const payload={ type:"feedback", vote:vote,
-      question:"M"+mod.num+" Q"+(S.qIdx+1),
+      question:"M"+mod.num+" Q"+(rang+1),
       module:mod.num+" · "+mod.title,
       questionText:(q&&q.text)||"",
       comment:comment||"",
@@ -3204,7 +3251,7 @@ class Component extends DCLogic {
       const TYPEL={qcm:this.tr("Une réponse","One answer"),vf:this.tr("Vrai ou faux","True or false"),multi:this.tr("Plusieurs réponses","Several answers"),order:this.tr("Mettre dans l'ordre","Put in order"),cloze:this.tr("Mot manquant","Missing word")};
       base.quizActive=!S.graded;
       base.quizGraded=S.graded;
-      const qlist=this.quizFor(S.activeId);
+      const qlist=this.quizAffiche();
       const qi=Math.min(S.qIdx,qlist.length-1), q=qlist[qi]||qlist[0];
       const sel=S.qSel, checked=S.qChecked;
       const single=q.type==="qcm"||q.type==="vf"||q.type==="cloze", isMulti=q.type==="multi", isOrder=q.type==="order";
@@ -3238,7 +3285,7 @@ class Component extends DCLogic {
       } else { base.quiz.fb=null; }
 
       // ===== Vote qualité de la question (pouce haut / bas + commentaire) =====
-      const fbKey=S.activeId+"-"+qi, fbSt=S.qbFb[fbKey];
+      const fbKey=this.qbKey(), fbSt=S.qbFb[fbKey];
       const fbSent=!!(fbSt&&fbSt.sent), fbUp=!!(fbSt&&fbSt.vote==="up"), fbDown=!!(fbSt&&fbSt.vote==="down");
       base.quiz.rate={
         ask:!fbSent, thanks:fbSent,

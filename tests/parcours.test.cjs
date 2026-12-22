@@ -260,6 +260,71 @@ test('après un quiz, les questions ratées mènent à la leçon et à la page, 
   assert.equal(html.split('{{ result.ratees }}').length - 1, 2);
 });
 
+/* Répond à tout le quiz affiché ; juste(q, i) dit s'il faut répondre juste à la question du module n° i. Rend ce qui était à l'écran. */
+function repondre(app, juste) {
+  const vus = [];
+  for (let n = app.renderVals().quiz.total; n; n--) {
+    const affichee = app.quizAffiche()[app.state.qIdx], ecran = app.renderVals().quiz, i = app.rangQuestion();
+    vus.push({ i, type: affichee.type, texte: ecran.text, choix: [...ecran.options].map((o) => o.text), correct: JSON.parse(JSON.stringify(affichee.correct)) });
+    const bon = juste(i);
+    if (Array.isArray(affichee.correct)) { (bon ? affichee.correct : [...affichee.correct].reverse().slice(affichee.type === 'multi' ? 1 : 0)).forEach((k) => app.quizToggle(k)); app.quizCheck(); }
+    else app.quizPickOne(bon ? affichee.correct : (affichee.correct + 1) % affichee.options.length);
+    app.quizNext();
+  }
+  return vus;
+}
+
+test('quiz recommencé : mêmes questions, autre ordre, et la bonne réponse suit son choix', () => {
+  for (const lang of ['fr', 'en']) for (let m = 0; m < 8; m++) {
+    const h = harness({ lang }), { app } = h, banque = JSON.parse(JSON.stringify(app.quizFor(m)));
+    h.lireModule(m); app.confirmQuiz();
+    let avant = repondre(app, () => false);
+    assert.deepEqual(avant.map((v) => v.i), [0, 1, 2, 3, 4], 'premier essai : ordre du module');
+    assert.deepEqual(avant.map((v) => v.choix), banque.map((q) => q.options));
+    for (let essai = 0; essai < 6; essai++) {
+      app.retryQuiz();
+      const ratee = essai % 5, vus = repondre(app, (i) => i !== ratee);
+      assert.notDeepEqual(vus.map((v) => v.i), avant.map((v) => v.i), 'questions dans un autre ordre');
+      vus.forEach((v) => {
+        const q = banque[v.i], la = avant.find((x) => x.i === v.i), bonnes = (x) => [].concat(x.correct).map((k) => x.choix[k]);
+        assert.equal(v.texte, q.text);
+        assert.deepEqual([...v.choix].sort(), [...q.options].sort());
+        assert.deepEqual(q.type === 'multi' ? bonnes(v).sort() : bonnes(v), q.type === 'multi' ? q.correct.map((k) => q.options[k]).sort() : [].concat(q.correct).map((k) => q.options[k]));
+        if (q.type === 'vf') assert.deepEqual(v.choix, q.options);
+        else if (q.type === 'order') assert.notDeepEqual(v.choix, bonnes(v), 'jamais déjà dans le bon ordre');
+        else assert.notDeepEqual([...v.correct + ''].sort(), [...la.correct + ''].sort(), 'la bonne réponse a changé de place');
+      });
+      assert.deepEqual([...app.state.qResults].map((ok, i) => ok ? -1 : i).filter((i) => i >= 0), [ratee], 'résultats rangés dans l\'ordre du module');
+      assert.equal(app.state.lastScore, 80);
+      assert.match(app.renderVals().result.ratees[0].texte, new RegExp(banque[ratee].text.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+      avant = vus;
+    }
+  }
+});
+
+test('quiz recommencé : l\'app fermée au milieu reprend le même ordre, et un avis garde le numéro de la question', () => {
+  const h = harness();
+  h.lireModule(2); h.app.persist(); h.app.confirmQuiz();
+  repondre(h.app, () => false); h.app.retryQuiz();
+  const q = h.app.quizAffiche()[0]; h.app.quizPickOne(q.correct); h.app.quizNext();
+  const ecran = (app) => JSON.stringify([app.renderVals().quiz.text, app.renderVals().quiz.options.map((o) => o.text), app.state.qResults]);
+  h.context.navigator.onLine = false; h.app.quizFbUp();
+  const avis = JSON.parse(h.storage.get('rodbot_outbox_v1')).at(-1).p;
+  assert.equal(avis.question, 'M03 Q' + (h.app.rangQuestion() + 1));
+  assert.equal(avis.questionText, h.app.renderVals().quiz.text);
+  h.app.resumeFlush();
+  const reprise = harness({ donnees: Object.fromEntries(h.storage) });
+  assert.equal(reprise.app.state.view, 'quiz');
+  assert.equal(ecran(reprise.app), ecran(h.app));
+  // Un ordre qui ne va plus avec les questions (mise à jour) : le quiz repart du début.
+  const rz = JSON.parse(h.storage.get('rodbot_reprise_v1')); rz.qOrdre.l[0].o = [0, 9];
+  const abime = harness({ donnees: { ...Object.fromEntries(h.storage), rodbot_reprise_v1: JSON.stringify(rz) } });
+  assert.deepEqual([abime.app.state.view, abime.app.state.qIdx, abime.app.state.qOrdre, abime.app.state.qResults.length], ['quiz', 0, null, 0]);
+  // Quitté après une réponse, sans finir : l'ordre change aussi.
+  const b = harness(); b.lireModule(4); b.app.confirmQuiz(); b.app.quizPickOne(0); b.app.backToModule(); b.app.confirmQuiz();
+  assert.ok(b.app.state.qOrdre);
+});
+
 test('nom absent du registre : l\'écran le dit et laisse continuer', async () => {
   for (const [lang, attendu] of [['fr', /Nom pas trouvé au registre.*continuez/], ['en', /Name not found in the register.*continue/]]) {
     const h = harness({ lang });
