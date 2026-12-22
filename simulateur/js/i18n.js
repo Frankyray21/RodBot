@@ -468,7 +468,9 @@ const T = {
   tout_reussi: ['Tous réussis. Bravo !', 'All passed. Well done!'],
   effacer_res: ['🗑️ Effacer mes résultats (nouvel opérateur)', '🗑️ Clear my results (new operator)'],
   effacer_conf: ['👉 Touchez encore pour effacer', '👉 Tap again to clear'],
-  res_efface: ['Résultats effacés. Le prochain opérateur part de zéro.', 'Results cleared. The next operator starts from zero.'],
+  res_efface: ['Résultats et réglages effacés. Le prochain opérateur part de zéro.', 'Results and settings cleared. The next operator starts from zero.'],
+  // limite des consignes de valve (8.5) laissée sous 100 % : au démarrage, et avec 🆘 quand rien ne bloque
+  limite_ihm: ['⚠️ Vitesse limitée à l’IHM. 👉 Panneau 24 V, ⚙️ Paramètres système, ▶, « Valeurs par défaut ».', '⚠️ Speed limited on the HMI. 👉 24 V panel, ⚙️ System Settings, ▶, “Restore default values”.'],
   fin_scenario: ['Terminer et voir la note', 'Finish and see score'],
   seuil: ['Pour réussir : toutes les étapes, 70 % ou plus, aucune faute critique.', 'To pass: all steps, 70% or more, no critical fault.'],
   // écran de résultat : pourquoi c'est à reprendre, et quoi refaire

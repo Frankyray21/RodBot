@@ -142,3 +142,21 @@ test('fichier absent (foreuse, pièce du RodBot) : « Réessayez en surface, ave
     assert.deepEqual(vus, [attendu]);
   }
 });
+
+const main = lire('simulateur/js/main.js');
+const T = new Function('return ' + lire('simulateur/js/i18n.js').match(/const T = (\{[\s\S]*?\n\});/)[1])();
+
+test('tablette partagée : « Effacer mes résultats (nouvel opérateur) » remet aussi les réglages d’usine de l’IHM', () => {
+  const corps = main.match(/\nfunction reglagesUsine\(\) \{([\s\S]*?)\n\}\n/)[1];
+  const sys = { courbe: 3, valves: { slew: 10, tele: 100 } }, partis = [], reglage = { pave: {} };
+  let refait = 0;
+  new Function('sys', 'valvesUsine', 'reglage', 'localStorage', 'CLE_COURBE', 'CLE_VALVES', 'ihm', 'remplirReglages', corps)(
+    sys, () => ({ slew: 100, tele: 100 }), reglage, { removeItem: k => partis.push(k) }, 'courbe', 'valves', { page: 'reglages' }, () => { refait++; });
+  assert.deepEqual([sys.courbe, sys.valves, reglage.pave, partis, refait], [0, { slew: 100, tele: 100 }, null, ['courbe', 'valves'], 1]);
+  assert.match(main, /progres\.effacer\(\); reglagesUsine\(\);/);
+  assert.match(main, /const rien = [^\n]*!sys\.courbe && !valvesLimitees\(\);/, 'le bouton paraît aussi pour un seul réglage changé');
+  // sinon, au démarrage et avec 🆘, l'opérateur apprend pourquoi la machine est lente et comment la remettre
+  assert.match(main, /if \(valvesLimitees\(\)\) ui\.toast\(t\('limite_ihm'\)\);/);
+  assert.match(main.match(/function messageQuoi\(\) \{([\s\S]*?)\n\}/)[1], /const lent = valvesLimitees\(\) \? ' ' \+ t\('limite_ihm'\) : '';/);
+  T.limite_ihm.forEach((s, i) => { for (const k of ['panneau', 'reglages', 'valve_defaut']) assert.ok(s.includes(T[k][i]), T[k][i] + ' : le nom du bouton'); });
+});

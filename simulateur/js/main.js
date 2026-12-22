@@ -160,6 +160,7 @@ async function demarrer() {
   vue('op');
   $('chargement').hidden = true;
   lancerScenario(SCENARIOS[0]);
+  if (valvesLimitees()) ui.toast(t('limite_ihm'));   // réglage gardé d'une visite à l'autre : la machine est lente, on dit pourquoi
   horsLigne();
   let prec = performance.now();
   // Affichage lent : plusieurs pas de logique par image, pour que le temps simulé suive le temps réel
@@ -953,8 +954,9 @@ function messageQuoi() {
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
   if (note && ctx.f.rPlus) return t('t_r_plus');   // scénario 7 : plus aucune tige à ranger
   const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
-  const etape = i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) : null;
-  if (!b) return etape || t('q_rien').replace('{m}', sys.modeCourant());
+  const lent = valvesLimitees() ? ' ' + t('limite_ihm') : '';
+  const etape = i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) + lent : null;
+  if (!b) return etape || t('q_rien').replace('{m}', sys.modeCourant()) + lent;
   if (etape && (ETAT_GARDE[b.k] || []).includes(evalu.etapes[i].k)) return etape;
   return sys.messageBlocage(b);
 }
@@ -1108,7 +1110,7 @@ function remplirMenu() {
   try { h = JSON.parse(localStorage.getItem('rodbot-sim-resultats') || '[]'); } catch (e) {}
   if (!Array.isArray(h)) h = [];
   h = h.filter(x => x && typeof x === 'object' && x.id);
-  const rien = !h.length && !Object.keys(m).length;
+  const rien = !h.length && !Object.keys(m).length && !sys.courbe && !valvesLimitees();
   $('menu-histo').innerHTML = (h.length ? `<h4>${t('historique')}</h4>` + h.slice(0, 8).map(x => {
     const s = SCENARIOS.find(y => y.id === x.id);
     return `<div class="histo">${x.reussi ? '✅' : '🛑'} ${s ? t(s.titre) : propre(x.id)} · ${Number(x.score) || 0}${pc} · ${fmt(Number(x.temps) || 0)} · <small>${propre(x.date)}</small></div>`;
@@ -1116,7 +1118,7 @@ function remplirMenu() {
   // tablette partagée : effacer en deux touchers, sans fenêtre de confirmation du navigateur
   const ef = $('h-effacer');
   if (ef) ef.onclick = () => {
-    if (ef.dataset.conf) { progres.effacer(); ui.toast(t('res_efface')); remplirMenu(); const l = document.querySelector('#menu-liste .carte-sc'); if (l) l.focus(); return; }
+    if (ef.dataset.conf) { progres.effacer(); reglagesUsine(); ui.toast(t('res_efface')); remplirMenu(); const l = document.querySelector('#menu-liste .carte-sc'); if (l) l.focus(); return; }
     ef.dataset.conf = '1'; ef.textContent = t('effacer_conf'); ef.classList.add('conf');
     setTimeout(() => { if (ef.isConnected && ef.dataset.conf) { delete ef.dataset.conf; ef.textContent = t('effacer_res'); ef.classList.remove('conf'); } }, 5000);
   };
@@ -1139,6 +1141,13 @@ function lireValves() {
   return v;
 }
 const garderValves = () => { try { localStorage.setItem(CLE_VALVES, JSON.stringify(sys.valves)); } catch (e) {} };
+const valvesLimitees = () => VALVES.some(k => sys.valves[k] < VALVE_MAX);
+// Nouvel opérateur sur la même tablette : la machine revient à ses réglages d'usine.
+function reglagesUsine() {
+  sys.courbe = 0; sys.valves = valvesUsine(); reglage.pave = null;
+  try { localStorage.removeItem(CLE_COURBE); localStorage.removeItem(CLE_VALVES); } catch (e) {}
+  if (ihm.page === 'reglages') remplirReglages();
+}
 // Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4), 'diag' (7.1.6, section 9), 'alarmes' (7.1.7),
 // 'etal' (étalonnage, 8.1 et 8.2), 'connexion' (7.1.5) ou 'traj' (7.1.8). Les boutons suivent la barre latérale du manuel (p. 25).
 // Comme sur l'IHM réelle (7.1), on touche l'icône d'une page pour l'ouvrir, et la même icône pour revenir à l'écran d'accueil.
