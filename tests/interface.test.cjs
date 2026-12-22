@@ -176,6 +176,32 @@ test('textes gris : assez foncés pour être lus sous terre', () => {
   for (const c of [rouge, '#666560']) assert.ok(contraste(c, '#EFEEE9') >= 4.5, c + ' : ' + contraste(c, '#EFEEE9').toFixed(2));
 });
 
+/* Choix du nom au clavier : la puce touchée disparaît avec le foyer. Sans relais, Tab repartait du haut de la page. */
+test('après le choix du nom, le foyer reste à côté du nom retenu (RA-D20)', () => {
+  const vm = require('node:vm');
+  for (const [lieu, depuis] of [['puce', true], ['ailleurs', false]]) for (const vue of ['quiz', 'suivi']) {
+    const stock = new Map([['rodbot_lang', 'fr']]);
+    const pasVous = { foyer: 0, focus(o) { this.foyer += 1; this.options = o; } };
+    const actif = { closest: (s) => (lieu === 'puce' && s === '.rb-name-sugg' ? {} : null) };
+    const contexte = vm.createContext({
+      console, Date, navigator: { onLine: false },
+      localStorage: { getItem: (k) => stock.get(k) ?? null, setItem: (k, v) => stock.set(k, String(v)), removeItem: (k) => stock.delete(k) },
+      document: { hidden: false, readyState: 'loading', activeElement: actif, addEventListener() {}, getElementById: () => null, querySelectorAll: () => [], querySelector: (s) => (s === '.rb-nom-fixe button' ? pasVous : null) },
+      window: { addEventListener() {}, scrollTo() {} }, setTimeout: () => 1, clearTimeout() {}, fetch: () => new Promise(() => {})
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8'), contexte, { filename: 'app.js' });
+    // Le vrai rendu efface la puce : le foyer ne peut être posé qu'après lui.
+    let rendus = 0; contexte.rendu = () => { rendus += 1; contexte.document.activeElement = null; if (rendus === 1) assert.equal(pasVous.foyer, 0, 'foyer posé avant le rendu'); };
+    vm.runInContext('fullRender=function(){ rendu(); }; softRender=function(){}; COMP=new Component({});', contexte);
+    contexte.COMP.state.view = vue;
+    contexte.COMP.pickSuggestion({ id: 'recAAAAAAAAAAAAAA', name: 'Alice Tremblay' });
+    assert.ok(rendus >= 1);
+    assert.equal(contexte.COMP.nomFixe(), true, 'le nom retenu et « Pas vous ? » sont à l’écran');
+    assert.equal(pasVous.foyer, depuis ? 1 : 0, `${vue} depuis ${lieu}`);
+    if (depuis) assert.equal(pasVous.options.preventScroll, true);
+  }
+});
+
 test("le bouton de fin de leçon ne se confond plus avec l'état « lue »", () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const VERT = '#2F7D48';

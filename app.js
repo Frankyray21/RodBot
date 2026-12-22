@@ -2239,6 +2239,7 @@ class Component extends DCLogic {
      suggestion du registre. Relit aussitôt sa progression sauvegardée. */
   pickSuggestion = (sg)=>{
     if(!sg || !sg.id || !sg.name) return;
+    const puce=document.activeElement, depuisPuce=!!(puce && puce.closest && puce.closest(".rb-name-sugg"));
     // Un autre employé que celui déjà confirmé : ses modules ne sont pas ceux à l'écran.
     this.relireFormation();
     if(this.state.attEmpId && sg.id!==this.state.attEmpId) this.clearIdentity();
@@ -2248,6 +2249,10 @@ class Component extends DCLogic {
     }
     this.clearSuggestionsUI();
     this.setState({ name:sg.name, attEmpId:sg.id, attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:"" }, ()=>{
+      // La puce touchée vient de disparaître avec le foyer : au clavier, la touche Tab repartirait du haut de la page.
+      // Il passe sur « Pas vous ? », à côté du nom retenu : la suite est la signature.
+      const suite=depuisPuce && document.querySelector(".rb-nom-fixe button");
+      if(suite) suite.focus({ preventScroll:true });
       this.persist();
       this.progPullNow(true);
       if(this.progDirty()) this.progPushSoon();   // quiz fait avant de donner son nom
