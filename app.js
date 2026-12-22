@@ -77,6 +77,8 @@ function envoyerRegistre(payload){
 function dateLocale(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 /* Dernière activité sur l'appareil, et durée après laquelle on redemande qui est là. */
 var ACTIVITE_KEY = "rodbot_activite_v1";
+/* Hauteur que l'en-tête cache en haut de l'écran : 0 quand il défile avec la page (téléphone couché). */
+function enTeteCollant(header){ return header && getComputedStyle(header).position==="sticky" ? header.offsetHeight : 0; }
 function veilleMs(){ return (typeof window !== 'undefined' && window.__RB_IDLE_MS_OVERRIDE) || (30 * 60 * 1000); }
 /* Zone lue par les lecteurs d'écran. Elle vit hors de #app : le gabarit est redessiné à chaque
    changement, et une zone recréée avec son texte n'est pas lue. */
@@ -1415,7 +1417,7 @@ class Component extends DCLogic {
           var vh = window.innerHeight || document.documentElement.clientHeight;
           var r = ph.getBoundingClientRect();
           var header = ROOT.querySelector('.rb-topbar');
-          var inset = (header ? header.offsetHeight : 64) + 12;
+          var inset = enTeteCollant(header) + 12;
           if(r.top < inset || r.bottom > vh * 0.46){
             var y = (window.pageYOffset || document.documentElement.scrollTop || 0) + r.top - inset;
             var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1456,7 +1458,7 @@ class Component extends DCLogic {
       const el=ROOT&&ROOT.querySelector('[data-rb-scroll-section="'+key+'"]');
       if(!el) return;
       const header=ROOT.querySelector('.rb-topbar');
-      const y=el.getBoundingClientRect().top+window.scrollY-(header ? header.offsetHeight : 78)-16;
+      const y=el.getBoundingClientRect().top+window.scrollY-enTeteCollant(header)-16;
       window.scrollTo({top:Math.max(0,y),behavior:"smooth"});
     };
     const page=this.homePageOf(key);
@@ -1910,7 +1912,8 @@ class Component extends DCLogic {
         const el = trouver();
         if(!el) return;
         const css = getComputedStyle(document.documentElement).getPropertyValue('--rb-sticky-height');
-        const marge = (parseFloat(css) || 116) + 16;
+        const collant = parseFloat(css);               // 0 : téléphone couché, l'en-tête défile
+        const marge = (isFinite(collant) ? collant : 116) + 16;
         const y = el.getBoundingClientRect().top + window.scrollY - marge;
         let fluide = doux;
         try { if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) fluide = false; } catch(e){}
