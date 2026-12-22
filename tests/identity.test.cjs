@@ -366,6 +366,12 @@ test('écran allumé, 30 min sans toucher : la question est posée, rien n\'est 
   }
 });
 
+test('quitter un quiz raté sans l\'enregistrer : on parle du résultat, pas d\'une réussite', () => {
+  const h = harness(); h.answerModule(); h.app.state.lastPassed = false; h.app.state.lastScore = 0;
+  h.app.state.attRemind = true;
+  assert.equal(h.app.renderVals().attRemind.msg, 'Sinon, votre résultat ne sera pas au registre.');
+});
+
 test('« Oui, c\'est moi » : rien n\'est perdu ; « Non » : le suivant repart à zéro', () => {
   const h = harness(); inscrire(h);
   h.app._activite = Date.now() - 45 * MIN; h.app.verifierVeille();

@@ -3438,7 +3438,7 @@ class Component extends DCLogic {
     base.attRemind={
       open:!!S.attRemind,
       title:this.tr("Enregistrer votre attestation ?","Save your certificate?"),
-      msg:this.tr("Sinon, votre réussite ne sera pas au registre.",
+      msg:this.tr("Sinon, votre résultat ne sera pas au registre.",
                   "Otherwise, your result won't be in the registry."),
       saveLabel:this.tr("Enregistrer","Save"),
       goLabel:this.tr("Continuer sans enregistrer","Continue without saving"),
