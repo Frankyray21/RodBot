@@ -194,3 +194,29 @@ test('scénario noté en cours : ◀ ou une carte de scénario pose une question
   assert.match(main, /\$\('lien-retour'\)\.addEventListener\('click', e => \{[\s\S]*?e\.preventDefault\(\); quitterScenario\(/, '◀ Formation');
   assert.match(html, /<section id="quitter"[^>]*role="alertdialog"/);
 });
+
+test('« À faire ensuite » : les vérifications du début de quart juste après la mise en marche, puis l’ordre des numéros', async () => {
+  const P = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/progres.js')).href);
+  const ids = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10'], m = {}, ordre = [];
+  for (let s; (s = P.bilan(m, ids).suivant);) { ordre.push(s); P.noter(m, s, 100, true); }
+  assert.deepEqual(ordre, ['s1', 's10', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9']);
+});
+
+test('première visite : la consigne s’ouvre, au téléphone aussi, avec un bouton vers le scénario 1', () => {
+  const corps = main.match(/\nui\.mission = \(sc, ev, garder\) => \{([\s\S]*?)\n\};\n/)[1];
+  const jouer = (sc, faits, petit = true) => {
+    const el = {}, $ = id => (id in el || !/^m-(suite|fin|signaler)$/.test(id) ? el[id] || (el[id] = { classList: { toggle() {} }, append() {} }) : (el['m-act'].innerHTML || '').includes(`id="${id}"`) ? (el[id] = {}) : null);
+    const vus = { plie: null, lance: null }, ui = { compact: { matches: petit }, plier: p => { vus.plie = p; }, majEtapes() {}, majFautes() {} };
+    new Function('sc', 'ev', 'garder', '$', 'ui', 't', 'progres', 'NOTES', 'SCENARIOS', 'lancerScenario', corps)(sc, { etapes: [] }, false, $, ui, k => k + (k === 'commencer_ici' || k === 'prochain' ? ' {s}' : ''),
+      { lire: () => faits, bilan: () => ({ suivant: Object.keys(faits).length ? 's2' : 's1' }) }, ['s1', 's2'], [{ id: 's1', titre: 'Un' }, { id: 's2', titre: 'Deux' }], s => { vus.lance = s.id; });
+    if (el['m-suite'] && el['m-suite'].onclick) el['m-suite'].onclick();
+    return { ...vus, act: el['m-act'].innerHTML };
+  };
+  let r = jouer({ libre: true, titre: 's_libre' }, {});
+  assert.equal(r.plie, false, 'ouverte au téléphone'); assert.match(r.act, /commencer_ici Un/); assert.equal(r.lance, 's1');
+  r = jouer({ libre: true, titre: 's_libre' }, { s1: { reussi: true } });
+  assert.equal(r.plie, true, 'déjà venu : repliée au téléphone'); assert.match(r.act, /prochain Deux/); assert.equal(r.lance, 's2');
+  r = jouer({ titre: 'Un' }, {});
+  assert.equal(r.plie, true); assert.doesNotMatch(r.act, /m-suite/); assert.match(r.act, /m-fin/);
+  for (const s of T.commencer_ici) assert.ok(s.includes('{s}'));
+});

@@ -1038,11 +1038,15 @@ ui.mission = (sc, ev, garder) => {
   $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li value="${i + 1}" data-i="${i}">${t(e.k)}</li>`).join('');
   // vérifications du début de quart : « Signaler un problème » reste visible, même la consigne repliée
   const signal = !sc.libre && !!sc.signaler;
-  $('m-act').innerHTML = sc.libre ? '' : `${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
+  // pratique libre : le scénario à faire ensuite, à un toucher ; à la première visite, la consigne s'ouvre et dit par où commencer
+  const faits = progres.lire(NOTES), premiere = sc.libre && !Object.keys(faits).length;
+  const suite = sc.libre && SCENARIOS.find(s => s.id === progres.bilan(faits, NOTES).suivant);
+  $('m-act').innerHTML = sc.libre ? (suite ? `<button class="btn" id="m-suite">👉 ${t(premiere ? 'commencer_ici' : 'prochain').replace('{s}', t(suite.titre))}</button>` : '') : `${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
   $('mission').classList.toggle('a-signal', signal);
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
   const s = $('m-signaler'); if (s) s.onclick = () => ev.signaler();
-  if (!garder) { ui.plier(ui.compact.matches); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
+  const s1 = $('m-suite'); if (s1) s1.onclick = () => lancerScenario(suite);
+  if (!garder) { ui.plier(ui.compact.matches && !premiere); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
   ui.majEtapes(ev); ui.majFautes(ev);
 };
 ui.majEtapes = ev => {

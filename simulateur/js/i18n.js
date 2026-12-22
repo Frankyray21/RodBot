@@ -465,6 +465,7 @@ const T = {
   historique: ['Derniers résultats', 'Last results'], abandon: ['Abandonner', 'Quit'],
   progres: ['Scénarios réussis : {n} sur {t}.', 'Scenarios passed: {n} of {t}.'],
   prochain: ['À faire ensuite : {s}', 'Next: {s}'],
+  commencer_ici: ['Commencez ici : {s}', 'Start here: {s}'],
   tout_reussi: ['Tous réussis. Bravo !', 'All passed. Well done!'],
   qt_titre: ['Quitter le scénario ?', 'Leave the scenario?'],
   qt_texte: ['Il est en cours. Si vous quittez, il ne sera pas noté.', 'It is in progress. If you leave, it will not be scored.'],
