@@ -287,6 +287,8 @@ export const SCENARIOS = [
       { k: 'st_fermer_reglage', ok: c => c.sys.actif && !c.sys.config && (c.sys.mode === 'DIRECT' || c.sys.mode === 'LINEAIRE') },
       { k: 'st_traj_2', ok: c => (c.f.livTraj || 0) >= 2 },
     ],
+    // des points enregistrés restent en mémoire, même machine éteinte : les supprimer à la fin de la tâche (11.6.5)
+    bilan: c => c.f.ptForeuse || c.f.ptAttente ? { cle: 'bi_points', page: 'cs_page', p: [64, 60] } : null,
   },
   {
     id: 's5', titre: 's5', desc: 's5_d', zone: true, init: c => { forage(c); c.f.versPoste = dansZone(c); },

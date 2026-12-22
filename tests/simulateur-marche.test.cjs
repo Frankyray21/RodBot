@@ -585,3 +585,22 @@ test('reprendre une tige tombée : la prise au sol ou sur le RodBot n’est pas 
   for (let i = 0; i < 80 && !evts.length; i++) manette(sys, R, 0.1, { y: 0.5 });
   assert.deepEqual(evts, ['f_sol'], 'reposée au sol par le mât'); assert.ok(c.t.repos === null);
 });
+
+// les textes de i18n.js, tels qu'écrits (français, anglais)
+const textesSim = () => new Function('return ' + require('node:fs').readFileSync(path.join(racine, 'simulateur/js/i18n.js'), 'utf8').match(/const T = (\{[\s\S]*?\n\});/)[1])();
+
+test('chemin et fin de tâche : le scénario 5 commence par regarder le chemin (p. 53), le 4 dit à quoi sert POINT 1 (p. 61) et de supprimer les points (p. 64)', async () => {
+  const { sys } = await monde(2), { SCENARIOS } = await module_('simulateur/js/scenarios.js'), { LISTE_POINTS } = await module_('simulateur/js/controle.js'), T = textesSim();
+  assert.match(T.s5_d[0], /^Avant de rouler, regardez tout le chemin.*signaleur \(manuel, page 53\).*35°.*28°.*\(page 9\)/);
+  assert.match(T.s5_d[1], /^Before you crawl, look at the whole path.*spotter \(manual, page 49\).*35°.*28°.*\(page 9\)/);
+  assert.match(T.s4_d[0], /POINT 1.*contourner \(page 61\)/); assert.match(T.s4_d[1], /POINT 1.*\(page 57\)/);
+  const s4 = SCENARIOS.find(x => x.id === 's4');
+  assert.equal(s4.bilan({ f: {} }), null, 'aucun point enregistré : rien à supprimer');
+  assert.deepEqual(s4.bilan({ f: { ptForeuse: true } }), { cle: 'bi_points', page: 'cs_page', p: [64, 60] });
+  // le geste donné par le bilan marche : réglage ouvert, le point en surbrillance, ENR. vers le bas (p. 60)
+  sys.pretDirect(); sys.config = true;
+  for (const p of ['FOREUSE', 'ATTENTE', 'LIMSUP', 'LIMINF']) { sys.points[p] = { j: { ...sys.rb.j }, y: 1 }; sys.sel = LISTE_POINTS.indexOf(p); sys.enregistrer(false); assert.ok(!sys.points[p], p + ' supprimé'); }
+  // point ATTENTE : la consigne et les deux refus donnent la distance du manuel, environ 2 pieds vers INT. (p. 60 ; anglais, p. 57)
+  for (const c of ['st_pt_attente', 't_ptr_pres', 't_ptr_loin']) { assert.match(T[c][0], /environ 60 cm \(2 pieds\) de FOREUSE/, c); assert.match(T[c][1], /about 60 cm \(2 feet\) from DRILL/, c); }
+  for (const c of ['st_pt_attente', 't_ptr_pres']) { assert.match(T[c][0], /LINÉAIRE.*INT\./, c); assert.match(T[c][1], /LINEAR mode, move IN/, c); }
+});
