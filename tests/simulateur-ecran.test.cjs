@@ -220,3 +220,22 @@ test('première visite : la consigne s’ouvre, au téléphone aussi, avec un bo
   assert.equal(r.plie, true); assert.doesNotMatch(r.act, /m-suite/); assert.match(r.act, /m-fin/);
   for (const s of T.commencer_ici) assert.ok(s.includes('{s}'));
 });
+
+test('fenêtre Commandes : une partie par tâche, repliée ; au doigt, le clavier passe en dernier ; FR et EN jumelles', () => {
+  const corps = main.match(/\nfunction remplirAideCorps\(\) \{([\s\S]*?)\n\}\n/)[1];
+  const lireAide = (langue, tact) => {
+    const el = {};
+    new Function('lang', 'geste', '$', corps)(() => langue, () => tact, () => el);
+    return [...el.innerHTML.matchAll(/<details class="aide-p"( open)?><summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)].map(m => ({ ouvert: !!m[1], titre: m[2], corps: m[3] }));
+  };
+  const mots = s => s.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(m => /[\p{L}\p{N}]/u.test(m)).length;
+  for (const langue of ['fr', 'en']) {
+    const doigt = lireAide(langue, 'doigt'), souris = lireAide(langue, null);
+    assert.equal(doigt.length, 12); assert.ok(doigt.every(p => !p.ouvert), 'au doigt, tout est replié');
+    assert.match(doigt.at(-1).corps, /<table>/); assert.ok(doigt.slice(0, -1).every(p => !p.corps.includes('<table>')), 'clavier en dernier');
+    assert.match(souris[0].corps, /<table>/); assert.ok(souris[0].ouvert && souris.slice(1).every(p => !p.ouvert), 'à la souris : le clavier d’abord');
+    for (const p of doigt) { assert.ok(mots(p.titre) <= 9, p.titre); assert.ok(mots(p.corps) <= 145, p.titre + ' : ' + mots(p.corps) + ' mots'); }
+  }
+  const forme = l => lireAide(l, 'doigt').map(p => (p.corps.match(/<(p|li|tr)>/g) || []).filter(x => x !== '<p>').length);
+  assert.deepEqual(forme('fr'), forme('en'), 'mêmes listes et mêmes lignes');
+});

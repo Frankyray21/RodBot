@@ -1555,112 +1555,117 @@ function remplirAide() {
   // au doigt : PINCE et le levier du grappin se tiennent à deux doigts, comme sur la vraie télécommande
   if (geste()) $('aide-corps').insertAdjacentHTML('afterbegin', `<p>👉 ${t('t_pince_doigt')}</p>`);
 }
+// Fenêtre « Commandes » : une partie par tâche, repliée sous un titre court. Le clavier et la manette de jeu viennent
+// d'abord, ouverts, pour qui s'en sert ; au doigt, ils passent en dernier.
 function remplirAideCorps() {
-  const en = lang() === 'en';
-  $('aide-corps').innerHTML = en ? `
-  <p>👉 Use the remote on screen (touch or mouse), the keyboard or a USB gamepad.</p>
-  <p>ℹ️ The real remote is engraved in French, in both manuals. The simulator shows the same words. The English name is in brackets.</p>
-  <table><tr><th>Remote</th><th>Keyboard</th><th>Gamepad</th></tr>
-  <tr><td>JS1 (left joystick)</td><td>W A S D, twist Q E</td><td>Left stick, LB RB</td></tr>
-  <tr><td>JS3 (right joystick)</td><td>I J K L, twist U O</td><td>Right stick, LT RT</td></tr>
-  <tr><td>JS2 gripper toggle</td><td>R (up) F (down)</td><td>D-pad up / down</td></tr>
-  <tr><td>Green PINCE button (gripper enable)</td><td>Space</td><td>A</td></tr>
-  <tr><td>Yellow TRAJ button (path enable)</td><td>T</td><td>Y</td></tr>
-  <tr><td>E-stop (GSS)</td><td>X (hold 1 s to release)</td><td>B (hold 1 s to release)</td></tr>
-  <tr><td>COMMENCER (Start)</td><td>Enter</td><td>Start</td></tr>
-  <tr><td>ATTENTE (Standby) / DIRECT / LINÉAIRE (Linear) / DÉP. LENTE (Crawl) / STABS (Jacks)</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = PATH settings)</td><td>Back / D-pad left / right</td></tr>
-  <tr><td>PTS AUTO ↑↓ · ENR (save) / SUPPRIMER (delete)</td><td>Page Up / Down · Home / End</td><td></td></tr>
-  <tr><td>KLAXON (horn) · GYROPHARE (amber strobe) · Magnet · Rabbit / Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
-  <tr><td>Move (safe spots)</td><td>P</td><td></td></tr>
-  <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>
-  <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
-  <p>⚙️ Moves too quick? Open the 24 V panel, then System Settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
-  <p>⚙️ A joint still too fast? Press ▶ in System Settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
-  <p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
-  <p>📊 HMI, Diagnostics: encoders, valves and machine inputs (manual 9). In ARM mode, valves 108 to 112 are red: this is normal.</p>
-  <p>🦾 HMI, PATH View: the arm and the obstacles that the path planner sees (manual 7.1.8). Touch a view to enlarge it.</p>
-  <p>🎯 HMI, Calibration (manual 8.1 and 8.2): encoder zero points and slew limits. Log in first with 🔑 Login. The user name and password are in the manual, section 7.1.5.</p>
-  <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
-  <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
-  <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
-  <p>👉 LINÉAIRE mode (Linear, orange labels): the gripper moves in a straight line. Left joystick: UP, DOWN, LEFT, RIGHT. Right joystick: IN brings the gripper closer to the RodBot, OUT moves it away.</p>
-  <p>👉 Path: hold TRAJ and push the right joystick. Left: to the DRILL. Right: to the RACK. Once the arm moves, you can release TRAJ: keep holding the joystick.</p>
-  <p>👉 STABS mode (jacks):</p>
-  <ul><li>Left joystick forward or back: front right jack, up or down.</li>
-  <li>Left joystick left or right: front left jack, up or down.</li>
-  <li>Right joystick forward or back: both rear jacks, up or down.</li>
-  <li>JS2 toggle up or down: all 4 jacks, up or down.</li></ul>
-  <p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>
-  <p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>
-  <p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot of the rack.</p>
-  <p>👉 To change the remote battery (scenario 8, manual 10.1):</p>
-  <ol><li>24 V panel: switch to LOCAL.</li>
-  <li>Turn the remote off: press its e-stop.</li>
-  <li>Change the battery: 🔋 button under the remote.</li>
-  <li>Turn it back on: release the e-stop, then COMMENCER (Start) twice.</li>
-  <li>On the panel, the Radio light must be green.</li>
-  <li>Switch back to REMOTE, then press the safety reset.</li></ol>
-  <p>🛑 Battery removed with the remote on, in REMOTE: e-stop. The RodBot AND the drill stop.</p>
-  <p>👉 Troubleshooting (scenario 9): read the symptom. Look it up in the troubleshooting guide of the manual (section 12). Fix the cause, then get the RodBot working again.</p>
-  <p>🛑 An encoder is red on the 📊 Diagnostics screen: stop moving the RodBot. Press 📋 Report a problem.</p>
-  <p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset.</p>
-  <ul><li>Remote: test in REMOTE only. Then release its e-stop, COMMENCER (Start) twice, safety reset.</li>
-  <li>Panel and chassis: in the 24 V panel window. Lever e-stop: in the Manual levers window.</li>
-  <li>After each test: release the e-stop (hold 1 s), then safety reset.</li>
-  <li>Then, without a rod: move each joint both ways, close and reopen the gripper.</li></ul>
-  <p>🛑 An e-stop that does not stop the RodBot: stop using it. Press 📋 Report a problem.</p>
-  <p>👉 PTS AUTO (path point switch), outside the PATH settings: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>` : `
-  <p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>
-  <table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
-  <tr><td>JS1 (manette gauche)</td><td>W A S D, torsion Q E</td><td>Levier gauche, LB RB</td></tr>
-  <tr><td>JS3 (manette droite)</td><td>I J K L, torsion U O</td><td>Levier droit, LT RT</td></tr>
-  <tr><td>Palette JS2 du grappin</td><td>R (haut) F (bas)</td><td>Croix haut / bas</td></tr>
-  <tr><td>Bouton vert PINCE</td><td>Espace</td><td>A</td></tr>
-  <tr><td>Bouton jaune TRAJ</td><td>T</td><td>Y</td></tr>
-  <tr><td>Arrêt d’urgence (GSS)</td><td>X (tenir 1 s pour déverrouiller)</td><td>B (tenir 1 s pour déverrouiller)</td></tr>
-  <tr><td>COMMENCER</td><td>Entrée</td><td>Start</td></tr>
-  <tr><td>ATTENTE / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
-  <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc. / suiv. · Début / Fin</td><td></td></tr>
-  <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
-  <tr><td>Se déplacer (places sûres)</td><td>P</td><td></td></tr>
-  <tr><td>Fenêtres</td><td>Échap ferme la fenêtre du dessus · ? ouvre cette aide</td><td></td></tr></table>
-  <p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
-  <p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Paramètres système. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
-  <p>⚙️ Une articulation encore trop rapide ? Touchez ▶ dans Paramètres système. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
-  <p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
-  <p>📊 IHM, Diagnostics : codeurs, valves et entrées de la machine (manuel 9). En mode MÂT, les valves 108 à 112 sont rouges : c’est normal.</p>
-  <p>🦾 IHM, Vue TRAJECTOIRE : le mât et les obstacles que voit la trajectoire (manuel 7.1.8). Touchez une vue pour l’agrandir.</p>
-  <p>🎯 IHM, Étalonnage (manuel 8.1 et 8.2) : point zéro des codeurs et limites de pivotement. Connectez-vous d’abord avec 🔑 Connexion. Le nom d’utilisateur et le mot de passe sont dans le manuel, section 7.1.5.</p>
-  <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
-  <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
-  <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>
-  <p>👉 Mode LINÉAIRE (étiquettes orange) : le grappin se déplace en ligne droite. Manette gauche : HAUT, BAS, GAUCHE, DROITE. Manette droite : INT. rapproche le grappin du RodBot, EXT. l’éloigne.</p>
-  <p>👉 Trajectoire : tenez TRAJ et poussez la manette droite. À gauche : vers la FOREUSE. À droite : vers le PLATEAU. Dès que le mât bouge, TRAJ peut être lâché : gardez la manette tenue.</p>
-  <p>👉 Mode STABS (stabilisateurs) :</p>
-  <ul><li>Manette gauche avant ou arrière : stabilisateur avant droit, monter ou descendre.</li>
-  <li>Manette gauche à gauche ou à droite : stabilisateur avant gauche, monter ou descendre.</li>
-  <li>Manette droite avant ou arrière : les 2 stabilisateurs arrière, monter ou descendre.</li>
-  <li>Levier JS2 haut ou bas : les 4 stabilisateurs, monter ou descendre.</li></ul>
-  <p>👉 Prendre une tige : aimant SOUS TENSION, grappin ouvert. Tournez le grappin dans l’axe de la tige et posez-le dessus. Levez-la de 10 cm, puis fermez le grappin.</p>
-  <p>👉 Donner la tige à la foreuse : présentez-la dans le mât de la foreuse, bout femelle en haut. Attendez que la tête de rotation la tienne. Ouvrez ensuite le grappin et coupez l’aimant.</p>
-  <p>👉 Remonter une tige (scénario 7) : attendez que la tête la présente. Amenez le grappin ouvert autour de la tige, à son centre, puis fermez-le. Ne bougez plus : la tête lâche la tige. Rangez-la dans une place libre du bac.</p>
-  <p>👉 Changer la batterie de la télécommande (scénario 8, manuel 10.1) :</p>
-  <ol><li>Panneau 24 V : sélecteur sur LOCAL.</li>
-  <li>Éteignez la télécommande : appuyez sur son arrêt d’urgence.</li>
-  <li>Changez la batterie : bouton 🔋 sous la télécommande.</li>
-  <li>Rallumez-la : déverrouillez l’arrêt d’urgence, puis COMMENCER 2 fois.</li>
-  <li>Au panneau, le voyant Radio doit être vert.</li>
-  <li>Remettez le sélecteur sur À DISTANCE, puis faites le réarmement de sécurité.</li></ol>
-  <p>🛑 Batterie retirée télécommande allumée, en À DISTANCE : arrêt d’urgence. Le RodBot ET la foreuse s’arrêtent.</p>
-  <p>👉 Dépannage (scénario 9) : lisez le symptôme. Cherchez-le dans le guide de dépannage du manuel (section 12). Corrigez la cause, puis remettez le RodBot au travail.</p>
-  <p>🛑 Un codeur est rouge à l’écran 📊 Diagnostics : ne bougez plus le RodBot. Appuyez sur 📋 Signaler un problème.</p>
-  <p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé.</p>
-  <ul><li>Télécommande : essai en À DISTANCE seulement. Ensuite, déverrouillez son arrêt d’urgence, COMMENCER 2 fois, réarmement.</li>
-  <li>Panneau et châssis : fenêtre Panneau 24 V. Leviers : fenêtre Leviers manuels.</li>
-  <li>Après chaque essai : déverrouillez l’arrêt d’urgence (tenir 1 s), puis réarmement de sécurité.</li>
-  <li>Ensuite, sans tige : bougez chaque articulation dans les deux sens, fermez et rouvrez le grappin.</li></ul>
-  <p>🛑 Un arrêt d’urgence n’arrête pas le RodBot : ne l’utilisez plus. Appuyez sur 📋 Signaler un problème.</p>
-  <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`;
+  const en = lang() === 'en', doigt = !!geste();
+  const intro = en ? '<p>👉 Use the remote on screen (touch or mouse), the keyboard or a USB gamepad.</p>' : '<p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>';
+  const [clavier, ...parties] = en ? [
+    ['⌨️ Keyboard and gamepad', `<table><tr><th>Remote</th><th>Keyboard</th><th>Gamepad</th></tr>
+        <tr><td>JS1 (left joystick)</td><td>W A S D, twist Q E</td><td>Left stick, LB RB</td></tr>
+        <tr><td>JS3 (right joystick)</td><td>I J K L, twist U O</td><td>Right stick, LT RT</td></tr>
+        <tr><td>JS2 gripper toggle</td><td>R (up) F (down)</td><td>D-pad up / down</td></tr>
+        <tr><td>Green PINCE button (gripper enable)</td><td>Space</td><td>A</td></tr>
+        <tr><td>Yellow TRAJ button (path enable)</td><td>T</td><td>Y</td></tr>
+        <tr><td>E-stop (GSS)</td><td>X (hold 1 s to release)</td><td>B (hold 1 s to release)</td></tr>
+        <tr><td>COMMENCER (Start)</td><td>Enter</td><td>Start</td></tr>
+        <tr><td>ATTENTE (Standby) / DIRECT / LINÉAIRE (Linear) / DÉP. LENTE (Crawl) / STABS (Jacks)</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = PATH settings)</td><td>Back / D-pad left / right</td></tr>
+        <tr><td>PTS AUTO ↑↓ · ENR (save) / SUPPRIMER (delete)</td><td>Page Up / Down · Home / End</td><td></td></tr>
+        <tr><td>KLAXON (horn) · GYROPHARE (amber strobe) · Magnet · Rabbit / Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
+        <tr><td>Move (safe spots)</td><td>P</td><td></td></tr>
+        <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>`],
+    ['🎮 The remote on screen', `<p>ℹ️ The real remote is engraved in French, in both manuals. The simulator shows the same words. The English name is in brackets.</p>
+        <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
+        <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
+        <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>`],
+    ['🪝 Pick a rod', `<p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>`],
+    ['⛏️ Hand the rod to the drill', `<p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>`],
+    ['⬆️ Pull a rod out (scenario 7)', `<p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot of the rack.</p>`],
+    ['↔️ DIRECT and LINÉAIRE (Linear) modes', `<p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
+        <p>👉 LINÉAIRE mode (Linear, orange labels): the gripper moves in a straight line. Left joystick: UP, DOWN, LEFT, RIGHT. Right joystick: IN brings the gripper closer to the RodBot, OUT moves it away.</p>`],
+    ['🟡 Path (TRAJ)', `<p>👉 Path: hold TRAJ and push the right joystick. Left: to the DRILL. Right: to the RACK. Once the arm moves, you can release TRAJ: keep holding the joystick.</p>
+        <p>👉 PTS AUTO (path point switch), outside the PATH settings: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>`],
+    ['🦿 Jacks (STABS)', `<p>👉 STABS mode (jacks):</p>
+        <ul><li>Left joystick forward or back: front right jack, up or down.</li>
+        <li>Left joystick left or right: front left jack, up or down.</li>
+        <li>Right joystick forward or back: both rear jacks, up or down.</li>
+        <li>JS2 toggle up or down: all 4 jacks, up or down.</li></ul>`],
+    ['🔋 Change the battery (scenario 8)', `<p>👉 To change the remote battery (scenario 8, manual 10.1):</p>
+        <ol><li>24 V panel: switch to LOCAL.</li>
+        <li>Turn the remote off: press its e-stop.</li>
+        <li>Change the battery: 🔋 button under the remote.</li>
+        <li>Turn it back on: release the e-stop, then COMMENCER (Start) twice.</li>
+        <li>On the panel, the Radio light must be green.</li>
+        <li>Switch back to REMOTE, then press the safety reset.</li></ol>
+        <p>🛑 Battery removed with the remote on, in REMOTE: e-stop. The RodBot AND the drill stop.</p>`],
+    ['✅ Start-of-shift checks (scenario 10)', `<p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset.</p>
+        <ul><li>Remote: test in REMOTE only. Then release its e-stop, COMMENCER (Start) twice, safety reset.</li>
+        <li>Panel and chassis: in the 24 V panel window. Lever e-stop: in the Manual levers window.</li>
+        <li>After each test: release the e-stop (hold 1 s), then safety reset.</li>
+        <li>Then, without a rod: move each joint both ways, close and reopen the gripper.</li></ul>
+        <p>🛑 An e-stop that does not stop the RodBot: stop using it. Press 📋 Report a problem.</p>`],
+    ['🔧 Nothing moves? Troubleshooting (scenario 9)', `<p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
+        <p>👉 Troubleshooting (scenario 9): read the symptom. Look it up in the troubleshooting guide of the manual (section 12). Fix the cause, then get the RodBot working again.</p>
+        <p>🛑 An encoder is red on the 📊 Diagnostics screen: stop moving the RodBot. Press 📋 Report a problem.</p>`],
+    ['⚙️ Speed and HMI screens', `<p>⚙️ Moves too quick? Open the 24 V panel, then System Settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
+        <p>⚙️ A joint still too fast? Press ▶ in System Settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
+        <p>📊 HMI, Diagnostics: encoders, valves and machine inputs (manual 9). In ARM mode, valves 108 to 112 are red: this is normal.</p>
+        <p>🦾 HMI, PATH View: the arm and the obstacles that the path planner sees (manual 7.1.8). Touch a view to enlarge it.</p>
+        <p>🎯 HMI, Calibration (manual 8.1 and 8.2): encoder zero points and slew limits. Log in first with 🔑 Login. The user name and password are in the manual, section 7.1.5.</p>`],
+  ] : [
+    ['⌨️ Clavier et manette de jeu', `<table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
+        <tr><td>JS1 (manette gauche)</td><td>W A S D, torsion Q E</td><td>Levier gauche, LB RB</td></tr>
+        <tr><td>JS3 (manette droite)</td><td>I J K L, torsion U O</td><td>Levier droit, LT RT</td></tr>
+        <tr><td>Palette JS2 du grappin</td><td>R (haut) F (bas)</td><td>Croix haut / bas</td></tr>
+        <tr><td>Bouton vert PINCE</td><td>Espace</td><td>A</td></tr>
+        <tr><td>Bouton jaune TRAJ</td><td>T</td><td>Y</td></tr>
+        <tr><td>Arrêt d’urgence (GSS)</td><td>X (tenir 1 s pour déverrouiller)</td><td>B (tenir 1 s pour déverrouiller)</td></tr>
+        <tr><td>COMMENCER</td><td>Entrée</td><td>Start</td></tr>
+        <tr><td>ATTENTE / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
+        <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc. / suiv. · Début / Fin</td><td></td></tr>
+        <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
+        <tr><td>Se déplacer (places sûres)</td><td>P</td><td></td></tr>
+        <tr><td>Fenêtres</td><td>Échap ferme la fenêtre du dessus · ? ouvre cette aide</td><td></td></tr></table>`],
+    ['🎮 La télécommande à l’écran', `<p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
+        <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
+        <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>`],
+    ['🪝 Prendre une tige', `<p>👉 Prendre une tige : aimant SOUS TENSION, grappin ouvert. Tournez le grappin dans l’axe de la tige et posez-le dessus. Levez-la de 10 cm, puis fermez le grappin.</p>`],
+    ['⛏️ Livrer la tige à la foreuse', `<p>👉 Donner la tige à la foreuse : présentez-la dans le mât de la foreuse, bout femelle en haut. Attendez que la tête de rotation la tienne. Ouvrez ensuite le grappin et coupez l’aimant.</p>`],
+    ['⬆️ Remonter une tige (scénario 7)', `<p>👉 Remonter une tige (scénario 7) : attendez que la tête la présente. Amenez le grappin ouvert autour de la tige, à son centre, puis fermez-le. Ne bougez plus : la tête lâche la tige. Rangez-la dans une place libre du bac.</p>`],
+    ['↔️ Modes DIRECT et LINÉAIRE', `<p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>
+        <p>👉 Mode LINÉAIRE (étiquettes orange) : le grappin se déplace en ligne droite. Manette gauche : HAUT, BAS, GAUCHE, DROITE. Manette droite : INT. rapproche le grappin du RodBot, EXT. l’éloigne.</p>`],
+    ['🟡 Trajectoire (TRAJ)', `<p>👉 Trajectoire : tenez TRAJ et poussez la manette droite. À gauche : vers la FOREUSE. À droite : vers le PLATEAU. Dès que le mât bouge, TRAJ peut être lâché : gardez la manette tenue.</p>
+        <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`],
+    ['🦿 Stabilisateurs (STABS)', `<p>👉 Mode STABS (stabilisateurs) :</p>
+        <ul><li>Manette gauche avant ou arrière : stabilisateur avant droit, monter ou descendre.</li>
+        <li>Manette gauche à gauche ou à droite : stabilisateur avant gauche, monter ou descendre.</li>
+        <li>Manette droite avant ou arrière : les 2 stabilisateurs arrière, monter ou descendre.</li>
+        <li>Levier JS2 haut ou bas : les 4 stabilisateurs, monter ou descendre.</li></ul>`],
+    ['🔋 Changer la batterie (scénario 8)', `<p>👉 Changer la batterie de la télécommande (scénario 8, manuel 10.1) :</p>
+        <ol><li>Panneau 24 V : sélecteur sur LOCAL.</li>
+        <li>Éteignez la télécommande : appuyez sur son arrêt d’urgence.</li>
+        <li>Changez la batterie : bouton 🔋 sous la télécommande.</li>
+        <li>Rallumez-la : déverrouillez l’arrêt d’urgence, puis COMMENCER 2 fois.</li>
+        <li>Au panneau, le voyant Radio doit être vert.</li>
+        <li>Remettez le sélecteur sur À DISTANCE, puis faites le réarmement de sécurité.</li></ol>
+        <p>🛑 Batterie retirée télécommande allumée, en À DISTANCE : arrêt d’urgence. Le RodBot ET la foreuse s’arrêtent.</p>`],
+    ['✅ Vérifications du début de quart (scénario 10)', `<p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé.</p>
+        <ul><li>Télécommande : essai en À DISTANCE seulement. Ensuite, déverrouillez son arrêt d’urgence, COMMENCER 2 fois, réarmement.</li>
+        <li>Panneau et châssis : fenêtre Panneau 24 V. Leviers : fenêtre Leviers manuels.</li>
+        <li>Après chaque essai : déverrouillez l’arrêt d’urgence (tenir 1 s), puis réarmement de sécurité.</li>
+        <li>Ensuite, sans tige : bougez chaque articulation dans les deux sens, fermez et rouvrez le grappin.</li></ul>
+        <p>🛑 Un arrêt d’urgence n’arrête pas le RodBot : ne l’utilisez plus. Appuyez sur 📋 Signaler un problème.</p>`],
+    ['🔧 Rien ne bouge ? Dépannage (scénario 9)', `<p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
+        <p>👉 Dépannage (scénario 9) : lisez le symptôme. Cherchez-le dans le guide de dépannage du manuel (section 12). Corrigez la cause, puis remettez le RodBot au travail.</p>
+        <p>🛑 Un codeur est rouge à l’écran 📊 Diagnostics : ne bougez plus le RodBot. Appuyez sur 📋 Signaler un problème.</p>`],
+    ['⚙️ Vitesse et écrans de l’IHM', `<p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Paramètres système. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
+        <p>⚙️ Une articulation encore trop rapide ? Touchez ▶ dans Paramètres système. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
+        <p>📊 IHM, Diagnostics : codeurs, valves et entrées de la machine (manuel 9). En mode MÂT, les valves 108 à 112 sont rouges : c’est normal.</p>
+        <p>🦾 IHM, Vue TRAJECTOIRE : le mât et les obstacles que voit la trajectoire (manuel 7.1.8). Touchez une vue pour l’agrandir.</p>
+        <p>🎯 IHM, Étalonnage (manuel 8.1 et 8.2) : point zéro des codeurs et limites de pivotement. Connectez-vous d’abord avec 🔑 Connexion. Le nom d’utilisateur et le mot de passe sont dans le manuel, section 7.1.5.</p>`],
+  ];
+  if (doigt) parties.push(clavier); else parties.unshift(clavier);
+  $('aide-corps').innerHTML = intro + parties.map(p => `<details class="aide-p"${p === clavier && !doigt ? ' open' : ''}><summary>${p[0]}</summary>${p[1]}</details>`).join('');
 }
 
 // Un scénario noté en cours ne se perd pas d'un seul toucher : la question d'abord, « Continuer » sous le doigt.
