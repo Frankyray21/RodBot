@@ -213,6 +213,8 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['6-3', /LIMITE INFÉRIEURE.*ENR.*LIMITE SUPÉRIEURE.*enregistrer/, /LOWER LIMIT.*ENR.*UPPER LIMIT.*save/, 'choisir la limite à l’écran avant d’enregistrer (FR p.59 et 63)'],
     ['7-0', /imprévisible Appuyer d'abord sur l'arrêt d'urgence\.\s+Ensuite, chercher un codeur/, /unexpected ways Press the emergency stop first\.\s+Then look for/, 'le mât bouge seul : arrêter la machine avant de chercher la cause (FR p.45, EN p.42)'],
     ['6-1', /En LINÉAIRE, pousser la manette gauche : la tige descend\. La tirer vers soi : elle monte/, /In LINEAR, push the left joystick: the rod goes down\. Pull it toward you: it goes up/, 'LINÉAIRE : pousser la manette gauche = BAS (FR p.22 et 57, EN p.22)'],
+    ['2-1', /LOCAL Les ordres[^|]*\sLes leviers manuels font encore bouger la machine\./, /LOCAL Commands[^|]*\sThe manual levers still move the machine\./, 'LOCAL n’est pas une machine arrêtée (FR p.50, EN p.47)'],
+    ['3-5', /Éteint Panneau sur LOCAL\.\sLes leviers manuels font encore bouger la machine\./, /Off Panel on LOCAL\.\sThe manual levers still move the machine\./, 'voyant éteint : les leviers marchent encore (FR p.20 et 50, EN p.20 et 47)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
 });
