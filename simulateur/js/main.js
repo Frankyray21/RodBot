@@ -7,7 +7,7 @@ import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
 import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE, CODEUR, BUTEES_USINE, BUTEE_MIN, BUTEE_MAX } from './controle.js';
 import { creerSons } from './sons.js';
-import { SCENARIOS, Evaluation, GRAVITE, CONSEILS, NOTES } from './scenarios.js';
+import { SCENARIOS, Evaluation, GRAVITE, conseilDe, NOTES } from './scenarios.js';
 import * as progres from './progres.js';
 import { Travailleur } from './travailleur.js';
 import { alleger, suivreCorps, inscrireFusion } from './allege.js';
@@ -1111,7 +1111,7 @@ ui.resultat = (sc, r, fautes) => {
   const el = $('resultat'), en = lang() === 'en', dp = en ? ':' : ' :', pc = en ? '%' : ' %';
   const manque = r.manque || [];
   // le conseil du manuel vient avec la première faute de sa sorte
-  const conseil = (f, i) => { const c = CONSEILS[f.code]; return c && fautes.findIndex(x => x.code === f.code) === i ? `<div class="conseil">👉 ${t(c[0])} <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small></div>` : ''; };
+  const conseil = (f, i) => { const c = conseilDe(f); return c && fautes.findIndex(x => conseilDe(x) === c) === i ? `<div class="conseil">👉 ${t(c[0])}${c[1] ? ` <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small>` : ''}</div>` : ''; };
   const raisons = r.reussi ? [] : [manque.length ? 'res_manque' : '', r.critique ? 'res_critique' : '', r.score < 70 ? 'res_note' : ''].filter(Boolean);
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
@@ -1620,7 +1620,7 @@ function remplirAideCorps() {
         <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
         <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
         <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>`],
-    ['🪝 Pick a rod', `<p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>`],
+    ['🪝 Pick a rod', `<p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p><p>⚠️ The e-stop cuts the magnet: a rod that is not clamped falls.</p>`],
     ['⛏️ Hand the rod to the drill', `<p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>`],
     ['⬆️ Pull a rod out (scenario 7)', `<p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot of the rack.</p>`],
     ['↔️ DIRECT and LINÉAIRE (Linear) modes', `<p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
@@ -1672,7 +1672,7 @@ function remplirAideCorps() {
     ['🎮 La télécommande à l’écran', `<p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
         <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
         <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>`],
-    ['🪝 Prendre une tige', `<p>👉 Prendre une tige : aimant SOUS TENSION, grappin ouvert. Tournez le grappin dans l’axe de la tige et posez-le dessus. Levez-la de 10 cm, puis fermez le grappin.</p>`],
+    ['🪝 Prendre une tige', `<p>👉 Prendre une tige : aimant SOUS TENSION, grappin ouvert. Tournez le grappin dans l’axe de la tige et posez-le dessus. Levez-la de 10 cm, puis fermez le grappin.</p><p>⚠️ L’arrêt d’urgence coupe l’aimant : une tige non serrée tombe.</p>`],
     ['⛏️ Livrer la tige à la foreuse', `<p>👉 Donner la tige à la foreuse : présentez-la dans le mât de la foreuse, bout femelle en haut. Attendez que la tête de rotation la tienne. Ouvrez ensuite le grappin et coupez l’aimant.</p>`],
     ['⬆️ Remonter une tige (scénario 7)', `<p>👉 Remonter une tige (scénario 7) : attendez que la tête la présente. Amenez le grappin ouvert autour de la tige, à son centre, puis fermez-le. Ne bougez plus : la tête lâche la tige. Rangez-la dans une place libre du bac.</p>`],
     ['↔️ Modes DIRECT et LINÉAIRE', `<p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>

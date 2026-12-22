@@ -67,9 +67,12 @@ const DUREE_MACH = 1.0;         // course complète des mâchoires (s)
 const JEU_MACH = 0.005;         // en s'ouvrant ou en se fermant, une mâchoire tasse un peu plus les tiges voisines que la pince qui descend
 export const BANDE_APPUI = JEU_MACH + 0.001;   // appui léger (celui que les mâchoires peuvent créer) : la flèche reste libre de bouger
 const N_SPHERES_TIGE = 15;      // sphères de contrôle le long de la tige tenue : elles se touchent (12 cm d'écart, 12,7 cm de diamètre)
-const ASSISE = 0.035;
+const ASSISE = 0.035;           // une tige relâchée à moins de 3,5 cm de sa place s'y pose ; plus haut, elle tombe
+const JEU_REPOS = 0.01, INSISTE = 1;   // tige prise au sol, pas encore levée : jeu avant un vrai contact (m), poussée tolérée vers le bas (s)
+const JEU_CASE = 0.005;         // jeu en hauteur entre les tiges du bac
+const ROULE = 0.4;              // vitesse (m/s) d'une tige qui roule sur une autre, dans le bac
 const POINTS_APPUI = [-0.45, -0.22, 0, 0.22, 0.45];   // points (part de la longueur) où l'on cherche ce qui porte une tige qui tombe
-const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui glisse du côté du vide           // une tige relâchée à moins de 3,5 cm de sa place s'y pose ; plus haut, elle tombe
+const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui glisse du côté du vide
 // Tige échappée dans la foreuse (mât, tables, porteur) : elle glisse du côté du RodBot et se couche en travers, dans l'allée entre
 // les deux machines, là où le grappin peut la reprendre. z : ses places dans l'allée ; x0, x1 : la portée du grappin au sol ;
 // v (m/s) : glissade ; tour (rad/s) : elle se met dans l'axe de l'allée ; frein (m/s) : chute retenue le long du mât.
@@ -78,7 +81,7 @@ const CHENILLE = { x: 71 * 0.0254 / 2, z: COTES.track.gaugeHalf, demi: 12 * 0.02
 const PAS_SOL = 2 * ROD_DIM.R + 0.004;   // deux tiges couchées côte à côte au sol
 const ALLEE = { z: [-1.3, -1.15, -1.45, -1.0], x0: -2.6, x1: 0.2, flex: -1.25, v: 1.2, tour: 2.6, frein: 1.1 };
 
-const VY = new THREE.Vector3(0, 1, 0);
+const VX = new THREE.Vector3(1, 0, 0), VY = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _g = new THREE.Vector3(), _h = new THREE.Vector3();
 const _hm1 = new THREE.Vector3(), _hm2 = new THREE.Vector3(), _hm3 = new THREE.Vector3(), _hmq = new THREE.Quaternion();
@@ -173,7 +176,7 @@ export class RodBot {
     this.enMouvement = false;
     this.tigeTenue = null; this.tenuePar = null;
     this.evts = [];                       // événements pour la commande : saisie, relâche, blocage, contact
-    this.contact = null; this.touche = null; this.coince = false; this.exces = 0;   // touche : dernier contact dur, tant que le mât n'en est pas dégagé
+    this.tRepos = 0; this.contact = null; this.touche = null; this.coince = false; this.exces = 0;   // touche : dernier contact dur, tant que le mât n'en est pas dégagé
     this.flex = 0;                        // pivotement cédé sous un appui de côté (degrés)
     this.nContact = new THREE.Vector3(0, 1, 0); this.nPince = new THREE.Vector3(0, 1, 0);   // sens de l'appui le plus profond
     this.machCiblePrec = 0; this.tBloque = 0; this.blocageDit = false;
@@ -364,6 +367,7 @@ export class RodBot {
     }
     this.appliquer();
     let faute = null, c = this.collision();
+    const insiste = this.tRepos; this.tRepos = 0;   // poussée continue sur une tige qui repose encore (s)
     if (c && c.startsWith('c_')) c = this.ceder(c);
     else if (!c && this.flex) this.revenir(dt);
     const cible = { ...this.j };
@@ -434,10 +438,13 @@ export class RodBot {
         if (ok < 1) for (const k of JOINTS) this.v[k] = 0;
       }
       if (ok < 1 && !partiel && demande > 0.02 && this.contact !== c) { this.contact = c; this.evts.push({ t: 'contact', quoi: c }); }
+      // la tige qu'on vient de prendre repose encore, et le mât pousse toujours vers le bas : une vraie poussée sur le sol ou le RodBot
+      if (c === 'c_repos' && ok < 1 && !partiel && demande > 0.02 && (this.tRepos = insiste + dt) > INSISTE) faute = this.tigeTenue.repos.code;
       bouge = bouge && (ok > 0 || partiel);
     } else {
       this.coince = false; if (vRel > 0.02) this.contact = this.touche = null;
     }
+    if (this.tigeTenue && this.tigeTenue.repos) this.quitterRepos(this.tigeTenue);
     // mâchoires, aimant, saisie et relâche
     if (hyd && this.mouvoirMachoires(dt)) bouge = true;
     this.majPrise(dt);
@@ -630,11 +637,16 @@ export class RodBot {
       const p = _a.set(x, 0.3, z).applyMatrix4(this.racine.matrixWorld);
       if (p.z < G.z0 + 0.3 || p.z > G.z1 - 0.3 || p.x < G.x0 + 0.3 || p.x > G.x1 - 0.3) return 'f_mur';
       if (contreBarriere(p, 0)) return 'f_poste';
-      if (p.x > C.x0 - 0.05 && p.x < C.x1 + 0.05 && p.z > C.z0 - 0.05 && p.z < C.z1 + 0.05) return 'f_foreuse';
-      if (Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z) < 0.45 || Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z + 0.45) < 0.4) return 'f_foreuse';
     }
-    // bout d'une barrière entre deux de ces points
     const inv = _m.copy(this.racine.matrixWorld).invert();
+    // la foreuse : tout le rectangle du RodBot, pas seulement ces points (en virage, le pied du mât passait entre deux). Le pied : deux disques.
+    const disque = (x, z, r) => { const l = _a.set(x, 0.3, z).applyMatrix4(inv); return Math.hypot(Math.max(Math.abs(l.x) - 1.55, 0), Math.max(Math.abs(l.z) - 0.78, 0)) < r; };
+    if (disque(FOREUSE.x, FOREUSE.z, 0.45) || disque(FOREUSE.x, FOREUSE.z - 0.45, 0.4)) return 'f_foreuse';
+    // son châssis : deux rectangles se touchent, sauf si un de leurs quatre axes les sépare
+    const e = this.racine.matrixWorld.elements, dx = e[12] - (C.x0 + C.x1) / 2, dz = e[14] - (C.z0 + C.z1) / 2, hx = (C.x1 - C.x0) / 2 + 0.05, hz = (C.z1 - C.z0) / 2 + 0.05;
+    const separe = (x, z) => Math.abs(dx * x + dz * z) > hx * Math.abs(x) + hz * Math.abs(z) + 1.55 * Math.abs(e[0] * x + e[2] * z) + 0.78 * Math.abs(e[8] * x + e[10] * z);
+    if (!separe(1, 0) && !separe(0, 1) && !separe(e[0], e[2]) && !separe(e[8], e[10])) return 'f_foreuse';
+    // bout d'une barrière entre deux de ces points
     for (const s of LISSES) for (const e of [s.a, s.b]) { const l = _a.copy(e).applyMatrix4(inv); if (Math.abs(l.x) < 1.55 + BARRIERE.e && Math.abs(l.z) < 0.78 + BARRIERE.e) return 'f_poste'; }
     return null;
   }
@@ -753,9 +765,13 @@ export class RodBot {
     let doux = null, exces = 0; const nrm = this.nContact;
     // on garde l'appui le plus profond et son sens (de l'obstacle vers la pince)
     const appui = (code, e, n) => { if (e <= exces) return; exces = e; doux = code; if (n) nrm.copy(n); else nrm.set(0, 1, 0); };
+    // tige prise là où elle reposait (sol, RodBot) et pas encore levée : elle y touche, c'est normal. Le mât qui la pousse vers le bas
+    // s'arrête en douceur ; au sol, de travers ou enfoncée de plus de 1 cm, c'est un vrai contact.
+    const repos = tenue && tenue.repos && marge <= 0 ? tenue.repos : null, jeuRepos = repos ? JEU_REPOS : 0, surRodBot = !!repos && repos.code === 'f_machine';
+    if (repos) { const e = repos.y - TOL - this.centreTige(tenue.obj, _sa).y; if (e > 0) appui('c_repos', e); }
     for (const { p, r: r0, quoi } of this.pointsControle()) {
-      const r = r0 + marge;
-      if (p.y < r + 0.004) return 'f_sol';
+      const r = r0 + marge - (quoi === 'tige' ? jeuRepos : 0);
+      if (p.y < r + (quoi === 'tige' && repos ? 0 : 0.004)) return 'f_sol';
       if (p.z < G.z0 + 0.22 + marge || p.z > G.z1 - 0.22 - marge || p.x < G.x0 + 0.25 + marge || p.x > G.x1 - 0.25 - marge) return 'f_mur';
       if (p.y > G.h - 0.2 - marge) return 'f_toit';
       if (p.y + r > BAS_SERVICES) for (const s of SERVICES) if (distSeg(p, s.a, s.b) < s.r + r) return 'f_services';
@@ -763,6 +779,7 @@ export class RodBot {
       if (contreBarriere(p, r)) return 'f_poste';   // barrière qui sépare l'opérateur de la machine (page 45)
       const op = this.obstaclePoste;   // poste de l'opérateur : télécommande (boîte) et trépied (cône)
       if (op && (op.boite.distanceToPoint(p) < r || (p.y < op.yHaut + r && Math.hypot(p.x - op.cx, p.z - op.cz) < op.rBase * Math.max(0, 1 - p.y / op.yHaut) + 0.04 + r))) return 'f_poste';
+      if (surRodBot && quoi === 'tige') continue;   // elle repose sur le RodBot : il la touche déjà
       const l = _c.copy(p).applyMatrix4(inv);
       // bac : bouts, flancs, fond
       if (l.x > T.x0 - 0.02 - r && l.x < T.x1 + 0.02 + r && Math.abs(l.z) < T.zo + r) {
@@ -793,11 +810,12 @@ export class RodBot {
       const a = _sc.copy(c).addScaledVector(ax, -L_TIGE / 2), b = _sd.copy(c).addScaledVector(ax, L_TIGE / 2);
       for (const s of SERVICES) if (distSegSeg(a, b, s.a, s.b) < s.r + R_TIGE + marge) return 'f_services';
       for (const s of LISSES) if (distSegSeg(a, b, s.a, s.b) < BARRIERE.e + R_TIGE + marge) return 'f_poste';
+      if (surRodBot) { this.exces = marge ? 0 : exces; return marge ? null : doux; }
       a.applyMatrix4(inv); b.applyMatrix4(inv);
       // point où la tige coupe le plan axe = v (repère de la machine), ou null
       const coupe = (axe, v) => { const d = b[axe] - a[axe]; if (Math.abs(d) < 1e-9) return null; const k = (v - a[axe]) / d; return k < 0 || k > 1 ? null : _se.copy(a).lerp(b, k); };
-      for (const x of [T.x0, T.x1]) { const q = coupe('x', x); if (q && Math.abs(q.z) < T.zo + R_TIGE + marge && q.y < HAUT_BAC + R_TIGE + marge) return dur('bac'); }
-      for (const z of [-(T.zo - 0.0025), T.zo - 0.0025]) { const q = coupe('z', z); if (q && q.x > T.x0 - marge && q.x < T.x1 + marge && q.y < hautFlanc(q.x) + R_TIGE + marge) return dur('bac'); }
+      for (const x of [T.x0, T.x1]) { const q = coupe('x', x); if (q && Math.abs(q.z) < T.zo + R_TIGE + marge && q.y < HAUT_BAC + R_TIGE + marge - jeuRepos) return dur('bac'); }
+      for (const z of [-(T.zo - 0.0025), T.zo - 0.0025]) { const q = coupe('z', z); if (q && q.x > T.x0 - marge && q.x < T.x1 + marge && q.y < hautFlanc(q.x) + R_TIGE + marge - jeuRepos) return dur('bac'); }
     }
     if (marge) { this.exces = 0; return null; }
     // pince contre les tiges : mâchoires, sabots, cadre
@@ -856,6 +874,7 @@ export class RodBot {
     if (t.etat !== 'main') t.fauteCentre = false;
     if (t.etat === 'bac' && t.cas >= 0) { this.cases[t.cas].occupee = null; t.cas = -1; }
     const deBac = t.etat === 'bac', deForeuse = t.etat === 'foreuse';
+    this.centreTige(t.obj, _a); t.repos = t.etat === 'sol' || t.etat === 'pose' ? { x: _a.x, y: _a.y, z: _a.z, code: t.etat === 'sol' ? 'f_sol' : 'f_machine' } : null;
     // remontée : la tige vient de la foreuse jusqu'à ce qu'elle soit reprise dans le bac (une tige tombée et ramassée en vient encore)
     t.remontee = deForeuse || ((!!t.remontee || !!t.perdue) && !deBac); t.perdue = false;
     t.etat = 'main'; this.tigeTenue = t; this.tenuePar = par; t.chute = null;
@@ -866,6 +885,13 @@ export class RodBot {
     t.decalSaisie = c ? c.decal : 0;
     this.evts.push({ t: 'saisie', par, tige: t, decal: t.decalSaisie, deBac, deForeuse });
   }
+  /** Tige prise là où elle reposait : levée de 3 cm et dégagée de ce qui la portait, ou traînée de côté, elle suit les règles ordinaires. */
+  quitterRepos(t) {
+    const c = this.centreTige(t.obj, _a), r = t.repos, traine = Math.hypot(c.x - r.x, c.z - r.z) > 0.06;
+    if (!traine && c.y < r.y + 0.03) return;
+    t.repos = null;
+    if (!traine && r.code === 'f_machine' && contactDur(this.collision())) t.repos = r;   // encore entre les flancs du bac
+  }
   /** Place libre du bac où une tige se pose : alignée, à moins de tol de la place, et portée par le fond ou par deux tiges. */
   placeLibre(t, tol) {
     const inv = _m.copy(this.caisse.matrixWorld).invert();
@@ -875,10 +901,37 @@ export class RodBot {
     this.cases.forEach((cs, i) => {
       if (cs.occupee) return;
       const d = Math.hypot(cs.y - c.y, cs.z - c.z); if (d > tol || (best && d >= best.d)) return;
-      const appuis = cs.row === 0 || this.cases.filter(o => o.row === cs.row - 1 && Math.abs(Math.abs(o.z - cs.z) - ROD_DIM.pitch / 2) < 0.01 && o.occupee).length === 2;
-      if (appuis) best = { i, d, x: c.x, sens: ax.x >= 0 ? 1 : -1 };
+      if (this.portee(cs)) best = { i, d, x: c.x, sens: ax.x >= 0 ? 1 : -1 };
     });
     return best;
+  }
+  /** Une place du bac est portée par le fond, ou par les deux tiges d'en dessous. */
+  portee(cs) { return cs.row === 0 || this.cases.filter(o => o.row === cs.row - 1 && Math.abs(Math.abs(o.z - cs.z) - ROD_DIM.pitch / 2) < 0.01 && o.occupee).length === 2; }
+  /** Tige lâchée dans le bac, couchée sur les autres : elle roule vers la place libre d'à côté, plus bas, sans rien avoir à franchir.
+   *  Retourne vrai pendant qu'elle roule. Elle ne remonte jamais. */
+  roulerAuBac(t, dt) {
+    const o = t.obj, ch = t.chute, inv = _m.copy(this.caisse.matrixWorld).invert();
+    const c = this.centreTige(o, _sa).applyMatrix4(inv), ax = this.axeTige(o, _sb).transformDirection(inv), sens = ax.x >= 0 ? 1 : -1;
+    if (Math.abs(ax.x) < Math.cos(12 * D2R) || Math.abs(c.x - this.cases[0].x) > 0.13 || Math.abs(c.z) > T.zo - R_TIGE) return false;
+    if (ch.yBac === undefined) ch.yBac = o.position.y;   // la chute s'arrête ici : rouler dans le creux n'en fait pas partie
+    // hauteur du centre d'une tige qui porte sur les autres, en travers du bac
+    const dos = z => { let y = this.cases[0].y; for (const cs of this.cases) { const d = Math.abs(cs.z - z); if (cs.occupee && d < 2 * R_TIGE) y = Math.max(y, cs.y + Math.sqrt(4 * R_TIGE * R_TIGE - d * d)); } return y; };
+    const accessible = cs => {
+      let y = c.y + JEU_CASE; const n = Math.max(1, Math.ceil(Math.abs(cs.z - c.z) / 0.005));
+      for (let k = 1; k <= n; k++) { const h = Math.max(cs.y, dos(c.z + (cs.z - c.z) * k / n)); if (h > y + JEU_CASE) return false; y = Math.min(y, h); }
+      return true;
+    };
+    let but = null;
+    for (const cs of this.cases) if (!cs.occupee && cs.y < c.y + JEU_CASE && Math.abs(cs.z - c.z) < ROD_DIM.pitch + 0.01 && (!but || Math.abs(cs.z - c.z) < Math.abs(but.z - c.z)) && this.portee(cs) && accessible(cs)) but = cs;
+    if (!but || Math.abs(but.z - c.z) < 1e-3) return false;
+    // elle part doucement, puis prend de la vitesse ; elle tourne sur elle-même et se met dans l'axe des autres
+    ch.vz = Math.min(ROULE, (ch.vz || 0.04) + 1.5 * dt);
+    const dz = Math.max(-ch.vz * dt, Math.min(ch.vz * dt, but.z - c.z));
+    c.z += dz; c.y = Math.min(c.y, Math.max(but.y, dos(c.z)));
+    o.rotateOnAxis(VX, sens * dz / R_TIGE);
+    o.quaternion.premultiply(_q.setFromUnitVectors(this.axeTige(o, _sc), _sd.set(sens, 0, 0).transformDirection(this.caisse.matrixWorld).lerp(_sc, Math.max(0, 1 - 8 * dt)).normalize()));
+    o.position.copy(c.applyMatrix4(this.caisse.matrixWorld)); ch.v = 0;
+    return true;
   }
   ranger(t, pl) {
     const cs = this.cases[pl.i], o = t.obj;
@@ -888,6 +941,7 @@ export class RodBot {
   // Relâcher : la tête de la foreuse tient la tige, ou la tige est posée à sa place dans le bac, ou elle tombe.
   relacher() {
     const t = this.tigeTenue; if (!t) return null;
+    t.lachee = this.tenuePar;   // ce qui la tenait : 'pince' (mâchoires ouvertes) ou 'aimant' (courant coupé)
     this.tigeTenue = null; this.tenuePar = null; t.cale = null; t.droite = false;
     // la foreuse prend la tige ('foreuse'), ou sa tête la tient encore pendant la remontée ('tete')
     let ou = this.foreuse ? this.foreuse.recevoir(t) : false;
@@ -907,7 +961,8 @@ export class RodBot {
     if (l.x > -1.49 && l.x < -0.74 && Math.abs(l.z) < 0.75) h = 1.42;
     if (l.x > T.x0 && l.x < T.x1 && Math.abs(l.z) < T.zo) {
       h = T.bedY;
-      for (const cs of this.cases) if (cs.occupee && Math.abs(cs.z - l.z) < R_TIGE * 1.5) h = Math.max(h, cs.y + R_TIGE * 0.85);
+      // une tige posée sur une autre, en travers du bac : son centre est à deux rayons du centre de celle qui la porte
+      for (const cs of this.cases) { const d = Math.abs(cs.z - l.z); if (cs.occupee && d < 2 * R_TIGE) h = Math.max(h, cs.y - R_TIGE + Math.sqrt(4 * R_TIGE * R_TIGE - d * d)); }
     }
     if (h > 0) { machine = true; h += this.caisse.position.y; }
     const C = FOREUSE.chassis;
@@ -1027,17 +1082,21 @@ export class RodBot {
         o.position.y = h + R_TIGE; ch.v = 0;
         continue;
       }
+      const yAvant = o.position.y;
       ch.v += 9.81 * dt; o.position.y -= ch.v * dt;
       if (o.position.y <= h + R_TIGE) {
-        o.position.y = h + R_TIGE; ch.v = 0;
+        // posée au contact (à quelques millimètres près) : elle ne remonte pas
+        o.position.y = yAvant < h + R_TIGE && yAvant > h + R_TIGE - JEU_CASE ? yAvant : h + R_TIGE; ch.v = 0;
+        if (machine && Math.abs(ax.y) < 0.03 && !ch.allee && this.roulerAuBac(t, dt)) continue;
         if (Math.abs(ax.y) < 0.03 && stable) {
           o.quaternion.premultiply(_q.setFromUnitVectors(ax, plat));
-          const chute = Math.max(0, ch.y0 - o.position.y), pl = this.placeLibre(t, 0.09);
+          const chute = Math.max(0, ch.y0 - (ch.yBac ?? o.position.y)), pl = this.placeLibre(t, ASSISE);
           t.chute = null;
           if (pl) this.ranger(t, pl);
           else if (machine) { this.caisse.attach(o); t.etat = 'pose'; }
           else t.etat = 'sol';
-          this.evts.push({ t: 'pose', ou: pl ? 'bac' : machine ? 'machine' : 'sol', chute, tige: t });
+          // surTiges : elle est au-dessus du bac, sur les autres tiges, sans place à côté pour y rouler
+          this.evts.push({ t: 'pose', ou: pl ? 'bac' : machine ? 'machine' : 'sol', chute, tige: t, surTiges: !pl && ch.yBac !== undefined });
         }
       }
     }

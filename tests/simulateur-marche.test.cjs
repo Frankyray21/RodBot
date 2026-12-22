@@ -458,3 +458,231 @@ test('boue du RodBot : sur les matières pleines, dans le repère de la machine,
   assert.ok(new THREE.Vector3(-3, 0, 0.2).applyMatrix4(sh.uniforms.uInvR.value).length() < 1e-9, 'le motif roule avec la machine');
   for (const m of [vitre, feu]) assert.doesNotMatch(m.customProgramCacheKey(), /rodbot-boue/);
 });
+
+test('arrêt d’urgence : il coupe l’aimant (autocollant du panneau, page 14) ; une tige non serrée tombe, une tige serrée reste', async () => {
+  await charger();
+  const { t } = await module_('simulateur/js/i18n.js'), { SCENARIOS, Evaluation, conseilDe } = await module_('simulateur/js/scenarios.js');
+  const essai = async (quel, par) => {
+    const { rb, foreuse, sys } = await monde(2), dits = [], ctx = { f: {}, rb, sys, foreuse };
+    const ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+    ev.demarrer(SCENARIOS.find(s => s.id === 's6')); clearTimeout(ev.tFin);
+    sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+    const tige = tenir(rb, rb.tiges.find(x => x.etat === 'bac').nom);
+    if (par === 'aimant') { rb.mach = rb.machCible = 1; rb.tenuePar = 'aimant'; }
+    rb.aimantOn = true; rb.j.epaule = 40; rb.j.slew = -60; rb.appliquer(); rb.evts.length = 0; dits.length = 0;
+    const y = () => rb.centreTige(tige.obj).y, haut = y();
+    if (quel === 'tele') sys.arretUrgence('tele'); else sys.auBouton(quel);
+    for (let i = 0; i < 90; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); rb.majTiges(1 / 30, foreuse, false); sys.evenementsMachine(); }
+    assert.equal(rb.aimantOn, false, quel + ' : aimant coupé');
+    return { tenue: rb.tigeTenue === tige, etat: tige.etat, chute: haut - y(), fautes: ev.fautes, dits };
+  };
+  for (const quel of ['tele', 'panneau', 'chassis', 'leviers']) {
+    const a = await essai(quel, 'aimant');
+    assert.ok(!a.tenue && a.etat !== 'main' && a.chute > 0.5, quel + ' : la tige tombe et reste en bas : ' + a.chute.toFixed(2));
+    assert.deepEqual(a.fautes.map(f => f.code), ['f_chute'], quel);
+    assert.ok(a.dits.includes(t('t_au_aimant')), quel + ' : le message dit pourquoi');
+    assert.deepEqual(conseilDe(a.fautes[0]), ['cs_chute_au', 14, 14], 'le bilan aussi');
+    const p = await essai(quel, 'pince');
+    assert.ok(p.tenue && p.etat === 'main' && Math.abs(p.chute) < 0.02 && !p.fautes.length, quel + ' : serrée, elle reste');
+  }
+  // scénario 6 : la tige est serrée avant de la lever et de pivoter, donc avant que la personne entre ; l'aide le dit aussi
+  const k = SCENARIOS.find(s => s.id === 's6').etapes.map(e => e.k);
+  assert.deepEqual(k.slice(1, 5), ['st_saisir', 'st_serrer', 'st_lever', 'st_arret_personne']);
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  assert.match(main, /L’arrêt d’urgence coupe l’aimant : une tige non serrée tombe\./); assert.match(main, /The e-stop cuts the magnet: a rod that is not clamped falls\./);
+});
+
+test('redémarrer avec une tige dans le grappin : l’étape et le réarmement disent de regarder le grappin, avec les mots de la formation', async () => {
+  const { rb, sys, R } = await monde(2), { t } = await module_('simulateur/js/i18n.js'), dits = [], app = require('node:fs').readFileSync(path.join(racine, 'app.js'), 'utf8');
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute() {} };
+  const redemarrer = () => { dits.length = 0; sys.arretUrgence('tele'); R.au = false; sys.teleOn = sys.appaire = true; sys.rearmement(); assert.ok(sys.securite && !sys.arret, 'réarmé'); return dits.includes(t('t_rearm_tige')); };
+  sys.pretDirect();
+  assert.equal(redemarrer(), false, 'grappin vide : rien à dire');
+  tenir(rb, rb.tiges.find(x => x.etat === 'bac').nom);
+  assert.equal(redemarrer(), true, 'tige serrée : on le dit');
+  const [, fr, en] = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/i18n.js'), 'utf8').match(/ st_redemarrer: \['([^']*)', '([^']*)'\]/);
+  assert.match(fr, /^Regarder d’abord le grappin : une tige peut y être\./); assert.match(en, /^Look at the gripper first: a rod may be in it\./);
+  // mêmes mots que la leçon 5.2 (app.js, DANGER)
+  assert.ok(app.includes('Regarder d\'abord le grappin : une tige qui tombe peut tuer.') && app.includes('Look at the gripper first: a falling rod can kill.'));
+});
+
+test('bilan : le conseil est celui de la cause (pièce touchée, aimant coupé, paroi en DIRECT, en roulant), pas seulement du code de la faute', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(2), { SCENARIOS, Evaluation, conseilDe } = await module_('simulateur/js/scenarios.js');
+  const ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast() {}, mission() {}, majEtapes() {}, majFautes() {} });
+  sys.bus = { toast() {}, evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  const conseil = (mode, prepare, js1 = {}, js3 = {}, s = 12) => {
+    ev.demarrer(SCENARIOS.find(x => x.id === 's2')); clearTimeout(ev.tFin); sys.mode = mode; rb.contact = rb.touche = null; rb.coince = false; sys.fauteContact = null;
+    for (const k in rb.v) rb.v[k] = 0;
+    prepare(); sys.pas(1 / 30, { j: {}, mach: 0 });
+    for (let i = 0; i < s * 10 && !ev.fautes.length; i++) { manette(sys, R, 0.1, js1, js3); for (let n = 0; n < 3; n++) rb.majTiges(1 / 30, foreuse, false); sys.evenementsMachine(); }
+    assert.ok(ev.fautes.length, 'une faute'); const f = ev.fautes[0], c = conseilDe(f);
+    return [f.code, c[0], c[1]];
+  };
+  rb.mach = rb.machCible = 1;
+  // grappin vide descendu sur le châssis, à côté du bac
+  assert.deepEqual(conseil('DIRECT', () => poser({ slew: 155, epaule: 20, tele: 0, poignet: -20, rot: 90, incl: 0 }), { y: 1 }), ['f_machine', 'cs_chassis', null]);
+  // tige tournée, télescope rentré : la tourelle
+  assert.deepEqual(conseil('DIRECT', () => { poser({ slew: 90, epaule: 40, tele: 0, poignet: -40, rot: 90, incl: 0 }); tenir(rb, 'TIGE_10'); }, {}, { tw: 1 }), ['f_machine', 'cs_tourelle', null]);
+  // aimant coupé, mâchoires ouvertes
+  assert.deepEqual(conseil('DIRECT', () => { poser({ slew: -60, epaule: 40, tele: 0.2, poignet: -40, rot: 90, incl: 0 }); rb.mach = rb.machCible = 1; rb.tenuePar = 'aimant'; rb.aimantOn = true; R.aimant = 'bas'; }), ['f_chute', 'cs_chute_aimant', 14]);
+  // paroi touchée en pivotant, en DIRECT : pas un mot sur la TRAJECTOIRE
+  assert.deepEqual(conseil('DIRECT', () => { rb.racine.position.x = -6.2; poser({ slew: 90, epaule: 30, tele: 0.8, poignet: -30, rot: 0, incl: 0 }); }, { x: -1 }), ['f_mur', 'cs_mur_direct', null]);
+  // en reculant contre la foreuse : regarder le chemin (page 53)
+  assert.deepEqual(conseil('DEPLENT', () => { rb.verins = [0, 0, 0, 0]; rb.racine.position.x = 0; rb.racine.rotation.y = 1.57; poser({ slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 }); }, { y: -1 }, { y: -1 }), ['f_foreuse', 'cs_route', 53]);
+});
+
+test('scénario 7 : une tige lâchée sur les autres roule dans la place libre d’à côté ; elle est rangée, sans monter ni sauter', async () => {
+  const { rb, sys } = await monde(0), { THREE } = base, R2 = 2 * rb.rayonTige, { t } = await module_('simulateur/js/i18n.js');
+  const nom = z => rb.tiges.find(x => x.etat === 'bac' && Math.abs(rb.cases[x.cas].z - z) < 0.02 && rb.cases[x.cas].row === 1), a = nom(-0.459), b = nom(-0.328);
+  // la 1re tige rapportée est au milieu du bac, là où le point PLATEAU 1 mène aussi la 2e
+  rb.cases[a.cas].occupee = null; const ia = rb.cases.findIndex(c => c.row === 1 && Math.abs(c.z + 0.066) < 0.01); rb.ranger(a, { i: ia, x: rb.cases[ia].x, sens: 1 });
+  const dos = z => Math.max(rb.cases[0].y, ...rb.cases.filter(c => c.occupee && Math.abs(c.z - z) < R2).map(c => c.y + Math.sqrt(R2 * R2 - (c.z - z) ** 2)));
+  for (const z of [-0.4, -0.26, -0.18, -0.14, -0.1, -0.066, 0, 0.03, 0.13, 0.24, 0.3, 0.33]) {
+    if (b.cas >= 0) { rb.cases[b.cas].occupee = null; b.cas = -1; }
+    const o = b.obj; rb.scene.attach(o); o.position.copy(rb.caisse.localToWorld(new THREE.Vector3(rb.cases[0].x, dos(z), z))); o.quaternion.identity(); b.etat = 'chute'; b.chute = { v: 0, y0: o.position.y }; rb.evts.length = 0;
+    let av = o.position.clone();
+    for (let i = 0; i < 90 && b.etat === 'chute'; i++) {
+      rb.majTiges(1 / 30, null, false); const c = rb.centreTige(o), l = rb.caisse.worldToLocal(c.clone());
+      assert.ok(c.y < av.y + 0.004, `z ${z} : elle monte de ${c.y - av.y}`); assert.ok(Math.abs(c.z - av.z) < 0.02, `z ${z} : saut de côté`); av = c;
+      for (const k of rb.cases) if (k.occupee && k.occupee !== o) assert.ok(Math.hypot(k.z - l.z, k.y - l.y) > R2 - 0.006, `z ${z} : dans une autre tige`);
+    }
+    const e = rb.evts.find(x => x.t === 'pose'); assert.equal(b.etat, 'bac', 'z ' + z); assert.equal(e.ou, 'bac'); assert.ok(e.chute < 0.15, 'rouler dans le creux n’est pas une chute');
+  }
+  // sans place à côté : le message dit de se décaler, pas « hors du bac », et ce n'est pas une faute
+  const dits = [], fautes = []; sys.bus = { toast: m => dits.push(m), evt() {}, faute: c => fautes.push(c) };
+  rb.evts.push({ t: 'pose', ou: 'machine', chute: 0.01, tige: b, surTiges: true }); sys.evenementsMachine();
+  assert.ok(dits.includes(t('t_posee_tiges')), dits.join()); assert.deepEqual(fautes, []);
+});
+
+test('reprendre une tige tombée : la prise au sol ou sur le RodBot n’est pas une faute, la pousser vers le bas en reste une', async () => {
+  const { rb, foreuse, sys, R, evts, poser } = await monde(2), { THREE } = base, dits = [];
+  sys.pretDirect(); sys.bus = { toast: m => dits.push(m), evt() {}, faute: c => evts.push(c + (sys.cause ? ':' + sys.cause : '')) };
+  const au = (c, h, rot) => rb.poseVers(new THREE.Vector3(c.x, c.y + h, c.z), 0, { rot, incl: 0 });
+  /** La tige tombe de la pose p, puis le grappin ouvert vient se poser dessus en LINÉAIRE, aimant en marche. */
+  const reprise = p => {
+    sys.mode = 'DIRECT'; R.aimant = 'bas'; poser(p); const t = tenir(rb, 'TIGE_10'); rb.mach = rb.machCible = 1; rb.relacher();
+    for (let i = 0; i < 180 && t.etat === 'chute'; i++) rb.majTiges(1 / 30, foreuse, false);
+    const c = rb.centreTige(t.obj), ax = rb.axeTige(t.obj), piv = rb.axePivot(new THREE.Vector3());
+    let rot = ((Math.atan2(-ax.z, ax.x) - Math.atan2(-(c.z - piv.z), c.x - piv.x)) * 180 / Math.PI + 90) % 180; if (rot > 90) rot -= 180;
+    let h = 0.3; while (h > 0.1 && !au(c, h, rot)) h -= 0.05;
+    for (const k in rb.v) rb.v[k] = 0; poser(au(c, h, rot)); rb.contact = rb.touche = null; rb.coince = false; rb.evts.length = evts.length = dits.length = 0;
+    sys.mode = 'LINEAIRE'; R.aimant = 'haut';
+    for (let i = 0; i < 80 && !rb.tigeTenue; i++) manette(sys, R, 0.1, { y: 0.35 });
+    assert.ok(rb.tigeTenue === t, 'prise : ' + JSON.stringify([c, rot, h, rb.j, rb.contact, rb.touche, sys.mode, evts])); return { t, y: c.y, etat: t.repos && t.repos.code };
+  };
+  for (const [nom, p, code] of [['au sol', { slew: 130, epaule: 20, tele: 0.3, poignet: -20, rot: 90, incl: 0 }, 'f_sol'], ['sur le RodBot', { slew: -20, epaule: 24, tele: 0.3, poignet: -24, rot: 70, incl: 0 }, 'f_machine']]) {
+    const a = reprise(p); assert.equal(a.etat, code, nom);
+    manette(sys, R, 0.5, { y: 0.35 });   // l'apprenant lâche la manette une demi-seconde après la prise
+    manette(sys, R, 4, { y: -0.5 });
+    assert.ok(rb.centreTige(a.t.obj).y > a.y + 0.1, nom + ' : levée'); assert.deepEqual(evts, [], nom + ' : aucune faute'); assert.equal(a.t.repos, null, nom);
+    // prise, puis poussée vers le bas pendant 3 s : une faute
+    rb.tigeTenue = null; rb.tenuePar = null; const b = reprise(p); manette(sys, R, 3, { y: 0.5 });
+    assert.deepEqual(evts.map(x => x.split(':')[0]), [code], nom + ' : poussée'); if (code === 'f_sol') assert.equal(evts[0], 'f_sol:ramasser');
+    assert.ok(rb.centreTige(b.t.obj).y > b.y - 0.012, nom + ' : elle ne s’enfonce pas'); rb.tigeTenue = null; rb.tenuePar = null;
+  }
+  // levée puis redescendue au sol : la règle ordinaire
+  const c = reprise({ slew: 130, epaule: 20, tele: 0.3, poignet: -20, rot: 90, incl: 0 }); manette(sys, R, 4, { y: -0.5 }); assert.deepEqual(evts, []);
+  for (let i = 0; i < 80 && !evts.length; i++) manette(sys, R, 0.1, { y: 0.5 });
+  assert.deepEqual(evts, ['f_sol'], 'reposée au sol par le mât'); assert.ok(c.t.repos === null);
+});
+
+// les textes de i18n.js, tels qu'écrits (français, anglais)
+const textesSim = () => new Function('return ' + require('node:fs').readFileSync(path.join(racine, 'simulateur/js/i18n.js'), 'utf8').match(/const T = (\{[\s\S]*?\n\});/)[1])();
+
+test('chemin et fin de tâche : le scénario 5 commence par regarder le chemin (p. 53), le 4 dit à quoi sert POINT 1 (p. 61) et de supprimer les points (p. 64)', async () => {
+  const { sys } = await monde(2), { SCENARIOS } = await module_('simulateur/js/scenarios.js'), { LISTE_POINTS } = await module_('simulateur/js/controle.js'), T = textesSim();
+  assert.match(T.s5_d[0], /^Avant de rouler, regardez tout le chemin.*signaleur \(manuel, page 53\).*35°.*28°.*\(page 9\)/);
+  assert.match(T.s5_d[1], /^Before you crawl, look at the whole path.*spotter \(manual, page 49\).*35°.*28°.*\(page 9\)/);
+  assert.match(T.s4_d[0], /POINT 1.*contourner \(page 61\)/); assert.match(T.s4_d[1], /POINT 1.*\(page 57\)/);
+  const s4 = SCENARIOS.find(x => x.id === 's4');
+  assert.equal(s4.bilan({ f: {} }), null, 'aucun point enregistré : rien à supprimer');
+  assert.deepEqual(s4.bilan({ f: { ptForeuse: true } }), { cle: 'bi_points', page: 'cs_page', p: [64, 60] });
+  // le geste donné par le bilan marche : réglage ouvert, le point en surbrillance, ENR. vers le bas (p. 60)
+  sys.pretDirect(); sys.config = true;
+  for (const p of ['FOREUSE', 'ATTENTE', 'LIMSUP', 'LIMINF']) { sys.points[p] = { j: { ...sys.rb.j }, y: 1 }; sys.sel = LISTE_POINTS.indexOf(p); sys.enregistrer(false); assert.ok(!sys.points[p], p + ' supprimé'); }
+  // point ATTENTE : la consigne et les deux refus donnent la distance du manuel, environ 2 pieds vers INT. (p. 60 ; anglais, p. 57)
+  for (const c of ['st_pt_attente', 't_ptr_pres', 't_ptr_loin']) { assert.match(T[c][0], /environ 60 cm \(2 pieds\) de FOREUSE/, c); assert.match(T[c][1], /about 60 cm \(2 feet\) from DRILL/, c); }
+  for (const c of ['st_pt_attente', 't_ptr_pres']) { assert.match(T[c][0], /LINÉAIRE.*INT\./, c); assert.match(T[c][1], /LINEAR mode, move IN/, c); }
+});
+
+test('redémarrage manette tenue : rien ne bouge, un message dit de lâcher ; au neutre, tout repart (évaluation des risques, réf. 2.3 et 4.11)', async () => {
+  const { rb, sys, R, poser } = await monde(2), { t } = await module_('simulateur/js/i18n.js'), { cibleBlocage } = await module_('simulateur/js/repere.js'), dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute() {} };
+  const pas = (s, js1 = {}) => { R.js1 = { x: 0, y: 0, tw: 0, ...js1 }; R.js3 = { x: 0, y: 0, tw: 0 }; for (let i = 0; i < s * 30; i++) sys.pas(1 / 30, { j: {}, mach: 0 }); };
+  const redemarrer = js1 => { sys.arretUrgence('tele'); pas(1, js1); R.au = false; sys.teleOn = sys.appaire = true; sys.rearmement(); pas(3, js1); };
+  sys.pretDirect(); poser({ slew: 40, epaule: 45, tele: 0.4, poignet: -45, rot: 0, incl: 0 });
+  for (const mode of ['DIRECT', 'LINEAIRE', 'STABS']) {
+    redemarrer({ x: 1 }); R.evts.push({ t: 'mode', mode }); dits.length = 0; sys.tIgnore = -9;
+    const j0 = { ...rb.j }, v0 = [...rb.verins]; pas(2, { x: 1 });
+    assert.equal(sys.mode, mode); assert.deepEqual(rb.j, j0, mode + ' : le mât ne bouge pas'); assert.deepEqual(rb.verins, v0, mode + ' : les stabilisateurs non plus');
+    assert.ok(dits.includes(t('t_depart')), mode + ' : le message le dit'); assert.equal(sys.blocage().k, 'q_depart');
+    assert.deepEqual(cibleBlocage('q_depart', {}), { cible: null, et: 'r_lacher' });
+    pas(0.1); assert.equal(sys.blocage(), null, 'manettes au neutre');
+    pas(1, { x: mode === 'STABS' ? -1 : 1 }); assert.ok(mode === 'STABS' ? rb.verins.some((v, i) => v !== v0[i]) : Math.abs(rb.j.slew - j0.slew) > 1, mode + ' : tout repart');
+    pas(1);
+  }
+  // manettes lâchées pendant le redémarrage : aucun détour, aucun message
+  redemarrer({}); R.evts.push({ t: 'mode', mode: 'DIRECT' }); dits.length = 0; const s0 = rb.j.slew; pas(1, { x: 1 });
+  assert.ok(Math.abs(rb.j.slew - s0) > 1); assert.ok(!dits.includes(t('t_depart')));
+});
+
+test('avertisseur : il sonne au passage entre le mât et les chenilles, dans les deux sens, pas entre DIRECT et LINÉAIRE (évaluation des risques, réf. 4.10)', async () => {
+  const { rb, sys, R } = await monde(2);
+  R.klaxon = null; R.js1 = { x: 0, y: 0, tw: 0 }; R.js3 = { x: 0, y: 0, tw: 0 }; R.js2 = 0;
+  const sonne = mode => { R.evts.push({ t: 'mode', mode }); let n = 0; for (let i = 0; i < 60; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); if (sys.klaxonActif) n++; } assert.equal(sys.mode, mode); assert.ok(!sys.klaxonActif, 'il se tait seul'); return n; };
+  sys.pretDirect(); rb.mach = rb.machCible = 1;
+  assert.deepEqual(['DIRECT', 'LINEAIRE', 'DIRECT'].map(sonne), [0, 0, 0]);
+  assert.ok(sonne('DEPLENT') > 5, 'du mât aux chenilles'); assert.ok(sonne('LINEAIRE') > 5, 'des chenilles au mât');
+  assert.equal(sonne('STABS'), 0); assert.ok(sonne('DEPLENT') > 5, 'ordre normal du déplacement : mât, STABS, puis chenilles'); assert.equal(sonne('VEILLE'), 0); assert.equal(sonne('DEPLENT'), 0);
+});
+
+test('bout du pivotement : le message dit de revenir dans l’autre sens ; le réglage n’est cité que pour une limite resserrée et en dépannage (p. 32)', async () => {
+  const { sys, R, poser } = await monde(2), { t } = await module_('simulateur/js/i18n.js'), { BUTEES_USINE } = await module_('simulateur/js/controle.js'), dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute() {} };
+  sys.pretDirect(); R.evts.push({ t: 'mode', mode: 'DIRECT' }); manette(sys, R, 0.2);
+  const bout = slew => { poser({ slew, epaule: 45, tele: 0.4, poignet: -45, rot: 0, incl: 0 }); for (const k in sys.rb.v) sys.rb.v[k] = 0; dits.length = 0; sys.tButeeSlew = null; for (let i = 0; i < 40 && !dits.length; i++) manette(sys, R, 0.1, { x: slew > 0 ? -1 : 1 }); for (let i = 0; i < 40 && !dits.length; i++) manette(sys, R, 0.1, { x: slew > 0 ? 1 : -1 }); return [...dits]; };
+  assert.deepEqual(bout(145), [t('t_fin_slew')]); assert.deepEqual(bout(-145), [t('t_fin_slew')]);
+  assert.match(t('t_fin_slew'), /Revenez dans l’autre sens/); assert.doesNotMatch(t('t_fin_slew'), /IHM|Étalonnage/);
+  sys.aideCachee = true; assert.deepEqual(bout(145), [t('t_butee_slew')], 'scénario 9'); sys.aideCachee = false;
+  sys.butees = [BUTEES_USINE[0] + 40, BUTEES_USINE[1] - 40]; assert.deepEqual(bout(105), [t('t_butee_slew')], 'limite resserrée');
+});
+
+test('tige livrée, grappin encore autour : pivoter coince, le message et 🆘 disent de reculer tout droit d’abord', async () => {
+  const { rb, foreuse, sys } = await monde(2), { t } = await module_('simulateur/js/i18n.js'), dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute() {} }; sys.pretDirect(); sys.mode = 'DIRECT';
+  const contact = (quoi, etat) => { foreuse.etat = etat; rb.contact = quoi; rb.evts.push({ t: 'contact', quoi }); sys.tContact = -9; dits.length = 0; sys.evenementsMachine(); return [dits[0], (sys.blocage() || {}).k]; };
+  for (const quoi of ['c_tiges', 'c_griffes']) assert.deepEqual(contact(quoi, 'degage'), [t('t_contact_degage'), 'q_contact_degage'], quoi);
+  // ailleurs, rien ne change
+  assert.deepEqual(contact('c_griffes', 'attente'), [t('t_contact_griffes'), 'q_contact']);
+  assert.ok(contact('c_tiges', 'attente')[0].startsWith(t('t_contact_tiges')));
+});
+
+test('déplacement : le RodBot s’arrête dès que son flanc touche la foreuse, aussi entre deux coins, avec moins de 5 cm de recouvrement', async () => {
+  const { rb, evts, poser } = await monde(false), { FOREUSE, V_RALENTI } = { ...await module_('simulateur/js/env.js'), ...await module_('simulateur/js/controle.js') }, r = rb.racine, C = FOREUSE.chassis;
+  poser({ slew: 0, epaule: 0, tele: 0, poignet: 0, rot: 0, incl: 0 }); rb.verins = [0, 0, 0, 0];
+  // recouvrement mesuré à part : points serrés sur le contour et dans le rectangle du RodBot, enfoncés dans le pied (disque) ou dans le châssis
+  const enfonce = () => {
+    const a = r.rotation.y, c = Math.cos(a), s = Math.sin(a); let m = 0;
+    for (let i = -31; i <= 31; i++) for (let k = -16; k <= 16; k++) {
+      const x = i * 0.05, z = k * 0.78 / 16, X = r.position.x + c * x + s * z, Z = r.position.z - s * x + c * z;
+      m = Math.max(m, 0.45 - Math.hypot(X - FOREUSE.x, Z - FOREUSE.z), Math.min(X - C.x0, C.x1 - X, Z - C.z0, C.z1 - Z));
+    }
+    return m;
+  };
+  const depart = (x, z, a) => { r.position.x = x; r.position.z = z; r.rotation.y = a; rb.chenilles.g = rb.chenilles.d = 0; rb.appliquer(); rb.evts.length = 0; };
+  const touche = () => rb.evts.some(e => e.t === 'faute' && e.code === 'f_foreuse');
+  // devant la foreuse, au point de travail : rien ne touche
+  depart(0, 0, 0); assert.equal(rb.heurtChassis(), null);
+  // le constat : chenille gauche 1 s, les deux 4 s, puis la gauche encore ; avant, le flanc entrait de 24 cm dans le pied avant l'arrêt
+  const v = V_RALENTI || 0.42;
+  for (let i = 0; i < 12 * 30 && !touche(); i++) { rb.rouler(1 / 30, v, i > 30 && i < 150 ? v : 0); assert.ok(enfonce() < 0.05, `à ${(i / 30).toFixed(1)} s : ${(enfonce() * 100).toFixed(0)} cm`); }
+  // conduite au hasard (suite fixe) : jamais plus de 5 cm, ni dans le pied, ni dans le châssis
+  let g = 7, contacts = 0; const alea = () => (g = (g * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 24; n++) {
+    depart(0, 0, 0);
+    for (let j = 0; j < 8; j++) { const vg = (alea() * 2 - 1) * v, vd = (alea() * 2 - 1) * v; for (let i = 0; i < 90; i++) rb.rouler(1 / 30, vg, vd); assert.ok(enfonce() < 0.05, `essai ${n} : ${(enfonce() * 100).toFixed(0)} cm`); }
+    if (touche()) contacts++;
+  }
+  assert.ok(contacts > 0, 'la conduite au hasard touche la foreuse au moins une fois');
+  assert.deepEqual(evts, []);
+});

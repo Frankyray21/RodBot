@@ -870,7 +870,14 @@ test('🆘 Que faire ? (rapports des apprenants) : sécurité d’abord, téléc
   assert.equal(b({ mode: 'DIRECT', butee: 'tele' }), null, 'la butée ne compte qu’en LINÉAIRE');
   assert.equal(b({ livraison: true, rb: { ...pret.rb, tiges: [{ etat: 'sol' }] } }).k, 'q_tige_sol');
   assert.equal(b({ livraison: false, rb: { ...pret.rb, tiges: [{ etat: 'sol' }] } }), null);
-  for (const k of ['q_contact', 'q_butee_tele', 'q_butee_tele_max', 'q_butee_levage', 'q_tige_sol', 'q_personne', 'q_v_defaut', 'q_etape', 't_butee_tele', 't_butee_levage', 't_touche_foreuse', 't_contact_griffes', 't_touche_socle']) {
+  // posée en douceur, à portée : 🆘 demande la même chose que le message, et ne dit pas « échappée »
+  const dehors = (d, etat = 'sol') => b({ livraison: true, rb: { ...pret.rb, tiges: [{ etat, dehors: d }] } });
+  assert.equal(dehors('posee').k, 'q_tige_posee'); assert.equal(dehors('posee', 'pose').k, 'q_tige_posee');
+  assert.equal(dehors('loin').k, 'q_tige_loin'); assert.equal(dehors('echappee').k, 'q_tige_sol');
+  const geste = k => T[k][0].slice(T[k][0].indexOf('Reprenez-la'));
+  assert.equal(geste('q_tige_posee'), geste('t_posee'), 'même consigne, mot pour mot');
+  assert.deepEqual(['q_tige_posee', 'q_tige_loin', 't_posee', 't_hors_portee'].filter(k => /échapp|dropped/i.test(T[k].join())), [], '« échappée » : une tige lâchée de haut');
+  for (const k of ['q_contact', 'q_butee_tele', 'q_butee_tele_max', 'q_butee_levage', 'q_tige_sol', 'q_tige_posee', 'q_tige_loin', 'q_personne', 'q_v_defaut', 'q_etape', 't_butee_tele', 't_butee_levage', 't_touche_foreuse', 't_contact_griffes', 't_touche_socle']) {
     assert.ok(T[k], k); for (const x of T[k]) { assert.ok(x.includes('👉'), k + ' : geste 👉'); assert.ok(!/[—–]/.test(x), k); }
   }
   assert.ok(!T.q_rien[0].includes('Mode {m}'), '« Mode MODE RALENTI » évité');
@@ -892,7 +899,7 @@ test('🆘 Que faire ? (rapports des apprenants) : sécurité d’abord, téléc
 test('une collision compte une faute par contact, jusqu’à ce que la pièce soit dégagée (0,5 s simulée)', () => {
   const ctl = lire('simulateur/js/controle.js');
   const f1 = new Function('return function (code) {' + ctl.match(/\n  fauteContact1\(code\) \{([\s\S]*?)\n  \}\n/)[1] + '}')();
-  const fautes = [], s = { temps: 0, fauteContact: null, bus: { faute: k => fautes.push(k) } };
+  const fautes = [], s = { temps: 0, fauteContact: null, causeContact: () => null, faute: k => fautes.push(k) };
   const fin = () => { if (s.fauteContact && s.temps - s.tFauteContact >= 0.5) s.fauteContact = null; };
   for (let i = 0; i < 600; i++) { s.temps = i / 30; f1.call(s, 'f_foreuse'); fin(); }   // 20 s contre la foreuse
   assert.deepEqual(fautes, ['f_foreuse']);
@@ -933,18 +940,22 @@ test('écran de résultat : chaque faute a le geste qui l’évite, court, en FR
   const T = textes(), sc = lire('simulateur/js/scenarios.js'), main = lire('simulateur/js/main.js');
   const G = new Function('return ' + sc.match(/export const GRAVITE = (\{[\s\S]*?\n\});/)[1])();
   const C = new Function('return ' + sc.match(/export const CONSEILS = (\{[\s\S]*?\n\});/)[1])();
-  // aucune page du manuel ne donne le geste pour ces trois fautes : on n'invente pas de conseil
-  const sansPage = ['f_stabs_sol', 'f_arrache', 'f_tige_posee'];
-  assert.deepEqual(Object.keys(C).sort(), Object.keys(G).filter(k => !sansPage.includes(k)).sort());
+  // chaque faute a son conseil ; « faute:cause » est celui d'une cause précise
+  assert.deepEqual(Object.keys(C).filter(k => !k.includes(':')).sort(), Object.keys(G).sort());
+  for (const k of Object.keys(C)) assert.ok(G[k.split(':')[0]], k + ' : faute inconnue');
+  // aucune page du manuel ne donne le geste pour celles-ci : le conseil n'en invente pas
+  const sansPage = ['f_stabs_sol', 'f_arrache', 'f_tige_posee', 'f_mur', 'f_toit', 'f_machine:chassis', 'f_machine:socle', 'f_machine:tourelle', 'f_foreuse:vide', 'f_sol:ramasser'];
+  assert.deepEqual(Object.keys(C).filter(k => C[k][1] === null).sort(), sansPage.sort());
   const mots = s => s.split(/\s+/).filter(m => /[\p{L}\p{N}]/u.test(m)).length;
   for (const [code, [cle, fr, en]] of Object.entries(C)) {
     assert.ok(T[cle] && T[cle].length === 2, code);
     T[cle].forEach((v, i) => assert.ok(v && mots(v) <= 15, `${cle} [${i}] : ${mots(v)} mots`));
-    assert.ok(Number.isInteger(fr) && fr >= 1 && fr <= 87 && Number.isInteger(en) && en >= 1 && en <= 82, code + ' : pages');
+    if (sansPage.includes(code)) assert.equal(en, null, code + ' : pas de page inventée');
+    else assert.ok(Number.isInteger(fr) && fr >= 1 && fr <= 87 && Number.isInteger(en) && en >= 1 && en <= 82, code + ' : pages');
   }
   assert.ok(T.cs_page.every(v => v.includes('{p}')));
   assert.match(main, /\$\{fautes\.length \? fautes\.map\(\(f, i\) => `[^`]*\$\{conseil\(f, i\)\}<\/div>`\)/);
-  assert.match(main, /replace\('\{p\}', c\[en \? 2 : 1\]\)/);
+  assert.match(main, /\$\{c\[1\] \? ` <small>\$\{t\('cs_page'\)\.replace\('\{p\}', c\[en \? 2 : 1\]\)\}<\/small>` : ''\}/);
   // petit écran : le scénario est fini, le résultat passe sur la télécommande au lieu de se lire dans une bande de 260 px
   const css = lire('simulateur/sim.css'), borne = css.indexOf('  .fenetre { max-height: max(96px'), res = css.indexOf('  #resultat.fenetre { max-height: 100%; }');
   assert.ok(borne > 0 && res > borne, 'résultat sur toute la hauteur');

@@ -13,6 +13,7 @@ export const HMI_DEMARRAGE = 30;   // s : « Attendez que l'écran de l'IHM s'al
 // Le manuel ne donne pas l'autonomie : 10 h de marche supposées. Sous 10 %, l'écran avertit. À plat, la télécommande
 // s'éteint ; en À DISTANCE, la machine le traite comme un arrêt d'urgence (10.1).
 export const AUTONOMIE_BATT = 10 * 3600, BATT_FAIBLE = 0.10;
+const AVERT = 0.6;   // s : coup d'avertisseur au passage entre le mât et les chenilles. Aucune source ne donne sa durée : choix du simulateur.
 // Courbes des manettes (8.4) : 0 linéaire, 1 à 3 de plus en plus douces au début de la course (plus de précision).
 // L'écran de l'IHM les nomme sans en donner la forme : puissances estimées. Manette à fond : même vitesse pour toutes.
 export const COURBES = [1, 1.5, 2, 2.5];
@@ -98,6 +99,8 @@ export class Systeme {
     this.tOuvre = 0; this.tContact = -9;
     this.gyro = false; this.klaxonPrec = null; this.ptsPrec = null; this.enrPrec = null;
     this.fautePince = 0; this.dejaDeplace = false; this.foreuseArretee = false;
+    this.tAvert = 0; this.groupe = null;   // avertisseur : temps restant, dernier groupe commandé ('mat' ou 'chenilles')
+    this.attendDepart = false;   // après un réarmement : toutes les manettes doivent revenir au neutre
     this.batterie = 0.86; this.battAverti = false;
     this.courbe = 0;             // courbe des manettes choisie à l'IHM (8.4) : réglage de la machine, gardé d'un scénario à l'autre
     this.valves = valvesUsine(); // limite des consignes de valve (8.5), en % : réglage de la machine, lui aussi gardé
@@ -133,7 +136,7 @@ export class Systeme {
   remiseAZero() {
     this.demarrage = 0; this.arret = null; this.mode = 'VEILLE';
     this.destBac = 'PLATEAU1'; this.destForeuse = 'FOREUSE'; this.finReglage();
-    this.traj = null; this.attendNeutre = false; this.tOuvre = 0; this.refusStabs = false;
+    this.traj = null; this.attendNeutre = false; this.attendDepart = false; this.tOuvre = 0; this.refusStabs = false; this.tAvert = 0; this.groupe = null;
     this.foreuseArretee = false; this.auPanneau = false; this.auChassis = false; this.auLeviers = false;
     this.derive = 0;        // mouvement inattendu du mât (scénario 6) : sens du pivotement que personne ne commande, 0 = aucun
     this.auDefaut = null;   // un arrêt d'urgence signalé défectueux est réparé par l'entretien avant le scénario suivant
@@ -248,6 +251,11 @@ export class Systeme {
     // En LOCAL, l'arrêt d'urgence de la télécommande éteint seulement la télécommande (6, 6.3, 10.1)
     if (source === 'tele' && !this.distance) { this.teleOn = false; this.appaire = false; this.toast('t_au_local'); return; }
     this.securite = false; this.traj = null; this.derive = 0;   // plus de pression : le mouvement inattendu s'arrête
+    // L'aimant perd son alimentation (autocollant du panneau, page 14 ; évaluation des risques du fabricant, réf. 10.4) : une tige
+    // qu'il tient seul tombe, une tige serrée par les mâchoires reste. Il revient avec un mode de travail, interrupteur resté en haut.
+    // Ces sources ne parlent que de l'arrêt d'urgence : arrêt d'inclinaison, arrêt de protection et passage en LOCAL ne changent rien.
+    if (this.rb.tenuePar === 'aimant') this.tigeAu = this.rb.tigeTenue;
+    this.rb.aimantOn = false;
     if (source === 'tele' || source === 'cle' || source === 'batterie') { this.teleOn = false; this.appaire = false; }
     if (this.arret !== 'PROTECTION') this.arret = 'AU';
     this.foreuseArretee = true; this.toast(message);
@@ -289,7 +297,7 @@ export class Systeme {
         case 'mode': this.choisirMode(e.mode); break;
         case 'config':
           if (!this.actif) break;
-          this.mode = e.mode; this.config = true; this.traj = null; this.toast('t_config'); this.bus.evt('config'); break;
+          this.mode = e.mode; this.config = true; this.traj = null; this.avertir(e.mode); this.toast('t_config'); this.bus.evt('config'); break;
       }
     }
   }
@@ -304,8 +312,17 @@ export class Systeme {
     // le manuel ne refuse le mode que mâchoires fermées ; une tige pendue à l'aimant seul n'est pourtant pas la pose de transport
     if (m === 'DEPLENT' && this.rb.tigeTenue) this.toast('t_ralenti_tige');
     if (this.config) { this.finReglage(); this.toast('t_config_fin'); }
-    this.mode = m; this.traj = null; this.butee = null; this.bus.evt('mode', m);
+    this.mode = m; this.traj = null; this.butee = null; this.avertir(m); this.bus.evt('mode', m);
     if (m === 'VEILLE') this.toastAide('t_veille');
+  }
+
+  // L'avertisseur sonne au passage entre le mât et les chenilles, dans les deux sens (évaluation des risques, réf. 4.10), aussi en passant par
+  // STABS ou VEILLE. Pas entre DIRECT et LINÉAIRE : c'est toujours le mât.
+  avertir(m) {
+    const g = m === 'DEPLENT' ? 'chenilles' : m === 'DIRECT' || m === 'LINEAIRE' ? 'mat' : null;
+    if (!g) return;
+    if (this.groupe && g !== this.groupe) this.tAvert = AVERT;
+    this.groupe = g;
   }
 
   // Changer la batterie de la télécommande (10.1). La bonne façon : panneau en LOCAL, télécommande éteinte (son arrêt
@@ -345,9 +362,13 @@ export class Systeme {
       // 11.2 : en À DISTANCE, le réarmement exige la télécommande allumée et appairée ; sinon l'arrêt reste affiché
       if (!this.teleOn || !this.appaire) { this.toast('t_rearm_tele'); return; }
       this.demarrage = 2.5; this.mode = 'VEILLE'; this.finReglage();
+      // au démarrage, aucune commande n'est permise tant que toutes les manettes ne sont pas au neutre (évaluation des risques, réf. 2.3 et 4.11)
+      this.attendDepart = true;
     }
     if (this.arret === 'AU') this.arret = null;
     this.securite = true; this.foreuseArretee = false;
+    // au redémarrage, le système ne sait pas si une tige est dans le grappin (évaluation des risques, réf. 4.9 ; leçon 5.2) : l'opérateur regarde
+    if (this.rb.tigeTenue) this.toast('t_rearm_tige');
     this.bus.evt('rearm');
   }
   // Boutons d'arrêt d'urgence câblés (2.4) : panneau, chassis ou leviers
@@ -456,6 +477,7 @@ export class Systeme {
     if (this.derive) return { k: 'q_inattendu' };   // le mât bouge sans commande (page 45) : avant toute autre cause
     if (this.defauts.length) return { k: 'q_defaut' };
     if (this.mode === 'VEILLE') return { k: 'q_veille' };
+    if (this.attendDepart) return { k: 'q_depart' };
     if (this.attendNeutre) return { k: 'q_neutre' };
     if (this.config) return { k: 'q_reglage' };
     if (this.codeurDefaut && this.mode === 'LINEAIRE') return { k: 'q_codeur' };
@@ -463,11 +485,14 @@ export class Systeme {
     // Le grappin posé sur les tiges ou la tige posée au fond du bac (prise, rangement) sont des appuis normaux.
     // Conduites ou toit : l'obstacle est au-dessus, on descend.
     if (this.rb.touche === 'f_services' || this.rb.touche === 'f_toit') return { k: 'q_contact_haut' };
+    if ((this.rb.contact === 'c_griffes' || this.rb.contact === 'c_tiges') && this.autourLivree) return { k: 'q_contact_degage' };
     if (this.rb.coince || this.rb.touche || this.rb.contact === 'c_griffes') return { k: 'q_contact' };
     // butée d'une articulation en mode LINÉAIRE (mémorisée par manuel())
     if (this.mode === 'LINEAIRE' && this.butee) return { k: { tele: 'q_butee_tele', tele_max: 'q_butee_tele_max', levage: 'q_butee_levage' }[this.butee] };
-    // livraison (scénarios 2, 3 et 6) : grappin vide, une tige échappée au sol
-    if (this.livraison && !this.rb.tigeTenue && this.rb.tiges.some(x => x.etat === 'sol')) return { k: 'q_tige_sol' };
+    // livraison (scénarios 2, 3 et 6) : grappin vide, une tige hors du bac. Le même geste que le message donné quand elle s'y est posée :
+    // posée en douceur, on la reprend ; hors de portée ou échappée de haut, on en prend une autre.
+    const dehors = this.livraison && !this.rb.tigeTenue ? this.rb.tiges.filter(x => x.etat === 'sol' || (x.etat === 'pose' && x.dehors === 'posee')) : [];
+    if (dehors.length) return { k: dehors.some(x => x.dehors === 'posee') ? 'q_tige_posee' : dehors.some(x => x.dehors === 'loin') ? 'q_tige_loin' : 'q_tige_sol' };
     return null;
   }
   // Un stabilisateur porte au sol quand son vérin est sorti à fond
@@ -495,16 +520,19 @@ export class Systeme {
     const rb = this.rb;
     const f = R.vitesse === 'haut' ? 1 : 0.5;     // lièvre / tortue (6.4) : articulations en DIRECT, LINÉAIRE et TRAJECTOIRE seulement
     const cmd = {}; let vg = 0, vd = 0;
+    if (this.attendDepart && this.neutre()) this.attendDepart = false;
     if (this.actif) {
       // klaxon, gyrophare, points de trajectoire (fronts)
       if (R.klaxon === 'bas' && this.klaxonPrec !== 'bas') this.gyro = !this.gyro;
-      this.klaxonActif = R.klaxon === 'haut';
+      this.klaxonActif = R.klaxon === 'haut' || this.tAvert > 0;
+      this.tAvert = Math.max(0, this.tAvert - dt);
       if (this.config) {
         if (R.pts && R.pts !== this.ptsPrec) this.sel = (this.sel + (R.pts === 'haut' ? -1 : 1) + LISTE_POINTS.length) % LISTE_POINTS.length;
         if (R.enr && R.enr !== this.enrPrec) this.enregistrer(R.enr === 'haut');
       } else if (R.pts && R.pts !== this.ptsPrec) this.choisirDestination(R.pts === 'haut' ? -1 : 1);
       const m = this.mode;
-      if (m === 'DIRECT' || m === 'LINEAIRE') {
+      if (this.attendDepart && m !== 'VEILLE') { rb.vVerins = [0, 0, 0, 0]; this.aideGeste('t_depart'); }
+      else if (m === 'DIRECT' || m === 'LINEAIRE') {
         // après un trajet (fini, arrêté ou refusé), la manette droite doit revenir au neutre avant toute autre commande du mât
         if (this.attendNeutre && Math.abs(R.js3.x) < 0.15 && Math.abs(R.js3.y) < 0.15 && !R.js3.tw) this.attendNeutre = false;
         if (this.attendNeutre) { if (this.temps - this.tNeutre > 2) this.aideGeste('t_neutre'); }   // ni commande manuelle ni nouveau trajet
@@ -540,7 +568,7 @@ export class Systeme {
       // électroaimant (6.7) : l'interrupteur agit dès que les commandes sont traitées. Sinon l'aimant garde son état.
       if (m !== 'VEILLE') rb.aimantOn = R.aimant === 'haut';
     } else {
-      rb.vVerins = [0, 0, 0, 0]; this.traj = null; this.attendNeutre = false; this.refusStabs = false; this.klaxonActif = false;
+      rb.vVerins = [0, 0, 0, 0]; this.traj = null; this.attendNeutre = false; this.refusStabs = false; this.klaxonActif = false; this.tAvert = 0;
       // gestes ignorés : on aide l'apprenant à comprendre pourquoi
       // (en LOCAL, seulement si la télécommande est allumée : les leviers du panneau commandent alors la machine)
       if (this.distance || this.teleOn) this.aideBlocage();
@@ -557,8 +585,10 @@ export class Systeme {
     if (subi) cmd.slew = (cmd.slew || 0) + this.derive * VITESSES.slew * DERIVE;
     // mouvements
     const touche = rb.pas(dt, cmd, this), faute = subi ? null : touche;
-    // limite de pivotement atteinte (8.2) : le pivotement s'arrête ; le message dit où elle se règle (au plus toutes les 4 s)
-    if (rb.buteeLog && this.temps - (this.tButeeSlew || -9) > 4) { this.tButeeSlew = this.temps; this.toast('t_butee_slew'); this.bus.evt('butee_slew', rb.buteeLog); }
+    // limite de pivotement atteinte (8.2) : le pivotement s'arrête (message au plus toutes les 4 s). Les limites d'usine sont les butées de la
+    // machine : rien à régler, on revient dans l'autre sens. L'écran de réglage est cité pour une limite resserrée, et en dépannage (scénario 9).
+    const serree = this.aideCachee || this.butees[0] > BUTEES_USINE[0] || this.butees[1] < BUTEES_USINE[1];
+    if (rb.buteeLog && this.temps - (this.tButeeSlew || -9) > 4) { this.tButeeSlew = this.temps; this.toast(serree ? 't_butee_slew' : 't_fin_slew'); this.bus.evt('butee_slew', rb.buteeLog); }
     const roule = rb.rouler(dt, vg, vd);
     this.evenementsMachine();
     if (roule && !this.dejaDeplace && (Math.abs(vg) + Math.abs(vd)) > 0.02) {
@@ -584,11 +614,23 @@ export class Systeme {
     return faute;
   }
 
+  // Une faute et sa cause : le bilan donne le conseil qui va avec cette cause (CONSEILS, scenarios.js)
+  faute(code, cause = null) { this.cause = cause; this.bus.faute(code); this.cause = null; }
   // Une collision compte une faute par contact : tant que la pièce pousse, la même faute n'est pas recomptée à chaque pas
   fauteContact1(code) {
     this.tFauteContact = this.temps;
     if (code === this.fauteContact) return;
-    this.fauteContact = code; this.bus.faute(code);
+    this.fauteContact = code; this.faute(code, this.causeContact(code));
+  }
+  // Ce qui a mené au contact : la machine roulait, le mât suivait un trajet, la pièce du RodBot touchée, le grappin vide,
+  // une tige à reprendre au sol. Le même code de faute demande alors un autre geste.
+  causeContact(code) {
+    const rb = this.rb;
+    if (this.mode === 'DEPLENT') return 'route';
+    if (code === 'f_machine') return rb.pieceFaute;
+    if (this.traj) return 'traj';
+    if (rb.tigeTenue) return code === 'f_sol' && rb.tigeTenue.repos ? 'ramasser' : null;
+    return code === 'f_foreuse' ? 'vide' : code === 'f_sol' && rb.tiges.some(x => x.etat === 'sol') ? 'ramasser' : null;
   }
 
   // sansTige : la pose du mât seule, pour dire à l'opérateur que seule la tige est de trop
@@ -667,15 +709,20 @@ export class Systeme {
           this.toast(e.tige && e.tige.offerte ? 't_saisie_r' : 't_serree'); this.bus.evt('serree', e); break;
         case 'relache':
           if (e.ou === 'foreuse') this.toast('t_livree'); else if (e.ou === 'bac') this.toast('t_rangee'); else if (e.ou === 'tete') this.toast('t_tete_garde');
+          if (e.ou !== 'chute') this.tigeAu = null;
           this.bus.evt('relache', e.ou);
           if (e.ou === 'bac') this.bus.evt('rangee', e.tige);
           break;
         case 'pose': {
           // tige lâchée : échappée si elle tombe de 15 cm ou plus. Posée en douceur : rangée dans le bac, sinon posée hors du bac.
-          const loin = e.ou !== 'bac' && !this.rb.aPortee(e.tige);
-          if (e.chute >= 0.15) this.bus.faute('f_chute');
+          const loin = e.ou !== 'bac' && !this.rb.aPortee(e.tige), au = e.tige === this.tigeAu; this.tigeAu = null;
+          // cause, pour le bilan : l'arrêt d'urgence ou l'interrupteur a coupé l'aimant, mâchoires ouvertes. Sinon, le grappin s'est ouvert.
+          if (e.chute >= 0.15) this.faute('f_chute', au ? 'au' : e.tige.lachee === 'aimant' ? 'aimant' : null);
           else if (e.ou === 'bac') this.toast('t_rangee');
+          else if (e.surTiges) this.toast('t_posee_tiges');
           else { if (!loin) this.toast('t_posee'); this.bus.faute('f_tige_posee'); }
+          e.tige.dehors = e.chute >= 0.15 ? 'echappee' : loin ? 'loin' : 'posee';   // pour 🆘, tant qu'elle n'est pas reprise
+          if (au && (e.chute >= 0.15 || e.ou !== 'bac')) this.toast('t_au_aimant');
           // hors de portée du grappin : on ne demande pas de la reprendre, et la remontée (scénario 7) ne l'attend plus
           if (loin) { this.toast('t_hors_portee'); if (e.tige.remontee) { e.tige.remontee = false; e.tige.perdue = true; } }
           this.bus.evt('pose', e);
@@ -691,6 +738,7 @@ export class Systeme {
             const rb = this.rb, offre = e.quoi === 'c_tiges' && !rb.tigeTenue && rb.tiges.find(x => x.etat === 'foreuse' && x.offerte);
             const tete = !!offre && rb.centreTige(offre.obj).distanceTo(rb.pointSerrage(new THREE.Vector3())) < 1;
             if (tete && rb.mach > 0.5) { this.toast('t_contact_offerte'); break; }
+            if ((e.quoi === 'c_griffes' || e.quoi === 'c_tiges') && this.autourLivree) { this.toast('t_contact_degage'); break; }
             // grappin posé sur les tiges, aimant éteint : on rappelle que l'aimant aide à prendre une tige (6.7)
             const conseil = e.quoi === 'c_tiges' && !tete && !this.rb.aimantOn && !this.rb.tigeTenue ? ' ' + t('t_aimant_conseil') : '';
             this.toast('t_' + e.quoi.replace('c_', 'contact_'), conseil);
@@ -847,6 +895,8 @@ export class Systeme {
   // Trajet refusé : le message dit pourquoi. La manette droite doit revenir au neutre avant un nouvel essai.
   refuserTrajet(k, suffixe = '') { this.verrouNeutre(); this.toast(k, suffixe); this.bus.evt('traj_refus', k); }
   verrouNeutre() { this.attendNeutre = true; this.tNeutre = this.temps; }
+  // Tige livrée et lâchée, grappin pas encore reculé : ses mâchoires ouvertes l'entourent. Pivoter les y bloque, il faut reculer tout droit.
+  get autourLivree() { return !!this.foreuse && this.foreuse.etat === 'degage' && !this.rb.tigeTenue; }
   // La tête de la foreuse n'est pas encore en haut de son mât : elle est dans le chemin d'une tige présentée.
   get teteEnRoute() { return !!this.foreuse && this.foreuse.teteEnHaut === false; }
   // Trajet vers la destination choisie. Rend { pts, fin, attendre } ou { refus: clé du message }.
