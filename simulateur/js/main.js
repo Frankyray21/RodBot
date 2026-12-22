@@ -1670,7 +1670,7 @@ function remplirAideCorps() {
         <tr><td>Bouton jaune TRAJ</td><td>T</td><td>Y</td></tr>
         <tr><td>Arrêt d’urgence (GSS)</td><td>X (tenir 1 s pour déverrouiller)</td><td>B (tenir 1 s pour déverrouiller)</td></tr>
         <tr><td>COMMENCER</td><td>Entrée</td><td>Start</td></tr>
-        <tr><td>ATTENTE / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
+        <tr><td>ATTENTE (mode VEILLE) / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
         <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc. / suiv. · Début / Fin</td><td></td></tr>
         <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
         <tr><td>Se déplacer (places sûres)</td><td>P</td><td></td></tr>

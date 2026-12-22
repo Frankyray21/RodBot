@@ -427,3 +427,19 @@ test('🆘, dans tous les scénarios : la règle du mouvement inattendu suit cha
   // elle ouvre aussi la fenêtre Commandes, hors des parties repliées
   assert.match(main, /\$\('aide-corps'\)\.innerHTML = `<p class="regle">\$\{t\('q_regle'\)\}<\/p>` \+ intro \+/);
 });
+
+test('poignée du tiroir : le mode porte le nom que donne l’écran de la télécommande, VEILLE et jamais ATTENTE', () => {
+  const rem = lire('simulateur/js/remote.js');
+  const noms = new Function('return ' + rem.match(/const NOMS_MODES = (\{[^\n]*\});/)[1])();
+  const nom = new Function('etat', 't', 'NOMS_MODES', 'return ' + rem.match(/\n  const nom = ([^\n]*);\n/)[1]);
+  for (const i of [0, 1]) {
+    const dire = (mode, actif = true) => nom({ actif, mode }, k => T[k][i], noms);
+    assert.equal(dire('VEILLE'), T.m_VEILLE[i]); assert.equal(dire('VEILLE', false), '', 'télécommande éteinte : aucun mode');
+    for (const m of ['DIRECT', 'LINEAIRE', 'STABS', 'DEPLENT']) assert.ok(dire(m), m);
+  }
+  assert.ok(!T.m_VEILLE.concat(Object.values(noms)).includes('ATTENTE'), 'ATTENTE : le bouton et le point de la trajectoire');
+  // le bouton gravé garde son nom ; la fenêtre Commandes et le lecteur d'écran font le lien, FR et EN
+  assert.match(html, /data-mode="VEILLE" data-ta="al_attente" aria-pressed="false">ATTENTE</);
+  assert.match(T.al_attente[0], /^ATTENTE : mode VEILLE$/); assert.match(T.al_attente[1], /^ATTENTE: STANDBY mode$/);
+  assert.match(main, /<td>ATTENTE \(mode VEILLE\) \//); assert.match(main, /<td>ATTENTE \(Standby\) \//);
+});

@@ -324,7 +324,7 @@ export function lireEntrees() {
 // ---------- affichage : position des pommeaux, bascules, voyants ----------
 // Les attributs ne sont écrits que s'ils changent (appelé à chaque image).
 const ecrire = (el, att, v) => { if (el.getAttribute(att) !== v) el.setAttribute(att, v); };
-const NOMS_MODES = { VEILLE: 'ATTENTE', DIRECT: 'DIRECT', LINEAIRE: 'LINÉAIRE', DEPLENT: 'DÉP. LENTE', STABS: 'STABS' };
+const NOMS_MODES = { DIRECT: 'DIRECT', LINEAIRE: 'LINÉAIRE', DEPLENT: 'DÉP. LENTE', STABS: 'STABS' };
 export function dessinerTelecommande(els, etat) {
   const dep = (pom, j) => { pom.style.transform = `translate(${j.x * 34}%, ${-j.y * 34}%) rotate(${j.tw * 22}deg)`; };
   dep(els.p1, R.js1); dep(els.p3, R.js3);
@@ -342,7 +342,8 @@ export function dessinerTelecommande(els, etat) {
   const voy = 'voyant ' + (etat.voyant || ''); if (els.voyant.className !== voy) els.voyant.className = voy;
   for (const b of els.modes) { const on = etat.actif && etat.mode === b.dataset.mode; b.classList.toggle('actif', on); ecrire(b, 'aria-pressed', String(on)); }
   // tiroir fermé : le mode choisi reste visible sur la poignée
-  const nom = etat.actif && NOMS_MODES[etat.mode] || '';
+  // VEILLE : le mot de l'écran et des messages. ATTENTE est le bouton (et un point de la trajectoire), pas le mode.
+  const nom = etat.actif && (etat.mode === 'VEILLE' ? t('m_VEILLE') : NOMS_MODES[etat.mode]) || '';
   if (els.tiroirMode.textContent !== nom) { els.tiroirMode.textContent = nom; els.tiroirMode.dataset.mode = etat.actif ? etat.mode : ''; }
   els.tele.classList.toggle('inclinee', R.incline);
   ecrire(els.incliner, 'aria-pressed', String(R.incline));
