@@ -202,7 +202,8 @@ function horsLigne() {
     }
   };
   const precache = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'PRECACHE' }); }).catch(() => {});
-  sw.addEventListener('controllerchange', () => { if (!controleAuDepart) amorcer(); });
+  // nouveau service worker : cette page accompagne son téléchargement jusqu'au bout
+  sw.addEventListener('controllerchange', () => { precache(); if (!controleAuDepart) amorcer(); });
   // sans réseau, la vérification de mise à jour échoue : c'est normal sous terre, on ne le signale pas
   sw.register('../sw.js').then(reg => { try { const u = reg.update(); if (u && u.catch) u.catch(() => {}); } catch (e) {} return sw.ready; })
     .then(() => { if (!controleAuDepart && sw.controller) amorcer(); }).catch(() => {});

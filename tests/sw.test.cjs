@@ -148,9 +148,11 @@ function harness() {
       await vider();
     },
     vider,
-    async lifecycle(name) {
+    // pages : une page ouverte accompagne le téléchargement du contenu (message PRECACHE), qui n'est pas attaché à l'activation.
+    async lifecycle(name, { pages = true } = {}) {
       const promises = [];
       handlers[name]({ waitUntil(value) { promises.push(value); } });
+      if (name === 'activate' && pages) promises.push(this.message({ type: 'PRECACHE' }));
       await Promise.all(promises);
     },
     async message(data, source) {
@@ -658,6 +660,24 @@ test('téléchargement de fond : un fichier muet est abandonné après 30 s et l
   h.network.set(BASE + 'manuel-operateur.pdf', new Response('FR manual'));
   await h.message({ type: 'PRECACHE' });
   assert.equal(h.messages.filter((m) => m.type === 'PRECACHE_ETAT').pop().prets, 2);
+});
+
+test("réseau lent ou muet : l'activation n'attend pas le téléchargement du contenu, sinon aucune page ne s'ouvre", async () => {
+  // Le navigateur retient l'ouverture de toute page du site tant que l'activation n'est pas finie.
+  const h = harness();
+  h.rendreMuet(true);
+  let active = false, complet = false;
+  h.lifecycle('activate', { pages: false }).then(() => { active = true; });
+  await h.vider();
+  assert.equal(h.claimed, true);
+  assert.equal(active, true, 'activation finie, le contenu est encore en route');
+  assert.ok(h.enAttente.length > 0, "le téléchargement est parti dès l'activation");
+  // La page ouverte l'accompagne : même téléchargement, suivi jusqu'au bout.
+  const demandes = h.networkCalls.length;
+  h.message({ type: 'PRECACHE' }).then(() => { complet = true; });
+  await h.vider();
+  assert.equal(complet, false, 'le message de la page garde le service worker en vie');
+  assert.equal(h.networkCalls.length, demandes, 'aucun second téléchargement');
 });
 
 test('le personnage et les textures du simulateur sont téléchargés avec le contenu (« Prêt pour le terrain »)', async () => {

@@ -292,8 +292,10 @@ self.addEventListener('activate', (e) => {
       .then(purgerRetires)
       .then(() => self.clients.claim())
   );
-  // Téléchargement complet du contenu dès la première installation
-  e.waitUntil(precacherTout());
+  // Téléchargement complet du contenu dès la première installation. Jamais dans e.waitUntil : tant que l'activation
+  // n'est pas finie, le navigateur retient l'ouverture de toute page du site. Réseau lent ou muet : page blanche
+  // jusqu'au dernier fichier. Les pages ouvertes l'accompagnent jusqu'au bout (message PRECACHE).
+  precacherTout();
 });
 
 /* Les pages envoient PRECACHE à chaque chargement et au retour du réseau :

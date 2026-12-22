@@ -330,6 +330,8 @@ test('service worker refusé par le navigateur : le simulateur démarre quand m�
   const jouer = navigateur => new Function('window', 'navigator', 'location', 'performance', 'fetch', corps)({ addEventListener() {} }, navigateur, { protocol: 'https:', origin: 'https://x' }, { getEntriesByType: () => [] }, async () => {});
   assert.doesNotThrow(() => jouer({ get serviceWorker() { throw new Error('refusé'); } })); assert.doesNotThrow(() => jouer({}));
   const dits = [], pret = Promise.resolve({ active: { postMessage: m => dits.push(m.type) } });
-  jouer({ serviceWorker: { controller: {}, ready: pret, addEventListener() {}, register: async u => { dits.push(u); return { update: async () => {} }; } } });
-  assert.deepEqual(dits, ['../sw.js']); return pret.then(() => {}).then(() => assert.ok(dits.includes('PRECACHE')));
+  let change; jouer({ serviceWorker: { controller: {}, ready: pret, addEventListener(nom, f) { if (nom === 'controllerchange') change = f; }, register: async u => { dits.push(u); return { update: async () => {} }; } } });
+  // la page accompagne le téléchargement du contenu : à son ouverture, et quand une mise à jour prend la main
+  const demandes = () => dits.filter(x => x === 'PRECACHE').length;
+  assert.deepEqual(dits, ['../sw.js']); return pret.then(() => {}).then(() => { assert.equal(demandes(), 1); change(); return pret.then(() => {}); }).then(() => assert.equal(demandes(), 2));
 });
