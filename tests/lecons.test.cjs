@@ -116,6 +116,14 @@ test('l’arrêt d’urgence lâche une tige tenue par l’aimant seul : dit en 
   assert.match(dit(ENRICH, '6-0'), /Ne jamais manipuler une tige à la main/); assert.match(dit(ENRICH_EN, '6-0'), /Never handle a rod by hand/);
 });
 
+test('l’interrupteur AIMANT de la machine : la leçon 4.7 dit ce que les photos montrent, et que le manuel ne l’explique pas (OM FR p.16 et 49, EN p.16 et 46)', () => {
+  const fr = textes(ENRICH['3-6'].blocks).join('\n'), en = textes(ENRICH_EN['3-6'].blocks).join('\n');
+  assert.match(fr, /Un autre interrupteur \*\*AIMANT\*\* est sur la machine[\s\S]*\*\*ARRÊT\*\* et \*\*SOUS TENSION\*\*[\s\S]*Il ne dit pas quand s'en servir/);
+  assert.match(en, /Another \*\*AIMANT\*\* \(magnet\) switch is on the machine[\s\S]*\*\*ARRÊT\*\* \(off\) and \*\*SOUS TENSION\*\* \(on\)[\s\S]*It does not say when to use it/);
+  for (const T of [ENRICH, ENRICH_EN]) assert.ok(T['3-6'].blocks.at(-1).items.some(l => l.page === 49), 'lien vers la photo');
+  assert.equal(PAGE_MAP_EN[49], 46);
+});
+
 test('chaque figure demandée par une leçon existe, en français et en anglais, et part dans la liste hors ligne', () => {
   const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
   let vues = 0;
