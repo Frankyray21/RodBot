@@ -78,6 +78,14 @@ function dateLocale(){ var d = new Date(); return d.getFullYear() + '-' + ('0' +
 /* Dernière activité sur l'appareil, et durée après laquelle on redemande qui est là. */
 var ACTIVITE_KEY = "rodbot_activite_v1";
 function veilleMs(){ return (typeof window !== 'undefined' && window.__RB_IDLE_MS_OVERRIDE) || (30 * 60 * 1000); }
+/* Zone lue par les lecteurs d'écran. Elle vit hors de #app : le gabarit est redessiné à chaque
+   changement, et une zone recréée avec son texte n'est pas lue. */
+function annoncer(texte){
+  var zone=document.getElementById("rb-annonce");
+  if(!zone) return;
+  zone.textContent="";
+  setTimeout(function(){ zone.textContent=texte; },80);
+}
 var __obEnvoi = null;
 /* Envoie la file dans l'ordre.
    - Réponse du serveur reçue (2xx/4xx) : l'élément sort de la file, accepté ou
@@ -2558,6 +2566,11 @@ class Component extends DCLogic {
     const mod=this.M()[idx];
     return (mod?mod.quiz:[]).map(q=>({ type:"qcm", text:q.text, options:q.options, correct:q.correct, page:0, fb:"" }));
   }
+  /* Lecteur d'écran : la rétroaction apparaît plus bas, hors du bouton touché. On la dit. */
+  direResultat(q,ok){
+    annoncer([this.quizVerdict(ok), q.fb||"", this.quizAnswerText(q)].filter(Boolean).join(" "));
+  }
+  quizVerdict(ok){ return ok?this.tr("✓ Bonne réponse","✓ Correct answer"):this.tr("✗ Réponse incorrecte","✗ Incorrect answer"); }
   // Réponse unique (choix unique, vrai/faux, texte à trou) : le clic valide et
   // affiche la rétroaction IMMÉDIATEMENT : aucun bouton « Valider » à toucher.
   quizPickOne = (oi)=>{
@@ -2566,6 +2579,7 @@ class Component extends DCLogic {
     const q=this.quizFor(this.state.activeId)[this.state.qIdx];
     const ok=this.quizCorrect(q,oi);
     this.setState(s=>({ qSel:oi, qChecked:true, qResults:s.qResults.concat([ok]) }));
+    this.direResultat(q,ok);
   };
   quizToggle = (oi)=>{ if(this.state.qChecked) return; this.setState(s=>{ const cur=Array.isArray(s.qSel)?s.qSel.slice():[]; const j=cur.indexOf(oi); if(j>=0) cur.splice(j,1); else cur.push(oi); return { qSel:cur }; }); };
   quizOrderReset = ()=>{ if(this.state.qChecked) return; this.setState({ qSel:[] }); };
@@ -2582,6 +2596,7 @@ class Component extends DCLogic {
     if(!this.quizHasAnswer(q,this.state.qSel)) return;
     const ok=this.quizCorrect(q,this.state.qSel);
     this.setState(s=>({ qChecked:true, qResults:s.qResults.concat([ok]) }));
+    this.direResultat(q,ok);
     window.scrollTo(0,0);
   };
   // ===== Retour du travailleur sur la QUALITÉ d'une question (site bêta) =====
@@ -2626,6 +2641,14 @@ class Component extends DCLogic {
     if(!navigator.onLine){ obAjouter(payload); return; }
     envoyerRegistre(payload).then(d=>{ if(!d) obAjouter(payload); }, ()=>{ obAjouter(payload); });
   }
+  /* Double toucher sur « Question suivante » : la nouvelle question arrive sous le doigt, et le
+     second toucher choisissait une réponse à la place de l'opérateur. L'écran attend 0,5 s. */
+  reposEcran(){
+    if(!ROOT || !ROOT.classList) return;
+    ROOT.classList.add("rb-repos");
+    clearTimeout(this._reposT);
+    this._reposT=setTimeout(()=>{ ROOT.classList.remove("rb-repos"); },500);
+  }
   quizNext = ()=>{
     // Dernier verrou, celui qui compte : aucun résultat ne peut être écrit
     // pour un module dont les leçons ne sont pas lues. Protège le cas où
@@ -2637,18 +2660,11 @@ class Component extends DCLogic {
       const fb={...this.state.qbFb}; fb[fkey]={ vote:"down", sent:true }; this.state.qbFb=fb;
       this.sendQuizFeedback("down", (this.state.qbComment||"").trim());
     }
+    this.reposEcran();
     const list=this.quizFor(this.state.activeId);
     const next=this.state.qIdx+1;
     if(next<list.length){ this.setState({ qIdx:next, qSel:null, qChecked:false, qbCommentKey:null, qbComment:"" }); window.scrollTo(0,0); return; }
     const correct=this.state.qResults.filter(Boolean).length;
-  /* Double toucher sur « Question suivante » : la nouvelle question arrive sous le doigt, et le
-     second toucher choisissait une réponse à la place de l'opérateur. L'écran attend 0,5 s. */
-  reposEcran(){
-    if(!ROOT || !ROOT.classList) return;
-    ROOT.classList.add("rb-repos");
-    clearTimeout(this._reposT);
-    this._reposT=setTimeout(()=>{ ROOT.classList.remove("rb-repos"); },500);
-  }
     const pct=Math.round(correct/list.length*100);
     const passed=pct>=70;
     this._attRequest=(this._attRequest||0)+1;   // la réponse d'une ancienne attestation ne vaut pas pour ce résultat
@@ -2660,7 +2676,6 @@ class Component extends DCLogic {
       // Module refait ici : il est à la personne qui tient l'appareil, plus au registre.
       const recus={...s.recus}; delete recus[s.activeId];
       // Nouvel écran de résultat : l'envoi d'attestation repart à zéro pour CE module.
-    this.reposEcran();
       return { graded:true, lastScore:pct, lastPassed:passed, completed, attempts, recus, attSending:false, attDone:false, attQueued:false, attError:"" };
     }, ()=>{ this.persist(); this.progPushSoon(); });
     window.scrollTo(0,0);
@@ -2929,7 +2944,7 @@ class Component extends DCLogic {
           if(single) isCorrectOpt=(oi===q.correct); else if(isMulti) isCorrectOpt=((q.correct||[]).indexOf(oi)>=0);
           const st=this.optStyle(checked,isSel,isCorrectOpt);
           const badge=isMulti?(isSel?"✓":""):(isOrder?(orderPos>=0?String(orderPos+1):"+"):LETTERS[oi]);
-          return { text:o, badge:badge, pick:single?(()=>this.quizPickOne(oi)):(()=>this.quizToggle(oi)),
+          return { text:o, badge:badge, choisi:isSel, pick:single?(()=>this.quizPickOne(oi)):(()=>this.quizToggle(oi)),
                    bg:st.bg, border:st.border, badgeBg:st.badgeBg, badgeFg:st.badgeFg, badgeBorder:st.badgeBorder, textColor:st.textColor };
         }),
         checkBg:hasAns?"#1D1E1B":"rgba(29,30,27,.12)", checkFg:hasAns?"#FAF9F5":"rgba(29,30,27,.42)", checkCursor:hasAns?"pointer":"not-allowed",
@@ -2938,7 +2953,7 @@ class Component extends DCLogic {
       };
       if(checked){
         const ok=this.quizCorrect(q,sel);
-        base.quiz.fb={ ok:ok, label:ok?this.tr("✓ Bonne réponse","✓ Correct answer"):this.tr("✗ Réponse incorrecte","✗ Incorrect answer"),
+        base.quiz.fb={ ok:ok, label:this.quizVerdict(ok),
           bg:ok?"rgba(62,156,90,.1)":"rgba(217,38,36,.08)", bar:ok?"#2F7D48":"#D92624", fg:ok?"#2F7D48":"#B71F1D",
           text:q.fb||"", answerText:this.quizAnswerText(q), page:this.mp(q.page||0), pageHref:this.pdfAt(this.mp(q.page||1)), hasPage:!!q.page, open:(()=>this.openManual(this.mp(q.page||1))) };
       } else { base.quiz.fb=null; }
@@ -3832,6 +3847,7 @@ var RRC_SPOTS_EN = [
   { x:88, y:45, name:"Wait (STANDBY)", page:21, desc:"**Stand By** key: puts the command on **standby**, joysticks disabled. Safe mode while choosing a mode." }
 ];
 
+// « id » relie le mode au reste du code ; « name » est ce que l'opérateur lit (mots du manuel anglais).
 var SIM_MODES_EN = [
   { id:"VEILLE", name:"STANDBY", tag:"SAFETY", desc:"No command is processed. E-Stop, tilt switch and lights remain active. Safe mode for pairing the remote.", beacon:"on",    tracks:false, mast:false },
   { id:"RALENTI", name:"CRAWL", tag:"TRAM",     desc:"Machine movement, tracks only. Prohibited if the gripper jaws are closed. The beacon flashes to warn personnel.", beacon:"blink", tracks:true, mast:false },

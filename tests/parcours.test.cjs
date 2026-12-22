@@ -1,0 +1,118 @@
+/* Parcours de l'opérateur, écran par écran, avec le vrai app.js et sans navigateur :
+   ce que les écrans disent (renderVals) et ce que font les boutons. */
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+const lire = (f) => readFileSync(join(__dirname, '..', f), 'utf8');
+const source = lire('app.js');
+
+function harness({ lang = 'fr', donnees = {} } = {}) {
+  const storage = new Map(Object.entries({ rodbot_lang: lang, ...donnees }));
+  const timers = new Map();
+  const elements = { 'rb-annonce': { textContent: '' } };
+  let id = 0;
+  const context = vm.createContext({
+    console, Date, navigator: { onLine: true },
+    localStorage: {
+      getItem: (k) => storage.get(k) ?? null,
+      setItem: (k, v) => { storage.set(k, String(v)); },
+      removeItem: (k) => { storage.delete(k); }
+    },
+    document: {
+      hidden: false, readyState: 'loading', addEventListener() {},
+      getElementById: (cle) => elements[cle] || null, querySelectorAll: () => [], querySelector: () => null
+    },
+    window: { addEventListener() {}, scrollTo() {} },
+    setTimeout(callback, ms) { timers.set(++id, { callback, ms }); return id; },
+    clearTimeout(n) { timers.delete(n); },
+    fetch: () => new Promise(() => {})
+  });
+  vm.runInContext(source, context, { filename: 'app.js' });
+  vm.runInContext('fullRender=function(){}; softRender=function(){}; COMP=new Component({});', context);
+  const classes = new Set();
+  context.ROOT = { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) }, querySelector: () => null, querySelectorAll: () => [] };
+  const app = context.COMP;
+  return {
+    app, context, storage, classes, elements,
+    lireModule(i) { app.state.read = Object.fromEntries(app.M()[i].sections.map((_, s) => [i + '-' + s, 1])); app.state.activeId = i; },
+    passer(ms) { for (const [n, t] of [...timers]) if (t.ms === ms) { timers.delete(n); t.callback(); } }
+  };
+}
+
+test('la page du module annonce le vrai nombre de questions du quiz', () => {
+  for (const lang of ['fr', 'en']) {
+    const h = harness({ lang });
+    for (let i = 0; i < h.app.M().length; i++) {
+      h.lireModule(i); h.app.state.view = 'module';
+      const annonce = h.app.renderVals().mod.quizLen;
+      h.app.state.view = 'quiz';
+      assert.equal(annonce, h.app.renderVals().quiz.total, `${lang} module ${i + 1}`);
+    }
+  }
+});
+
+test('avant l\'envoi, l\'attestation dit ce que le bouton va faire, jamais « envoyé »', () => {
+  for (const [lang, attendu, interdit] of [['fr', /envoie/, /envoyé|gardé/], ['en', /sends/, /\bsent\b|kept/]]) {
+    const h = harness({ lang });
+    h.lireModule(2);
+    Object.assign(h.app.state, { view: 'module', attempts: { 2: 80 } });
+    const m = h.app.renderVals().modAtt;
+    assert.equal(m.idle, true);
+    assert.match(m.registryLine, attendu);
+    assert.doesNotMatch(m.registryLine, interdit);
+  }
+});
+
+test('double toucher sur « Question suivante » : l\'écran attend une demi-seconde', () => {
+  const h = harness();
+  h.lireModule(1);
+  h.app.state.view = 'quiz';
+  h.app.quizPickOne(0);
+  h.app.quizNext();
+  assert.equal(h.app.state.qIdx, 1);
+  assert.ok(h.classes.has('rb-repos'));
+  h.passer(500);
+  assert.ok(!h.classes.has('rb-repos'));
+  assert.match(lire('interface.css'), /\.rb-repos\s*\{\s*pointer-events:\s*none/);
+});
+
+test('voyant ambre en anglais : aucun mot français', () => {
+  const fr = harness().app.renderVals();
+  assert.deepEqual([...fr.simModes].map((m) => m.name),
+    ['VEILLE', 'RALENTI', 'STABILISATEURS', 'DIRECT', 'LINÉAIRE', 'TRAJECTOIRE', 'LOCAL']);
+  const h = harness({ lang: 'en' });
+  // Noms des modes dans les leçons anglaises et le manuel anglais (p.47 et 51).
+  assert.deepEqual([...h.app.renderVals().simModes].map((m) => m.name),
+    ['STANDBY', 'CRAWL', 'STABILIZERS', 'DIRECT', 'LINEAR', 'TRAJECTORY', 'LOCAL']);
+  for (const m of h.app.renderVals().simModes) {
+    m.pick();
+    const v = h.app.renderVals();
+    assert.equal(v.simModeName, m.name);
+    assert.equal([...v.simModes].filter((x) => x.on).length, 1);
+    assert.ok(['OPEN', 'CLOSED'].includes(v.valveTracks) && ['OPEN', 'CLOSED'].includes(v.valveMast));
+  }
+});
+
+test('quiz au lecteur d\'écran : la réponse choisie et la rétroaction se lisent', () => {
+  for (const [lang, bon, mauvais] of [['fr', /Bonne réponse/, /Réponse incorrecte/], ['en', /Correct answer/, /Incorrect answer/]]) {
+    const h = harness({ lang });
+    h.lireModule(1);
+    h.app.state.view = 'quiz';
+    const q = h.app.quizFor(1)[0];
+    for (const [choix, dit] of [[q.correct, bon], [(q.correct + 1) % q.options.length, mauvais]]) {
+      Object.assign(h.app.state, { qSel: null, qChecked: false });
+      assert.deepEqual([...h.app.renderVals().quiz.options].map((o) => o.choisi), [...q.options].map(() => false));
+      h.app.quizPickOne(choix);
+      h.passer(80);
+      assert.match(h.elements['rb-annonce'].textContent, dit);
+      assert.ok(h.elements['rb-annonce'].textContent.includes(h.app.quizAnswerText(q)));
+      assert.deepEqual([...h.app.renderVals().quiz.options].map((o) => o.choisi), [...q.options].map((_, i) => i === choix));
+    }
+  }
+  const html = lire('index.html');
+  assert.equal(html.split('onClick="{{ o.pick }}" aria-pressed="{{ o.choisi }}"').length - 1, 2);
+  assert.match(html, /<div id="app"><\/div>\s*<div id="rb-annonce" class="sr-only" role="status" aria-live="polite"><\/div>/);
+});

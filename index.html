@@ -52,6 +52,7 @@
 </script>
 <a class="rb-skip" href="#rb-main">Aller au contenu</a>
 <div id="app"></div>
+<div id="rb-annonce" class="sr-only" role="status" aria-live="polite"></div>
 
 <!-- Gabarit declaratif d origine (interprete par app.js). Ne pas executer comme HTML. -->
 <script type="text/html" id="rb-template">
@@ -388,7 +389,7 @@
             <div style="font-weight:800;font-size:10px;letter-spacing:.16em;color:#989898;margin-bottom:14px">CHOISISSEZ UN MODE</div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <sc-for list="{{ simModes }}" as="m" hint-placeholder-count="7">
-                <button onClick="{{ m.pick }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
+                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
                   <span style="font-weight:700;font-size:10px;letter-spacing:.08em;min-width:64px;color: {{ m.tagFg }}">{{ m.tag }}</span>
                   {{ m.name }}
                 </button>
@@ -647,7 +648,7 @@
             <div style="font-weight:800;font-size:10px;letter-spacing:.16em;color:#989898;margin-bottom:14px">CHOISISSEZ UN MODE</div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <sc-for list="{{ simModes }}" as="m" hint-placeholder-count="7">
-                <button onClick="{{ m.pick }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
+                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
                   <span style="font-weight:700;font-size:10px;letter-spacing:.08em;min-width:64px;color: {{ m.tagFg }}">{{ m.tag }}</span>
                   {{ m.name }}
                 </button>
@@ -1034,7 +1035,7 @@
 
         <div style="display:flex;flex-direction:column;gap:10px">
           <sc-for list="{{ quiz.options }}" as="o" hint-placeholder-count="3">
-            <button onClick="{{ o.pick }}" style="text-align:left;background: {{ o.bg }};border:1.5px solid {{ o.border }};padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:13px;transition:border-color .15s,background .15s">
+            <button onClick="{{ o.pick }}" aria-pressed="{{ o.choisi }}" style="text-align:left;background: {{ o.bg }};border:1.5px solid {{ o.border }};padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:13px;transition:border-color .15s,background .15s">
               <span style="width:24px;height:24px;flex:none;border:2px solid {{ o.badgeBorder }};background: {{ o.badgeBg }};color: {{ o.badgeFg }};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px">{{ o.badge }}</span>
               <span style="font-size:14.5px;line-height:1.45;color: {{ o.textColor }}">{{ o.text }}</span>
             </button>
@@ -1845,7 +1846,7 @@
             <div style="font-weight:800;font-size:10px;letter-spacing:.16em;color:#989898;margin-bottom:14px">CHOOSE A MODE</div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <sc-for list="{{ simModes }}" as="m" hint-placeholder-count="7">
-                <button onClick="{{ m.pick }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
+                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
                   <span style="font-weight:700;font-size:10px;letter-spacing:.08em;min-width:64px;color: {{ m.tagFg }}">{{ m.tag }}</span>
                   {{ m.name }}
                 </button>
@@ -2104,7 +2105,7 @@
             <div style="font-weight:800;font-size:10px;letter-spacing:.16em;color:#989898;margin-bottom:14px">CHOOSE A MODE</div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <sc-for list="{{ simModes }}" as="m" hint-placeholder-count="7">
-                <button onClick="{{ m.pick }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
+                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
                   <span style="font-weight:700;font-size:10px;letter-spacing:.08em;min-width:64px;color: {{ m.tagFg }}">{{ m.tag }}</span>
                   {{ m.name }}
                 </button>
@@ -2491,7 +2492,7 @@
 
         <div style="display:flex;flex-direction:column;gap:10px">
           <sc-for list="{{ quiz.options }}" as="o" hint-placeholder-count="3">
-            <button onClick="{{ o.pick }}" style="text-align:left;background: {{ o.bg }};border:1.5px solid {{ o.border }};padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:13px;transition:border-color .15s,background .15s">
+            <button onClick="{{ o.pick }}" aria-pressed="{{ o.choisi }}" style="text-align:left;background: {{ o.bg }};border:1.5px solid {{ o.border }};padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:13px;transition:border-color .15s,background .15s">
               <span style="width:24px;height:24px;flex:none;border:2px solid {{ o.badgeBorder }};background: {{ o.badgeBg }};color: {{ o.badgeFg }};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px">{{ o.badge }}</span>
               <span style="font-size:14.5px;line-height:1.45;color: {{ o.textColor }}">{{ o.text }}</span>
             </button>
