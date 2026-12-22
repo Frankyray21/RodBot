@@ -55,6 +55,27 @@ export function effacer(s = stockage()) {
   try { s.removeItem(CLE); s.removeItem(HISTO); } catch (e) {}
 }
 
+// ---- Tablette partagée : à qui sont ces résultats ? ----
+// Le nom et le numéro d'employé sont ceux de la formation (app.js), sur le même appareil : lus ici, jamais modifiés.
+export const QUI = 'rodbot-sim-qui';
+export const VEILLE = 30 * 60 * 1000;   // comme la formation : 30 min sans toucher, et on redemande qui est là
+const personne = s => { const f = lireJSON(s, 'rodbot_formation_v3') || {}; return { nom: String(f.name || '').trim().toLowerCase(), id: String(f.attEmpId || '') }; };
+
+/** Vrai si une autre personne a pu prendre l'appareil : le nom a changé dans la formation, ou rien n'a été touché depuis 30 min.
+    touche : dernier toucher connu de la page (ms), s'il y en a un. */
+export function autrePersonne(touche = 0, s = stockage(), maintenant = Date.now()) {
+  const avant = lireJSON(s, QUI) || {}, ici = personne(s);
+  // un nom corrigé, ou confirmé par le registre, reste la même personne ; quelqu'un qui donne son nom après avoir joué aussi
+  if ((avant.nom || avant.id) && avant.nom !== ici.nom && !(avant.id && avant.id === ici.id)) return true;
+  const t = Math.max(touche, Number(avant.t) || 0, Number(s.getItem('rodbot_activite_v1')) || 0);
+  return Math.abs(maintenant - t) >= VEILLE;
+}
+
+/** Note qui joue, et quand. */
+export function noterPersonne(s = stockage(), maintenant = Date.now()) {
+  try { s.setItem(QUI, JSON.stringify({ ...personne(s), t: maintenant })); } catch (e) {}
+}
+
 // Ordre conseillé : les vérifications du début de quart (s10) juste après la mise en marche (s1), avant toute tige
 // (manuel français, p. 20 et 72). Le menu, lui, garde l'ordre des numéros.
 const conseille = ids => ids.includes('s1') && ids.includes('s10') ? ['s1', 's10', ...ids.filter(id => id !== 's1' && id !== 's10')] : ids;

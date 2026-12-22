@@ -165,6 +165,7 @@ async function demarrer() {
   $('chargement').hidden = true;
   lancerScenario(SCENARIOS[0]);
   if (valvesLimitees()) ui.toast(t('limite_ihm'));   // réglage gardé d'une visite à l'autre : la machine est lente, on dit pourquoi
+  quiEstLa(true);
   horsLigne();
   let prec = performance.now();
   // Affichage lent : plusieurs pas de logique par image, pour que le temps simulé suive le temps réel
@@ -653,6 +654,11 @@ function initUI() {
     e.preventDefault(); quitterScenario(() => { location.href = $('lien-retour').href; });
   });
   $('qt-continuer').onclick = () => ui.fenetre('quitter', false);
+  $('qi-moi').onclick = () => { touche = Date.now(); progres.noterPersonne(); ui.fenetre('qui', false); if (valvesLimitees()) ui.toast(t('limite_ihm')); };
+  $('qi-autre').onclick = () => { touche = Date.now(); ui.fenetre('qui', false); nouvelOperateur(); };
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => quiEstLa(), true);
+  addEventListener('pageshow', e => { if (e.persisted) quiEstLa(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) quiEstLa(true); });
   $('gd-zoom').onclick = () => agrandirGuide($('gd-zoom').getAttribute('aria-pressed') !== 'true');
   $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
   $('btn-zone').onclick = () => { const v = $('btn-zone').getAttribute('aria-pressed') !== 'true'; $('btn-zone').classList.toggle('actif', v); $('btn-zone').setAttribute('aria-pressed', String(v)); majZone(); };
@@ -1028,7 +1034,7 @@ ui.toast = (m, c) => {
 ui.viderToasts = () => $('toasts').replaceChildren();
 // Fenêtres : petit écran, une seule à la fois ; ailleurs, une seule grande (scénarios, résultat, commandes) à la fois.
 ui.compact = matchMedia('(max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px)');
-ui.LARGES = ['menu', 'resultat', 'quitter', 'guide', 'aide', 'qr'];
+ui.LARGES = ['menu', 'resultat', 'quitter', 'qui', 'guide', 'aide', 'qr'];
 ui.BOUTONS = { deplacer: 'btn-deplacer', panneau: 'btn-panneau', leviers: 'btn-leviers', aide: 'btn-aide', menu: 'btn-menu', qr: 'btn-qr' };
 ui.pile = [];   // fenêtres ouvertes, la dernière en haut (Échap la ferme)
 ui.fenetre = (id, ouvrir) => {
@@ -1158,8 +1164,8 @@ function remplirMenu() {
   // tablette partagée : effacer en deux touchers, sans fenêtre de confirmation du navigateur
   const ef = $('h-effacer');
   if (ef) ef.onclick = () => {
-    if (ef.dataset.conf) { progres.effacer(); reglagesUsine(); ui.toast(t('res_efface')); remplirMenu(); const l = document.querySelector('#menu-liste .carte-sc'); if (l) l.focus(); return; }
-    ef.dataset.conf = '1'; ef.textContent = t('effacer_conf'); ef.classList.add('conf');
+    if (ef.dataset.conf) { nouvelOperateur(); remplirMenu(); const l = document.querySelector('#menu-liste .carte-sc'); if (l) l.focus(); return; }
+    ef.dataset.conf = '1'; ef.textContent = t(scenarioNote() ? 'effacer_conf_sc' : 'effacer_conf'); ef.classList.add('conf');
     setTimeout(() => { if (ef.isConnected && ef.dataset.conf) { delete ef.dataset.conf; ef.textContent = t('effacer_res'); ef.classList.remove('conf'); } }, 5000);
   };
   remplirQualite();
@@ -1187,6 +1193,24 @@ function reglagesUsine() {
   sys.courbe = 0; sys.valves = valvesUsine(); reglage.pave = null;
   try { localStorage.removeItem(CLE_COURBE); localStorage.removeItem(CLE_VALVES); } catch (e) {}
   if (ihm.page === 'reglages') remplirReglages();
+}
+// Tout ce qui est à l'opérateur s'arrête ici : résultats, réglages de l'IHM, son coupé, points enregistrés et scénario en cours
+// (la pratique libre ferme aussi la connexion et l'étalonnage). La machine garde sa place : la simulation est continue.
+// La langue et la qualité d'image vont avec l'appareil : elles restent.
+function nouvelOperateur() {
+  progres.effacer(); reglagesUsine(); sons.volume(0.8); sons.muet(false);
+  sys.points = {}; sys.defautPoints();
+  lancerScenario(SCENARIOS[0]);   // vide aussi les messages de l'autre
+  progres.noterPersonne(); ui.toast(t('res_efface'));
+}
+// Tablette partagée : on demande à qui sont les résultats (progres.js : quand) avant de les montrer à quelqu'un d'autre.
+// Appelée au démarrage, au retour sur la page, puis au toucher, au plus toutes les 15 s. Sans réponse, elle revient.
+let touche = 0;
+function quiEstLa(retour) {
+  if (!$('qui').hidden || (!retour && Math.abs(Date.now() - touche) < 15000)) return;
+  const rien = !Object.keys(progres.lire(NOTES)).length && !sys.courbe && !valvesLimitees() && !scenarioNote();
+  if (rien || !progres.autrePersonne(touche)) { touche = Date.now(); progres.noterPersonne(); return; }
+  ui.viderToasts(); ui.fenetre('qui', true); $('qi-moi').focus({ preventScroll: true });
 }
 // Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4), 'diag' (7.1.6, section 9), 'alarmes' (7.1.7),
 // 'etal' (étalonnage, 8.1 et 8.2), 'connexion' (7.1.5) ou 'traj' (7.1.8). Les boutons suivent la barre latérale du manuel (p. 25).

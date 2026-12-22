@@ -443,3 +443,73 @@ test('poignée du tiroir : le mode porte le nom que donne l’écran de la tél�
   assert.match(T.al_attente[0], /^ATTENTE : mode VEILLE$/); assert.match(T.al_attente[1], /^ATTENTE: STANDBY mode$/);
   assert.match(main, /<td>ATTENTE \(mode VEILLE\) \//); assert.match(main, /<td>ATTENTE \(Standby\) \//);
 });
+
+test('tablette partagée : on demande à qui sont les résultats si le nom change dans la formation, ou après 30 min sans toucher', async () => {
+  const P = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/progres.js')).href);
+  const mem = {}, s = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
+  const min = 60000, t0 = 1e12, autre = (min_, touche = 0) => P.autrePersonne(touche, s, t0 + min_ * min);
+  const nom = (name, attEmpId = '') => { mem.rodbot_formation_v3 = JSON.stringify({ name, attEmpId, completed: { 0: true } }); };
+  assert.equal(autre(0), true, 'résultats d’avant cette version : on ne sait pas à qui ils sont');
+  nom('Essai Un', 'recA'); const fiche = mem.rodbot_formation_v3; P.noterPersonne(s, t0);
+  assert.deepEqual([autre(29), autre(31)], [false, true], 'même personne ; appareil laissé 31 min');
+  assert.equal(autre(45, t0 + 40 * min), false, 'la page a été touchée il y a 5 min, stockage refusé ou non');
+  mem.rodbot_activite_v1 = String(t0 + 20 * min);
+  assert.deepEqual([autre(45), autre(51)], [false, true], 'la formation vient de servir : elle a déjà demandé qui est là');
+  // la même personne : nom corrigé, puis nom confirmé par le registre
+  nom('Essai Hun', 'recA'); assert.equal(autre(1), false);
+  nom(' essai un'); assert.equal(autre(1), false);
+  // une autre personne : tout de suite, même si l'appareil n'a pas dormi
+  nom('Essai Deux', 'recB'); assert.equal(autre(1), true);
+  delete mem.rodbot_formation_v3; assert.equal(autre(1), true, '« Pas vous ? » : repartie à zéro dans la formation');
+  // joué sans nom, puis nom donné pour l'attestation : la même personne
+  P.noterPersonne(s, t0); nom('Essai Trois'); assert.equal(autre(1), false);
+  mem.rodbot_formation_v3 = fiche; P.noterPersonne(s, t0); assert.equal(mem.rodbot_formation_v3, fiche, 'le dossier de la formation n’est jamais modifié');
+  for (const abime of ['{abîmé', '[]', '3', 'null']) { mem[P.QUI] = abime; mem.rodbot_formation_v3 = abime; assert.doesNotThrow(() => P.autrePersonne(0, s)); }
+  // même durée que la formation
+  assert.equal(P.VEILLE, new Function('window', 'return ' + lire('app.js').match(/function veilleMs\(\)\{ return ([^;]*); \}/)[1])({}));
+});
+
+test('tablette partagée : la question revient tant qu’elle est sans réponse ; rien ne s’efface sans elle', () => {
+  const corps = main.match(/\nlet touche = 0;\nfunction quiEstLa\(retour\) \{[\s\S]*?\n\}\n/)[0];
+  let maintenant = 1e12, resultats = { s1: {} }, autre = true, note = 0;
+  const el = {}, $ = id => el[id] || (el[id] = { hidden: true, focus() { this.vise = true; } }), sys = { courbe: 0 }, etat = { lent: false, enCours: false };
+  const ui = { viderToasts() {}, fenetre: (id, o) => { $(id).hidden = !o; } };
+  const quiEstLa = new Function('$', 'ui', 'sys', 'progres', 'NOTES', 'valvesLimitees', 'scenarioNote', 'Date', corps + 'return quiEstLa;')(
+    $, ui, sys, { lire: () => resultats, autrePersonne: () => autre, noterPersonne: () => { note++; } }, ['s1'], () => etat.lent, () => etat.enCours, { now: () => maintenant });
+  quiEstLa(true); assert.equal($('qui').hidden, false, 'au démarrage : la question'); assert.ok($('qi-moi').vise, '« Oui, je continue » sous le doigt'); assert.equal(note, 0);
+  ui.fenetre('qui', false); quiEstLa(); assert.equal($('qui').hidden, false, 'fermée sans réponse : elle revient au toucher suivant');
+  // la même personne : aucune question, et l'appareil le note au plus toutes les 15 s
+  ui.fenetre('qui', false); autre = false; quiEstLa(); assert.deepEqual([$('qui').hidden, note], [true, 1]);
+  autre = true; maintenant += 14000; quiEstLa(); assert.equal($('qui').hidden, true); maintenant += 2000; quiEstLa(); assert.equal($('qui').hidden, false);
+  // rien de personnel sur l'appareil : rien à demander ; un seul réglage ou un scénario en cours suffit
+  const poser = () => { ui.fenetre('qui', false); quiEstLa(true); return !$('qui').hidden; };
+  resultats = {}; assert.equal(poser(), false); sys.courbe = 2; assert.equal(poser(), true); sys.courbe = 0;
+  etat.lent = true; assert.equal(poser(), true); etat.lent = false; etat.enCours = true; assert.equal(poser(), true);
+  // branchée : démarrage, retour sur la page, toucher et clavier ; aucune croix, deux réponses
+  assert.match(main, /\n  quiEstLa\(true\);\n/); assert.match(main, /if \(e\.persisted\) quiEstLa\(true\);/); assert.match(main, /if \(!document\.hidden\) quiEstLa\(true\);/);
+  assert.match(main, /for \(const e of \['pointerdown', 'keydown'\]\) addEventListener\(e, \(\) => quiEstLa\(\), true\);/);
+  const boite = html.match(/<section id="qui"[\s\S]*?<\/section>/)[0];
+  assert.doesNotMatch(html, /<section id="\w+" class="fenetre[^>]*>(?:(?!<\/section>)[\s\S])*<section/, 'aucune fenêtre dans une autre : elle resterait cachée avec elle');
+  assert.match(boite, /role="alertdialog"/); assert.deepEqual([...boite.matchAll(/<button[^>]* id="([^"]+)"/g)].map(m => m[1]), ['qi-moi', 'qi-autre']);
+});
+
+test('tablette partagée : « tout effacer » arrête aussi le scénario, le son coupé, les points et la connexion de l’autre', () => {
+  const corps = main.match(/\nfunction nouvelOperateur\(\) \{([\s\S]*?)\n\}\n/)[1], fait = [];
+  const sys = { points: { PLATEAU1: 1, PLATEAU2: 2 }, defautPoints() { this.points.PLATEAU1 = 'usine'; } }, libre = { id: 'libre', libre: true };
+  new Function('progres', 'reglagesUsine', 'sons', 'sys', 'lancerScenario', 'SCENARIOS', 'ui', 't', corps)(
+    { effacer: () => fait.push('résultats'), noterPersonne: () => fait.push('noté') }, () => fait.push('réglages'),
+    { volume: v => fait.push('volume ' + v), muet: m => fait.push('muet ' + m) }, sys, s => fait.push(s.id), [libre], { toast: m => fait.push(m) }, k => k);
+  assert.deepEqual(fait, ['résultats', 'réglages', 'volume 0.8', 'muet false', 'libre', 'noté', 'res_efface'], 'le message vient en dernier : le départ du scénario vide les autres');
+  assert.deepEqual(sys.points, { PLATEAU1: 'usine' });
+  // la pratique libre remet la machine étalonnée, personne connecté
+  assert.match(lire('simulateur/js/scenarios.js'), /id: 'libre'[^\n]*init: c => \{ c\.sys\.pretDirect\(\); \}/);
+  assert.match(lire('simulateur/js/controle.js').match(/\n  pretDirect\(\) \{\n    this\.remiseAZero\(\);/)[0], /remiseAZero/);
+  // chaque clé gardée sur l'appareil : effacée, remise, ou gardée exprès (langue, qualité d'image, qui joue)
+  const cles = new Set(); for (const f of fs.readdirSync(path.join(racine, 'simulateur/js'))) for (const m of lire('simulateur/js/' + f).matchAll(/'(rodbot[-_][a-z0-9_-]+)'/g)) cles.add(m[1]);
+  assert.deepEqual([...cles].filter(k => !/^rodbot-formation-/.test(k)).sort(), ['rodbot-sim-courbe', 'rodbot-sim-meilleurs', 'rodbot-sim-qualite', 'rodbot-sim-qui', 'rodbot-sim-resultats', 'rodbot-sim-son', 'rodbot-sim-valves', 'rodbot_activite_v1', 'rodbot_formation_v3', 'rodbot_lang'],
+    'nouvelle clé : dire ici si elle est à la personne (nouvelOperateur) ou à l’appareil');
+  // rien ne s'efface sans le dire : le second toucher prévient que le scénario s'arrête, le message dit ce qui est parti
+  assert.match(main, /t\(scenarioNote\(\) \? 'effacer_conf_sc' : 'effacer_conf'\)/);
+  assert.match(T.effacer_conf_sc[0], /scénario en cours/); assert.match(T.effacer_conf_sc[1], /scenario in progress/);
+  assert.match(T.res_efface[0], /résultats, réglages, points/); assert.match(T.res_efface[1], /results, settings, points/);
+});

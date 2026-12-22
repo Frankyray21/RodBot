@@ -490,7 +490,12 @@ const T = {
   qt_continuer: ['Continuer', 'Continue'], qt_quitter: ['Quitter', 'Leave'],
   effacer_res: ['🗑️ Effacer mes résultats (nouvel opérateur)', '🗑️ Clear my results (new operator)'],
   effacer_conf: ['👉 Touchez encore pour effacer', '👉 Tap again to clear'],
-  res_efface: ['Résultats et réglages effacés. Le prochain opérateur part de zéro.', 'Results and settings cleared. The next operator starts from zero.'],
+  effacer_conf_sc: ['👉 Touchez encore : le scénario en cours s’arrête aussi', '👉 Tap again: the scenario in progress stops too'],
+  res_efface: ['✅ Tout est effacé : résultats, réglages, points. Le prochain opérateur part de zéro.', '✅ All cleared: results, settings, points. The next operator starts from zero.'],
+  // tablette partagée : mêmes mots que la question de la formation (app.js)
+  qi_titre: ['Ces résultats sont-ils à vous ?', 'Are these results yours?'],
+  qi_texte: ['Cet appareil garde les résultats et les réglages de la dernière personne.', 'This device keeps the last person’s results and settings.'],
+  qi_moi: ['Oui, je continue', 'Yes, continue'], qi_autre: ['Non, tout effacer et partir de zéro', 'No, clear all and start from zero'],
   // limite des consignes de valve (8.5) laissée sous 100 % : au démarrage, et avec 🆘 quand rien ne bloque
   limite_ihm: ['⚠️ Vitesse limitée à l’IHM. 👉 Panneau 24 V, ⚙️ Paramètres système, ▶, « Valeurs par défaut ».', '⚠️ Speed limited on the HMI. 👉 24 V panel, ⚙️ System Settings, ▶, “Restore default values”.'],
   fin_scenario: ['Terminer et voir la note', 'Finish and see score'],
