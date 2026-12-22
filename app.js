@@ -40,6 +40,8 @@ var APK_QR = "qr-apk-android.svg";
    au registre est le choix du propriétaire, demandé le 2026-12-22. true = le bouton paraît sous le cadre. */
 var SIGNATURE_CLAVIER = false;
 var APK_TAILLE = "111 Mo";
+/* Poids de tout le contenu gardé par sw.js pour le hors-ligne ; tests/sw.test.cjs le compare aux fichiers. */
+var DL_TAILLE = "120 Mo";
 
 var IS_NATIVE = false;
 try { IS_NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()); } catch (e) {}
@@ -3764,12 +3766,12 @@ class Component extends DCLogic {
                                   "Open the site in Chrome or Safari, outside private browsing, to use it without network.")
             : dlPret ? this.tr("Leçons, manuel, PDF, modèle 3D et simulateur sont sur l'appareil. Vous pouvez descendre sous terre.",
                                "Lessons, manual, PDFs, 3D model and simulator are on the device. You can go underground.")
-            : dlEnCours ? this.tr("Gardez la page ouverte avec du réseau. Le téléchargement reprend tout seul s'il est coupé.",
-                                  "Keep the page open with network. The download resumes by itself if it is cut.")
+            : dlEnCours ? this.tr("Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable. Gardez la page ouverte. Si le réseau coupe, le téléchargement reprend tout seul.",
+                                  "About "+DL_TAILLE.replace("Mo","MB")+", once. Wi-Fi is best. Keep the page open. If the network drops, the download resumes by itself.")
             : dlHors ? this.tr("Il manque des fichiers. Revenez avec du réseau : le téléchargement reprendra.",
                                "Some files are missing. Come back with network: the download will resume.")
-            : this.tr("Téléchargez tout avant de descendre sous terre. Environ 112 Mo, une seule fois.",
-                      "Download everything before going underground. About 112 MB, once."),
+            : this.tr("Téléchargez tout avant de descendre sous terre. Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable.",
+                      "Download everything before going underground. About "+DL_TAILLE.replace("Mo","MB")+", once. Wi-Fi is best."),
       relancer:this.dlRelancer
     };
     base.closeInstallHelp = this.closeInstallHelp;

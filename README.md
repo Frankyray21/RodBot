@@ -231,7 +231,7 @@ Le site est conçu pour la mine, sans réseau :
 
 - Le service worker (`sw.js`) télécharge tout le contenu en arrière-plan à la
   première visite : leçons, images du manuel FR et EN, figures, PDF, **éclairage
-  de la 3D, personnage et textures du simulateur** (environ 112 Mo au total ; le modèle 3D est du code). Depuis la 1.95.0 il n'y a
+  de la 3D, personnage et textures du simulateur** (environ 120 Mo au total ; le modèle 3D est du code). Depuis la 1.95.0 il n'y a
   plus rien à demander séparément : l'atelier 3D marche sous terre comme le
   reste.
 - La carte **« Hors ligne »** (accueil, section Documents) montre l'avancement
@@ -264,7 +264,7 @@ Rien à télécharger : l'adresse du site est le lien d'installation.
 ## Application Android (APK)
 
 Le dossier `apk/` contient une enveloppe [Capacitor](https://capacitorjs.com)
-qui embarque **tout le site et tout son contenu** (environ 100 Mo) dans une
+qui embarque **tout le site et tout son contenu** (environ 111 Mo) dans une
 application Android. Elle fonctionne à 100 % sans réseau dès l'installation.
 
 - **Téléchargement** : à chaque push sur `main`, GitHub Actions

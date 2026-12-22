@@ -694,6 +694,16 @@ test("réseau lent ou muet : l'activation n'attend pas le téléchargement du co
   assert.equal(h.networkCalls.length, demandes, 'aucun second téléchargement');
 });
 
+test('la taille annoncée avant le téléchargement est la vraie, dans l\'app et dans le README', () => {
+  const contexte = vm.createContext({ self: { addEventListener() {}, location: { href: BASE + 'sw.js', origin: new URL(BASE).origin } }, URL, caches: {} });
+  vm.runInContext(source + '\n;globalThis.__tout = [...CORE, ...PRECACHE];', contexte);
+  const fichiers = new Set([...contexte.__tout].map((u) => decodeURI(new URL(u, BASE).pathname.replace('/RodBot/', '')).replace(/(^|\/)$/, '$1index.html')));
+  const mo = [...fichiers].reduce((t, f) => t + fs.statSync(join(__dirname, '..', f)).size, 0) / 1e6;
+  const dite = Number(readFileSync(join(__dirname, '..', 'app.js'), 'utf8').match(/var DL_TAILLE = "(\d+) Mo"/)[1]);
+  assert.ok(Math.abs(dite - mo) <= 6, `annoncé ${dite} Mo, mesuré ${mo.toFixed(1)} Mo`);
+  assert.match(readFileSync(join(__dirname, '..', 'README.md'), 'utf8'), new RegExp('environ ' + dite + ' Mo au total'));
+});
+
 test('le personnage et les textures du simulateur sont téléchargés avec le contenu (« Prêt pour le terrain »)', async () => {
   const racine = join(__dirname, '..');
   const lourds = [];
