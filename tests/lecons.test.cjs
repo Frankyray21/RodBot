@@ -142,6 +142,11 @@ test('en français, l’arrêt d’urgence, les manettes et la machine gardent u
   assert.doesNotMatch(modes, /e-stop|"TRAM"/i); assert.equal((modes.match(/id:"/g) || []).length, 7);
 });
 
+test('leçon 1.4 : la portée de 159 po ne cache pas les 180 po de la figure (OM FR p.8 et 54, EN p.8 et 51)', () => {
+  assert.match(src, /\["Portée verticale max \(du sol, tige verticale\)","159 po"\],\["Haut de la zone de travail \(figure\)","180 po \(5 m\), et la tige dépasse au-dessus"\]/);
+  assert.match(src, /\["Max vertical reach \(from ground, vertical rod\)","159 in"\],\["Top of the work area \(figure\)","180 in \(5 m\), and the rod sticks out above it"\]/);
+});
+
 test('IHM et OVERRIDE sont expliqués dès leur première apparition', () => {
   // Première leçon affichée qui dit IHM : la 2.4, pour trouver l'arrêt d'urgence du panneau (FR p.12).
   assert.match(src, /"Panneau basse tension","Juste sous l'écran tactile \(IHM\)"/); assert.match(src, /"Just below the touch screen \(HMI\)"/);
