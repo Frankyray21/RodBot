@@ -485,6 +485,7 @@ export class Systeme {
     // Le grappin posé sur les tiges ou la tige posée au fond du bac (prise, rangement) sont des appuis normaux.
     // Conduites ou toit : l'obstacle est au-dessus, on descend.
     if (this.rb.touche === 'f_services' || this.rb.touche === 'f_toit') return { k: 'q_contact_haut' };
+    if ((this.rb.contact === 'c_griffes' || this.rb.contact === 'c_tiges') && this.autourLivree) return { k: 'q_contact_degage' };
     if (this.rb.coince || this.rb.touche || this.rb.contact === 'c_griffes') return { k: 'q_contact' };
     // butée d'une articulation en mode LINÉAIRE (mémorisée par manuel())
     if (this.mode === 'LINEAIRE' && this.butee) return { k: { tele: 'q_butee_tele', tele_max: 'q_butee_tele_max', levage: 'q_butee_levage' }[this.butee] };
@@ -584,8 +585,10 @@ export class Systeme {
     if (subi) cmd.slew = (cmd.slew || 0) + this.derive * VITESSES.slew * DERIVE;
     // mouvements
     const touche = rb.pas(dt, cmd, this), faute = subi ? null : touche;
-    // limite de pivotement atteinte (8.2) : le pivotement s'arrête ; le message dit où elle se règle (au plus toutes les 4 s)
-    if (rb.buteeLog && this.temps - (this.tButeeSlew || -9) > 4) { this.tButeeSlew = this.temps; this.toast('t_butee_slew'); this.bus.evt('butee_slew', rb.buteeLog); }
+    // limite de pivotement atteinte (8.2) : le pivotement s'arrête (message au plus toutes les 4 s). Les limites d'usine sont les butées de la
+    // machine : rien à régler, on revient dans l'autre sens. L'écran de réglage est cité pour une limite resserrée, et en dépannage (scénario 9).
+    const serree = this.aideCachee || this.butees[0] > BUTEES_USINE[0] || this.butees[1] < BUTEES_USINE[1];
+    if (rb.buteeLog && this.temps - (this.tButeeSlew || -9) > 4) { this.tButeeSlew = this.temps; this.toast(serree ? 't_butee_slew' : 't_fin_slew'); this.bus.evt('butee_slew', rb.buteeLog); }
     const roule = rb.rouler(dt, vg, vd);
     this.evenementsMachine();
     if (roule && !this.dejaDeplace && (Math.abs(vg) + Math.abs(vd)) > 0.02) {
@@ -735,6 +738,7 @@ export class Systeme {
             const rb = this.rb, offre = e.quoi === 'c_tiges' && !rb.tigeTenue && rb.tiges.find(x => x.etat === 'foreuse' && x.offerte);
             const tete = !!offre && rb.centreTige(offre.obj).distanceTo(rb.pointSerrage(new THREE.Vector3())) < 1;
             if (tete && rb.mach > 0.5) { this.toast('t_contact_offerte'); break; }
+            if ((e.quoi === 'c_griffes' || e.quoi === 'c_tiges') && this.autourLivree) { this.toast('t_contact_degage'); break; }
             // grappin posé sur les tiges, aimant éteint : on rappelle que l'aimant aide à prendre une tige (6.7)
             const conseil = e.quoi === 'c_tiges' && !tete && !this.rb.aimantOn && !this.rb.tigeTenue ? ' ' + t('t_aimant_conseil') : '';
             this.toast('t_' + e.quoi.replace('c_', 'contact_'), conseil);
@@ -891,6 +895,8 @@ export class Systeme {
   // Trajet refusé : le message dit pourquoi. La manette droite doit revenir au neutre avant un nouvel essai.
   refuserTrajet(k, suffixe = '') { this.verrouNeutre(); this.toast(k, suffixe); this.bus.evt('traj_refus', k); }
   verrouNeutre() { this.attendNeutre = true; this.tNeutre = this.temps; }
+  // Tige livrée et lâchée, grappin pas encore reculé : ses mâchoires ouvertes l'entourent. Pivoter les y bloque, il faut reculer tout droit.
+  get autourLivree() { return !!this.foreuse && this.foreuse.etat === 'degage' && !this.rb.tigeTenue; }
   // La tête de la foreuse n'est pas encore en haut de son mât : elle est dans le chemin d'une tige présentée.
   get teteEnRoute() { return !!this.foreuse && this.foreuse.teteEnHaut === false; }
   // Trajet vers la destination choisie. Rend { pts, fin, attendre } ou { refus: clé du message }.

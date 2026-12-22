@@ -635,3 +635,24 @@ test('avertisseur : il sonne au passage entre le mât et les chenilles, dans les
   assert.ok(sonne('DEPLENT') > 5, 'du mât aux chenilles'); assert.ok(sonne('LINEAIRE') > 5, 'des chenilles au mât');
   assert.equal(sonne('STABS'), 0); assert.ok(sonne('DEPLENT') > 5, 'ordre normal du déplacement : mât, STABS, puis chenilles'); assert.equal(sonne('VEILLE'), 0); assert.equal(sonne('DEPLENT'), 0);
 });
+
+test('bout du pivotement : le message dit de revenir dans l’autre sens ; le réglage n’est cité que pour une limite resserrée et en dépannage (p. 32)', async () => {
+  const { sys, R, poser } = await monde(2), { t } = await module_('simulateur/js/i18n.js'), { BUTEES_USINE } = await module_('simulateur/js/controle.js'), dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute() {} };
+  sys.pretDirect(); R.evts.push({ t: 'mode', mode: 'DIRECT' }); manette(sys, R, 0.2);
+  const bout = slew => { poser({ slew, epaule: 45, tele: 0.4, poignet: -45, rot: 0, incl: 0 }); for (const k in sys.rb.v) sys.rb.v[k] = 0; dits.length = 0; sys.tButeeSlew = null; for (let i = 0; i < 40 && !dits.length; i++) manette(sys, R, 0.1, { x: slew > 0 ? -1 : 1 }); for (let i = 0; i < 40 && !dits.length; i++) manette(sys, R, 0.1, { x: slew > 0 ? 1 : -1 }); return [...dits]; };
+  assert.deepEqual(bout(145), [t('t_fin_slew')]); assert.deepEqual(bout(-145), [t('t_fin_slew')]);
+  assert.match(t('t_fin_slew'), /Revenez dans l’autre sens/); assert.doesNotMatch(t('t_fin_slew'), /IHM|Étalonnage/);
+  sys.aideCachee = true; assert.deepEqual(bout(145), [t('t_butee_slew')], 'scénario 9'); sys.aideCachee = false;
+  sys.butees = [BUTEES_USINE[0] + 40, BUTEES_USINE[1] - 40]; assert.deepEqual(bout(105), [t('t_butee_slew')], 'limite resserrée');
+});
+
+test('tige livrée, grappin encore autour : pivoter coince, le message et 🆘 disent de reculer tout droit d’abord', async () => {
+  const { rb, foreuse, sys } = await monde(2), { t } = await module_('simulateur/js/i18n.js'), dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute() {} }; sys.pretDirect(); sys.mode = 'DIRECT';
+  const contact = (quoi, etat) => { foreuse.etat = etat; rb.contact = quoi; rb.evts.push({ t: 'contact', quoi }); sys.tContact = -9; dits.length = 0; sys.evenementsMachine(); return [dits[0], (sys.blocage() || {}).k]; };
+  for (const quoi of ['c_tiges', 'c_griffes']) assert.deepEqual(contact(quoi, 'degage'), [t('t_contact_degage'), 'q_contact_degage'], quoi);
+  // ailleurs, rien ne change
+  assert.deepEqual(contact('c_griffes', 'attente'), [t('t_contact_griffes'), 'q_contact']);
+  assert.ok(contact('c_tiges', 'attente')[0].startsWith(t('t_contact_tiges')));
+});
