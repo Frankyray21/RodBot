@@ -219,6 +219,7 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['3-8', /Rallumer la télécommande : bouton vert COMMENCER \(« ON » au manuel\)/, /back on: green COMMENCER button \("ON" in the manual\)/, 'même bouton après la batterie (FR p.21 et 44)'],
     ['3-8', /Éteindre.*Remplacer la batterie.*Déverrouiller l'arrêt d'urgence en le tournant\. Rallumer/, /Turn the remote off.*Replace the battery.*Release the emergency stop by twisting it\. Turn the remote back on/, 'un champignon resté enfoncé empêche de rallumer (FR p.18, 49 et 67)'],
     ['6-5', /étiquette jaune MAG = PLATEAU/, /yellow labels say MAG = RACK and FOREUSE = DRILL/, 'étiquettes jaunes de la manette droite (photo FR p.21)'],
+    ['5-5', /Le klaxon sonne au passage entre le mât et le déplacement, pour prévenir le personnel/, /The horn sounds when you switch between the mast and tramming, to warn nearby personnel/, 'sens du klaxon : dit nulle part dans le manuel, demandé par l’évaluation des risques 4.10'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
 });
