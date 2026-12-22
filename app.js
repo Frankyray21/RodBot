@@ -1685,7 +1685,7 @@ class Component extends DCLogic {
         '</div>'+
         '<p style="font-size:16px;line-height:1.6;color:#3D3D3A;margin:0 0 16px">'+L.x+'</p>'+
         '<div style="display:flex;align-items:center;gap:6px;margin-bottom:16px" aria-hidden="true">'+dots+
-          '<span style="margin-left:auto;font-weight:700;font-size:11.5px;color:#666560">'+(i+1)+' / '+TOUR_STEPS.length+'</span></div>'+
+          '<span style="margin-left:auto;font-weight:700;font-size:13px;color:#666560">'+(i+1)+' / '+TOUR_STEPS.length+'</span></div>'+
         '<div style="display:flex;gap:10px">'+
           (last ? '' :
           '<button id="rb-tour-skip" style="flex:none;background:transparent;border:1px solid rgba(29,30,27,.3);color:#535252;padding:13px 18px;font-weight:800;font-size:13px;letter-spacing:.04em;cursor:pointer">'+(en?'Skip':'Passer')+'</button>')+

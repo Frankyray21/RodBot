@@ -71,7 +71,7 @@ html, body { overflow-x: clip; }
   display: flex; align-items: center; justify-content: center; gap: 7px;
   flex: 1 1 0; min-height: 46px; min-width: 0; padding: 8px 12px;
   background: transparent; color: #f4f3ee; border: 0; border-bottom: 3px solid transparent;
-  font: inherit; font-size: 12px; font-weight: 800;
+  font: inherit; font-size: 13px; font-weight: 800;
   cursor: pointer; line-height: 1.25;
 }
 .rb-quick-nav button:hover { background: #282925; }
@@ -88,7 +88,7 @@ html, body { overflow-x: clip; }
 .rb-home-grid > * { min-width: 0; }
 .rb-home-kicker {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
-  color: #d0cec6; margin: 0 0 20px; font-size: 11px; font-weight: 800;
+  color: #d0cec6; margin: 0 0 20px; font-size: 12px; font-weight: 800;
   letter-spacing: .08em; text-transform: uppercase;
 }
 .rb-home-kicker::before { content: ""; width: 24px; height: 3px; background: #ed4a47; }
@@ -137,7 +137,7 @@ html, body { overflow-x: clip; }
 .rb-home-visual figcaption {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
   padding: 12px 16px; gap: 8px; border-top: 1px solid #494940;
-  color: #c8c6bd; font-size: 11px; line-height: 1.4;
+  color: #c8c6bd; font-size: 12px; line-height: 1.4;
 }
 .rb-home-visual a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-size: 12px; font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
 .rb-home-tools {
@@ -232,7 +232,7 @@ html, body { overflow-x: clip; }
 }
 .rb-choix-txt { display: block; font-size: 14.5px; line-height: 1.55; color: #535252; margin-bottom: 14px; }
 .rb-choix-meta {
-  display: block; margin-top: auto; font-weight: 800; font-size: 11.5px;
+  display: block; margin-top: auto; font-weight: 800; font-size: 12px;
   letter-spacing: .07em; text-transform: uppercase; color: #8a8985; margin-bottom: 8px;
 }
 .rb-choix-barre { display: block; height: 6px; background: rgba(29,30,27,.12); margin-bottom: 16px; }
@@ -272,7 +272,7 @@ html, body { overflow-x: clip; }
   text-transform: uppercase; cursor: pointer; transition: background .15s;
 }
 .rb-retour button:hover { background: #d92624; }
-.rb-retour-titre { font-weight: 800; font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase; color: #8a8985; }
+.rb-retour-titre { font-weight: 800; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #8a8985; }
 .rb-souspage { padding-bottom: 40px; }
 .rb-savoir-visuel { max-width: 1180px; margin: 0 auto; padding: 22px 28px 0; }
 .rb-savoir-visuel .rb-scene3d-slot { margin: 0; }
@@ -314,7 +314,7 @@ html, body { overflow-x: clip; }
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 8px 14px; margin-top: 8px;
 }
-.rb-scene3d-etat { font-weight: 700; font-size: 11.5px; letter-spacing: .06em; color: #c6c4bb; }
+.rb-scene3d-etat { font-weight: 700; font-size: 12px; letter-spacing: .06em; color: #c6c4bb; }
 .rb-scene3d-lien {
   margin-left: auto; min-height: 40px; display: inline-flex; align-items: center;
   color: #fff; font-weight: 800; font-size: 12.5px; letter-spacing: .05em;
@@ -354,7 +354,7 @@ html, body { overflow-x: clip; }
 .rb-3d-txt strong { display: block; font-weight: 800; font-size: 15px; line-height: 1.25; margin-bottom: 3px; }
 .rb-3d-txt small { display: block; font-size: 12.5px; line-height: 1.45; color: #535252; }
 .rb-3d-page {
-  flex: none; align-self: flex-start; font-weight: 800; font-size: 11px; letter-spacing: .05em;
+  flex: none; align-self: flex-start; font-weight: 800; font-size: 12px; letter-spacing: .02em;
   color: #d92624; white-space: nowrap; padding-top: 2px;
 }
 
@@ -375,7 +375,7 @@ html, body { overflow-x: clip; }
   .rb-3d-note { font-size: 12.5px; padding: 10px 12px; }
   .rb-scene3d-slot { margin-bottom: 18px; }
   .rb-scene3d-barre { padding: 8px; }
-  .rb-scene3d-btn { font-size: 11.5px; padding: 8px 11px; }
+  .rb-scene3d-btn { font-size: 12px; padding: 8px 10px; }
   .rb-scene3d-pied { margin-top: 7px; }
   .rb-scene3d-lien { margin-left: 0; font-size: 12px; }
   .rb-choix-wrap { padding: 24px 20px 30px; }
@@ -400,9 +400,10 @@ html, body { overflow-x: clip; }
   }
   #app .rb-brand { min-width: 0 !important; max-width: none !important; width: auto; }
   #app .rb-brand-title { font-size: 13px !important; letter-spacing: 0 !important; }
-  #app .rb-brand-subtitle { font-size: 7px !important; letter-spacing: .08em !important; }
-  #app .rb-beta-tag { font-size: 7px !important; padding: 2px 3px !important; }
-  #app .rb-brand > span > span:first-child { gap: 5px !important; }
+  /* À 7 px, le sous-titre ne se lisait pas : il laisse la place à des mots lisibles. */
+  #app .rb-brand-subtitle { display: none !important; }
+  #app .rb-beta-tag { font-size: 12px !important; letter-spacing: 0 !important; line-height: 1.15; padding: 0 4px !important; }
+  #app .rb-brand > span > span:first-child { flex-direction: column; align-items: flex-start !important; gap: 3px !important; }
   #app .rb-topbar-inner > div:first-of-type {
     display: none !important; grid-row: 2; grid-column: 1 / -1;
     width: 100%; min-width: 0; border-top: 1px solid #373731; gap: 10px !important;
@@ -412,19 +413,20 @@ html, body { overflow-x: clip; }
   #app .rb-worker-badge { display: inline-flex !important; min-height: 42px; max-width: none !important; flex: 1; }
   #app .rb-worker-name { overflow: hidden; }
   #app .rb-lang-switch { margin: 0 !important; grid-column: 2; grid-row: 1; }
-  #app .rb-lang-switch button { min-width: 44px !important; padding: 7px 8px !important; font-size: 11px !important; }
-  #app .rb-manual-link { grid-column: 3; grid-row: 1; gap: 4px !important; padding: 7px 6px !important; font-size: 9px !important; letter-spacing: 0 !important; }
-  #app .rb-manual-link span { padding: 2px 3px !important; font-size: 8px !important; }
+  #app .rb-lang-switch button { min-width: 44px !important; padding: 7px 8px !important; font-size: 13px !important; }
+  #app .rb-manual-link { grid-column: 3; grid-row: 1; gap: 0 !important; padding: 7px 8px !important; font-size: 13px !important; letter-spacing: 0 !important; }
+  #app .rb-manual-link span { display: none !important; }
   .rb-quick-nav { max-width: none; padding: 0 4px; }
-  .rb-quick-nav button { min-height: 46px; padding: 8px 3px; font-size: 11px; gap: 4px; }
-  /* Cinq entrées sur un téléphone : on serre le texte plutôt que de le couper. */
-  .rb-quick-nav:has(.rb-nav-apk) button { font-size: 10px; padding: 8px 2px; letter-spacing: -.01em; }
+  .rb-quick-nav button { min-height: 46px; padding: 8px 3px; gap: 4px; }
+  /* Cinq entrées sur un téléphone : on serre le texte plutôt que de le couper, sans descendre sous 13 px. */
+  .rb-quick-nav:has(.rb-nav-apk) button { padding: 8px 1px; letter-spacing: -.01em; }
+  .rb-nav-loupe { display: none; }
   .rb-home-grid { grid-template-columns: 1fr; gap: 24px; padding: 28px 20px; }
-  .rb-home-kicker { margin-bottom: 16px; font-size: 10px; gap: 8px; }
+  .rb-home-kicker { margin-bottom: 16px; font-size: 12px; gap: 8px; }
   .rb-home-title { font-size: 42px; max-width: 14ch; margin-bottom: 14px; }
   .rb-home-intro { font-size: 16px; margin-bottom: 18px; }
   .rb-home-meta { margin-bottom: 20px; gap: 7px; }
-  .rb-home-meta > * { font-size: 11px; padding: 5px 8px; }
+  .rb-home-meta > * { font-size: 12px; padding: 5px 8px; }
   .rb-home-actions { flex-direction: column; gap: 9px; margin-bottom: 12px; }
   .rb-home-actions > button, .rb-home-actions > a { width: 100%; min-height: 52px; padding: 13px 12px; font-size: 13px; }
   .rb-home-visual img { aspect-ratio: 1.8; max-height: 260px; object-position: center; }
@@ -438,7 +440,7 @@ html, body { overflow-x: clip; }
 }
 @media (max-width: 380px) {
   #app .rb-topbar-inner { padding-left: 8px !important; padding-right: 8px !important; gap: 0 6px !important; }
-  .rb-quick-nav:has(.rb-nav-apk) button { font-size: 9.5px; padding: 8px 1px; }
+  .rb-quick-nav { padding: 0 2px; }
   .rb-home-grid { padding: 24px 16px; }
   .rb-home-title { font-size: 38px; }
   .rb-home-tools { padding-left: 16px; padding-right: 16px; }
@@ -459,3 +461,4 @@ html, body { overflow-x: clip; }
 
 /* L'appareil ne garde plus les modules (mémoire pleine ou bloquée). */
 .rb-nongarde { background: #fff1d0; border-bottom: 2px solid #b8860b; padding: 12px 20px; text-align: center; font-weight: 700; font-size: 15px; line-height: 1.45; color: #1d1e1b; }
+@media (max-width: 340px) { .rb-quick-nav:has(.rb-nav-apk) button { font-size: 12px; letter-spacing: -.02em; } }
