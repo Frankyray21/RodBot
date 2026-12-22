@@ -358,7 +358,7 @@ const T = {
   t_touche_chassis: ['👉 Le châssis est touché. Gardez le grappin plus haut.', '👉 The chassis was hit. Keep the gripper higher.'],
   t_touche_tourelle: ['👉 La tourelle est touchée. Sortez le télescope avant de tourner la tige.', '👉 The turret was hit. Extend the telescope before you turn the rod.'],
   t_touche_tiges: ['👉 La flèche touche les tiges du bac. Montez avant de pivoter.', '👉 The boom hits the rods in the tub. Go up before you swing.'],
-  t_touche_foreuse: ['👉 Levez la tige, passez au-dessus du mât de la foreuse, puis descendez le long du mât.', '👉 Lift the rod, pass above the drill mast, then go down along the mast.'],
+  t_touche_foreuse: ['👉 Reculez. Mettez la tige parallèle au mât, au-dessus de son pied, puis avancez tout droit.', '👉 Back off. Set the rod parallel to the mast, above its foot, then move straight in.'],
   t_eloigner: ['👉 Éloignez encore le grappin du mât.', '👉 Move the gripper farther from the mast.'],
   t_foreuse_prend: ['La foreuse descend la tige dans le trou.', 'The drill lowers the rod into the hole.'],
   // remontée (scénario 7)
