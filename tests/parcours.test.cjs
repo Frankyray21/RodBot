@@ -459,3 +459,10 @@ test('en anglais, chaque renvoi ouvre la page qui porte le sujet : VEILLE 51, po
   const html = lire('index.html'), anglais = html.slice(html.indexOf('id="rb-template-en"'));
   assert.match(anglais, /img\/fig-en\/p13\.jpg/); assert.doesNotMatch(anglais, /mat-annote/); assert.ok(lire('sw.js').includes("'./img/fig-en/p13.jpg'"));
 });
+
+test('en anglais, les grands mots en arrière-plan sont en anglais', () => {
+  const html = lire('index.html'), en = html.slice(html.indexOf('id="rb-template-en"'));
+  const mots = [...en.matchAll(/data-ghost="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(mots.length >= 9, 'mots lus : ' + mots.length);
+  for (const mot of mots) assert.doesNotMatch(mot, /[À-ÿ]|^(Parcours|Pratique|Simulateurs|Attestation)$/, mot);
+});
