@@ -208,6 +208,7 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['6-3', /obligatoires/i, /mandatory|required/i, 'limites obligatoires en TRAJECTOIRE (FR p.61)'],
     ['6-3', /ne voit ni les conduites ni le toit.*plus bas que les conduites, les câbles et le toit/, /sees neither the pipes nor the back.*lower than the pipes, the cables and the back/, 'le logiciel ne respecte que les deux plans réglés (FR p.29, 62 et 64)'],
     ['6-3', /LIMITE INFÉRIEURE.*ENR.*LIMITE SUPÉRIEURE.*enregistrer/, /LOWER LIMIT.*ENR.*UPPER LIMIT.*save/, 'choisir la limite à l’écran avant d’enregistrer (FR p.59 et 63)'],
+    ['7-0', /imprévisible Appuyer d'abord sur l'arrêt d'urgence\.\s+Ensuite, chercher un codeur/, /unexpected ways Press the emergency stop first\.\s+Then look for/, 'le mât bouge seul : arrêter la machine avant de chercher la cause (FR p.45, EN p.42)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
 });
