@@ -178,3 +178,19 @@ test('chargement et panne dans la langue de l’opérateur : même clé que le r
   assert.equal(g.libelle.textContent, 'Loading the machine…');
   assert.equal((await garde({ controle: false, storage: { [cle]: 'fr' } })).libelle.textContent, 'Chargement de la machine…');
 });
+
+test('scénario noté en cours : ◀ ou une carte de scénario pose une question ; rien de tel en pratique libre', () => {
+  const corps = main.match(/\nconst scenarioNote = [\s\S]*?\nfunction quitterScenario\(suite\) \{[\s\S]*?\n\}\n/)[0];
+  const el = {}, $ = id => el[id] || (el[id] = { focus() { this.vise = true; } }), ouvertes = [];
+  const quitter = evalu => new Function('evalu', '$', 'ui', corps + 'return quitterScenario;')(evalu, $, { fenetre: (id, o) => ouvertes.push([id, o]) });
+  let parti = 0;
+  for (const evalu of [null, { sc: { libre: true }, fini: false }, { sc: { id: 's2' }, fini: true }]) quitter(evalu)(() => { parti++; });
+  assert.deepEqual([parti, ouvertes.length], [3, 0], 'pratique libre, scénario fini : aucune question');
+  quitter({ sc: { id: 's2' }, fini: false })(() => { parti++; });
+  assert.deepEqual([parti, ouvertes], [3, [['quitter', true]]], 'la question, sans rien perdre');
+  assert.ok(el['qt-continuer'].vise, '« Continuer » sous le doigt et sous Entrée');
+  el['qt-quitter'].onclick(); assert.equal(parti, 4);
+  assert.match(main, /el\.onclick = \(\) => quitterScenario\(\(\) => \{ ui\.fenetre\('menu', false\); lancerScenario\(/, 'cartes du menu');
+  assert.match(main, /\$\('lien-retour'\)\.addEventListener\('click', e => \{[\s\S]*?e\.preventDefault\(\); quitterScenario\(/, '◀ Formation');
+  assert.match(html, /<section id="quitter"[^>]*role="alertdialog"/);
+});

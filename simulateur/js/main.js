@@ -636,6 +636,11 @@ function initUI() {
   // panneau 24 V : les mots LOCAL et À DISTANCE se touchent aussi, pour aller vers cette position
   document.querySelector('#panneau .sel-g').onclick = () => { if (sys.distance) sys.commutateur(); };
   document.querySelector('#panneau .sel-d').onclick = () => { if (!sys.distance) sys.commutateur(); };
+  $('lien-retour').addEventListener('click', e => {
+    if (!scenarioNote() || e.ctrlKey || e.metaKey || e.shiftKey) return;   // nouvel onglet : le scénario reste ici
+    e.preventDefault(); quitterScenario(() => { location.href = $('lien-retour').href; });
+  });
+  $('qt-continuer').onclick = () => ui.fenetre('quitter', false);
   $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
   $('btn-zone').onclick = () => { const v = $('btn-zone').getAttribute('aria-pressed') !== 'true'; $('btn-zone').classList.toggle('actif', v); $('btn-zone').setAttribute('aria-pressed', String(v)); majZone(); };
   document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => ui.fenetre(b.dataset.ferme, false));
@@ -996,7 +1001,7 @@ ui.toast = (m, c) => {
 ui.viderToasts = () => $('toasts').replaceChildren();
 // Fenêtres : petit écran, une seule à la fois ; ailleurs, une seule grande (scénarios, résultat, commandes) à la fois.
 ui.compact = matchMedia('(max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px)');
-ui.LARGES = ['menu', 'resultat', 'aide', 'qr'];
+ui.LARGES = ['menu', 'resultat', 'quitter', 'aide', 'qr'];
 ui.BOUTONS = { deplacer: 'btn-deplacer', panneau: 'btn-panneau', leviers: 'btn-leviers', aide: 'btn-aide', menu: 'btn-menu', qr: 'btn-qr' };
 ui.pile = [];   // fenêtres ouvertes, la dernière en haut (Échap la ferme)
 ui.fenetre = (id, ouvrir) => {
@@ -1104,7 +1109,7 @@ function remplirMenu() {
   const sc = b.suivant && SCENARIOS.find(s => s.id === b.suivant);
   const tete = `<p class="progres">📊 ${t('progres').replace('{n}', b.reussis).replace('{t}', b.total)}<br>${sc ? '👉 ' + t('prochain').replace('{s}', t(sc.titre)) : '✅ ' + t('tout_reussi')}</p>`;
   $('menu-liste').innerHTML = tete + SCENARIOS.map((s, i) => `<button class="carte-sc${s.id === b.suivant ? ' suivant' : ''}" data-sc="${i}"><b>${etat(s)}${t(s.titre)}</b><span>${t(s.desc)}</span></button>`).join('');
-  document.querySelectorAll('[data-sc]').forEach(el => el.onclick = () => { ui.fenetre('menu', false); lancerScenario(SCENARIOS[+el.dataset.sc]); });
+  document.querySelectorAll('[data-sc]').forEach(el => el.onclick = () => quitterScenario(() => { ui.fenetre('menu', false); lancerScenario(SCENARIOS[+el.dataset.sc]); }));
   // historique : une valeur abîmée dans le stockage ne doit pas bloquer le menu
   let h = [];
   try { h = JSON.parse(localStorage.getItem('rodbot-sim-resultats') || '[]'); } catch (e) {}
@@ -1652,6 +1657,14 @@ function remplirAideCorps() {
   <li>Ensuite, sans tige : bougez chaque articulation dans les deux sens, fermez et rouvrez le grappin.</li></ul>
   <p>🛑 Un arrêt d’urgence n’arrête pas le RodBot : ne l’utilisez plus. Appuyez sur 📋 Signaler un problème.</p>
   <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`;
+}
+
+// Un scénario noté en cours ne se perd pas d'un seul toucher : la question d'abord, « Continuer » sous le doigt.
+const scenarioNote = () => !!evalu && !!evalu.sc && !evalu.sc.libre && !evalu.fini;
+function quitterScenario(suite) {
+  if (!scenarioNote()) { suite(); return; }
+  $('qt-quitter').onclick = () => { ui.fenetre('quitter', false); suite(); };
+  ui.fenetre('quitter', true); $('qt-continuer').focus({ preventScroll: true });
 }
 
 function lancerScenario(sc) {

@@ -156,6 +156,9 @@ body:has(#resultat:not([hidden])) #toasts { display: none; }
 .fenetre.outil { flex: 0 1 430px; width: 430px; min-width: min(300px, 100%); }
 #leviers.fenetre { flex-basis: 370px; width: 370px; }
 .fenetre.large { order: -1; flex: 0 1 640px; width: 640px; min-width: min(360px, 100%); }
+#quitter.fenetre { flex-basis: 400px; width: 400px; }
+#quitter .btn { flex: 1 1 0; min-height: 48px; font-size: 16px; justify-content: center; }
+#qt-continuer { border-color: var(--orange); color: #ffb54d; }
 /* côte à côte, sans se recouvrir : elles rétrécissent s'il le faut. Sans panneau ni leviers, la grande fenêtre est au centre. */
 #fenetres:not(:has(.fenetre.outil:not([hidden]))) { justify-content: center; }
 .f-tete {

@@ -101,6 +101,12 @@
         <div id="menu-qualite"></div>
       </section>
       <section id="resultat" class="fenetre large" role="dialog" aria-labelledby="res-t" tabindex="-1" hidden></section>
+      <!-- Scénario noté en cours : ◀ Formation ou une carte de scénario ne le jette pas d'un seul toucher -->
+      <section id="quitter" class="fenetre large" role="alertdialog" aria-labelledby="qt-t" aria-describedby="qt-d" tabindex="-1" hidden>
+        <div class="f-tete"><b id="qt-t" data-t="qt_titre"></b></div>
+        <p id="qt-d" data-t="qt_texte"></p>
+        <div class="m-act"><button class="btn" id="qt-continuer" data-t="qt_continuer"></button><button class="btn" id="qt-quitter" data-t="qt_quitter"></button></div>
+      </section>
       <section id="aide" class="fenetre large" role="dialog" aria-labelledby="aide-t" tabindex="-1" hidden>
         <div class="f-tete"><b id="aide-t" data-t="aide_titre"></b><button class="fermer" data-ferme="aide" data-ta="fermer_f"><span aria-hidden="true">✕</span></button></div>
         <div id="aide-corps"></div>
