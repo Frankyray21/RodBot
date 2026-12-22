@@ -64,6 +64,9 @@ const deux = n => String(n).padStart(2, '0');
 export const horodatage =(d = new Date()) => `${deux(d.getDate())}.${deux(d.getMonth() + 1)}.${d.getFullYear()} ${deux(d.getHours())}:${deux(d.getMinutes())}:${deux(d.getSeconds())}`;
 const CENTRE_BAC = { x: 0.32, y: 1.5 };   // milieu des tiges du bac, 30 cm au dessus des flancs (repère de la machine)
 const CENTRE_TIGE = 0.05;                 // le planificateur suppose une tige tenue à 5 cm au plus de son centre (11.6.4.3)
+// Tige tenue par l'aimant seul, écart permis depuis la prise (m) : la lever pour la dégager des autres est normal. Levée tout droit
+// en DIRECT, elle va de 21 cm au plus de côté. Au delà, le mât la transporte.
+const DEGAGER = { cote: 0.30, haut: 0.80 };
 // Pas de vérification d'un trajet, par articulation : aucun obstacle ne passe entre deux poses vérifiées
 const PAS_VERIF = { slew: 2, epaule: 1.5, tele: 0.03, poignet: 3, rot: 6, incl: 4 };
 const TOL_PLAN = 0.02;     // tolérance de mesure sur un plan limite
@@ -615,7 +618,21 @@ export class Systeme {
     // contact fini : 0,5 s (temps simulé) sans faute de contact, mât dégagé
     if (rb.coince) this.tFauteContact = this.temps;
     if (this.fauteContact && this.temps - this.tFauteContact >= 0.5) this.fauteContact = null;
+    this.surveillerAimant();
     return faute;
+  }
+
+  // Tige tenue par l'aimant seul : un arrêt d'urgence la laisse tomber. « S'assurer que la pince est fermée avant de déplacer une
+  // charge » (autocollant du panneau, page 14). On le dit dès que le mât l'emporte, au plus toutes les 6 s ; le bilan le rappelle,
+  // sans point en moins. Rien quand les mâchoires se ferment. Sur les chenilles, la tige est à ranger : un autre message le dit.
+  surveillerAimant() {
+    const rb = this.rb, tige = rb.tenuePar === 'aimant' && !this.roule ? rb.tigeTenue : null;
+    if (!tige) { this.priseAimant = null; return; }
+    const c = rb.centreTige(tige.obj, new THREE.Vector3()), p = this.priseAimant;
+    if (!p || p.tige !== tige) { this.priseAimant = { tige, c }; return; }
+    if (!rb.enMouvement || rb.machCible < rb.mach || this.derive || this.temps - (this.tAimantSeul ?? -9) < 6) return;
+    if (Math.hypot(c.x - p.c.x, c.z - p.c.z) < DEGAGER.cote && Math.abs(c.y - p.c.y) < DEGAGER.haut) return;
+    this.tAimantSeul = this.temps; this.toast('t_aimant_seul'); this.bus.evt('aimant_seul');
   }
 
   // Une faute et sa cause : le bilan donne le conseil qui va avec cette cause (CONSEILS, scenarios.js)

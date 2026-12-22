@@ -686,3 +686,44 @@ test('déplacement : le RodBot s’arrête dès que son flanc touche la foreuse,
   assert.ok(contacts > 0, 'la conduite au hasard touche la foreuse au moins une fois');
   assert.deepEqual(evts, []);
 });
+
+/** L'écran de résultat de main.js, sur une page simulée : son texte, balises retirées. */
+async function ecranResultat(langue, ...args) {
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8'), { conseilDe } = await module_('simulateur/js/scenarios.js'), T = textesSim();
+  const code = main.match(/\nui\.detail = [^\n]*\n/)[0] + main.match(/\nui\.resultat = \(sc, r, fautes\) => \{[\s\S]*?\n\};\n/)[0], page = {}, $ = id => page[id] || (page[id] = {}), ui = { viderToasts() {}, fenetre() {} };
+  new Function('ui', '$', 't', 'lang', 'conseilDe', 'fmt', 'decimale', code)(ui, $, k => T[k][langue === 'en' ? 1 : 0], () => langue, conseilDe, s => Math.round(s) + ' s', String);
+  ui.resultat(...args); return page.resultat.innerHTML.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+}
+
+test('tige portée par l’aimant seul (autocollant, page 14) : dit dès que le mât l’emporte, rappelé au bilan sans point en moins ; la lever pour fermer, rien', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(2), { SCENARIOS, Evaluation, conseilDe } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js'), T = textesSim();
+  const dits = [], ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+  sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  const MSG = t('t_aimant_seul'), dit = () => dits.filter(m => m === MSG).length;
+  /** Tige à l'aimant, mâchoires ouvertes, rien autour ; puis le geste. Rend le nombre de messages. */
+  const essai = (mode, geste) => {
+    ev.demarrer(SCENARIOS.find(s => s.id === 's2')); clearTimeout(ev.tFin); sys.mode = mode; sys.tAimantSeul = null; R.aimant = 'haut'; rb.aimantOn = true;
+    rb.tigeTenue = null; poser({ slew: 60, epaule: 24, tele: 0.3, poignet: -24, rot: 90, incl: 0 }); for (const k in rb.v) rb.v[k] = 0; sys.surveillerAimant();
+    tenir(rb, 'TIGE_10'); rb.mach = rb.machCible = 1; rb.tenuePar = 'aimant'; dits.length = 0; assert.equal(rb.collision(), null, 'départ libre'); manette(sys, R, 0.2); geste(); return dit();
+  };
+  for (const mode of ['DIRECT', 'LINEAIRE']) {
+    const y = () => rb.centreTige(rb.tigeTenue.obj).y; let y0 = 0;
+    assert.equal(essai(mode, () => { y0 = y(); while (y() < y0 + 0.45) manette(sys, R, 0.1, { y: -0.6 }); rb.machCible = 0; manette(sys, R, 2); manette(sys, R, 3, { x: 1 }); }), 0, mode + ' : levée pour dégager, fermée, puis pivotée');
+    assert.equal(rb.tenuePar, 'pince'); assert.deepEqual(ev.rappels, []);
+    assert.equal(essai(mode, () => manette(sys, R, 2, { x: 1 })), 1, mode + ' : pivotée à l’aimant seul');
+    assert.equal(rb.tenuePar, 'aimant'); assert.deepEqual(ev.fautes, [], 'aucune faute'); assert.deepEqual(ev.rappels.map(r => r.code), ['o_aimant']);
+    const n = ev.note(), sans = { ...ev.note(), rappels: [] }; assert.equal(n.score, Math.round(100 * n.faites / n.n), 'aucun point en moins'); assert.equal(n.critique, false);
+    assert.deepEqual(conseilDe(n.rappels[0]), ['cs_chute_au', 14, 14]);
+    for (const [i, l] of ['fr', 'en'].entries()) {
+      const e = await ecranResultat(l, ev.sc, n, ev.fautes); for (const k of ['retenir', 'o_aimant', 'cs_chute_au', 'aucune_faute']) assert.ok(e.includes(T[k][i]), l + ' : ' + k + ' : ' + e);
+      assert.ok(e.includes(l === 'fr' ? '(manuel, page 14)' : '(manual, page 14)')); assert.ok(!(await ecranResultat(l, ev.sc, sans, ev.fautes)).includes(T.retenir[i]), 'rien à retenir : pas de titre');
+    }
+  }
+  // on continue : le message revient toutes les 6 s, le bilan ne le dit qu'une fois
+  assert.equal(essai('DIRECT', () => manette(sys, R, 10, { x: 0.35 })), 2); assert.equal(ev.rappels.length, 1);
+  // aimant éteint, tige perdue : rien ; sur les chenilles, la tige est à ranger (un autre message), rien de plus ici
+  rb.tigeTenue = null; rb.tenuePar = null; sys.surveillerAimant(); assert.equal(sys.priseAimant, null);
+  essai('DIRECT', () => {}); dits.length = 0; sys.roule = true; rb.enMouvement = true; rb.racine.position.x -= 1; rb.appliquer(); sys.surveillerAimant(); assert.equal(dit(), 0); assert.equal(sys.priseAimant, null);
+  sys.roule = false; rb.racine.position.x += 1; rb.appliquer();
+  for (const [x, page] of [[T.t_aimant_seul[0], '(manuel, page 14)'], [T.t_aimant_seul[1], '(manual, page 14)']]) assert.ok(x.includes(page));
+});

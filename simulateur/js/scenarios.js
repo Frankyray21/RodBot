@@ -35,8 +35,10 @@ export const CONSEILS = {
   'f_mur:traj': ['cs_mur', 61, 57], 'f_toit:traj': ['cs_toit', 62, 59],
   'f_mur:route': ['cs_route', 53, 49], 'f_foreuse:route': ['cs_route', 53, 49], 'f_poste:route': ['cs_route', 53, 49], 'f_machine:route': ['cs_route', 53, 49],
 };
+// Oublis que le bilan rappelle avec leur conseil, sans point en moins : ils n'ont pas de faute au barème.
+export const OUBLIS = { o_aimant: ['cs_chute_au', 14, 14] };
 /** Conseil d'une faute du bilan : celui de sa cause, sinon celui de la faute. */
-export const conseilDe = f => CONSEILS[f.code + ':' + f.cause] || CONSEILS[f.code] || null;
+export const conseilDe = f => CONSEILS[f.code + ':' + f.cause] || CONSEILS[f.code] || OUBLIS[f.code] || null;
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
 const DEGAGEMENT_BAC = 0.10;
@@ -415,6 +417,7 @@ export class Evaluation {
     if (this.ui.viderToasts) this.ui.viderToasts();
     // étapes sans objet : la vérification s'est arrêtée sur un défaut signalé (scénario 10)
     this.sansObjet = new Set(); this.arrete = false; this.sigCompte = '';
+    this.rappels = [];   // ce que le bilan dit de plus, sans changer la note
     // une tige déjà dans le grappin au lancement compte comme saisie
     this.ctx.f = { saisieBac: !!(this.ctx.rb && this.ctx.rb.tigeTenue) };
     // dépannage : l'aide dit ce que la machine montre, pas comment réparer (l'apprenant suit le guide)
@@ -462,6 +465,8 @@ export class Evaluation {
     if (nom === 'rangee' && d && d.remontee) f.rRangees = (f.rRangees || 0) + 1;
     // batterie de la télécommande remplacée (scénario 8)
     if (nom === 'batterie') f.battNeuve = true;
+    // tige transportée par l'aimant seul, grappin ouvert (page 14)
+    if (nom === 'aimant_seul') this.rappeler('o_aimant');
     // arrêt d'urgence qui est une faute dans ce scénario (scénario 8 : télécommande éteinte en À DISTANCE)
     if (nom === 'au' && this.sc.surAU && !this.sc.libre) { const k = this.sc.surAU(d); if (k) this.faute(k); }
     // événements propres au scénario (scénario 10 : appui sur un arrêt d'urgence)
@@ -571,6 +576,11 @@ export class Evaluation {
     this.ui.toast('⚠️ ' + t(code), 'faute');
     this.ui.majFautes(this);
   }
+  // Le bilan le dira, une fois, avec son conseil : aucun point en moins
+  rappeler(code, cause = null) {
+    if (this.sc.libre || this.fini || this.rappels.some(r => r.code === code && r.cause === cause)) return;
+    this.rappels.push({ code, cause, s: this.duree });
+  }
   pas() {
     if (!this.sc || this.fini || this.sc.libre) return;
     if (this.sc.suivre) this.sc.suivre(this.ctx, this);
@@ -622,7 +632,7 @@ export class Evaluation {
     // dépannage : la cause et la page du guide, montrées au résultat
     const bilan = this.sc && this.sc.bilan ? this.sc.bilan(this.ctx) || null : null;
     // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique
-    return { score, faites, n, sautees: so.size, critique, manque, bilan, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
+    return { score, faites, n, sautees: so.size, critique, manque, bilan, rappels: this.rappels, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
   }
   terminer() {
     if (this.fini || !this.sc) return; this.fini = true;

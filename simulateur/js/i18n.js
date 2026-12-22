@@ -337,6 +337,7 @@ const T = {
   t_hors_centre: ['Tige saisie loin du centre (plus de 5 cm).', 'Rod gripped off center (more than 5 cm).'],
   t_livree: ['La foreuse tient la tige. Éloignez le grappin.', 'The drill holds the rod. Move the gripper away.'],
   t_serree: ['Grappin fermé : la tige est serrée.', 'Gripper closed: the rod is clamped.'],
+  t_aimant_seul: ['⚠️ Fermez le grappin avant de déplacer la tige (manuel, page 14). 👉 PINCE + levier vers le bas.', '⚠️ Close the gripper before you move the rod (manual, page 14). 👉 PINCE + lever down.'],
   t_mach_bloquee: ['Les mâchoires butent sur les tiges voisines. Levez la tige avant de fermer.', 'The jaws hit the next rods. Lift the rod before closing.'],
   t_mach_bloquee_ouv: ['Les mâchoires butent sur les tiges voisines. Levez un peu le grappin pour finir d’ouvrir.', 'The jaws hit the next rods. Lift the gripper a little to finish opening.'],
   t_contact_bac: ['La tige appuie sur le fond du bac.', 'The rod rests on the rack bed.'],
@@ -436,6 +437,8 @@ const T = {
   f_inattendu: ['Mouvement inattendu du mât : arrêt d’urgence trop tardif', 'Unexpected arm movement: e-stop too late'],
   f_rearme_zone: ['RodBot remis en marche avec une personne dans la zone', 'RodBot restarted with a person in the zone'],
   f_reaction: ['Réaction trop lente (plus de 2 s)', 'Reaction too slow (more than 2 s)'],
+  // oubli rappelé au bilan, sans point en moins (OUBLIS, scenarios.js)
+  o_aimant: ['Tige déplacée avec l’aimant seul, grappin ouvert', 'Rod moved with the magnet alone, gripper open'],
   critique: ['critique', 'critical'], majeure: ['majeure', 'major'], mineure: ['mineure', 'minor'],
   // écran de résultat : le geste qui évite la faute, tiré du manuel (pages : CONSEILS, scenarios.js), 15 mots au plus
   cs_page: ['(manuel, page {p})', '(manual, page {p})'],
@@ -528,7 +531,7 @@ const T = {
   res_manque: ['Il manque des étapes.', 'Some steps are missing.'],
   res_critique: ['Une faute critique empêche de réussir.', 'A critical fault means you cannot pass.'],
   res_note: ['La note est sous 70 %.', 'The score is below 70%.'],
-  refaire: ['À refaire', 'To redo'],
+  refaire: ['À refaire', 'To redo'], retenir: ['À retenir, sans point en moins', 'To remember, no points off'],
   pts_moins: ['{n} points en moins', '{n} points off'], moment: ['à {t}', 'at {t}'],
   // étapes
   st_poste: ['Ramener le RodBot devant la foreuse (repère au sol) et descendre les stabilisateurs', 'Drive the RodBot back in front of the drill (floor mark) and lower the jacks'],

@@ -1148,9 +1148,10 @@ ui.resultat = (sc, r, fautes) => {
   ui.dernierResultat = [sc, r, fautes];
   ui.viderToasts();   // la note reste lisible
   const el = $('resultat'), en = lang() === 'en', dp = en ? ':' : ' :', pc = en ? '%' : ' %';
-  const manque = r.manque || [];
-  // le conseil du manuel vient avec la première faute de sa sorte
-  const conseil = (f, i) => { const c = conseilDe(f); return c && fautes.findIndex(x => conseilDe(x) === c) === i ? `<div class="conseil">👉 ${t(c[0])}${c[1] ? ` <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small>` : ''}</div>` : ''; };
+  const manque = r.manque || [], rappels = r.rappels || [];
+  // le conseil du manuel vient avec la première faute de sa sorte ; les rappels, sans point en moins, suivent les fautes
+  const cles = [...fautes, ...rappels].map(x => (conseilDe(x) || [])[0]);
+  const conseil = (f, i) => { const c = conseilDe(f); return c && cles.indexOf(c[0]) === i ? `<div class="conseil">👉 ${t(c[0])}${c[1] ? ` <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small>` : ''}</div>` : ''; };
   const raisons = r.reussi ? [] : [manque.length ? 'res_manque' : '', r.critique ? 'res_critique' : '', r.score < 70 ? 'res_note' : ''].filter(Boolean);
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
@@ -1160,6 +1161,7 @@ ui.resultat = (sc, r, fautes) => {
     ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}</li>`).join('')}</ol>` : ''}
     <p class="note">ℹ️ ${t('seuil')}</p>
     <h4>${t('fautes')}</h4>${fautes.length ? fautes.map((f, i) => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small>${conseil(f, i)}</div>`).join('') : `<p>${t('aucune_faute')}</p>`}
+    ${rappels.length ? `<h4>${t('retenir')}</h4>${rappels.map((f, i) => `<div class="ft mineure">ℹ️ ${t(f.code)} <small>(${t('moment').replace('{t}', fmt(f.s))})</small>${conseil(f, fautes.length + i)}</div>`).join('')}` : ''}
     <div class="r-act"><button class="btn" id="r-again">${t('recommencer')}</button><button class="btn" id="r-menu">${t('scenarios')}</button></div>`;
   $('r-x').onclick = () => ui.fenetre('resultat', false);
   $('r-again').onclick = () => { ui.fenetre('resultat', false); lancerScenario(sc); };
