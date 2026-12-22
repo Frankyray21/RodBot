@@ -128,7 +128,8 @@ test("l'attestation PDF écrit tous les noms, sans « ? », sans coupure et sans
   };
   const cas = [
     ['Łukasz Żółć', 'Lukasz Zólc'], ['Đỗ Thị Hằng', 'Do Thi Hang'], ['Šćepan Čović', 'Šcepan Covic'],
-    ['E\u0301ric Co\u0302te\u0301', 'Éric Côté'], ['Éric Côté', 'Éric Côté'], ['Ștefan O’Brien', 'Stefan O’Brien']
+    ['E\u0301ric Co\u0302te\u0301', 'Éric Côté'], ['Éric Côté', 'Éric Côté'], ['Ștefan O’Brien', 'Stefan O’Brien'],
+    ['ᒥᔅᑎᓯᓃ Awashish', 'Mistisinii Awashish'], ['Jean ᐙᐸᓂ-ᒥᔅᑕ', 'Jean Waapani-Mista']
   ];
   for (const [nom, attendu] of cas) {
     const lus = textes(nom).map((t) => t.dit.replace(/\x8a/g, 'Š').replace(/\x92/g, '’'));

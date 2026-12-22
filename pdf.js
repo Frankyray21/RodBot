@@ -58,14 +58,49 @@
     '\u2010':'-','\u2011':'-','\u2012':'-','\u2212':'-','\u02BC':"'",'\u02BB':"'",'\u2032':"'",
     '\u202F':' ','\u2009':' ','\u2007':' ','\u200B':'','\u200E':'','\u200F':'','\uFEFF':''
   };
+  /* Syllabaire autochtone (cri, naskapi, inuktitut), U+1401 a U+167F : le son de chaque signe, tire de son
+     nom Unicode (petites finales : valeur usuelle en cri) ; « _ » = signe sans son. Un PDF sans police jointe n'a pas ces signes, et un nom ne doit
+     jamais devenir « ????? » : « ᒥᔅᑎᓯᓃ » s'ecrit « Mistisinii ». */
+  var SYLLABES = (
+    'e aai i ii o oo oo ee i a aa we we wi wi wii wii wo wo woo woo woo wa wa waa waa waa ai w \' t k sh s n w _ h w c ' +
+    'y _ en in on an pe paai pi pii po poo poo hee hi pa paa pwe pwe pwi pwi pwii pwii pwo pwo pwoo pwoo pwa pwa pwaa ' +
+    'pwaa pwaa p p h te taai ti tii to too too dee di ta taa twe twe twi twi twii twii two two twoo twoo twa twa twaa ' +
+    'twaa twaa t tte tti tto tta ke kaai ki kii ko koo koo ka kaa kwe kwe kwi kwi kwii kwii kwo kwo kwoo kwoo kwa kwa ' +
+    'kwaa kwaa kwaa k kw keh kih koh kah ce caai ci cii co coo coo ca caa cwe cwe cwi cwi cwii cwii cwo cwo cwoo cwoo ' +
+    'cwa cwa cwaa cwaa cwaa c th me maai mi mii mo moo moo ma maa mwe mwe mwi mwi mwii mwii mwo mwo mwoo mwoo mwa mwa ' +
+    'mwaa mwaa mwaa m m mh m m ne naai ni nii no noo noo na naa nwe nwe nwa nwa nwaa nwaa nwaa n ng nh le laai li lii ' +
+    'lo loo loo la laa lwe lwe lwi lwi lwii lwii lwo lwo lwoo lwoo lwa lwa lwaa lwaa l l l se saai si sii so soo soo ' +
+    'sa saa swe swe swi swi swii swii swo swo swoo swoo swa swa swaa swaa swaa s s sw s sk skw sw spwa stwa skwa scwa ' +
+    'she shi shii sho shoo sha shaa shwe shwe shwi shwi shwii shwii shwo shwo shwoo shwoo shwa shwa shwaa shwaa sh ye ' +
+    'yaai yi yii yo yoo yoo ya yaa ywe ywe ywi ywi ywii ywii ywo ywo ywoo ywoo ywa ywa ywaa ywaa ywaa y y y yi re re ' +
+    'le raai ri rii ro roo lo ra raa la rwaa rwaa r r r fe faai fi fii fo foo fa faa fwaa fwaa f the the thi thi thii ' +
+    'thii tho thoo tha thaa thwaa thwaa th tthe tthi ttho ttha tth tye tyi tyo tya he hi hii ho hoo ha haa h h hk ' +
+    'qaai qi qii qo qoo qa qaa q tlhe tlhi tlho tlha re ri ro ra ngaai ngi ngii ngo ngoo nga ngaa ng nng she shi sho ' +
+    'sha the thi tho tha th lhi lhii lho lhoo lha lhaa lh the thi thii tho thoo tha thaa th b e i o a we wi wo wa ne ' +
+    'ni no na ke ki ko ka he hi ho ha ghu gho ghe ghee ghi gha ru ro re ree ri ra wu wo we wee wi wa hwu hwo hwe hwee ' +
+    'hwi hwa thu tho the thee thi tha ttu tto tte ttee tti tta pu po pe pee pi pa p gu go ge gee gi ga khu kho khe ' +
+    'khee khi kha kku kko kke kkee kki kka kk nu no ne nee ni na mu mo me mee mi ma yu yo ye yee yi ya ju ju jo je ' +
+    'jee ji ji ja jju jjo jje jjee jji jja lu lo le lee li la dlu dlo dle dlee dli dla lhu lho lhe lhee lhi lha tlhu ' +
+    'tlho tlhe tlhee tlhi tlha tlu tlo tle tlee tli tla zu zo ze zee zi za z z dzu dzo dze dzee dzi dza su so se see ' +
+    'si sa shu sho she shee shi sha sh tsu tso tse tsee tsi tsa chu cho che chee chi cha ttsu ttso ttse ttsee ttsi ' +
+    'ttsa _ _ qai ngai nngi nngii nngo nngoo nnga nngaa thwee thwi thwii thwo thwoo thwa thwaa th w'
+  ).split(' ');
+  function syllabe(c, avant) {
+    var son = SYLLABES[c.charCodeAt(0) - 0x1401];
+    if (son == null) return null;
+    if (son === '_') return '';
+    return /(^|[\s'’-])$/.test(avant) ? son.charAt(0).toUpperCase() + son.slice(1) : son;
+  }
   function lisible(s) {
-    var out = '', i, c, nu, j;
+    var out = '', i, c, nu, j, son;
     s = String(s == null ? '' : s);
     if (s.normalize) s = s.normalize('NFC');       // « e » + accent separe -> « é »
     for (i = 0; i < s.length; i++) {
       c = s.charAt(i);
       if (c === '?' || octet(c.charCodeAt(0)) !== 63) { out += c; continue; }
       if (PROCHE[c] != null) { out += PROCHE[c]; continue; }
+      son = syllabe(c, out);
+      if (son != null) { out += son; continue; }
       nu = c.normalize ? c.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : c;
       for (j = 0; j < nu.length; j++) out += octet(nu.charCodeAt(j)) !== 63 ? nu.charAt(j) : (PROCHE[nu.charAt(j)] || '?');
     }
