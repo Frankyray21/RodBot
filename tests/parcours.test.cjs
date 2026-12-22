@@ -116,3 +116,22 @@ test('quiz au lecteur d\'écran : la réponse choisie et la rétroaction se lise
   assert.equal(html.split('onClick="{{ o.pick }}" aria-pressed="{{ o.choisi }}"').length - 1, 2);
   assert.match(html, /<div id="app"><\/div>\s*<div id="rb-annonce" class="sr-only" role="status" aria-live="polite"><\/div>/);
 });
+
+test('mémoire de l\'appareil pleine : l\'app le dit, puis se tait quand elle garde de nouveau', () => {
+  for (const [lang, dit] of [['fr', /ne garde plus vos modules/], ['en', /no longer saves your modules/]]) {
+    const h = harness({ lang });
+    assert.equal(h.app.renderVals().nonGarde, '');
+    const ecrire = h.context.localStorage.setItem;
+    h.context.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    h.app.setState({ read: { '0-0': 1 } }, () => h.app.persist());
+    h.app.persist();
+    h.passer(80);
+    assert.match(h.app.renderVals().nonGarde, dit);
+    assert.match(h.elements['rb-annonce'].textContent, dit);
+    h.context.localStorage.setItem = ecrire;
+    h.app.persist();
+    assert.equal(h.app.renderVals().nonGarde, '');
+    assert.deepEqual(JSON.parse(h.storage.get('rodbot_formation_v3')).read, { '0-0': 1 });
+  }
+  assert.equal(lire('index.html').split('class="rb-nongarde">{{ nonGarde }}<').length - 1, 2);
+});

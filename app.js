@@ -1437,7 +1437,19 @@ class Component extends DCLogic {
     clearTimeout(this._kt);
     this._kt = setTimeout(()=>this.setState({ klaxon:false }), 1400);
   };
-  persist(){ try { localStorage.setItem("rodbot_formation_v3", JSON.stringify({ completed:this.state.completed, attempts:this.state.attempts, name:this.state.name, attEmpId:this.state.attEmpId, nomUtilise:this.state.nomUtilise, recus:this.state.recus, read:this.state.read, lms:this.state.lms })); } catch(e){} }
+  /* Mémoire de l'appareil pleine ou bloquée : on le dit sous l'en-tête, sinon la personne
+     croit ses modules gardés et les perd en fermant l'app. */
+  persist(){
+    let garde=true;
+    try { localStorage.setItem("rodbot_formation_v3", JSON.stringify({ completed:this.state.completed, attempts:this.state.attempts, name:this.state.name, attEmpId:this.state.attEmpId, nomUtilise:this.state.nomUtilise, recus:this.state.recus, read:this.state.read, lms:this.state.lms })); } catch(e){ garde=false; }
+    if(garde===!this.state.nonGarde) return;
+    this.setState({ nonGarde:!garde });
+    if(!garde) annoncer(this.nonGardeMsg());
+  }
+  nonGardeMsg(){
+    return this.tr("⚠️ L'appareil ne garde plus vos modules : sa mémoire est pleine ou bloquée. Envoyez vos attestations avant de fermer l'app.",
+                   "⚠️ This device no longer saves your modules: its storage is full or blocked. Send your certificates before you close the app.");
+  }
 
   scrollHomeSection = (key)=>{
     const scroll = ()=>{
@@ -3149,6 +3161,7 @@ class Component extends DCLogic {
     // Bannière discrète (6 s) confirmant une restauration de progression.
     base.progRestoredMsg = S.progRestoredMsg || "";
     base.showProgRestored = !!S.progRestoredMsg;
+    base.nonGarde = S.nonGarde ? this.nonGardeMsg() : "";
     // ===== Attestation PAR MODULE : disponible sur l'écran de résultat du quiz ET sur la page du module =====
     if(S.activeId!=null && this.M()[S.activeId]){
       const am=this.M()[S.activeId];

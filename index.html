@@ -107,6 +107,9 @@
   <sc-if value="{{ showProgRestored }}" hint-placeholder-val="{{ false }}">
     <div role="status" style="background:rgba(62,156,90,.1);border-bottom:1px solid rgba(62,156,90,.28);padding:8px 28px;text-align:center;font-weight:700;font-size:12.5px;color:#2F7D48">✓ {{ progRestoredMsg }}</div>
   </sc-if>
+  <sc-if value="{{ nonGarde }}" hint-placeholder-val="{{ false }}">
+    <div class="rb-nongarde">{{ nonGarde }}</div>
+  </sc-if>
 
   <nav class="rb-side-toc" aria-label="Table des matières">
     <div class="rb-toc-kicker">TABLE DES MATIÈRES</div>
@@ -1562,6 +1565,9 @@
   <!-- Discreet banner (6 s): confirms a progress restore -->
   <sc-if value="{{ showProgRestored }}" hint-placeholder-val="{{ false }}">
     <div role="status" style="background:rgba(62,156,90,.1);border-bottom:1px solid rgba(62,156,90,.28);padding:8px 28px;text-align:center;font-weight:700;font-size:12.5px;color:#2F7D48">✓ {{ progRestoredMsg }}</div>
+  </sc-if>
+  <sc-if value="{{ nonGarde }}" hint-placeholder-val="{{ false }}">
+    <div class="rb-nongarde">{{ nonGarde }}</div>
   </sc-if>
 
   <nav class="rb-side-toc" aria-label="Table of contents">
