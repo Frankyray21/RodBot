@@ -621,6 +621,8 @@ progress { width: 240px; }
   #toasts { flex-direction: column-reverse; justify-content: flex-end; overflow: hidden; max-height: max(46px, calc(var(--au-haut, 100vh) - var(--haut) - 14px)); }
   /* une fenêtre ne couvre pas la télécommande (ni 🆘) ; tiroir ouvert, elle garde au moins 96 px */
   .fenetre { max-height: max(96px, calc(100% - var(--tele-h, 0px))); }
+  /* résultat : le scénario est fini, la télécommande ne sert plus. La note et les conseils prennent toute la hauteur. */
+  #resultat.fenetre { max-height: 100%; }
   #mission { max-height: max(88px, calc(100% - var(--haut) - var(--tele-h, 0px) - 16px)); font-size: 13.5px; }
   @media (orientation: portrait) {
     .tele-corps {

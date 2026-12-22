@@ -937,6 +937,9 @@ test('écran de résultat : chaque faute a le geste qui l’évite, court, en FR
   assert.ok(T.cs_page.every(v => v.includes('{p}')));
   assert.match(main, /\$\{fautes\.length \? fautes\.map\(\(f, i\) => `[^`]*\$\{conseil\(f, i\)\}<\/div>`\)/);
   assert.match(main, /replace\('\{p\}', c\[en \? 2 : 1\]\)/);
+  // petit écran : le scénario est fini, le résultat passe sur la télécommande au lieu de se lire dans une bande de 260 px
+  const css = lire('simulateur/sim.css'), borne = css.indexOf('  .fenetre { max-height: max(96px'), res = css.indexOf('  #resultat.fenetre { max-height: 100%; }');
+  assert.ok(borne > 0 && res > borne, 'résultat sur toute la hauteur');
 });
 
 test('messages, fenêtres et commandes au doigt (téléphone et tablette)', () => {
