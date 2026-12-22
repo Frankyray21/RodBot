@@ -187,6 +187,15 @@ test('la recherche trouve les étiquettes de la vraie télécommande : MAG, PTS 
   }
 });
 
+test('les phrases de sécurité de la formation et du simulateur ouvrent la bonne leçon : mât qui bouge seul (6.1), personne dans la zone (7.5)', () => {
+  const fr = chercher('fr'), en = chercher('en');
+  for (const q of ['Le mât bouge tout seul ?', 'le bras bouge tout seul', 'la machine bouge toute seule']) assert.equal(fr(q)[0], '6.1', q);
+  for (const q of ['The arm moves by itself?', 'the mast moves by itself']) assert.equal(en(q)[0], '6.1', q);
+  for (const q of ['personne dans la zone', "quelqu'un dans la zone", 'travailleur dans la zone', 'gens dans la zone']) assert.equal(fr(q)[0], '7.5', q);
+  for (const q of ['nobody in the zone', 'person in the zone', 'someone in the work area']) assert.equal(en(q)[0], '7.5', q);
+  assert.ok(fr('quoi faire si le robot ne bouge plus').slice(0, 2).includes('8.1'), 'une machine qui ne bouge plus : le dépannage reste en tête');
+});
+
 test('la recherche trouve les mots du terrain dans les vraies leçons, jamais dans les quiz', () => {
   const { searchLessons, phrases } = require('../interface.js');
   for (const [lang, mots] of [

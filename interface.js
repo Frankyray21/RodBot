@@ -6,15 +6,16 @@
   var PAREILS = [
     ['boyau', 'flexible', 'tuyau', 'hose', 'tether'], ['jack', 'stabilisateur', 'stabilizer'],
     ['pince', 'grappin', 'machoire', 'gripper', 'jaw'], ['panier', 'bac', 'basket', 'tub'],
-    ['bras', 'mat', 'fleche', 'boom', 'mast'], ['klaxon', 'avertisseur', 'horn'],
+    ['bras', 'mat', 'fleche', 'boom', 'mast', 'arm'], ['klaxon', 'avertisseur', 'horn'],
     ['pile', 'batterie', 'battery'], ['chenille', 'track', 'tram', 'crawl'],
     ['panne', 'depannage', 'depanner', 'defaut', 'probleme', 'breakdown', 'troubleshooting', 'troubleshoot', 'fault', 'problem'],
     ['rearmer', 'rearmement', 'reinitialiser', 'reinitialisation', 'reset'], ['remorquer', 'remorquage', 'tow', 'towing'],
     ['coince', 'coincer', 'bloque', 'bloquer', 'jam', 'stuck'], ['estop', 'arrets d urgence', 'arret d urgence', 'emergency stop'],
-    ['robot', 'rodbot', 'machine'], ['bouger', 'bouge', 'mouvement', 'move', 'motion']
+    ['robot', 'rodbot', 'machine'], ['bouger', 'bouge', 'mouvement', 'move', 'motion'],
+    ['personne', 'personnel', 'travailleur', 'quelqu', 'gens', 'nobody', 'somebody', 'someone', 'person', 'people', 'worker'], ['zone', 'area'], ['seul', 'seule', 'itself', 'alone']
   ];
   /* Petits mots d'une phrase, laissés de côté : « quoi faire si le robot ne bouge plus » cherche « robot » et « bouge ». */
-  var PETITS = ' a ai au aux ce ces comment d dans de des du elle en est et faire il ils j je l la le les ma me mes mon n ne on ou pas plus pour quand que qu quoi s sa se ses si sur un une votre vous and are do does for how i if in is it my not of or that the this to what when why with you your ';
+  var PETITS = ' a ai au aux ce ces comment d dans de des du elle en est et faire il ils j je l la le les ma me mes mon n ne on ou pas plus pour quand que qu quoi s sa se ses si sur tout toute un une votre vous and are do does for how i if in is it my not of or that the this to what when why with you your ';
   function motsCherches(query) {
     var tous = normalize(query).replace(/\b(js|j|u) (\d)\b/g, '$1$2').replace(/\be stop\b/g, 'estop').split(' ').filter(Boolean);
     var utiles = tous.filter(function (w) { return PETITS.indexOf(' ' + w + ' ') === -1; });
@@ -33,7 +34,7 @@
   /* Où est le mot ? 0 : titre de la leçon ; 1 : son texte ; 2 : titre du module, ou morceau d'un titre ; 3 : morceau du texte. */
   function chercherMot(word, titre, module, liste) {
     var w = (word.length > 3 ? word.replace(/[sx]$/, '') : word).replace(/ee$/, 'e');
-    var formes = [w].concat(PAREILS.find(function (g) { return g.indexOf(w) !== -1; }) || []);
+    var formes = [w].concat(PAREILS.find(function (g) { return g.indexOf(w) !== -1 || g.indexOf(word) !== -1; }) || []);
     // Dans une famille, le mot le plus proche d'abord : « panne » donne le guide de dépannage avant les défauts.
     function dans(mots, test) { return formes.findIndex(function (f) { return test(mots, f); }); }
     function phrase(rang, test) {
@@ -63,13 +64,14 @@
         var vus = words.map(function (word) { return chercherMot(word, titre, titreModule, liste); });
         if (!vus.every(Boolean)) return;
         var result = { module: mi, lesson: si, title: lesson.title, moduleTitle: module.title, page: page };
-        // La phrase montrée : celle du mot trouvé le plus exactement.
-        var extrait = vus.filter(function (v) { return v.phrase; }).sort(function (a, b) { return a.rang - b.rang; })[0];
+        // La phrase montrée : celle qui contient le plus de mots cherchés, puis celle du mot trouvé le plus exactement.
+        vus.forEach(function (v) { v.mots = v.phrase ? words.filter(function (w) { return chercherMot(w, ' ', ' ', [v.phrase]); }).length : 0; });
+        var extrait = vus.filter(function (v) { return v.phrase; }).sort(function (a, b) { return b.mots - a.mots || a.rang - b.rang; })[0];
         if (extrait) result.extrait = extrait.phrase.texte;
-        results.push({ rang: Math.max.apply(null, vus.map(function (v) { return v.rang; })), result: result });
+        results.push({ rang: Math.max.apply(null, vus.map(function (v) { return v.rang; })), somme: vus.reduce(function (t, v) { return t + v.rang; }, 0), result: result });
       });
     });
-    return results.map(function (r, i) { r.i = i; return r; }).sort(function (a, b) { return a.rang - b.rang || a.i - b.i; }).map(function (r) { return r.result; });
+    return results.map(function (r, i) { r.i = i; return r; }).sort(function (a, b) { return a.rang - b.rang || a.somme - b.somme || a.i - b.i; }).map(function (r) { return r.result; });
   }
   var before = null, view = '', modalType = '', modalReturns = {}, component = null, panelOpen = false, panelReturn = null;
   function viewKey(c) { return [c.state.view, c.state.activeId, c.state.lang].join('|'); }

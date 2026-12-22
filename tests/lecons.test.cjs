@@ -220,6 +220,8 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['3-8', /Éteindre.*Remplacer la batterie.*Déverrouiller l'arrêt d'urgence en le tournant\. Rallumer/, /Turn the remote off.*Replace the battery.*Release the emergency stop by twisting it\. Turn the remote back on/, 'un champignon resté enfoncé empêche de rallumer (FR p.18, 49 et 67)'],
     ['6-5', /étiquette jaune MAG = PLATEAU/, /yellow labels say MAG = RACK and FOREUSE = DRILL/, 'étiquettes jaunes de la manette droite (photo FR p.21)'],
     ['5-5', /Le klaxon sonne au passage entre le mât et le déplacement, pour prévenir le personnel/, /The horn sounds when you switch between the mast and tramming, to warn nearby personnel/, 'sens du klaxon : dit nulle part dans le manuel, demandé par l’évaluation des risques 4.10'],
+    ['5-0', /Le mât bouge tout seul, sans commande \? Appuyer aussitôt sur l'arrêt d'urgence, puis chercher la cause/, /The mast moves by itself, with no command given\? Press the emergency stop at once, then look for the cause/, 'mouvement inattendu (FR p.45, EN p.42)'],
+    ['6-4', /Personne ne doit être dans la zone de travail du mât/, /Nobody may be in the mast's work area/, 'empêcher le personnel d’entrer dans la zone (FR p.63, EN p.59)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
 });

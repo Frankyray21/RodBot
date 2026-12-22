@@ -54,6 +54,15 @@ test('le texte des leçons est cherché aussi, après les titres, avec la phrase
   assert.deepEqual(cherche('secrète'), []);
 });
 
+test('la phrase montrée est celle qui contient le plus de mots cherchés ; à égalité, la leçon la plus juste passe devant', () => {
+  const textes = { '0-0': ['Le bras lève une tige.', 'La machine roule.'], '0-1': ['Une barrière protège la machine.', 'Le mât bouge tout seul, sans commande ?'], '1-0': [] };
+  const contenu = (mi, si) => phrases(textes[mi + '-' + si]);
+  const cherche = (mot) => searchLessons(modules, mot, null, contenu).map((r) => [r.module + '-' + r.lesson, r.extrait]);
+  assert.deepEqual(cherche('la machine bouge toute seule'), [['0-1', 'Le mât bouge tout seul, sans commande ?']]);
+  assert.deepEqual(cherche('le bras bouge'), [['0-1', 'Le mât bouge tout seul, sans commande ?']]);   // « bras » garde son s
+  assert.deepEqual(cherche('mât machine')[0], ['0-1', 'Le mât bouge tout seul, sans commande ?']);    // « mât » en toutes lettres avant « bras »
+});
+
 test('les résultats ne modifient pas les modules', () => {
   const before = JSON.stringify(modules);
   searchLessons(modules, 'arret');
