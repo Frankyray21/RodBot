@@ -955,8 +955,6 @@ const ETAT_GARDE = {
   q_reglage: ['st_config', 'st_pt_foreuse', 'st_pt_attente', 'st_pt_sup', 'st_pt_inf'],
 };
 ETAT_GARDE.q_local_tele = ETAT_GARDE.q_local;
-// Scénario 7, trou vide et aucune tige remontée en route vers le bac : la tête n'a rien à présenter, attendre ne sert à rien.
-const rienARemonter = () => !ctx.f.rRangees && !ctx.f.rLiberees && foreuse.tigesTrou() === 0 && !foreuse.tige && !rb.tiges.some(x => x.remontee && x.etat !== 'bac');
 function messageQuoi() {
   if (sys.aideCachee) return t('q_guide');
   if (intrus && (intrus.dansZone || intrus.etat === 'entre')) return t('q_personne');
@@ -964,7 +962,6 @@ function messageQuoi() {
   // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
   if (note && ctx.f.rPlus) return t('t_r_plus');   // scénario 7 : plus aucune tige à ranger
-  if (note && sc.id === 's7' && rienARemonter()) return t('q_trou_vide');
   const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
   const lent = valvesLimitees() ? ' ' + t('limite_ihm') : '';
   // scénario 7, grappin vide laissé dans le mât : la tête attend qu'il en sorte, l'étape « Attendre » n'avancerait jamais
@@ -1044,14 +1041,6 @@ ui.mission = (sc, ev, garder) => {
   $('m-desc').textContent = t(sc.desc);
   // dépannage : le symptôme, en gras sous la consigne
   if (!sc.libre && ev.symptome) { const b = document.createElement('b'); b.className = 'm-symptome'; b.textContent = t(ev.symptome); $('m-desc').append(b); }
-  // scénario 7, trou vide : on le dit sous la consigne, avec un bouton vers le scénario qui livre une tige
-  const vide = sc.id === 's7' && !sc.libre && !ev.fini && rienARemonter();
-  if (vide) {
-    const b = document.createElement('b'), q = document.createElement('button'), s2 = SCENARIOS.find(s => s.id === 's2');
-    b.className = 'm-symptome'; b.textContent = t('q_trou_vide');
-    q.className = 'btn m-vers'; q.textContent = '👉 ' + t(s2.titre); q.onclick = () => lancerScenario(s2);
-    $('m-desc').append(b, q);
-  }
   $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li value="${i + 1}" data-i="${i}">${t(e.k)}</li>`).join('');
   // vérifications du début de quart : « Signaler un problème » reste visible, même la consigne repliée ; en dépannage, le guide aussi
   const signal = !sc.libre && !!sc.signaler, guide = !sc.libre && !!sc.aideCachee;
@@ -1064,7 +1053,7 @@ ui.mission = (sc, ev, garder) => {
   const s = $('m-signaler'); if (s) s.onclick = () => ev.signaler();
   const g = $('m-guide'); if (g) g.onclick = () => ouvrirGuide();
   const s1 = $('m-suite'); if (s1) s1.onclick = () => lancerScenario(suite);
-  if (!garder) { ui.plier(ui.compact.matches && !premiere && !vide); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
+  if (!garder) { ui.plier(ui.compact.matches && !premiere && !sc.bloque); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
   ui.majEtapes(ev); ui.majFautes(ev);
 };
 ui.majEtapes = ev => {

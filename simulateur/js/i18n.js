@@ -369,7 +369,6 @@ const T = {
   t_tete_garde: ['La tête tient encore la tige : elle la garde.', 'The head still holds the rod: it keeps it.'],
   t_remontee_fin: ['ℹ️ Plus de tige dans le trou : la remontée est finie.', 'ℹ️ No more rods in the hole: pulling out is done.'],
   t_bac_vide: ['ℹ️ Aucune tige à livrer : elles sont dans le trou. Faites le scénario 7 pour les remonter.', 'ℹ️ No rod to deliver: they are in the hole. Do scenario 7 to pull them out.'],
-  q_trou_vide: ['ℹ️ Aucune tige dans le trou. 👉 Faites d’abord le scénario 2 ou 3 : il en livre une à la foreuse.', 'ℹ️ No rod in the hole. 👉 Do scenario 2 or 3 first: it delivers one to the drill.'],
   t_trou_vide: ['ℹ️ Aucune tige dans le trou. Livrez d’abord une tige à la foreuse.', 'ℹ️ No rod in the hole. Deliver a rod to the drill first.'],
   a_r_machoires: ['Fermez le grappin : la tête lâche la tige quand les mâchoires la serrent.', 'Close the gripper: the head lets the rod go once the jaws clamp it.'],
   a_tete_voie: ['Éloignez le grappin du mât de la foreuse : il est dans le chemin de la tête.', 'Move the gripper away from the drill mast: it is in the head’s path.'],

@@ -109,7 +109,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #m-desc { margin: 2px 0 8px; }
 /* dépannage (scénario 9) : le symptôme, sur sa propre ligne */
 .m-symptome { display: block; margin-top: 4px; color: #ffd0a0; }
-.m-vers { display: flex; margin-top: 8px; white-space: normal; }   /* scénario 7, trou vide : le bouton vers le scénario 2 */
 #m-etapes { margin: 0; padding-left: 22px; }
 #m-etapes li { margin: 5px 0; color: var(--doux); }
 #m-etapes li.courant { color: #fff; font-weight: 600; }

@@ -259,21 +259,15 @@ test('scénario 9 : le guide de dépannage du manuel s’ouvre dans la page, hor
   for (const i of [0, 1]) assert.ok(T.q_guide[i].includes(T.guide_titre[i]), 'le nom du bouton');
 });
 
-test('scénario 7 : trou vide, la consigne et 🆘 le disent et mènent au scénario 2 ; grappin dans le mât, 🆘 dit de l’éloigner', () => {
-  const src = main.match(/\n(const rienARemonter = [^\n]*\n)function messageQuoi\(\) \{([\s\S]*?)\n\}\n/);
-  const dire = ({ tete = null, trou = 0, tiges = [], f = {}, libre = true, etat = 'r_attend', tenue = null, bloc = null }) => new Function('sys', 't', 'intrus', 'evalu', 'ctx', 'foreuse', 'rb', 'valvesLimitees', 'ETAT_GARDE', src[1] + src[2])(
-    { blocage: () => bloc, modeCourant: () => 'DIRECT', messageBlocage: b => b.k }, k => k, null, { sc: { id: 's7' }, fini: false, etat: [true, false], etapes: [{ k: 'st_mode_travail' }, { k: 'st_r_attendre' }] }, { f },
-    { tigesTrou: () => trou, tige: tete, etat, voieLibre: () => libre }, { tiges, tigeTenue: tenue }, () => false, {});
-  assert.equal(dire({}), 'q_trou_vide');
-  assert.equal(dire({ trou: 1 }), 'q_etape', 'une tige dans le trou : on attend');
-  assert.equal(dire({ tete: {} }), 'q_etape'); assert.equal(dire({ f: { rLiberees: 1 } }), 'q_etape', 'une tige est déjà passée au grappin');
-  assert.equal(dire({ tiges: [{ remontee: true, etat: 'sol' }] }), 'q_etape', 'tige échappée : elle se reprend');
-  assert.equal(dire({ trou: 1, libre: false }), '👉 a_r_place'); assert.equal(dire({ trou: 1, libre: false, tenue: {} }), 'q_etape');
-  assert.equal(dire({ trou: 1, libre: false, bloc: { k: 'q_local' } }), 'q_local', 'un RodBot arrêté passe avant');
-  for (const [i, m] of [[0, /scénario 2 ou 3/], [1, /scenario 2 or 3/]]) assert.match(T.q_trou_vide[i], m);
-  // la consigne : la même phrase, et un bouton qui lance le scénario 2
-  const vide = main.match(/const vide = sc\.id === 's7' && !sc\.libre && !ev\.fini && rienARemonter\(\);\n  if \(vide\) \{([\s\S]*?)\n  \}\n/)[1];
-  assert.match(vide, /SCENARIOS\.find\(s => s\.id === 's2'\)/); assert.match(vide, /t\('q_trou_vide'\)/); assert.match(vide, /onclick = \(\) => lancerScenario\(s2\)/);
+test('scénario 7 : grappin vide laissé dans le mât, 🆘 dit de l’éloigner au lieu de répéter « Attendre »', () => {
+  const corps = main.match(/\nfunction messageQuoi\(\) \{([\s\S]*?)\n\}\n/)[1];
+  const dire = ({ libre = false, etat = 'r_attend', tenue = null, bloc = null, id = 's7' }) => new Function('sys', 't', 'intrus', 'evalu', 'ctx', 'foreuse', 'rb', 'valvesLimitees', 'ETAT_GARDE', corps)(
+    { blocage: () => bloc, modeCourant: () => 'DIRECT', messageBlocage: b => b.k }, k => k, null, { sc: { id }, fini: false, etat: [true, false], etapes: [{ k: 'st_mode_travail' }, { k: 'st_r_attendre' }] }, { f: {} },
+    { etat, voieLibre: () => libre }, { tigeTenue: tenue }, () => false, {});
+  assert.equal(dire({}), '👉 a_r_place');
+  assert.equal(dire({ libre: true }), 'q_etape', 'la tête peut descendre : on attend'); assert.equal(dire({ etat: 'r_visse' }), 'q_etape');
+  assert.equal(dire({ tenue: {} }), 'q_etape', 'tige en main : l’étape dit quoi en faire'); assert.equal(dire({ id: 's2' }), 'q_etape');
+  assert.equal(dire({ bloc: { k: 'q_local' } }), 'q_local', 'un RodBot arrêté passe avant');
 });
 
 test('grappin sur la tige offerte par la tête : « fermez le grappin », jamais « aimant » ; sur les tiges du bac, l’aimant', () => {
