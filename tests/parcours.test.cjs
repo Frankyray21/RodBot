@@ -178,3 +178,22 @@ test('signature au clavier : le nom tapé signe, et le PDF le dit', () => {
   }
   assert.equal(lire('index.html').split('class="rb-sig-clavier" onClick="{{ sig.taper }}"').length - 1, 6);
 });
+
+test('attestation finale : des leçons lues sur un autre appareil ne deviennent pas « 0 lue »', () => {
+  for (const [lang, ailleurs, note] of [['fr', 'ailleurs*', /autre appareil/], ['en', 'elsewhere*', /another device/]]) {
+    const { app } = harness({ lang });
+    const total = app.M().reduce((n, m) => n + m.sections.length, 0);
+    app.state.completed = Object.fromEntries(app.M().map((_, i) => [i, { score: 100 }]));
+    let d = app.certPdfPayload();                                   // tout vient du registre
+    assert.ok([...d.modules].every((m) => m.lues === ailleurs && m.lecture === '*'));
+    assert.doesNotMatch([...d.cles].map((c) => c.v).join('|'), /^0 \/|\|0 \/|\|0 s/);
+    assert.match(d.notes[0], note);
+    app.state.read = Object.fromEntries(app.M().flatMap((m, i) => m.sections.map((_, s) => [i + '-' + s, 1])));
+    d = app.certPdfPayload();                                       // tout a été lu ici
+    assert.equal(d.cles[2].v, total + ' / ' + total);
+    assert.doesNotMatch(d.notes[0], note);
+    app.state.view = 'cert';
+    // La date à l'écran suit la langue, comme celle du PDF.
+    assert.equal(app.renderVals().certDate, new Date().toLocaleDateString(lang === 'en' ? 'en-CA' : 'fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }));
+  }
+});

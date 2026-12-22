@@ -2404,19 +2404,25 @@ class Component extends DCLogic {
     base=base.replace(/[^A-Za-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,48);
     return "Attestation-RodBot-"+(base||"operateur")+"-"+date+".pdf";
   }
+  /* Module validé, mais leçons lues sur un autre appareil : le registre ne garde que les scores.
+     Écrire « 0 / 5 leçons lues, 0 s » ferait croire que rien n'a été lu. */
+  luAilleurs(i){ return this.moduleDone(i) && this.lessonsRead(i)<this.lessonsTotal(i); }
   certPdfPayload(){
     const S=this.state, M=this.M(), en=(S.lang==="en");
     const scores=M.map((m,i)=>this.moduleScore(i));
     const overall=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):0;
-    let msLect=0, msQuiz=0, nLues=0, nSec=0;
+    let msLect=0, msQuiz=0, nLues=0, nSec=0, nIci=0;   // nIci : leçons des modules suivis sur cet appareil
     const mods=M.map((m,i)=>{
       const t=ptSnapshot(i), lect=this.moduleReadMs(i);
       const lu=this.lessonsRead(i), tot=this.lessonsTotal(i);
-      msLect+=lect; msQuiz+=t.quizMs; nLues+=lu; nSec+=tot;
+      msLect+=lect; msQuiz+=t.quizMs; nSec+=tot;
+      const ailleurs=this.luAilleurs(i);
+      if(!ailleurs){ nLues+=lu; nIci+=tot; }
       return { num:m.num, title:m.title, score:this.moduleScore(i)+" %", passed:this.moduleDone(i),
-               lues:lu+"/"+tot, allRead:lu>=tot,
-               lecture:fmtDuration(lect), quiz:fmtDuration(t.quizMs) };
+               lues:ailleurs ? this.tr("ailleurs*","elsewhere*") : lu+"/"+tot, allRead:ailleurs || lu>=tot,
+               lecture:ailleurs && !lect ? "*" : fmtDuration(lect), quiz:ailleurs && !t.quizMs ? "*" : fmtDuration(t.quizMs) };
     });
+    const autre=this.tr("autre appareil","other device");
     const now=new Date();
     const loc=en?"en-CA":"fr-CA";
     const dateLongue=now.toLocaleDateString(en?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
@@ -2432,13 +2438,13 @@ class Component extends DCLogic {
       cles:[
         { k:this.tr("SCORE GLOBAL","OVERALL SCORE"), v:overall+" %", rouge:true },
         { k:this.tr("MODULES VALIDÉS","MODULES PASSED"), v:M.filter((m,i)=>this.moduleDone(i)).length+" / "+nMod },
-        { k:this.tr("LEÇONS LUES","LESSONS READ"), v:nLues+" / "+nSec },
-        { k:this.tr("TEMPS TOTAL","TOTAL TIME"), v:fmtDuration(msLect+msQuiz) }
+        { k:this.tr("LEÇONS LUES","LESSONS READ"), v:nIci ? nLues+" / "+nIci : autre },
+        { k:this.tr("TEMPS TOTAL","TOTAL TIME"), v:nIci || msLect+msQuiz ? fmtDuration(msLect+msQuiz) : autre }
       ],
       modules:mods,
-      totaux:{ score:overall+" %", lues:nLues+"/"+nSec, lecture:fmtDuration(msLect), quiz:fmtDuration(msQuiz) },
+      totaux:{ score:overall+" %", lues:nIci ? nLues+"/"+nIci : "*", lecture:nIci || msLect ? fmtDuration(msLect) : "*", quiz:nIci || msQuiz ? fmtDuration(msQuiz) : "*" },
       strokes:this.sigForPdf(), sigW:600, sigH:200, sigMention:this.sigMention(),
-      notes:[
+      notes:(nIci<nSec ? [ this.tr("* Leçons lues sur un autre appareil. Leur temps n'est pas compté ici.","* Lessons read on another device. Their time is not counted here.") ] : []).concat([
         this.tr("Seuil de réussite : 70 % par module. Un module sous 70 % doit être refait.",
                 "Pass mark: 70 % per module. A module below 70 % must be retaken."),
         this.tr("Le quiz d'un module reste fermé tant que ses leçons ne sont pas marquées lues.",
@@ -2447,7 +2453,7 @@ class Component extends DCLogic {
                 "Reading time is counted only while the lesson is open and on screen."),
         this.tr("Document produit sur l'appareil de l'opérateur. Le registre de formation fait foi.",
                 "Document produced on the operator's device. The training registry is the record of truth.")
-      ],
+      ]),
       pied:this.tr("Copie locale · RodBot LP "+APP_VERSION+" · Français · "+(S.attQueued?"Gardée sur l'appareil, envoi au retour du réseau.":S.attDone?"Envoyée au registre de formation.":"Pas encore envoyée au registre."),
                    "Local copy · RodBot LP "+APP_VERSION+" · English · "+(S.attQueued?"Kept on the device, sent when the network returns.":S.attDone?"Sent to the training registry.":"Not yet sent to the registry.")),
       fileName:this.pdfFileName(S.name, iso),
@@ -2553,8 +2559,8 @@ class Component extends DCLogic {
     if(!this.allDone()){ this.setState({ attError:this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first.") }); return; }
     const M=this.M();
     const detail=M.map((m,i)=>m.num+" : "+this.moduleScore(i)+" % · "
-      +this.lessonsRead(i)+"/"+this.lessonsTotal(i)+" leçons lues · lecture "
-      +fmtDuration(this.moduleReadMs(i))).join("\n");
+      +(this.luAilleurs(i) ? "leçons lues sur un autre appareil"
+        : this.lessonsRead(i)+"/"+this.lessonsTotal(i)+" leçons lues · lecture "+fmtDuration(this.moduleReadMs(i)))).join("\n");
     const scores=M.map((m,i)=>this.moduleScore(i));
     const overall=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):0;
     // Temps total : somme du temps de lecture + quiz des 8 modules.
