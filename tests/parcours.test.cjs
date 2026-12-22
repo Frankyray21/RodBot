@@ -276,3 +276,19 @@ test('nom absent du registre : l\'écran le dit et laisse continuer', async () =
     assert.deepEqual(boite.enfants.map((x) => x.textContent), ['✓ Alice Tremblay']);
   }
 });
+
+test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vrais scénarios', () => {
+  const noms = lire('simulateur/js/i18n.js');
+  for (const lang of ['fr', 'en']) {
+    const h = harness({ lang });
+    for (let i = 0; i < 8; i++) for (const view of ['module', 'quiz']) {
+      h.lireModule(i);
+      Object.assign(h.app.state, { view, graded: view === 'quiz', lastScore: 40, qResults: [false, true, false, true, false] });
+      const p = h.app.renderVals().pratique;
+      assert.equal(p.montrer, [3, 5, 6, 7].includes(i), `${lang} ${view} module ${i + 1}`);
+      assert.equal(p.href, 'simulateur/index.html' + (lang === 'en' ? '?lang=en' : ''));
+      p.scenarios.forEach((s) => assert.ok(noms.includes(`'${s.titre}'`), 'scénario inconnu du simulateur : ' + s.titre));
+    }
+  }
+  assert.equal(lire('index.html').split('data-rb-pratique').length - 1, 4, 'module et résultat, français et anglais');
+});

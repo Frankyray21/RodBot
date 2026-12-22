@@ -2676,6 +2676,17 @@ class Component extends DCLogic {
     const mod=this.M()[idx];
     return (mod?mod.quiz:[]).map(q=>({ type:"qcm", text:q.text, options:q.options, correct:q.correct, page:0, fb:"" }));
   }
+  /* Fin d'un module, et après son quiz : les scénarios du simulateur qui font pratiquer ses gestes. */
+  pratique(){
+    const SCENARIOS={
+      3:[["1. Mise en marche","1. Start up"],["8. Changer la batterie","8. Change the battery"]],
+      5:[["1. Mise en marche","1. Start up"],["5. Déplacer le RodBot","5. Move the RodBot"],["10. Vérifications du début de quart","10. Start-of-shift checks"]],
+      6:[["2. Livrer une tige en DIRECT","2. Deliver a rod in DIRECT"],["3. Livrer une tige en LINÉAIRE","3. Deliver a rod in LINEAR"],["4. Régler et utiliser la TRAJECTOIRE","4. Set up and use PATH mode"],["7. Remonter les tiges","7. Pull out the rods"]],
+      7:[["9. Dépannage","9. Troubleshooting"],["10. Vérifications du début de quart","10. Start-of-shift checks"]]
+    };
+    const liste=SCENARIOS[this.state.activeId]||[];
+    return { montrer:liste.length>0, scenarios:liste.map(t=>({ titre:this.tr(t[0],t[1]) })), href:"simulateur/index.html"+(this.state.lang==="en"?"?lang=en":"") };
+  }
   /* Leçon à relire pour une page du manuel : dans le module d'abord (la dernière leçon qui commence
      à cette page ou avant), sinon dans le reste du parcours. */
   leconPour(mi, page){
@@ -2938,6 +2949,7 @@ class Component extends DCLogic {
       const lockMsg = this.tr(
         "Il reste "+reste+(reste>1?" leçons":" leçon")+" à lire. Touchez « J'ai lu cette leçon » au bas de la leçon.",
         reste+(reste>1?" lessons":" lesson")+" left to read. Tap \"I have read this lesson\" at the end of the lesson.");
+      base.pratique=this.pratique();
       base.mod={
         num:mod.num, title:mod.title, intro:mod.subtitle, chapters:mod.chapters, pages:mod.pages,
         pdfHref:this.pdfAt(this.mp(firstPage)), openManual:()=>this.openManual(this.mp(firstPage)), sectionCount:nSec,
@@ -3128,6 +3140,7 @@ class Component extends DCLogic {
         nextLabel: !passed?this.tr("Revoir le module","Review the module"):(this.allDone()?this.tr("Voir mon attestation","See my certificate"):(lastModule?this.tr("Retour au parcours","Back to the path"):this.tr("Module suivant","Next module"))),
         nextAction: this.attRemindWrap(!passed?this.backToModule:(this.allDone()?base.openCert:(lastModule?this.goHome:this.goToNextModule)))
       };
+      base.pratique=this.pratique();
       base.retryQuiz=this.retryQuiz; base.backToModule=this.attRemindWrap(this.backToModule); base.startQuiz=this.startQuiz;
     }
 
