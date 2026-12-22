@@ -259,6 +259,12 @@ test('les petits mots justes : deux ajouts font deux puces (2.1), la colonne STA
   assert.match(src, /name:"Tilt switch[^}]*Remote tilted or dropped/);
 });
 
+test('leçon 8.4 : la liste quotidienne compte l’interrupteur d’inclinaison, à vérifier au début de chaque quart (FR p.20, EN p.19)', () => {
+  assert.match(src, /\["Test sans tige, mouvements normaux","Quotidienne"\],\["Interrupteur d'inclinaison de la télécommande \(leçon 4\.5\)","Quotidienne, au début de chaque quart"\]/);
+  assert.match(src, /\["Test without rod, normal movements","Daily"\],\["Remote tilt switch \(lesson 4\.5\)","Daily, at the start of every shift"\]/);
+  assert.match(textes(ENRICH['3-4'].blocks).join(' '), /À chaque début de quart/); assert.match(textes(ENRICH_EN['3-4'].blocks).join(' '), /At the start of every shift/);
+});
+
 test('en français, le bouton bleu du panneau n’a qu’un nom, celui de son étiquette : réarmement de sécurité (photo OM p.14)', () => {
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   for (const [cle, lecon] of Object.entries(ENRICH)) for (const t of textes(lecon)) {

@@ -1204,7 +1204,7 @@ class Component extends DCLogic {
         { title:"Nettoyage", page:71, blocks:[
           {t:"p", text:"Le RodBot peut et doit être nettoyé : mais jamais de jet direct de nettoyeur à pression sur les composants électriques (codeurs rotatifs, panneau) : la pression endommage leurs joints d'étanchéité."} ]},
         { title:"Inspections régulières", page:71, blocks:[
-          {t:"specs", rows:[["Flexibles, conduites, câbles (dommages, fuites)","Quotidienne"],["Test sans tige, mouvements normaux","Quotidienne"],["Arrêts d'urgence fonctionnels","Hebdomadaire"],["Lubrification articulations & couronnes","Hebdomadaire"],["Inspection des chenilles","Hebdomadaire"],["Structures : déformations, fissures de soudure","Hebdomadaire"],["Niveau d'huile réducteur de chenilles","500 h"],["Vidange huile réducteur","2 000 h"],["Patins d'usure du télescope","Au besoin"]] },
+          {t:"specs", rows:[["Flexibles, conduites, câbles (dommages, fuites)","Quotidienne"],["Test sans tige, mouvements normaux","Quotidienne"],["Interrupteur d'inclinaison de la télécommande (leçon 4.5)","Quotidienne, au début de chaque quart"],["Arrêts d'urgence fonctionnels","Hebdomadaire"],["Lubrification articulations & couronnes","Hebdomadaire"],["Inspection des chenilles","Hebdomadaire"],["Structures : déformations, fissures de soudure","Hebdomadaire"],["Niveau d'huile réducteur de chenilles","500 h"],["Vidange huile réducteur","2 000 h"],["Patins d'usure du télescope","Au besoin"]] },
           {t:"p", text:"Signalez immédiatement tout problème constaté à la direction et/ou au personnel d'entretien."} ]},
         { title:"Fluides & points de graissage", page:72, blocks:[
           {t:"specs", rows:[["Huile hydraulique","ISO VG 46"],["Graisse (articulations mécaniques)","EP2"],["Huile réducteur d'entraînement final","SAE 80W90"]] },
@@ -4083,7 +4083,7 @@ var MODULES_EN = [
       { title:"Cleaning", page:71, blocks:[
         {t:"p", text:"The RodBot can and should be cleaned, but never a direct pressure-washer jet on the electrical components (rotary encoders, panel): the pressure damages their seals."} ]},
       { title:"Regular inspections", page:71, blocks:[
-        {t:"specs", rows:[["Hoses, lines, cables (damage, leaks)","Daily"],["Test without rod, normal movements","Daily"],["Emergency stops functional","Weekly"],["Joint & slew-ring lubrication","Weekly"],["Track inspection","Weekly"],["Structures: deformation, weld cracks","Weekly"],["Track reducer oil level","500 h"],["Reducer oil change","2,000 h"],["Telescope wear pads","As needed"]] },
+        {t:"specs", rows:[["Hoses, lines, cables (damage, leaks)","Daily"],["Test without rod, normal movements","Daily"],["Remote tilt switch (lesson 4.5)","Daily, at the start of every shift"],["Emergency stops functional","Weekly"],["Joint & slew-ring lubrication","Weekly"],["Track inspection","Weekly"],["Structures: deformation, weld cracks","Weekly"],["Track reducer oil level","500 h"],["Reducer oil change","2,000 h"],["Telescope wear pads","As needed"]] },
         {t:"p", text:"Immediately report any problem found to management and/or maintenance personnel."} ]},
       { title:"Fluids & grease points", page:72, blocks:[
         {t:"specs", rows:[["Hydraulic oil","ISO VG 46"],["Grease (mechanical joints)","EP2"],["Final drive reducer oil","SAE 80W90"]] },
