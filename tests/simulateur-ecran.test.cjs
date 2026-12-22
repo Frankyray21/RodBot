@@ -257,3 +257,18 @@ test('scénario 9 : le guide de dépannage du manuel s’ouvre dans la page, hor
   assert.doesNotMatch(main.match(/\nfunction ouvrirGuide\(\) \{([^\n]*)\}/)[1] + main.match(/\nfunction remplirGuide\(\) \{([\s\S]*?)\n\}/)[1], /evalu|sys\.|lancerScenario/);
   for (const i of [0, 1]) assert.ok(T.q_guide[i].includes(T.guide_titre[i]), 'le nom du bouton');
 });
+
+test('grappin sur la tige offerte par la tête : « fermez le grappin », jamais « aimant » ; sur les tiges du bac, l’aimant', () => {
+  const corps = lire('simulateur/js/controle.js').match(/case 'contact':\n([\s\S]*?)\n        case 'faute'/)[1];
+  const jouer = ({ offerte = true, d = 0.1, mach = 1, tenue = null, aimant = false, quoi = 'c_tiges' }) => {
+    const dit = [], vec = x => ({ distanceTo: () => x });
+    const sys = { bus: { evt() {} }, temps: 10, tContact: 0, toast: (k, s = '') => dit.push(k + s), rb: { tigeTenue: tenue, aimantOn: aimant, mach, tiges: [{ etat: 'bac' }, { etat: 'foreuse', offerte, obj: {} }], centreTige: () => vec(d), pointSerrage: v => v } };
+    new Function('e', 't', 'THREE', 'switch (1) { case 1: {' + corps.replace(/\n\s*break;\s*$/, '') + '} }').call(sys, { quoi }, k => k, { Vector3: class {} });
+    return dit.join('|');
+  };
+  assert.equal(jouer({}), 't_contact_offerte');
+  assert.equal(jouer({ mach: 0 }), 't_contact_tiges', 'grappin fermé : ni « fermez-le », ni l’aimant');
+  assert.equal(jouer({ d: 3 }), 't_contact_tiges t_aimant_conseil', 'dans le bac'); assert.equal(jouer({ offerte: false }), 't_contact_tiges t_aimant_conseil');
+  assert.equal(jouer({ d: 3, aimant: true }), 't_contact_tiges'); assert.equal(jouer({ quoi: 'c_griffes' }), 't_contact_griffes');
+  assert.match(T.t_contact_offerte[0], /PINCE \+ levier vers le bas/); assert.match(T.t_contact_offerte[1], /PINCE \+ lever down/);
+});
