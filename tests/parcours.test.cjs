@@ -429,3 +429,22 @@ test('quiz raté : « À relire » mène à la leçon qui porte la réponse, pou
     assert.equal(vues, 40);
   }
 });
+
+test('en anglais, chaque renvoi ouvre la page qui porte le sujet : VEILLE 51, pose de transport 49, points supprimés en CRAWL 60, portée 51 (RA-A10)', () => {
+  const h = harness({ lang: 'en' }), app = h.app;
+  const liens = (cle) => vm.runInContext('ENRICH_EN', h.context)[cle].blocks.find((b) => b.t === 'links').items;
+  const page = (cle, label) => { const l = liens(cle).find((x) => x.label === label); assert.ok(l, label); return app.mp(l.page); };
+  assert.equal(page('3-5', 'CRAWL mode and setpoints'), 60);   // EN p.60 : « all setpoints will be deleted except for RACK POINT 1 »
+  assert.equal(page('7-7', 'Transport arm pose'), 49);         // EN p.49 : « position the arm in the pose shown above »
+  assert.equal(page('2-0', 'Mast range of motion'), 51);
+  assert.equal(app.renderVals().pgPortee.n, 51);
+  assert.doesNotMatch(source.replace(/^var QUIZ2.*$/gm, ''), /\bIDLE\b(?!_)/, 'aucun mode ne s’appelle IDLE dans le manuel anglais');
+  // M6Q3 (mode VEILLE), écran du quiz et liste « À relire ». La question n'est pas touchée.
+  h.lireModule(5); Object.assign(app.state, { view: 'quiz', qIdx: 2, qChecked: true, qSel: 0, qResults: [true, true, false, true, true] });
+  assert.equal(app.pageQuiz(app.quizFor(5)[2]), 51);
+  assert.equal(app.questionsRatees()[0].page, 51);
+  const fr = harness().app; assert.equal(fr.pageQuiz(fr.quizFor(5)[2]), 54);
+  // La figure du mât de la base de connaissances anglaise est celle du manuel anglais, gardée hors ligne (RA-A22).
+  const html = lire('index.html'), anglais = html.slice(html.indexOf('id="rb-template-en"'));
+  assert.match(anglais, /img\/fig-en\/p13\.jpg/); assert.doesNotMatch(anglais, /mat-annote/); assert.ok(lire('sw.js').includes("'./img/fig-en/p13.jpg'"));
+});
