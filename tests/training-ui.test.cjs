@@ -326,6 +326,17 @@ test('a manual action closes the popup and restores its trigger before opening t
   h.training.deactivate();
 });
 
+test('« Essayer les leviers » amène le bloc à l\'écran et lui donne le foyer', () => {
+  const h=harness();h.training.activate('manual-levers');h.click(h.byData('target','front-levers'));
+  const bloc=h.byId('simLeverPractice'),actions=h.byId('simLeverControls'),vus=[];
+  bloc.scrollIntoView=options=>vus.push([bloc.hidden,options.block]);
+  actions.querySelector=selector=>selector==='button'?actions.children[0].children[1]:null;
+  h.click(h.byId('simSelectedActions').children[0]);
+  assert.deepEqual(vus,[[false,'start']]);
+  assert.equal(h.document.activeElement,actions.children[0].children[1]);
+  h.training.deactivate();
+});
+
 test('manual lever manipulation remains outside the popup so the model stays visible', () => {
   const h=harness();h.training.activate('manual-levers');h.click(h.byData('target','front-levers'));
   assert.equal(h.byId('simSelectedActions').children.length,2,'short popup has practice and manual actions');

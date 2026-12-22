@@ -1086,6 +1086,25 @@
   </script>
 
   <script>
+    /* Tablette partagée : cette page note l'heure du dernier toucher, comme la formation (app.js,
+       ACTIVITE_KEY). Au retour, qui vient de pratiquer ici n'est pas pris pour un absent.
+       Après 30 min sans toucher, rien n'est noté : la formation demandera qui est là. */
+    (function () {
+      var CLE = 'rodbot_activite_v1', ecrite = 0;
+      function noter() {
+        var t = Date.now();
+        if (t - ecrite < 15000) return;
+        try {
+          var a = parseInt(localStorage.getItem(CLE), 10) || 0;
+          if (!a || t - a >= 30 * 60 * 1000) return;
+          localStorage.setItem(CLE, String(t)); ecrite = t;
+        } catch (e) {}
+      }
+      ['pointerdown', 'keydown', 'wheel'].forEach(function (n) { window.addEventListener(n, noter, { passive: true, capture: true }); });
+    })();
+  </script>
+
+  <script>
     /* PWA hors-ligne + mise a jour automatique.
        La page 3D peut etre ouverte directement (lien, favori) sans passer par
        l'accueil : elle enregistre donc aussi le service worker et se recharge

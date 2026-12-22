@@ -40,6 +40,8 @@ var APK_QR = "qr-apk-android.svg";
    au registre est le choix du propriétaire, demandé le 2026-12-22. true = le bouton paraît sous le cadre. */
 var SIGNATURE_CLAVIER = false;
 var APK_TAILLE = "111 Mo";
+/* Poids de tout le contenu gardé par sw.js pour le hors-ligne ; tests/sw.test.cjs le compare aux fichiers. */
+var DL_TAILLE = "120 Mo";
 
 var IS_NATIVE = false;
 try { IS_NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()); } catch (e) {}
@@ -80,9 +82,43 @@ function envoyerRegistre(payload){
 }
 /* Date du jour sur l'appareil. toISOString donnerait la date UTC : au Québec,
    un quiz fait le soir serait daté du lendemain. */
-function dateLocale(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function dateLocale(d){ d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 /* Dernière activité sur l'appareil, et durée après laquelle on redemande qui est là. */
 var ACTIVITE_KEY = "rodbot_activite_v1";
+/* ---------- App installée et onglet ouverts ensemble ----------
+   Deux fenêtres partagent la même mémoire. Avant d'écrire, chacune relit ce qui est gardé et n'y change
+   que ce qui a changé chez elle depuis sa dernière lecture (voir relireFormation). « seance » dit à qui
+   est cette mémoire : elle change quand une autre personne prend l'appareil. */
+var FORMATION_KEY = "rodbot_formation_v3";
+/* null : rien de gardé. undefined : mémoire illisible, on n'en conclut rien. */
+function formationGardee(){
+  try {
+    var t = localStorage.getItem(FORMATION_KEY); if (t == null) return null;
+    var g = JSON.parse(t); return g && typeof g === "object" ? g : undefined;
+  } catch (e) { return undefined; }
+}
+function pareil(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
+/* La même liste lue la dernière fois (base), gardée maintenant (garde) et ici. Changé d'un seul côté : ce côté
+   l'emporte. Changé des deux : « deux » choisit. */
+function fusionner(base, garde, ici, deux){
+  var r = {}; base = base || {}; garde = garde || {}; ici = ici || {};
+  Object.keys(Object.assign({}, garde, ici)).forEach(function (k) {
+    var v = pareil(ici[k], base[k]) ? garde[k] : pareil(garde[k], base[k]) ? ici[k] : deux(garde[k], ici[k], base[k]);
+    if (v !== undefined) r[k] = v;
+  });
+  return r;
+}
+/* Une suite 0..n-1 mélangée ; « refuser » écarte un tirage (jamais celui qu'on vient de voir). */
+function melanger(n, refuser){
+  for (var essai = 0; ; essai++) {
+    var a = Array.from({ length: n }, function (_, i) { return i; });
+    for (var i = n - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    if (essai > 50 || !refuser(a)) return a;
+  }
+}
+function estMelange(a, n){ return Array.isArray(a) && a.length === n && a.slice().sort(function (x, y) { return x - y; }).every(function (v, i) { return v === i; }); }
+/* Noms proposés à la fois, au plus : le Worker n'en rend pas davantage. */
+var SUG_MAX = 8;
 /* Hauteur que l'en-tête cache en haut de l'écran : 0 quand il défile avec la page (téléphone couché). */
 function enTeteCollant(header){ return header && getComputedStyle(header).position==="sticky" ? header.offsetHeight : 0; }
 function veilleMs(){ return (typeof window !== 'undefined' && window.__RB_IDLE_MS_OVERRIDE) || (30 * 60 * 1000); }
@@ -93,6 +129,15 @@ function annoncer(texte){
   if(!zone) return;
   zone.textContent="";
   setTimeout(function(){ zone.textContent=texte; },80);
+}
+var CERT_KEY = "rodbot_cert_remise";
+/* Attestation finale gardée hors ligne, puis refusée par le registre : elle n'y est pas. La note
+   « déjà enregistrée » tombe, même si l'écran a changé depuis, et la page offre de nouveau l'envoi. */
+function certRefusee(p){
+  try {
+    var c = JSON.parse(localStorage.getItem(CERT_KEY) || "null");
+    if (p && p.module === CERT_MODULE && c && c.qui === (p.employeeId || String(p.name || "").toLowerCase())) localStorage.removeItem(CERT_KEY);
+  } catch (e) {}
 }
 var __obEnvoi = null;
 /* Envoie la file dans l'ordre.
@@ -117,7 +162,7 @@ function obVider(){
       vus[e.id] = true;
       var d;
       try { d = await envoyerRegistre(Object.assign({}, e.p, { reprise: true })); } catch (err) { break; }
-      if (d) { obRetirer(e.id); if (d.ok) { envoyes++; if (!(e.p && e.p.type)) { attestations++; relie = !!d.linked; } } else refuses++; continue; }
+      if (d) { obRetirer(e.id); if (d.ok) { envoyes++; if (!(e.p && e.p.type)) { attestations++; relie = !!d.linked; } } else { refuses++; certRefusee(e.p); } continue; }
       var l = obLire().map(function (x) { if (x.id === e.id) x.n = (x.n || 0) + 1; return x; });
       obEcrire(l.filter(function (x) { return !(x.id === e.id && x.n >= 100 && x.p && x.p.type === 'feedback'); }));
     }
@@ -317,6 +362,9 @@ function fmtDuration(ms) {
   var h = Math.floor(m / 60); m = m % 60;
   return h + ' h' + (m ? ' ' + ('0' + m).slice(-2) + ' min' : '');
 }
+
+/* Temps écrit au registre. Lu sur un autre appareil et rien de mesuré ici : vide, jamais « 0 s ». */
+function tempsAuRegistre(ms, ailleurs) { return ailleurs && ms < 500 ? '' : fmtDuration(ms); }
 
 /* ---------- Chronomètre de lecture VISIBLE, par leçon ----------
    Contrairement aux chronos ci-dessus (suivi gestionnaire), celui-ci est
@@ -538,6 +586,8 @@ function fullRender() {
   try { if (COMP && COMP.setupTocSpy) COMP.setupTocSpy(); } catch (e) {}
   // Le canevas de signature vient d'être recréé : recâble les gestes et redessine les traits
   try { if (COMP && COMP.sigRefresh) COMP.sigRefresh(); } catch (e) {}
+  // La liste de noms du registre est faite à la main, hors du gabarit : elle reste à l'écran jusqu'au toucher
+  try { if (COMP && COMP.state.attSug.length + COMP.sugNotes().length) COMP.renderSuggestionsUI(); } catch (e) {}
   // La page du manuel garde sa place si l'écran se reconstruit pendant la lecture
   try { if (COMP && COMP.cadrerManuel) COMP.cadrerManuel(); } catch (e) {}
   // Le gabarit vient d'etre reconstruit : la scene 3D de l'accueil doit
@@ -686,12 +736,19 @@ function addImgFallback(img) {
     img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
   });
 }
+/* Langue et titre de la page : onglet, lecteur d'écran, application installée. */
+function langueDuDocument(l) {
+  try {
+    document.documentElement.setAttribute('lang', l);
+    document.title = l === 'en' ? 'Operator training, RodBot LP' : 'Formation opérateur, RodBot LP';
+  } catch (e) {}
+}
 function esc(s) { return String(s).replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }); }
 /* Texte enrichi des leçons : **gras** et ##gras rouge## (mots-clés / sécurité).
    On échappe d'abord le HTML, puis on convertit nos marqueurs, contenu maison, sûr. */
 function richHtml(s) {
   s = esc(insec(s));
-  s = s.replace(/##([^#]+)##/g, '<strong style="color:#D92624">$1</strong>');
+  s = s.replace(/##([^#]+)##/g, '<strong style="color:#C8211F">$1</strong>');
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#1D1E1B;font-weight:800">$1</strong>');
   return s;
 }
@@ -893,7 +950,7 @@ class Component extends DCLogic {
 
   MODULES = [
     {
-      num:"01", title:"Connaître le RodBot", short:"Présentation", chapters:"1", pages:"6-9",
+      num:"01", title:"Connaître le RodBot", short:"Présentation", chapters:"Chapitre 1", pages:"6-9",
       subtitle:"Voir le travail, les pièces et les limites de la machine.",
       intro:"Ce module garde les repères utiles pour travailler avec le RodBot : commande, alimentation, limites et arrêts d'urgence.",
       sections:[
@@ -921,7 +978,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"02", title:"Travailler en sécurité", short:"Sécurité", chapters:"2", pages:"10-12",
+      num:"02", title:"Travailler en sécurité", short:"Sécurité", chapters:"Chapitre 2", pages:"10-12",
       subtitle:"Se préparer, éviter les dangers et trouver les quatre arrêts.",
       intro:"La liste des consignes couvre l'ajout de la télécommande radio et la planification de trajectoire. Seul un personnel formé et habilité peut mettre en service ou utiliser ce système.",
       sections:[
@@ -954,7 +1011,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"03", title:"Trouver les commandes", short:"Commandes", chapters:"3 : 5", pages:"13-16",
+      num:"03", title:"Trouver les commandes", short:"Commandes", chapters:"Chapitres 3 à 5", pages:"13-16",
       subtitle:"Trouver J1-J6, LOCAL/REMOTE, RÉARMEMENT et les valves.",
       intro:"Chaque actionneur du mât porte un numéro et un nom de référence. Le panneau de commande basse tension et les valves d'isolement hydraulique déterminent qui commande la machine, et quand rien ne peut bouger.",
       sections:[
@@ -978,7 +1035,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"04", title:"Utiliser la télécommande", short:"Télécommande", chapters:"6 · 10", pages:"17-24 · 44",
+      num:"04", title:"Utiliser la télécommande", short:"Télécommande", chapters:"Chapitres 6 et 10", pages:"17-24 · 44",
       subtitle:"Repérer chaque commande et changer la batterie en sécurité.",
       intro:"La RRC est conçue pour résister aux chocs, à la saleté et à l'eau. Manettes proportionnelles à rappel au zéro ; l'arrêt d'urgence fonctionne en série avec ceux du RodBot et de la foreuse mère.",
       sections:[
@@ -1024,7 +1081,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"05", title:"Lire l'écran et les alarmes", short:"IHM & réglages", chapters:"7 : 9", pages:"25-43",
+      num:"05", title:"Lire l'écran et les alarmes", short:"IHM & réglages", chapters:"Chapitres 7 à 9", pages:"25-43",
       subtitle:"Lire les couleurs, les alarmes et les diagnostics.",
       intro:"L'IHM du panneau électrique donne accès à l'état du système, aux alarmes et aux paramètres d'étalonnage. Certains réglages exigent la connexion administrateur et une vigilance particulière.",
       sections:[
@@ -1067,7 +1124,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"06", title:"Démarrer et déplacer", short:"Mise en route", chapters:"11.1 : 11.5", pages:"45-54",
+      num:"06", title:"Démarrer et déplacer", short:"Mise en route", chapters:"Chapitres 11.1 à 11.5", pages:"45-54",
       subtitle:"Brancher, démarrer, choisir un mode et déplacer par radio.",
       intro:"Le RodBot n'a aucune source d'énergie embarquée : tout passe par les câbles de liaison de 10 m vers la foreuse. Ce module couvre le branchement, le démarrage et le déplacement de la machine.",
       sections:[
@@ -1104,7 +1161,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"07", title:"Déplacer les tiges", short:"Manutention", chapters:"11.6 : 11.7", pages:"54-66",
+      num:"07", title:"Déplacer les tiges", short:"Manutention", chapters:"Chapitres 11.6 et 11.7", pages:"54-66",
       subtitle:"Prendre une tige et utiliser DIRECT, LINÉAIRE ou TRAJECTOIRE.",
       intro:"Le cœur du métier : déplacer les tiges entre le plateau et la foreuse. DIRECT ou LINÉAIRE au choix de l'opérateur ; TRAJECTOIRE pour les déplacements automatisés, à condition de définir correctement points et limites.",
       sections:[
@@ -1138,7 +1195,7 @@ class Component extends DCLogic {
       ]
     },
     {
-      num:"08", title:"Entretenir et dépanner", short:"Entretien", chapters:"12 : 13 · annexes", pages:"67-87",
+      num:"08", title:"Entretenir et dépanner", short:"Entretien", chapters:"Chapitres 12 et 13, annexes", pages:"67-87",
       subtitle:"Vérifier, cadenasser, nettoyer, graisser et transporter.",
       intro:"Un entretien régulier garantit un fonctionnement sécuritaire et fiable. Cette section s'adresse au personnel qualifié : et le dépannage commence toujours par les causes simples.",
       sections:[
@@ -1249,15 +1306,15 @@ class Component extends DCLogic {
 
   constructor(props){
     super(props);
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem("rodbot_formation_v3")||"{}"); } catch(e){}
+    const saved = formationGardee() || {};
+    this._base = formationGardee() || {};   // copie à part : les temps de lecture de l'état changent sur place
     let savedLang = "fr";
     try { savedLang = localStorage.getItem("rodbot_lang") || "fr"; } catch(e){}
     this.state = {
       lang: (savedLang==="en" ? "en" : "fr"),
       view:"home", home:"choix", activeId:null, openKey:null,
       answers:{}, graded:false, lastScore:0, lastPassed:false,
-      qIdx:0, qSel:null, qChecked:false, qResults:[], mpage:null, manualDetailKey:null,
+      qIdx:0, qSel:null, qChecked:false, qResults:[], qOrdre:null, mpage:null, manualDetailKey:null,
       imgView:null,
       canInstall:false, showInstallHelp:false, apkQr:false,
       // Bannière « Installer l'app » : fermée une fois, elle ne revient plus.
@@ -1287,7 +1344,8 @@ class Component extends DCLogic {
     // ou en plein quiz (batterie, redémarrage), on restaure l'endroit exact et
     // les réponses déjà données. Instantané valide 24 h.
     try {
-      var rz = JSON.parse(localStorage.getItem("rodbot_reprise_v1")||"null");
+      this._rz = localStorage.getItem("rodbot_reprise_v1");
+      var rz = JSON.parse(this._rz||"null");
       if (rz && rz.ts && (Date.now()-rz.ts) < 86400000 &&
           (rz.view==="module" || rz.view==="quiz") &&
           typeof rz.activeId==="number" && this.MODULES[rz.activeId]) {
@@ -1297,12 +1355,15 @@ class Component extends DCLogic {
         this.state.view = rzView;
         this.state.activeId = rz.activeId;
         this.state.openKey = (rz.openKey!=null) ? rz.openKey : null;
-        if (rzView==="quiz") {
+        // Quiz mélangé (nouvel essai) : ses réponses ne se lisent qu'avec son ordre.
+        if (rzView==="quiz" && (!rz.qOrdre || this.ordreValide(rz.qOrdre, rz.activeId))) {
+          this.state.qOrdre = rz.qOrdre || null;
           var qn = this.quizFor(rz.activeId).length || 1;
           this.state.qIdx = Math.min(Math.max(rz.qIdx|0, 0), qn-1);
           this.state.qSel = (typeof rz.qSel==="number" || Array.isArray(rz.qSel)) ? rz.qSel : null;
           this.state.qChecked = !!rz.qChecked;
           this.state.qResults = Array.isArray(rz.qResults) ? rz.qResults.slice(0, qn) : [];
+          if (this.state.qResults.length) this._quizVu = rz.activeId;
           this.state.graded = !!rz.graded;
           this.state.lastScore = rz.lastScore|0;
           this.state.lastPassed = !!rz.lastPassed;
@@ -1333,11 +1394,13 @@ class Component extends DCLogic {
   }
   resumeFlush(){
     try {
+      if (!this.relireFormation()) return;
       var S = this.state;
-      if (S.view!=="module" && S.view!=="quiz") { localStorage.removeItem("rodbot_reprise_v1"); return; }
-      localStorage.setItem("rodbot_reprise_v1", JSON.stringify({
+      // L'instantané d'une autre fenêtre, encore dans son quiz, reste en place.
+      if (S.view!=="module" && S.view!=="quiz") { if (localStorage.getItem("rodbot_reprise_v1")===this._rz) localStorage.removeItem("rodbot_reprise_v1"); return; }
+      localStorage.setItem("rodbot_reprise_v1", this._rz = JSON.stringify({
         ts:Date.now(), v:APP_VERSION, view:S.view, activeId:S.activeId, openKey:S.openKey,
-        qIdx:S.qIdx, qSel:S.qSel, qChecked:S.qChecked, qResults:S.qResults,
+        qIdx:S.qIdx, qSel:S.qSel, qChecked:S.qChecked, qResults:S.qResults, qOrdre:S.qOrdre,
         graded:S.graded, lastScore:S.lastScore, lastPassed:S.lastPassed,
         // Attestation déjà remise : ne pas la redemander après un rechargement.
         // Un envoi en cours est déjà dans la file (voir postAttestation).
@@ -1420,11 +1483,47 @@ class Component extends DCLogic {
   /* Mémoire de l'appareil pleine ou bloquée : on le dit sous l'en-tête, sinon la personne
      croit ses modules gardés et les perd en fermant l'app. */
   persist(){
+    if(!this.relireFormation()) return;
+    const S=this.state, seance=this._base.seance || Date.now().toString(36)+Math.random().toString(36).slice(2,8);
     let garde=true;
-    try { localStorage.setItem("rodbot_formation_v3", JSON.stringify({ completed:this.state.completed, attempts:this.state.attempts, name:this.state.name, attEmpId:this.state.attEmpId, nomUtilise:this.state.nomUtilise, recus:this.state.recus, read:this.state.read, lms:this.state.lms })); } catch(e){ garde=false; }
+    try {
+      localStorage.setItem(FORMATION_KEY, JSON.stringify({ seance, completed:S.completed, attempts:S.attempts, name:S.name, attEmpId:S.attEmpId, nomUtilise:S.nomUtilise, recus:S.recus, read:S.read, lms:S.lms }));
+      this._base=formationGardee() || {};
+    } catch(e){ garde=false; }
     if(garde===!this.state.nonGarde) return;
     this.setState({ nonGarde:!garde });
     if(!garde) annoncer(this.nonGardeMsg());
+  }
+  /* Reprend ce que l'autre fenêtre (app installée, onglet) a gardé depuis la dernière lecture, sans rien écrire.
+     Rend faux si une autre personne a pris l'appareil là-bas : cette fenêtre montre alors sa formation à elle. */
+  relireFormation(){
+    const garde=formationGardee(), base=this._base, S=this.state;
+    if(garde===undefined || pareil(garde||{}, base)) return true;
+    if(base.seance && (!garde || (garde.seance && garde.seance!==base.seance))){
+      const g=garde||{};
+      this._base=g;
+      this.oublierPersonne({ completed:{...g.completed}, attempts:{...g.attempts}, name:g.name||"", attEmpId:g.attEmpId||"", nomUtilise:!!g.nomUtilise, recus:{...g.recus}, read:{...g.read}, lms:{...g.lms} });
+      return false;
+    }
+    if(!garde) return true;
+    const qui=o=>({ name:o.name||"", attEmpId:o.attEmpId||"", nomUtilise:!!o.nomUtilise });
+    const sur=q=>!!q.name.trim() && (!!q.attEmpId || q.nomUtilise);
+    const la=qui(garde), ici=qui(S), changeLa=!pareil(la, qui(base)), changeIci=!pareil(ici, qui(base));
+    const apres={
+      // Un nom confirmé là-bas l'emporte sur un nom en train d'être écrit ici.
+      ...(changeIci && !(changeLa && sur(la) && !sur(ici)) ? ici : la),
+      completed:fusionner(base.completed, garde.completed, S.completed, (a,b)=>!a ? b : !b || a.score>=b.score ? a : b),
+      attempts:fusionner(base.attempts, garde.attempts, S.attempts, (a,b)=>Math.max(a||0, b||0)),
+      recus:fusionner(base.recus, garde.recus, S.recus, (a,b)=>a||b),
+      read:fusionner(base.read, garde.read, S.read, ()=>1),
+      lms:fusionner(base.lms, garde.lms, S.lms, (a,b,c)=>Math.max(0, (a||0)+(b||0)-(c||0)))
+    };
+    const change=Object.keys(apres).some(k=>k!=="lms" && !pareil(apres[k], S[k]));
+    if(apres.name!==S.name){ this.sigStrokes=[]; this._sigSent=null; }   // une signature n'est jamais celle d'un autre nom
+    this._base=garde;
+    Object.assign(S, apres);
+    if(change) this.setState({});
+    return true;
   }
   nonGardeMsg(){
     return this.tr("⚠️ L'appareil ne garde plus vos modules : sa mémoire est pleine ou bloquée. Envoyez vos attestations avant de fermer l'app.",
@@ -1531,7 +1630,7 @@ class Component extends DCLogic {
     if(l===this.state.lang) return;
     this.state.lang = l;
     try { localStorage.setItem("rodbot_lang", l); } catch(e){}
-    try { document.documentElement.setAttribute("lang", l); } catch(e){}
+    langueDuDocument(l);
     // Recharge le gabarit dans la bonne langue puis rendu complet
     var id = (l==="en") ? "rb-template-en" : "rb-template";
     var node = document.getElementById(id) || document.getElementById("rb-template");
@@ -2021,12 +2120,12 @@ class Component extends DCLogic {
   /* « J'ai lu, commencer le quiz » : le verrou est revérifié ici aussi. */
   confirmQuiz = ()=> {
     if(!this.quizUnlocked(this.state.activeId)){ this.setState({ preQuiz:false }); this.goFirstUnread(); return; }
-    ptEnter(this.state.activeId,'quiz'); this._attRemindShown=false; this.setState({ preQuiz:false, view:"quiz", qIdx:0, qSel:null, qChecked:false, qResults:[], graded:false, qbCommentKey:null, qbComment:"", attRemind:false }); window.scrollTo(0,0);
+    ptEnter(this.state.activeId,'quiz'); this._attRemindShown=false; this.setState({ preQuiz:false, view:"quiz", qIdx:0, qSel:null, qChecked:false, qResults:[], qOrdre:this.nouvelOrdre(), graded:false, qbCommentKey:null, qbComment:"", attRemind:false }); window.scrollTo(0,0);
   };
   backToModule = ()=> { ptEnter(this.state.activeId,'module'); this.setState({ view:"module", graded:false }); };
   retryQuiz = ()=> {
     if(!this.quizUnlocked(this.state.activeId)){ this.backToModule(); this.goFirstUnread(); return; }
-    ptEnter(this.state.activeId,'quiz'); this._attRemindShown=false; this.setState({ qIdx:0, qSel:null, qChecked:false, qResults:[], graded:false, qbCommentKey:null, qbComment:"", attRemind:false }); window.scrollTo(0,0);
+    ptEnter(this.state.activeId,'quiz'); this._attRemindShown=false; this.setState({ qIdx:0, qSel:null, qChecked:false, qResults:[], qOrdre:this.nouvelOrdre(), graded:false, qbCommentKey:null, qbComment:"", attRemind:false }); window.scrollTo(0,0);
   };
   /* « Choisir, pas taper » : TAPER ne confirme plus jamais l'identité, même si
      le texte correspond mot pour mot à un employé. Seul un TOUCHER sur une
@@ -2040,11 +2139,15 @@ class Component extends DCLogic {
       this.sigStrokes=[]; this._sigSent=null;
       this.sigRefresh();
     }
+    const listeAffichee=this.state.suiviHistState;
     this.setState({name:v, attEmpId:"", nomUtilise:false, attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:""}, ()=>this.persist());
     this.clearSuggestionsUI();
     this.fetchEmpSuggestions(v);
     // Sur « Mon suivi » : recharge l'historique quand le nom change (sans attendre un pick).
-    if(this.state.view==="suivi"){ clearTimeout(this._suiviT); this._suiviT=setTimeout(this.fetchSuiviHist, 700); }
+    if(this.state.view==="suivi"){
+      if(listeAffichee) fullRender();   // la liste du nom d'avant s'en va tout de suite
+      clearTimeout(this._suiviT); this._suiviT=setTimeout(()=>this.fetchSuiviHist(true), 700);
+    }
   };
   fetchEmpSuggestions(v){
     clearTimeout(this._sugT);
@@ -2058,9 +2161,11 @@ class Component extends DCLogic {
           if(!this.identityCurrent(token) || request!==this._sugRequest) return;
           if(!(d && d.ok && Array.isArray(d.results))) return;
           // Mise à jour SANS re-render (sinon le champ perd le focus pendant la frappe).
-          this.state.attSug=d.results.slice(0,8);
+          this.state.attSug=d.results.slice(0,SUG_MAX);
+          this._sugInconnu=!this.state.attSug.length && v.trim().length>2;
           this.renderSuggestionsUI();
-          if(!this.state.attSug.length && v.trim().length>2) this.direNomInconnu();
+          const notes=this.sugNotes();
+          if(notes.length) annoncer(notes.join(" "));
         })
         .catch(()=>{});
     }, 250);
@@ -2078,25 +2183,34 @@ class Component extends DCLogic {
         const b=document.createElement("button");
         b.type="button";
         b.className="rb-name-chip";
-        b.textContent="✓ "+sg.name;
+        b.textContent="✓ "+sg.name+this.sugModules(sg.modules);
         b.style.cssText="background:#FFFFFF;border:1px solid rgba(29,30,27,.22);color:#1D1E1B;min-height:44px;padding:7px 14px;font-weight:700;font-size:14px;cursor:pointer;transition:border-color .15s,background .15s";
         b.addEventListener("click", ()=>self.pickSuggestion(sg));
         box.appendChild(b);
       });
+      this.sugNotes().forEach(t=>{
+        const p=document.createElement("p");
+        p.textContent="ℹ️ "+t; p.style.cssText="flex-basis:100%;margin:0;font-size:14px;line-height:1.4;font-weight:700;color:#535252";
+        box.appendChild(p);
+      });
     });
   }
-  /* Le registre a répondu et ne connaît pas ce nom : le dire, sans bloquer la personne. */
-  direNomInconnu(){
-    const t=this.tr("Nom pas trouvé au registre. Vérifiez l'orthographe ou continuez.","Name not found in the register. Check the spelling, or continue.");
-    document.querySelectorAll(".rb-name-sugg").forEach(box=>{
-      const p=document.createElement("p");
-      p.textContent="ℹ️ "+t; p.style.cssText="margin:0;font-size:14px;line-height:1.4;font-weight:700;color:#535252";
-      box.appendChild(p);
-    });
-    annoncer(t);
+  /* Employés du même nom : le registre dit combien de modules chacun a réussis (voir le Worker, ?q=). */
+  sugModules(n){
+    if(n==null) return "";
+    return " · "+(n ? n+this.tr(n>1?" modules réussis":" module réussi", n>1?" modules passed":" module passed") : this.tr("aucun module réussi","no module passed"));
+  }
+  /* Ce que la liste ne dit pas d'elle-même : le registre ne connaît pas ce nom (sans bloquer la personne),
+     plusieurs employés le portent, ou il connaît plus de noms que la liste n'en montre. */
+  sugNotes(){
+    const notes=[], noms=(this.state.attSug||[]).map(sg=>sg.name.toLowerCase());
+    if(noms.some((n,i)=>noms.indexOf(n)!==i)) notes.push(this.tr("Plusieurs employés portent ce nom. Un doute ? Demandez à votre gestionnaire.","Several employees have this name. Not sure? Ask your manager."));
+    if(this._sugInconnu) notes.push(this.tr("Nom pas trouvé au registre. Vérifiez l'orthographe ou continuez.","Name not found in the register. Check the spelling, or continue."));
+    if((this.state.attSug||[]).length>=SUG_MAX) notes.push(this.tr("Pas votre nom ? Écrivez aussi votre prénom.","Not your name? Type your first name too."));
+    return notes;
   }
   clearSuggestionsUI(){
-    this.state.attSug=[];
+    this.state.attSug=[]; this._sugInconnu=false;
     const dl=document.getElementById("rb-emp-list"); if(dl) dl.innerHTML="";
     document.querySelectorAll(".rb-name-sugg").forEach(box=>{ box.innerHTML=""; });
   }
@@ -2105,6 +2219,7 @@ class Component extends DCLogic {
   pickSuggestion = (sg)=>{
     if(!sg || !sg.id || !sg.name) return;
     // Un autre employé que celui déjà confirmé : ses modules ne sont pas ceux à l'écran.
+    this.relireFormation();
     if(this.state.attEmpId && sg.id!==this.state.attEmpId) this.clearIdentity();
     if(sg.name!==this.state.name || sg.id!==this.state.attEmpId){
       this.invalidateIdentityRequests();
@@ -2116,8 +2231,13 @@ class Component extends DCLogic {
       this.progPullNow(true);
       if(this.progDirty()) this.progPushSoon();   // quiz fait avant de donner son nom
       if(this.state.view==="suivi") this.fetchSuiviHist();
+      else if(this.state.view==="cert") this.demanderCertAuRegistre();
     });
   };
+  /* Fiche touchée au registre : elle seule distingue deux employés du même nom. Vide si le nom n'est pas confirmé. */
+  idRegistre(){ return /^rec[A-Za-z0-9]{14}$/.test(this.state.attEmpId||"") ? this.state.attEmpId : ""; }
+  idAdresse(){ const id=this.idRegistre(); return id ? "&id="+id : ""; }
+  progEnvoi(data){ const id=this.idRegistre(); return { type:"progress", name:(this.state.name||"").trim(), ...(id ? { employeeId:id } : {}), data }; }
   // Les réponses réseau appartiennent à l'identité qui les a demandées.
   // Une génération distingue aussi deux sessions successives du même nom.
   identityToken(){
@@ -2139,7 +2259,21 @@ class Component extends DCLogic {
      La progression sauvegardée côté serveur, elle, n'est jamais touchée :
      le prochain travailleur qui s'identifie retrouve la sienne normalement. */
   clearIdentity = ()=>{
+    if(!this.relireFormation()) return;   // l'autre fenêtre a déjà changé de personne
     this.progMettreEnFile();
+    this.oublierPersonne();
+    this._base={};
+    try{
+      const keys=[FORMATION_KEY,"rodbot_prog_dirty","rodbot_prog_pull_t","rodbot_reprise_v1",CERT_KEY];
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        if(/^rodbot_pt_(?:page|quiz)_\d+$/.test(key||"")) keys.push(key);
+      }
+      keys.forEach(key=>localStorage.removeItem(key));
+    }catch(e){}
+  };
+  /* L'écran repart à l'accueil, sans rien de la personne d'avant. formation : celle de la personne d'après, si on la connaît. */
+  oublierPersonne(formation){
     this.invalidateIdentityRequests();
     // Chrono de lecture : on coupe le compte en cours, sinon le prochain tour
     // crediterait la leçon du travailleur qui vient de partir.
@@ -2151,27 +2285,20 @@ class Component extends DCLogic {
     PT.pid=null; PT.page=null; PT.quiz=null;
     this.sigStrokes=[]; this._sigSent=null;   // sinon le PDF du suivant porterait la signature du précédent
     this._attRemindAction=null;
-    this._attRemindShown=false;
+    this._attRemindShown=false; this._quizVu=null;
     this.clearSuggestionsUI();
     this.setState({
       name:"", attEmpId:"", nomUtilise:false, recus:{}, quiEst:"", attSug:[], completed:{}, attempts:{}, read:{}, lms:{},
       preQuiz:false, view:"home", home:"choix", activeId:null, openKey:null, manualDetailKey:null, mpage:null, imgView:null,
       answers:{}, graded:false, lastScore:0, lastPassed:false,
-      qIdx:0, qSel:null, qChecked:false, qResults:[], qbFb:{}, qbCommentKey:null, qbComment:"",
+      qIdx:0, qSel:null, qChecked:false, qResults:[], qOrdre:null, qbFb:{}, qbCommentKey:null, qbComment:"",
       attDone:false, attQueued:false, attLinked:false, attError:"", attSending:false, attRemind:false,
       pdfError:"", pdfOk:false,
       progRestoredMsg:"", suiviHist:null, suiviHistState:"", showInstallHelp:false,
-      rrcInfoOpen:false, estopped:false, klaxon:false
+      rrcInfoOpen:false, estopped:false, klaxon:false,
+      ...formation
     },()=>window.scrollTo(0,0));
-    try{
-      const keys=["rodbot_formation_v3","rodbot_prog_dirty","rodbot_prog_pull_t","rodbot_reprise_v1","rodbot_cert_remise"];
-      for(let i=0;i<localStorage.length;i++){
-        const key=localStorage.key(i);
-        if(/^rodbot_pt_(?:page|quiz)_\d+$/.test(key||"")) keys.push(key);
-      }
-      keys.forEach(key=>localStorage.removeItem(key));
-    }catch(e){}
-  };
+  }
   /* ---------- Tablette partagée : « Pas vous ? » ----------
      Dès qu'un nom est confirmé, ou qu'une attestation est partie à ce nom, il ne
      s'efface plus en écrivant par-dessus : les modules à l'écran sont à lui, et le
@@ -2213,12 +2340,15 @@ class Component extends DCLogic {
     try{ localStorage.setItem(ACTIVITE_KEY, String(t)); }catch(e){}
   }
   veilleDepassee(){
+    // Une heure gardée par une autre page (atelier 3D, vue éclatée, autre onglet) : l'appareil a servi là-bas.
+    try{ const t=parseInt(localStorage.getItem(ACTIVITE_KEY),10)||0; if(t!==this._activiteEcrite && t>this._activite && t<=Date.now()) this._activite=t; }catch(e){}
     return !!this._activite && Date.now()-this._activite >= veilleMs() && this.hasLocalProgress();
   }
   /* Rend vrai si la question est posée. */
   verifierVeille(){
     if(this.state.quiEst==="retour") return true;
     if(!this.veilleDepassee()) return false;
+    if(this._tourStep!=null) this.tourClose(false);   // la visite guidée couvrirait la question
     this.setState({ quiEst:"retour" });
     this.reposEcran();   // le doigt qui réveille l'écran ne doit pas répondre à la question, à la même place
     return true;
@@ -2291,7 +2421,7 @@ class Component extends DCLogic {
       if(!this.identityCurrent(token) || request!==this._pushRequest) return;
       try{ if(aPousser) localStorage.setItem("rodbot_prog_dirty","1"); else localStorage.removeItem("rodbot_prog_dirty"); }catch(e){}
     };
-    envoyerRegistre({ type:"progress", name, data }).then(d=>marquer(!(d && d.ok && d.linked!==false)), ()=>marquer(true));
+    envoyerRegistre(this.progEnvoi(data)).then(d=>marquer(!(d && d.ok && d.linked!==false)), ()=>marquer(true));
   };
   /* force=true : ignore le délai de 6 h (utilisé au moment où le nom vient
      d'être identifié avec certitude, voir setName). */
@@ -2303,7 +2433,7 @@ class Component extends DCLogic {
       let last=0; try{ last=parseInt(localStorage.getItem("rodbot_prog_pull_t"),10)||0; }catch(e){}
       if(Date.now()-last < 6*3600*1000) return;
     }
-    fetch(ATTEST_ENDPOINT+"?progress="+encodeURIComponent(name))
+    fetch(ATTEST_ENDPOINT+"?progress="+encodeURIComponent(name)+this.idAdresse())
       .then(r=>r.json())
       .then(d=>{
         if(!this.identityCurrent(token) || request!==this._pullRequest) return;
@@ -2318,7 +2448,7 @@ class Component extends DCLogic {
   progMettreEnFile(){
     const nom=(this.state.name||"").trim(), prog=this.progCollect();
     if(nom.length<2 || !this.progDirty() || !Object.keys(prog.pq).length) return;
-    if(obAjouter({ type:"progress", name:nom, data:prog })) try{ localStorage.removeItem("rodbot_prog_dirty"); }catch(e){}
+    if(obAjouter(this.progEnvoi(prog))) try{ localStorage.removeItem("rodbot_prog_dirty"); }catch(e){}
   }
   progDirty(){ try{ return localStorage.getItem("rodbot_prog_dirty")==="1"; }catch(e){ return false; } }
   progDirtyFlush = ()=>{ if(this.progDirty()) this.progPush(); };
@@ -2328,18 +2458,22 @@ class Component extends DCLogic {
     ptEnter(null,null);
     this.setState({ view:"suivi" }, ()=>{ window.scrollTo(0,0); this.fetchSuiviHist(); });
   };
-  fetchSuiviHist = ()=>{
+  /* frappe : le nom est en train d'être écrit. Un rendu complet recrée le champ et les noms proposés, sous le doigt :
+     l'écran ne change alors que pour montrer des attestations, ou pour dire qu'un nom sans suggestion n'en a pas. */
+  fetchSuiviHist = (frappe)=>{
     const token=this.identityToken(), request=this._histRequest=(this._histRequest||0)+1;
     const name=(this.state.name||"").trim();
-    if(name.length<2 || !ATTEST_ENDPOINT){ this.setState({ suiviHist:null, suiviHistState:"" }); return; }
+    if(name.length<2 || !ATTEST_ENDPOINT){ if(!frappe) this.setState({ suiviHist:null, suiviHistState:"" }); return; }
     if(!navigator.onLine){ this.setState({ suiviHist:null, suiviHistState:"offline" }); return; }
-    this.setState({ suiviHistState:"loading" });
-    fetch(ATTEST_ENDPOINT+"?hist="+encodeURIComponent(name))
+    if(!frappe) this.setState({ suiviHistState:"loading" });
+    fetch(ATTEST_ENDPOINT+"?hist="+encodeURIComponent(name)+this.idAdresse())
       .then(r=>r.json())
       .then(d=>{
         if(!this.identityCurrent(token) || request!==this._histRequest) return;
         if(!(d && d.ok)){ this.setState({ suiviHistState:"err" }); return; }
         if(d.progress) this.progMerge(d.progress);
+        this.noterCertDuRegistre(d.results);
+        if(frappe && !(d.results||[]).length && this.state.attSug.length) return;
         this.setState({ suiviHist:(d.results||[]), suiviHistState:"ok" });
       })
       .catch(()=>{ if(this.identityCurrent(token) && request===this._histRequest) this.setState({ suiviHistState:"err" }); });
@@ -2425,7 +2559,11 @@ class Component extends DCLogic {
   }
   /* Module validé, mais leçons lues sur un autre appareil : le registre ne garde que les scores.
      Écrire « 0 / 5 leçons lues, 0 s » ferait croire que rien n'a été lu. */
-  luAilleurs(i){ return this.moduleDone(i) && this.lessonsRead(i)<this.lessonsTotal(i); }
+  luAilleurs(i){ return (this.moduleDone(i) || this.state.attempts[i]!=null) && this.lessonsRead(i)<this.lessonsTotal(i); }
+  lectureAuRegistre(i){
+    return this.luAilleurs(i) ? "leçons lues sur un autre appareil"
+      : this.lessonsRead(i)+"/"+this.lessonsTotal(i)+" leçons lues · lecture "+fmtDuration(this.moduleReadMs(i));
+  }
   certPdfPayload(){
     const S=this.state, M=this.M(), en=(S.lang==="en");
     const scores=M.map((m,i)=>this.moduleScore(i));
@@ -2442,10 +2580,10 @@ class Component extends DCLogic {
                lecture:ailleurs && !lect ? "*" : fmtDuration(lect), quiz:ailleurs && !t.quizMs ? "*" : fmtDuration(t.quizMs) };
     });
     const autre=this.tr("autre appareil","other device");
-    const now=new Date();
+    const { quand:now, heureConnue }=this.certQuand();
     const loc=en?"en-CA":"fr-CA";
     const dateLongue=now.toLocaleDateString(en?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
-    const heure=now.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit"});
+    const heure=heureConnue ? now.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit"}) : "";
     const iso=now.getFullYear()+"-"+("0"+(now.getMonth()+1)).slice(-2)+"-"+("0"+now.getDate()).slice(-2);
     const nMod=M.length;
     return {
@@ -2572,17 +2710,43 @@ class Component extends DCLogic {
   /* Attestation finale déjà remise par cette personne : la rouvrir le dit, sans l'offrir une deuxième
      fois (deux lignes au registre). Un quiz refait efface la note : une nouvelle attestation est permise. */
   certQui(){ return this.state.attEmpId || (this.state.name||"").trim().toLowerCase(); }
-  certRemise(){
-    try{ const c=JSON.parse(localStorage.getItem("rodbot_cert_remise")||"null"); return c && c.qui && c.qui===this.certQui() ? c : null; }
-    catch(e){ return null; }
+  certNote(){ try{ return JSON.parse(localStorage.getItem(CERT_KEY)||"null") || {}; }catch(e){ return {}; } }
+  certRemise(){ const c=this.certNote(); return c.date && c.qui && c.qui===this.certQui() ? c : null; }
+  noterQuizRefait(){ try{ localStorage.setItem(CERT_KEY, JSON.stringify({ refait:Date.now() })); }catch(e){} }
+  /* Envoyée d'un autre appareil, ou avant « Pas vous ? » sur la tablette partagée : le registre la connaît.
+     Fiche confirmée seulement, et rien si un quiz a été refait ici depuis. */
+  noterCertDuRegistre(lignes){
+    const c=(lignes||[]).find(h=>h.module===CERT_MODULE && /^\d{4}-\d\d-\d\d/.test(h.date)), refait=this.certNote().refait;
+    if(!c || !this.idRegistre() || this.certRemise() || (refait && !(Date.parse(c.quand)>refait))) return;
+    this.noterCertRemise(c.date.slice(0,10), Date.parse(c.quand));
   }
-  noterCertRemise(){ try{ localStorage.setItem("rodbot_cert_remise", JSON.stringify({ qui:this.certQui(), date:dateLocale() })); }catch(e){} }
+  demanderCertAuRegistre(){
+    const name=(this.state.name||"").trim(), token=this.identityToken();
+    if(!this.idRegistre() || this.certRemise() || !navigator.onLine || !this.allDone()) return;
+    fetch(ATTEST_ENDPOINT+"?hist="+encodeURIComponent(name)+this.idAdresse()).then(r=>r.json()).then(d=>{
+      if(!d || !d.ok || !this.identityCurrent(token)) return;
+      this.noterCertDuRegistre(d.results);
+      if(this.state.view==="cert" && !this.state.attSending && !this.state.attDone && this.certRemise()) this.setState(this.etatCert());
+    }).catch(()=>{});
+  }
+  /* Sans argument : envoyée d'ici, à l'instant. L'heure n'est gardée que si elle est de ce jour-là. */
+  noterCertRemise(jour, recu){
+    const d=jour ? new Date(recu) : new Date(), date=jour || dateLocale();
+    const heure=!isNaN(d) && dateLocale(d)===date ? ("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2) : "";
+    try{ localStorage.setItem(CERT_KEY, JSON.stringify({ qui:this.certQui(), date, heure })); }catch(e){}
+  }
+  /* Date de délivrance, à l'écran et dans le PDF : celle de l'enregistrement si l'attestation est déjà au registre,
+     sinon aujourd'hui. Rouverte trois mois plus tard, elle ne rajeunit pas. */
+  certQuand(){
+    const c=this.certRemise(), quand=c ? new Date(c.date+"T"+(c.heure||"12:00")) : new Date();
+    return isNaN(quand) ? { quand:new Date(), heureConnue:true } : { quand, heureConnue:!c || !!c.heure };
+  }
   etatCert(){
     const c=this.certRemise();
     return { attSending:false, attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
       attQueued:!!c && obLire().some(e=>e.p && e.p.module===CERT_MODULE) };
   }
-  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); window.scrollTo(0,0); };
+  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); window.scrollTo(0,0); this.demanderCertAuRegistre(); };
   /* Attestation FINALE (vue « cert ») : exige les 8 modules validés. */
   submitAttestation = ()=>{
     const S=this.state;
@@ -2593,16 +2757,15 @@ class Component extends DCLogic {
     if(this.sigEmpty()){ this.setState({ attError:this.tr("Signature obligatoire : signez dans le cadre.","Signature required: sign in the box.") }); return; }
     if(!this.allDone()){ this.setState({ attError:this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first.") }); return; }
     const M=this.M();
-    const detail=M.map((m,i)=>m.num+" : "+this.moduleScore(i)+" % · "
-      +(this.luAilleurs(i) ? "leçons lues sur un autre appareil"
-        : this.lessonsRead(i)+"/"+this.lessonsTotal(i)+" leçons lues · lecture "+fmtDuration(this.moduleReadMs(i)))).join("\n");
+    const detail=M.map((m,i)=>m.num+" : "+this.moduleScore(i)+" % · "+this.lectureAuRegistre(i)).join("\n");
     const scores=M.map((m,i)=>this.moduleScore(i));
     const overall=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):0;
     // Temps total : somme du temps de lecture + quiz des 8 modules.
     let pageMs=0, quizMs=0;
     M.forEach((m,i)=>{ const t=ptSnapshot(i); pageMs+=t.pageMs; quizMs+=t.quizMs; });
+    const ailleurs=M.some((m,i)=>this.luAilleurs(i));
     this.postAttestation({ module:CERT_MODULE, score:overall+" %", modules:detail,
-      moduleTime:fmtDuration(pageMs), quizTime:fmtDuration(quizMs),
+      moduleTime:tempsAuRegistre(pageMs, ailleurs), quizTime:tempsAuRegistre(quizMs, ailleurs),
       moduleSeconds:Math.round(pageMs/1000), quizSeconds:Math.round(quizMs/1000) });
   };
   /* Meilleur score tenté pour un module (même sous 70 %), sinon score validé. */
@@ -2618,10 +2781,9 @@ class Component extends DCLogic {
     if(!hasTry){ this.setState({ attError:this.tr("Faites d'abord le quiz du module.","Take the module quiz first.") }); return; }
     const mFr=this.MODULES[S.activeId];
     const pct=Math.max(this.bestAttempt(S.activeId), (S.view==="quiz"&&S.graded)?(S.lastScore||0):0);
-    const t=ptSnapshot(S.activeId);
-    this.postAttestation({ module:mFr.num+" · "+mFr.title, score:pct+" %", modules:mFr.num+" : "+pct+" % · "+this.lessonsRead(S.activeId)+"/"+this.lessonsTotal(S.activeId)
-        +" leçons lues · lecture "+fmtDuration(this.moduleReadMs(S.activeId)),
-      moduleTime:fmtDuration(t.pageMs), quizTime:fmtDuration(t.quizMs),
+    const t=ptSnapshot(S.activeId), ailleurs=this.luAilleurs(S.activeId);
+    this.postAttestation({ module:mFr.num+" · "+mFr.title, score:pct+" %", modules:mFr.num+" : "+pct+" % · "+this.lectureAuRegistre(S.activeId),
+      moduleTime:tempsAuRegistre(t.pageMs, ailleurs), quizTime:tempsAuRegistre(t.quizMs, ailleurs),
       moduleSeconds:Math.round(t.pageMs/1000), quizSeconds:Math.round(t.quizMs/1000) });
   };
   /* ---------- Pop-up de rappel d'attestation ----------
@@ -2665,6 +2827,40 @@ class Component extends DCLogic {
     if(Q2 && Q2[idx]) return Q2[idx];
     const mod=this.M()[idx];
     return (mod?mod.quiz:[]).map(q=>({ type:"qcm", text:q.text, options:q.options, correct:q.correct, page:0, fb:"" }));
+  }
+  /* Questions telles qu'elles sont à l'écran. Premier essai : l'ordre du module. Nouvel essai : les mêmes questions,
+     mais questions et choix changent de place (nouvelOrdre), pour qu'on relise au lieu de retenir « B, puis C ».
+     La bonne réponse suit son choix. Les résultats, eux, restent rangés dans l'ordre du module (rangQuestion). */
+  quizAffiche(){
+    const banque=this.quizFor(this.state.activeId), o=this.state.qOrdre;
+    if(!o || o.m!==this.state.activeId) return banque;
+    return o.l.map(x=>{
+      const q=banque[x.q], place=i=>x.o.indexOf(i);
+      return { ...q, options:x.o.map(i=>q.options[i]),
+        correct:!Array.isArray(q.correct) ? place(q.correct) : q.type==="order" ? q.correct.map(place) : q.correct.map(place).sort((a,b)=>a-b) };
+    });
+  }
+  rangQuestion(){
+    const S=this.state, o=S.qOrdre, i=Math.min(S.qIdx, this.quizFor(S.activeId).length-1);
+    return o && o.m===S.activeId ? o.l[i].q : i;
+  }
+  ordreValide(o, mi){
+    const banque=this.quizFor(mi), l=(o && o.l) || [];
+    return !!o && o.m===mi && estMelange(l.map(x=>x && x.q), banque.length) && l.every(x=>estMelange(x.o, banque[x.q].options.length));
+  }
+  /* null au premier essai, tant qu'aucune réponse n'a été montrée. Ensuite, un ordre différent du dernier vu, où aucune bonne réponse n'est restée à sa place.
+     « Vrai » reste avant « Faux », et une remise en ordre n'arrive jamais déjà faite. */
+  nouvelOrdre(){
+    const S=this.state, mi=S.activeId, banque=this.quizFor(mi), dernier=S.qOrdre && S.qOrdre.m===mi ? S.qOrdre.l : null;
+    if((S.attempts[mi]==null && !this.moduleDone(mi) && !dernier && this._quizVu!==mi) || banque.length<2) return null;
+    const avant=dernier || banque.map((q,i)=>({ q:i, o:q.options.map((_,k)=>k) }));
+    const l=melanger(banque.length, a=>pareil(a, avant.map(x=>x.q))).map(i=>{
+      const q=banque[i], o0=avant.find(x=>x.q===i).o, bonnes=o=>[].concat(q.correct).map(k=>o.indexOf(k));
+      if(q.type==="vf") return { q:i, o:o0 };
+      if(q.type==="order") return { q:i, o:melanger(q.options.length, o=>pareil(o,o0) || pareil(o,q.correct)) };
+      return { q:i, o:melanger(q.options.length, o=>pareil(bonnes(o).sort(), bonnes(o0).sort())) };
+    });
+    return { m:mi, l };
   }
   /* App Android : aucun service worker ne la met à jour. En ligne, on compare avec l'APK publié et
      on le dit sur l'accueil. Hors ligne ou sans réponse : rien ne s'affiche. */
@@ -2747,9 +2943,9 @@ class Component extends DCLogic {
   quizPickOne = (oi)=>{
     if(this.state.qChecked) return;
     if(!this.quizUnlocked(this.state.activeId)){ this.backToModule(); this.goFirstUnread(); return; }
-    const q=this.quizFor(this.state.activeId)[this.state.qIdx];
+    const q=this.quizAffiche()[this.state.qIdx];
     const ok=this.quizCorrect(q,oi);
-    this.setState(s=>({ qSel:oi, qChecked:true, qResults:s.qResults.concat([ok]) }));
+    this.setState({ qSel:oi, qChecked:true, qResults:this.noterResultat(ok) });
     this.direResultat(q,ok);
   };
   quizToggle = (oi)=>{ if(this.state.qChecked) return; this.setState(s=>{ const cur=Array.isArray(s.qSel)?s.qSel.slice():[]; const j=cur.indexOf(oi); if(j>=0) cur.splice(j,1); else cur.push(oi); return { qSel:cur }; }); };
@@ -2763,15 +2959,16 @@ class Component extends DCLogic {
   quizCheck = ()=>{
     if(this.state.qChecked) return;
     if(!this.quizUnlocked(this.state.activeId)){ this.backToModule(); this.goFirstUnread(); return; }
-    const q=this.quizFor(this.state.activeId)[this.state.qIdx];
+    const q=this.quizAffiche()[this.state.qIdx];
     if(!this.quizHasAnswer(q,this.state.qSel)) return;
     const ok=this.quizCorrect(q,this.state.qSel);
-    this.setState(s=>({ qChecked:true, qResults:s.qResults.concat([ok]) }));
+    this.setState({ qChecked:true, qResults:this.noterResultat(ok) });
     this.direResultat(q,ok);
     window.scrollTo(0,0);
   };
+  noterResultat(ok){ this._quizVu=this.state.activeId; const r=this.state.qResults.slice(); r[this.rangQuestion()]=ok; return r; }
   // ===== Retour du travailleur sur la QUALITÉ d'une question (site bêta) =====
-  qbKey(){ return this.state.activeId + "-" + this.state.qIdx; }
+  qbKey(){ return this.state.activeId + "-" + this.rangQuestion(); }
   quizFbUp = ()=>{
     const key=this.qbKey();
     if(this.state.qbFb[key] && this.state.qbFb[key].sent) return;
@@ -2798,10 +2995,10 @@ class Component extends DCLogic {
   sendQuizFeedback(vote, comment){
     if(!ATTEST_ENDPOINT) return;
     const S=this.state, mi=S.activeId, mod=this.MODULES[mi];
-    const q=this.quizFor(mi)[S.qIdx];
+    const rang=this.rangQuestion(), q=this.quizFor(mi)[rang];
     if(!mod) return;
     const payload={ type:"feedback", vote:vote,
-      question:"M"+mod.num+" Q"+(S.qIdx+1),
+      question:"M"+mod.num+" Q"+(rang+1),
       module:mod.num+" · "+mod.title,
       questionText:(q&&q.text)||"",
       comment:comment||"",
@@ -2839,7 +3036,7 @@ class Component extends DCLogic {
     const pct=Math.round(correct/list.length*100);
     const passed=pct>=70;
     this._attRequest=(this._attRequest||0)+1;   // la réponse d'une ancienne attestation ne vaut pas pour ce résultat
-    try{ localStorage.removeItem("rodbot_cert_remise"); }catch(e){}   // quiz refait : une nouvelle attestation finale est permise
+    this.noterQuizRefait();   // une nouvelle attestation finale est permise
     this.setState(s=>{
       const completed={...s.completed};
       if(passed) completed[s.activeId]={ score: Math.max(pct,(completed[s.activeId]&&completed[s.activeId].score)||0) };
@@ -2948,13 +3145,13 @@ class Component extends DCLogic {
         lessonsFg: (this.lessonsRead(i)>=m.sections.length) ? "#2F7D48" : "#666560",
         bar: done ? "#3E9C5A" : "#1D1E1B",
         statusLabel: done ? (this.tr("VALIDÉ ","PASSED ")+this.moduleScore(i)+"%") : this.tr("À FAIRE","TO DO"),
-        statusBg: done ? "#3E9C5A" : "#1D1E1B",
+        statusBg: done ? "#2F7D48" : "#1D1E1B",
         statusFg: done ? "#FFFFFF" : "#FFFFFF",
         tocBg: active ? "#141413" : "#FFFFFF",
         tocFg: active ? "#FFFFFF" : "#1D1E1B",
         tocSubFg: active ? "#B8B7B2" : "#535252",
         tocBorder: active ? "#D92624" : "rgba(29,30,27,.14)",
-        tocNumBg: done ? "#3E9C5A" : (active ? "#D92624" : "#1D1E1B"),
+        tocNumBg: done ? "#2F7D48" : (active ? "#D92624" : "#1D1E1B"),
         tocNumFg: "#FFFFFF",
         tocAriaCurrent:active?"page":"false",
         tocStatus:active?(S.view==="quiz"?"QUIZ":this.tr("LEÇON 1/","LESSON 1/")+m.sections.length):"",
@@ -3099,7 +3296,7 @@ class Component extends DCLogic {
       const TYPEL={qcm:this.tr("Une réponse","One answer"),vf:this.tr("Vrai ou faux","True or false"),multi:this.tr("Plusieurs réponses","Several answers"),order:this.tr("Mettre dans l'ordre","Put in order"),cloze:this.tr("Mot manquant","Missing word")};
       base.quizActive=!S.graded;
       base.quizGraded=S.graded;
-      const qlist=this.quizFor(S.activeId);
+      const qlist=this.quizAffiche();
       const qi=Math.min(S.qIdx,qlist.length-1), q=qlist[qi]||qlist[0];
       const sel=S.qSel, checked=S.qChecked;
       const single=q.type==="qcm"||q.type==="vf"||q.type==="cloze", isMulti=q.type==="multi", isOrder=q.type==="order";
@@ -3133,7 +3330,7 @@ class Component extends DCLogic {
       } else { base.quiz.fb=null; }
 
       // ===== Vote qualité de la question (pouce haut / bas + commentaire) =====
-      const fbKey=S.activeId+"-"+qi, fbSt=S.qbFb[fbKey];
+      const fbKey=this.qbKey(), fbSt=S.qbFb[fbKey];
       const fbSent=!!(fbSt&&fbSt.sent), fbUp=!!(fbSt&&fbSt.vote==="up"), fbDown=!!(fbSt&&fbSt.vote==="down");
       base.quiz.rate={
         ask:!fbSent, thanks:fbSent,
@@ -3244,7 +3441,7 @@ class Component extends DCLogic {
     base.rodDropped = S.jawOpen;
     base.toggleJaw = this.toggleJaw;
     base.jawBtnLabel = S.jawOpen ? "✊ FERMER le grappin (saisir la tige)" : "🖐 OUVRIR le grappin (bouton vert + bascule ≥ 1 s)";
-    base.jawBtnBg = S.jawOpen ? "#3E9C5A" : "#1D1E1B";
+    base.jawBtnBg = S.jawOpen ? "#2F7D48" : "#1D1E1B";
     base.jawBtnFg = S.jawOpen ? "#FFFFFF" : "#FFFFFF";
     base.mastReadout = "J2 "+S.hoist+"° · J3 "+base.extPct+"% · J6 "+S.tilt+"°";
 
@@ -3283,7 +3480,7 @@ class Component extends DCLogic {
     base.attRemind={
       open:!!S.attRemind,
       title:this.tr("Enregistrer votre attestation ?","Save your certificate?"),
-      msg:this.tr("Sinon, votre réussite ne sera pas au registre.",
+      msg:this.tr("Sinon, votre résultat ne sera pas au registre.",
                   "Otherwise, your result won't be in the registry."),
       saveLabel:this.tr("Enregistrer","Save"),
       goLabel:this.tr("Continuer sans enregistrer","Continue without saving"),
@@ -3321,7 +3518,7 @@ class Component extends DCLogic {
     } : {
       titre:nomLa ? this.tr("Êtes-vous toujours "+nomLa+" ?","Are you still "+nomLa+"?")
                   : this.tr("Est-ce votre formation ?","Is this your training?"),
-      texte:nomLa ? this.tr("L'appareil n'a pas servi depuis plus de 30 minutes.","The device has not been used for more than 30 minutes.")
+      texte:nomLa ? this.tr("Personne n'a touché la formation depuis plus de 30 minutes.","Nobody has touched the training for more than 30 minutes.")
                   : this.tr("Une formation est déjà commencée sur cet appareil.","A training session was already started on this device."),
       moi:this.garderIdentite, moiLabel:nomLa ? this.tr("Oui, c'est moi","Yes, it's me") : this.tr("Oui, je continue","Yes, continue"),
       autre:this.clearIdentity, autreLabel:nomLa ? this.tr("Non, je suis une autre personne","No, I am someone else") : this.tr("Non, repartir à zéro","No, start from zero"),
@@ -3387,7 +3584,7 @@ class Component extends DCLogic {
         histEmpty:S.suiviHistState==="ok" && (!S.suiviHist||!S.suiviHist.length),
         histOk:S.suiviHistState==="ok" && !!(S.suiviHist&&S.suiviHist.length),
         hist:(S.suiviHist||[]).map(h=>({ module:h.module, date:h.date, score:h.score })),
-        refresh:this.fetchSuiviHist,
+        refresh:()=>this.fetchSuiviHist(),
         showCert:this.allDone(),
         goCert:this.ouvrirCert
       };
@@ -3416,7 +3613,7 @@ class Component extends DCLogic {
       send:this.submitAttestation,
       btnLabel: S.attSending ? this.tr("Envoi en cours…","Sending…") : this.tr("Enregistrer mon attestation","Save my certificate")
     };
-    base.certDate=new Date().toLocaleDateString(S.lang==="en"?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
+    base.certDate=this.certQuand().quand.toLocaleDateString(S.lang==="en"?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
     // ===== Visionneur intégré du manuel (fiable sur tout appareil) =====
     base.manual = S.mpage ? {
       page:S.mpage, total:this.manualTotal(), src:this.manualImg(S.mpage), pdfHref:this.pdfAt(S.mpage),
@@ -3599,12 +3796,12 @@ class Component extends DCLogic {
                                   "Open the site in Chrome or Safari, outside private browsing, to use it without network.")
             : dlPret ? this.tr("Leçons, manuel, PDF, modèle 3D et simulateur sont sur l'appareil. Vous pouvez descendre sous terre.",
                                "Lessons, manual, PDFs, 3D model and simulator are on the device. You can go underground.")
-            : dlEnCours ? this.tr("Gardez la page ouverte avec du réseau. Le téléchargement reprend tout seul s'il est coupé.",
-                                  "Keep the page open with network. The download resumes by itself if it is cut.")
+            : dlEnCours ? this.tr("Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable. Gardez la page ouverte. Si le réseau coupe, le téléchargement reprend tout seul.",
+                                  "About "+DL_TAILLE.replace("Mo","MB")+", once. Wi-Fi is best. Keep the page open. If the network drops, the download resumes by itself.")
             : dlHors ? this.tr("Il manque des fichiers. Revenez avec du réseau : le téléchargement reprendra.",
                                "Some files are missing. Come back with network: the download will resume.")
-            : this.tr("Téléchargez tout avant de descendre sous terre. Environ 112 Mo, une seule fois.",
-                      "Download everything before going underground. About 112 MB, once."),
+            : this.tr("Téléchargez tout avant de descendre sous terre. Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable.",
+                      "Download everything before going underground. About "+DL_TAILLE.replace("Mo","MB")+", once. Wi-Fi is best."),
       relancer:this.dlRelancer
     };
     base.closeInstallHelp = this.closeInstallHelp;
@@ -3632,7 +3829,7 @@ class Component extends DCLogic {
 /* ===== Données anglaises (EN) : générées par traduction, sélectionnées via this.state.lang ===== */
 var MODULES_EN = [
   {
-    num:"01", title:"Know the RodBot", short:"Overview", chapters:"1", pages:"6-9",
+    num:"01", title:"Know the RodBot", short:"Overview", chapters:"Chapter 1", pages:"6-9",
     subtitle:"See the machine's job, parts and limits.",
     intro:"This module keeps the work cues that matter for the RodBot: control, power, limits and emergency stops.",
     sections:[
@@ -3660,7 +3857,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"02", title:"Work Safely", short:"Safety", chapters:"2", pages:"10-12",
+    num:"02", title:"Work Safely", short:"Safety", chapters:"Chapter 2", pages:"10-12",
     subtitle:"Get ready, avoid hazards and find all four stops.",
     intro:"The list of instructions covers adding the radio remote and trajectory planning. Only trained and authorized personnel may commission or operate this system.",
     sections:[
@@ -3693,7 +3890,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"03", title:"Find the Controls", short:"Controls", chapters:"3 : 5", pages:"13-16",
+    num:"03", title:"Find the Controls", short:"Controls", chapters:"Chapters 3 to 5", pages:"13-16",
     subtitle:"Find J1-J6, LOCAL/REMOTE, SAFETY RESET and the valves.",
     intro:"Each mast actuator carries a reference number and name. The low-voltage control panel and the hydraulic isolation valves determine who controls the machine, and when nothing can move.",
     sections:[
@@ -3717,7 +3914,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"04", title:"Use the Radio Remote", short:"Remote", chapters:"6 · 10", pages:"17-24 · 44",
+    num:"04", title:"Use the Radio Remote", short:"Remote", chapters:"Chapters 6 and 10", pages:"17-24 · 44",
     subtitle:"Find every control and change the battery safely.",
     intro:"The RRC is built to withstand impacts, dirt and water. Proportional, self-centering joysticks; the emergency stop works in series with those of the RodBot and the parent drill.",
     sections:[
@@ -3763,7 +3960,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"05", title:"Read the Screen and Alarms", short:"HMI & settings", chapters:"7 : 9", pages:"25-43",
+    num:"05", title:"Read the Screen and Alarms", short:"HMI & settings", chapters:"Chapters 7 to 9", pages:"25-43",
     subtitle:"Read colours, alarms and diagnostics.",
     intro:"The electrical panel's HMI provides access to system status, alarms and calibration settings. Some settings require administrator login and particular vigilance.",
     sections:[
@@ -3806,7 +4003,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"06", title:"Start and Move", short:"Startup", chapters:"11.1 : 11.5", pages:"45-54",
+    num:"06", title:"Start and Move", short:"Startup", chapters:"Chapters 11.1 to 11.5", pages:"45-54",
     subtitle:"Connect, start, choose a mode and travel by radio.",
     intro:"The RodBot has no onboard power source: everything passes through the 10 m connection cables to the drill. This module covers connecting, starting and tramming the machine.",
     sections:[
@@ -3843,7 +4040,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"07", title:"Move the Rods", short:"Handling", chapters:"11.6 : 11.7", pages:"54-66",
+    num:"07", title:"Move the Rods", short:"Handling", chapters:"Chapters 11.6 and 11.7", pages:"54-66",
     subtitle:"Pick up a rod and use DIRECT, LINEAR or TRAJECTORY.",
     intro:"The core of the job: moving rods between the basket and the drill. DIRECT or LINEAR at the operator's choice; TRAJECTORY for automated movements, provided points and limits are set correctly.",
     sections:[
@@ -3877,7 +4074,7 @@ var MODULES_EN = [
     ]
   },
   {
-    num:"08", title:"Maintain and Troubleshoot", short:"Maintenance", chapters:"12 : 13 · appendices", pages:"67-87",
+    num:"08", title:"Maintain and Troubleshoot", short:"Maintenance", chapters:"Chapters 12 and 13, appendices", pages:"67-87",
     subtitle:"Check, lock out, clean, grease and transport.",
     intro:"Regular maintenance ensures safe, reliable operation. This section is for qualified personnel, and troubleshooting always starts with the simple causes.",
     sections:[
@@ -4025,7 +4222,7 @@ function bootRodbot() {
   var tplNode = document.getElementById(tplId) || document.getElementById('rb-template');
   var doc = new DOMParser().parseFromString('<div id="rb-wrap">' + tplNode.textContent + '</div>', 'text/html');
   TPL_ROOT = doc.getElementById('rb-wrap');
-  try { document.documentElement.setAttribute('lang', COMP.state.lang); } catch (e) {}
+  langueDuDocument(COMP.state.lang);
   // App fermée depuis plus de 30 min : la question passe avant le premier écran.
   try {
     COMP._activite = parseInt(localStorage.getItem(ACTIVITE_KEY), 10) || 0;
@@ -4036,6 +4233,11 @@ function bootRodbot() {
   // L'app est rendue : on retire immédiatement l'écran de démarrage (logo) pour
   // qu'il ne masque jamais la manette interactive. Repli CSS si l'appel manque.
   try { if (window.__rbBootHide) window.__rbBootHide(); } catch (e) {}
+  // App installée et onglet ouverts ensemble : chacun reprend aussitôt ce que l'autre vient de garder.
+  try {
+    if (!COMP._base.seance && COMP.hasLocalProgress()) COMP.persist();
+    window.addEventListener('storage', function (e) { if (!e.key || e.key === FORMATION_KEY) { try { COMP.relireFormation(); } catch (_) {} } });
+  } catch (e) {}
   // Chrono de lecture visible : une seule boucle d'une seconde pour tout le site.
   try { LT.t0 = Date.now(); setInterval(ltTick, 1000); ltPaint(); } catch (e) {}
   // Suivi de formation du même utilisateur : si un nom est déjà connu sur cet
@@ -4074,7 +4276,7 @@ function bootRodbot() {
     ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (evt) {
       window.addEventListener(evt, idleKick, { passive: true, capture: true });
     });
-    var idleReveil = function () { if (!document.hidden) { try { if (COMP && COMP.verifierVeille()) idleArmer(); } catch (e) {} } };
+    var idleReveil = function () { if (!document.hidden) { try { if (COMP) COMP.relireFormation(); if (COMP && COMP.verifierVeille()) idleArmer(); } catch (e) {} } };
     document.addEventListener('visibilitychange', idleReveil);
     window.addEventListener('pageshow', idleReveil);
     window.addEventListener('focus', idleReveil);

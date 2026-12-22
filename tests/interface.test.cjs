@@ -128,7 +128,8 @@ test("l'attestation PDF écrit tous les noms, sans « ? », sans coupure et sans
   };
   const cas = [
     ['Łukasz Żółć', 'Lukasz Zólc'], ['Đỗ Thị Hằng', 'Do Thi Hang'], ['Šćepan Čović', 'Šcepan Covic'],
-    ['E\u0301ric Co\u0302te\u0301', 'Éric Côté'], ['Éric Côté', 'Éric Côté'], ['Ștefan O’Brien', 'Stefan O’Brien']
+    ['E\u0301ric Co\u0302te\u0301', 'Éric Côté'], ['Éric Côté', 'Éric Côté'], ['Ștefan O’Brien', 'Stefan O’Brien'],
+    ['ᒥᔅᑎᓯᓃ Awashish', 'Mistisinii Awashish'], ['Jean ᐙᐸᓂ-ᒥᔅᑕ', 'Jean Waapani-Mista']
   ];
   for (const [nom, attendu] of cas) {
     const lus = textes(nom).map((t) => t.dit.replace(/\x8a/g, 'Š').replace(/\x92/g, '’'));
@@ -144,6 +145,35 @@ test("l'attestation PDF écrit tous les noms, sans « ? », sans coupure et sans
     assert.equal(grand, nom, 'nom complet en titre');
     assert.equal(lignes.filter((t) => !t.gras).map((t) => t.dit).join(' '), nom, 'nom complet sous la signature');
   }
+});
+
+test('avant le quiz, les deux boutons restent au bas de la fenêtre, hors du texte qui défile (FR et EN)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'interface.css'), 'utf8');
+  const fenetres = html.split('data-rb-dialog="prequiz"').slice(1);
+  assert.equal(fenetres.length, 2);
+  for (const f of fenetres) {
+    const corps = f.indexOf('class="rb-prequiz-corps"'), pied = f.indexOf('class="rb-prequiz-boutons"'), fin = f.indexOf('</sc-if>', pied);
+    assert.ok(corps > 0 && pied > corps, 'le corps qui défile, puis le pied');
+    assert.ok(!/<button/.test(f.slice(corps, pied)), 'aucun bouton dans la partie qui défile');
+    assert.equal((f.slice(pied).split('</div>\n      </div>')[0].match(/<button/g) || []).length, 2, 'les deux boutons dans le pied');
+    assert.ok(fin > pied);
+  }
+  assert.match(css, /\.rb-prequiz \{[^}]*flex-direction: column[^}]*overflow: hidden/);
+  assert.match(css, /\.rb-prequiz-corps \{[^}]*overflow: auto/);
+  assert.match(css, /\.rb-prequiz-boutons \{[^}]*flex: none/);
+});
+
+test('textes gris : assez foncés pour être lus sous terre', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  // Contraste d'un texte presque noir à demi transparent sur fond pâle : illisible sous 55 %.
+  const pales = [...html.matchAll(/[;"\s]color:\s*rgba\(29,\s*30,\s*27,\s*(0?\.\d+)\)/g)].filter((m) => Number(m[1]) < 0.55);
+  assert.deepEqual(pales.map((m) => m[0]), []);
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contraste = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  // Rouge des mots-clés dans une leçon et gris des petits titres, sur le fond crème des encadrés.
+  const rouge = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8').match(/##\(\[\^#\]\+\)##\/g, '<strong style="color:(#[0-9A-F]{6})/)[1];
+  for (const c of [rouge, '#666560']) assert.ok(contraste(c, '#EFEEE9') >= 4.5, c + ' : ' + contraste(c, '#EFEEE9').toFixed(2));
 });
 
 test("le bouton de fin de leçon ne se confond plus avec l'état « lue »", () => {

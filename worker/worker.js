@@ -20,24 +20,32 @@
    ENDPOINTS :
    • GET  /?q=<texte>       → recherche d'employés (autocomplétion).
                               Renvoie { ok:true, results:[{ id, name }, ...] }
+                              Deux employés du même nom : chacun porte aussi
+                              « modules », son nombre de modules réussis.
    • GET  /?roster=1        → annuaire complet (autocomplétion hors-ligne).
    • GET  /?progress=<nom>  → progression sauvegardée de ce nom (correspondance
                               EXACTE, casse/accents ignorés), pour restaurer sur
                               un nouvel appareil / appareil partagé. Renvoie
                               { ok:true, progress:{...}|null }.
+                              &id=rec... (opt) : la fiche touchée dans la liste,
+                              pour choisir entre deux employés du même nom.
    • GET  /?hist=<nom>      → historique des attestations de ce nom (page « Mon
                               suivi » du site). Correspondance EXACTE. Renvoie
-                              { ok:true, results:[{ module, date, score }, ...],
+                              { ok:true, results:[{ module, date, score, quand }, ...],
                               progress:{...}|null } — volontairement minimal :
                               PAS de champs de temps (réservés aux gestionnaires).
+                              quand : heure d'arrivée au registre.
+                              &id=rec... (opt) : laisse de côté les attestations
+                              d'un autre employé du même nom.
    • GET  /                 → page d'état { ok:true, service:"attestations-rodbot" }
    • POST / (type:"progress") → sauvegarde la progression (meilleurs scores de
        quiz par module, fusionnés avec ceux du dossier) dans le dossier employé, champ « Progression RodBot
        (web) ». Corps JSON :
-       { "type":"progress", "name":"Prénom Nom",
+       { "type":"progress", "name":"Prénom Nom", "employeeId":"rec...(opt)",
          "data":{ "v":1, "pq":{ "0":{ "s":90, "done":true }, ... } } }
        Renvoie { ok:true, linked:bool } — linked=false si le nom ne correspond
-       à aucun employé (rien n'est stocké, le site garde sa copie locale).
+       à aucun employé, ou à plusieurs sans employeeId (rien n'est stocké, le site
+       garde sa copie locale).
    • POST / (type:"feedback") → retour sur une question de quiz (site bêta).
        Nom FACULTATIF. Corps JSON :
        { "type":"feedback", "vote":"up"|"down", "question":"M02 Q3",
@@ -98,10 +106,10 @@ export default {
         return listRoster(env, cors);
       }
       if (url.searchParams.has("progress")) {
-        return getProgress(url.searchParams.get("progress") || "", env, cors);
+        return getProgress(url.searchParams.get("progress") || "", env, cors, validRecId(url.searchParams.get("id")));
       }
       if (url.searchParams.has("hist")) {
-        return listAttestations(url.searchParams.get("hist") || "", env, cors);
+        return listAttestations(url.searchParams.get("hist") || "", env, cors, validRecId(url.searchParams.get("id")));
       }
       return json({ ok: true, service: "attestations-rodbot" }, 200, cors);
     }
@@ -134,7 +142,7 @@ export default {
 
     // Sauvegarde de progression (pas une attestation).
     if (body.type === "progress") {
-      return saveProgress(name, body.data, env, cors);
+      return saveProgress(name, body.data, env, cors, validRecId(body.employeeId));
     }
 
     const score   = clean(body.score, 40);       // ex. « 92 % »
@@ -304,10 +312,27 @@ async function searchEmployees(q, env, cors) {
       id: r.id,
       name: String(r.fields[EMP_NAME_FIELD] || "").trim(),
     })).filter((r) => r.name);
+    await distinguerHomonymes(results, env);
     return json({ ok: true, results }, 200, cors);
   } catch (e) {
     return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
   }
+}
+
+/* Deux « Marc Roy » dans la liste : le nombre de modules réussis aide chacun à reconnaître sa fiche.
+   Meilleur effort : sans réponse d'Airtable, la liste part quand même. */
+async function distinguerHomonymes(results, env) {
+  const cles = results.map((r) => cleNom(r.name));
+  const doubles = [...new Set(cles.filter((c, i) => cles.indexOf(c) !== i))];
+  await Promise.all(doubles.map(async (cle) => {
+    const recs = await employesDuNom(cle, env, true, 50).catch(() => null);
+    if (!recs) return;
+    results.forEach((r, i) => {
+      if (cles[i] !== cle) return;
+      const p = progressionDe(recs.find((x) => x.id === r.id));
+      r.modules = p ? Object.values(p.pq).filter((q) => q.done).length : 0;
+    });
+  }));
 }
 
 /* ── annuaire complet (autocomplétion hors-ligne, mêmes règles que TMS) ──── */
@@ -349,45 +374,48 @@ async function findEmployeeByName(name, env) {
   return (emp && emp.id) || "";
 }
 
-/* Comme ci-dessus, mais renvoie { id, progress } — progress (objet ou null)
-   n'est lu que si withProgress est vrai. null si aucun employé unique ;
+/* Comme ci-dessus, mais renvoie { id, progress, homonymes } — progress (objet ou null)
+   n'est lu que si withProgress est vrai. id : la fiche touchée dans la liste, pour choisir
+   entre deux employés du même nom. null si aucun employé unique ;
    { id:"", progress:null, erreur:true } si Airtable n'a pas répondu. */
-async function findEmployee(name, env, withProgress) {
+async function findEmployee(name, env, withProgress, id) {
   // Même ordre des mots exigé : « Martin Simon » et « Simon Martin » sont deux personnes.
   const term = cleNom(clean(name, 120));
   if (term.length < 2) return null;
-  const formula = memeNomFormula(EMP_NAME_FIELD, term);
-  const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}`
-            + `?filterByFormula=${encodeURIComponent(formula)}`
-            + `&maxRecords=2&fields%5B%5D=${encodeURIComponent(EMP_NAME_FIELD)}`
-            + (withProgress ? `&fields%5B%5D=${encodeURIComponent(PROG_FIELD)}` : "");
+  const erreur = { id: "", progress: null, erreur: true };
   try {
-    const at = await fetch(url, { headers: { "Authorization": `Bearer ${env.AIRTABLE_TOKEN}` } });
-    if (!at.ok) return { id: "", progress: null, erreur: true };
-    const data = await at.json();
-    const recs = data.records || [];
-    if (recs.length !== 1) return null;
-    let progress = null;
-    if (withProgress) {
-      try { progress = sanitizeProgress(JSON.parse(recs[0].fields[PROG_FIELD] || "")); } catch (e) {}
-    }
-    return { id: recs[0].id, progress };
+    const recs = await employesDuNom(term, env, withProgress, id ? 50 : 2);
+    if (!recs) return erreur;
+    const rec = recs.find((r) => r.id === id) || (recs.length === 1 ? recs[0] : null);
+    return rec && { id: rec.id, progress: withProgress ? progressionDe(rec) : null, homonymes: recs.length > 1 };
   } catch (e) {
-    return { id: "", progress: null, erreur: true };
+    return erreur;
   }
+}
+/* Fiches de la liste d'employés qui portent ce nom (clé de cleNom). null si Airtable refuse. */
+async function employesDuNom(term, env, withProgress, maxi) {
+  const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}`
+            + `?filterByFormula=${encodeURIComponent(memeNomFormula(EMP_NAME_FIELD, term))}`
+            + `&maxRecords=${maxi}&fields%5B%5D=${encodeURIComponent(EMP_NAME_FIELD)}`
+            + (withProgress ? `&fields%5B%5D=${encodeURIComponent(PROG_FIELD)}` : "");
+  const at = await fetch(url, { headers: { "Authorization": `Bearer ${env.AIRTABLE_TOKEN}` } });
+  return at.ok ? (await at.json()).records || [] : null;
+}
+function progressionDe(rec) {
+  try { return sanitizeProgress(JSON.parse(rec.fields[PROG_FIELD] || "")); } catch (e) { return null; }
 }
 
 /* ── historique des attestations d'un nom (page « Mon suivi » du site) ──────
    Correspondance EXACTE du nom (casse/accents ignorés). Ne renvoie JAMAIS les
    champs de temps (« Temps sur le module », etc.) : réservés aux gestionnaires. */
-async function listAttestations(name, env, cors) {
+async function listAttestations(name, env, cors, id) {
   const term = cleNom(clean(name, 120));
   if (term.length < 2) return json({ ok: true, results: [] }, 200, cors);
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
   }
   const formula = memeNomFormula("Nom", term);
-  const wanted = ["Module", "Date", "Score global"];
+  const wanted = ["Module", "Date", "Score global", "Employé"];
   const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${AIRTABLE_TABLE}`
             + `?filterByFormula=${encodeURIComponent(formula)}`
             + `&maxRecords=100`
@@ -397,19 +425,23 @@ async function listAttestations(name, env, cors) {
   try {
     [at, emp] = await Promise.all([
       fetch(url, { headers: { "Authorization": `Bearer ${env.AIRTABLE_TOKEN}` } }),
-      findEmployee(name, env, true),
+      findEmployee(name, env, true, id),
     ]);
   } catch (e) {
     return json({ ok: false, results: [] }, 502, cors);
   }
   if (!at.ok) return json({ ok: false, results: [] }, 200, cors);
   const data = await at.json();
-  const results = (data.records || []).map((r) => {
+  // Une attestation reliée à un autre employé du même nom n'est pas la sienne. Sans lien, on ne
+  // sait pas de qui elle est : elle ne se montre que si personne d'autre ne porte ce nom.
+  const sienne = (liens) => !id || (Array.isArray(liens) && liens.length ? liens.includes(id) : !(emp && emp.homonymes));
+  const results = (data.records || []).filter((r) => sienne((r.fields || {})["Employé"])).map((r) => {
     const f = r.fields || {};
     return {
       module: String(f["Module"] || ""),
       date:   String(f["Date"] || ""),
       score:  String(f["Score global"] || ""),
+      quand:  String(r.createdTime || ""),
     };
   }).filter((r) => r.module);
   return json({ ok: true, results, progress: (emp && emp.progress) || null }, 200, cors);
@@ -417,11 +449,11 @@ async function listAttestations(name, env, cors) {
 
 /* ── progression (meilleurs scores de quiz par module), pour retrouver son
    avancement sur un nouvel appareil ou un appareil partagé ────────────────── */
-async function getProgress(name, env, cors) {
+async function getProgress(name, env, cors, id) {
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
   }
-  const emp = await findEmployee(name, env, true);
+  const emp = await findEmployee(name, env, true, id);
   if (emp && emp.erreur) return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
   return json({ ok: true, progress: (emp && emp.progress) || null }, 200, cors);
 }
@@ -429,13 +461,13 @@ async function getProgress(name, env, cors) {
 /* Sauvegarde de la progression, écrite sur le dossier de l'employé quand le
    nom correspond EXACTEMENT à un employé — sinon on répond quand même ok:true
    (linked:false) : rien n'est stocké, le site garde sa copie locale. */
-async function saveProgress(name, data, env, cors) {
+async function saveProgress(name, data, env, cors, id) {
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
   }
   const prog = sanitizeProgress(data);
   if (!prog) return json({ ok: false, error: "Progression invalide." }, 400, cors);
-  const emp = await findEmployee(name, env, true);
+  const emp = await findEmployee(name, env, true, id);
   // Airtable en panne n'est pas « nom inconnu » : le site doit garder et réessayer.
   if (emp && emp.erreur) return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
   if (!emp || !emp.id) return json({ ok: true, linked: false }, 200, cors);

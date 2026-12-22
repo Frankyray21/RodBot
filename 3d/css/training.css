@@ -36,3 +36,23 @@
    la fiche de composant, mais elle occupe sa propre ligne sous les actions. */
 #simSelectedActions .sim-manuel{flex:1 0 100%;margin-top:6px}
 #simSelectedActions .sim-manuel img{height:clamp(150px,24vh,210px)}
+
+/* Sous terre, on lit à bout de bras et on touche avec des gants : aucun texte sous 12 px, aucune commande
+   sous 44 px. À la fin du fichier, pour l'emporter sur les tailles réduites plus haut, à toutes les largeurs. */
+.sim-eyebrow,.sim-progress,.sim-tools .vbtn,.sim-context .vbtn,.sim-state,.sim-state strong,.sim-prepare p,.sim-options .vbtn,.sim-radio>p,.sim-focus,.sim-stick small,.sim-grip>p,.sim-combo .sim-hold,.sim-open-progress,.sim-horn,.sim-estops .vbtn,.sim-readouts,.sim-limits p,.hero-actions .vbtn,.training-active .hs-lb,.training-active .viewer-status{font-size:12px}
+.sim-small,.sim-prepare .sim-small{font-size:12px!important}
+.sim-focus,.sim-dpad .sim-hold,.sim-info-heading .vbtn{min-height:44px}
+.sim-dpad{grid-template-rows:repeat(3,minmax(44px,auto))}
+.sim-prepare summary,.sim-limits summary,.sim-grip summary{min-height:44px;padding:12px 0}
+.training-active .viewer-controls .vbtn{font-size:12px;min-width:44px;min-height:44px}
+.training-active .viewer-controls .vbtn-icon{font-size:19px}
+/* « Essayer les leviers » amène ce bloc à l'écran : sous l'en-tête, et sous la vue 3D collée en haut au téléphone. */
+.sim-lever-practice{scroll-margin-top:calc(var(--header-h) + 14px)}
+@media(max-width:760px){.sim-lever-practice{scroll-margin-top:calc(var(--header-h) + min(max(40svh,290px),420px) + 14px)}}
+/* Téléphone couché : collée en haut, la vue 3D couvrait tout l'écran. La vue va à gauche, le panneau à droite. */
+@media(max-width:1000px) and (max-height:500px){
+.training-active .training-workbench{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,46%);gap:10px;align-items:start}
+.training-active .viewer-wrap{height:calc(100svh - var(--header-h) - 16px);min-height:0;max-height:none;top:calc(var(--header-h) + 8px);border-radius:9px}
+.training-panel{position:sticky;top:calc(var(--header-h) + 8px);max-height:calc(100svh - var(--header-h) - 16px);overflow:auto;padding:14px;border-radius:9px}
+.sim-lever-practice{scroll-margin-top:calc(var(--header-h) + 14px)}
+}

@@ -14,7 +14,10 @@ l'employé (« Liste employé (registre formation) »). Le navigateur n'appelle 
 - Une attestation **« Formation complète (8/8) »** à la fin, quand les 8 modules sont réussis.
 - **Sans réseau, ou si le service ne répond pas** : l'attestation est gardée sur l'appareil et part
   toute seule au retour du réseau. L'employé n'a rien à refaire.
-- Nom choisi dans la liste, ou écrit exactement pareil : statut « Reçu ». Sinon : « À relier ».
+- Nom choisi dans la liste : statut « Reçu ». Nom écrit au clavier : « Reçu » s'il correspond à un seul
+  employé (majuscules, accents, points et traits d'union ne comptent pas). Sinon : « À relier ».
+- Deux employés du même nom : la fiche touchée dans la liste fait foi. Son identifiant part avec
+  l'attestation et la progression (`employeeId`), et avec les relectures (`?progress=…&id=…`, `?hist=…&id=…`).
 - Le Worker garde aussi la progression de chaque employé et les avis donnés sur les questions.
 
 ## Remettre le Worker en place (nouveau compte Cloudflare)

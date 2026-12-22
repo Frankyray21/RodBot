@@ -161,11 +161,11 @@ input::placeholder{color:rgba(29,30,27,.35)}
 .rb-rrc-n{flex:none;width:34px;height:34px;background:#1D1E1B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px}
 .rb-rrc-name{flex:1;font-weight:900;font-size:18px;line-height:1.15;text-transform:uppercase;color:#1D1E1B}
 .rb-rrc-lines{display:flex;flex-direction:column;gap:7px;margin-bottom:15px;font-size:14.5px;line-height:1.5;color:#3A3B38}
-.rb-rrc-page{display:inline-flex;align-items:center;gap:8px;min-height:42px;background:none;border:1px solid rgba(217,38,36,.45);
+.rb-rrc-page{display:inline-flex;align-items:center;gap:8px;min-height:44px;background:none;border:1px solid rgba(217,38,36,.45);
   color:#D92624;font-family:inherit;font-weight:800;font-size:12px;letter-spacing:.03em;padding:10px 15px;cursor:pointer;
   transition:background .15s,border-color .15s}
 .rb-rrc-page:hover,.rb-rrc-page:focus-visible{background:rgba(217,38,36,.08);border-color:#D92624;outline:none}
-.rb-rrc-x{flex:none;width:36px;height:36px;background:#F0EEE9;border:none;color:#1D1E1B;font-size:17px;font-weight:800;cursor:pointer}
+.rb-rrc-x{flex:none;width:44px;height:44px;background:#F0EEE9;border:none;color:#1D1E1B;font-size:17px;font-weight:800;cursor:pointer}
 .rb-rrc-x:hover,.rb-rrc-x:focus-visible{background:#D92624;color:#FFFFFF;outline:none}
 
 /* -- telephone : la fiche devient une feuille du bas. La photo est cadree
@@ -232,7 +232,7 @@ input::placeholder{color:rgba(29,30,27,.35)}
 .rb-toc-home{width:100%;min-height:44px;background:#141413;color:#FFFFFF;border:0;font-weight:900;font-size:12px;letter-spacing:.12em;text-align:left;padding:0 10px;cursor:pointer}
 .rb-toc-list{display:flex;flex-direction:column;gap:6px;margin-top:9px}
 .rb-toc-section-list{margin-top:0}
-.rb-toc-section-item{width:100%;min-height:42px;background:#FFFFFF;color:#1D1E1B;border:1px solid rgba(29,30,27,.14);padding:7px 8px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:center;text-align:left;cursor:pointer;transition:transform .15s,border-color .15s,background .15s,color .15s}
+.rb-toc-section-item{width:100%;min-height:44px;background:#FFFFFF;color:#1D1E1B;border:1px solid rgba(29,30,27,.14);padding:7px 8px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:center;text-align:left;cursor:pointer;transition:transform .15s,border-color .15s,background .15s,color .15s}
 .rb-toc-section-item:hover{transform:translateX(3px);border-color:#D92624}
 .rb-toc-section-item.is-current{background:#141413;color:#FFFFFF;border-color:#D92624;box-shadow:inset 4px 0 #D92624}
 .rb-toc-section-num{height:26px;background:#1D1E1B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;letter-spacing:0}
@@ -448,6 +448,9 @@ html,body{overflow-x:hidden;max-width:100%}
 }
 /* Téléphone : sans l'image du livre, le ✕ du manuel reste entier à 360 px de large */
 @media (max-width:480px){
-  [data-rb-dialog="manual"] .rb-manuel-barre{gap:8px !important;padding:8px 10px !important}
+  [data-rb-dialog="manual"] .rb-manuel-barre{gap:6px !important;padding:8px 10px !important}
   [data-rb-dialog="manual"] .rb-manuel-barre > span:first-child{display:none}
+  /* Texte agrandi à 130 % dans les réglages du téléphone : le ✕ reste dans la fenêtre. */
+  [data-rb-dialog="manual"] .rb-manuel-barre > span{letter-spacing:.02em !important;overflow-wrap:anywhere}
+  [data-rb-dialog="manual"] .rb-manuel-barre > a{padding-left:8px !important;padding-right:8px !important}
 }

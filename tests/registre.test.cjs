@@ -11,6 +11,8 @@ const lire = (f) => readFileSync(join(__dirname, '..', f), 'utf8');
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((ok) => setImmediate(ok)); };
 
+const EMP = 'rec' + 'E'.repeat(14);
+
 /* ---------- Site (app.js) ---------- */
 function site({ storage = new Map(), onLine = true, maintenant } = {}) {
   const requests = [], timers = new Map();
@@ -220,6 +222,86 @@ test('attestation finale rouverte : « Déjà enregistrée le … », et une seu
   assert.equal(h.storage.has('rodbot_cert_remise'), false, 'rien ne reste de la personne d\'avant');
 });
 
+test('attestation finale rouverte plus tard : elle garde sa date de délivrance, à l\'écran et dans le PDF', async () => {
+  const h = site({ maintenant: new Date(2026, 11, 22, 9, 5).getTime() }); h.resultat();
+  h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+  h.app.ouvrirCert();
+  assert.equal(h.app.renderVals().certDate, '22 décembre 2026', 'pas encore enregistrée : la date du jour');
+  h.signer(); h.app.submitAttestation(); await flush();
+  h.requests.at(-1).repondre({ ok: true, linked: true }); await flush();
+  const plusTard = site({ storage: h.storage, maintenant: new Date(2027, 2, 15, 12).getTime() });
+  plusTard.app.ouvrirCert();
+  const { date, heure, fileName } = plusTard.app.certPdfPayload();
+  assert.deepEqual([plusTard.app.renderVals().certDate, date, heure, fileName], ['22 décembre 2026', '22 décembre 2026', '09 h 05', 'Attestation-RodBot-Alice-2026-12-22.pdf']);
+  assert.match(plusTard.app.renderVals().attest.doneMsg, /Déjà enregistrée le 22 décembre 2026/);
+  plusTard.storage.set('rodbot_cert_remise', JSON.stringify({ qui: plusTard.app.certQui(), date: '2026-12-22' }));   // notée par une version d'avant : heure inconnue
+  assert.deepEqual([plusTard.app.certPdfPayload().date, plusTard.app.certPdfPayload().heure], ['22 décembre 2026', '']);
+});
+
+test('attestation finale déjà envoyée d\'un autre appareil : le registre le dit, elle n\'est pas offerte deux fois', async () => {
+  const LIGNE = { module: 'Formation complète (8/8)', date: '2026-12-22', score: '90 %', quand: new Date(2026, 11, 22, 14, 7).toISOString() };
+  const ouvrir = async (h, ligne = LIGNE) => {
+    h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+    h.app.ouvrirCert(); h.signer();
+    h.requests.at(-1)?.repondre({ ok: true, results: [ligne], progress: null }); await flush();
+    return h.app.renderVals();
+  };
+  const h = site({ maintenant: new Date(2027, 2, 15).getTime() }); h.resultat(); h.app.state.attEmpId = EMP;
+  const v = await ouvrir(h);
+  assert.equal(v.attest.idle, false);
+  assert.match(v.attest.doneMsg, /Déjà enregistrée le 22 décembre 2026/);
+  assert.deepEqual([v.certDate, h.app.certPdfPayload().heure], ['22 décembre 2026', '14 h 07']);
+  // Un quiz refait ici depuis : une nouvelle attestation est permise. Envoyée d'ailleurs après : non.
+  for (const [refait, offerte] of [[new Date(2026, 11, 22, 15), true], [new Date(2026, 11, 22, 9), false]]) {
+    const b = site({ maintenant: refait.getTime() }); b.resultat(); b.app.state.attEmpId = EMP; b.app.noterQuizRefait();
+    assert.equal((await ouvrir(b)).attest.idle, offerte);
+  }
+  // Nom tapé sans toucher sa fiche : une autre personne peut porter ce nom, on ne conclut rien.
+  const c = site(); c.resultat(); c.app.state.attEmpId = '';
+  assert.equal((await ouvrir(c)).attest.idle, true);
+  assert.equal(c.requests.length, 0);
+});
+
+test('attestation finale gardée hors ligne puis refusée : elle n\'est plus dite « déjà enregistrée »', async () => {
+  const h = site({ onLine: false }); h.resultat();
+  h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+  h.app.ouvrirCert(); h.signer(); h.app.submitAttestation(); await flush();
+  assert.equal(h.app.state.attQueued, true);
+  const apres = site({ storage: h.storage });                        // app fermée, puis rouverte avec du réseau
+  const fini = apres.vider(); await flush();
+  apres.requests[0].repondre({ ok: false, error: 'Nom manquant.' }, 400); await fini;
+  apres.app.ouvrirCert();
+  assert.equal(apres.app.renderVals().attest.idle, true, 'le bouton est de nouveau offert');
+  assert.equal(apres.app.certRemise(), null);
+});
+
+test('attestation d\'un module revenu du registre : « lues sur un autre appareil », jamais « 0 leçon, 0 s »', async () => {
+  const h = site(); h.resultat(); h.app.state.completed = {}; h.app.state.attempts = {}; h.app.state.graded = false; h.app.state.view = 'module';
+  h.app.progMerge({ pq: { 2: { s: 60, done: false } } });               // essayé ailleurs, pas encore réussi
+  h.app.submitModuleAttestation(); await flush();
+  const ailleurs = h.requests.at(-1).body;
+  assert.match(ailleurs.modules, /03 : 60 % · leçons lues sur un autre appareil$/);
+  assert.deepEqual([ailleurs.moduleTime, ailleurs.quizTime, ailleurs.moduleSeconds], ['', '', 0]);
+  const b = site(); b.resultat();                                        // lu ici : le compte et les temps restent
+  b.app.M()[2].sections.forEach((_, s) => { b.app.state.read['2-' + s] = 1; }); b.app.state.lms = { '2-0': 65000 };
+  b.storage.set('rodbot_pt_page_2', '65000');
+  b.app.submitModuleAttestation(); await flush();
+  assert.match(b.requests.at(-1).body.modules, /03 : 80 % · (\d+)\/\1 leçons lues · lecture 1 min 5 s$/);
+  assert.equal(b.requests.at(-1).body.moduleTime, '1 min 5 s');
+});
+
+test('deux employés du même nom : la fiche touchée part avec la progression, et sert à la relire', () => {
+  const h = site(); h.resultat(); h.app.state.name = 'Marc Roy'; h.app.state.attEmpId = '';
+  h.app.pickSuggestion({ id: EMP, name: 'Marc Roy' });
+  assert.match(h.requests.at(-1).url, new RegExp('\\?progress=Marc%20Roy&id=' + EMP + '$'));
+  h.app.progPush();
+  assert.deepEqual([h.requests.at(-1).body.employeeId, h.requests.at(-1).body.name], [EMP, 'Marc Roy']);
+  h.app.openSuivi();
+  assert.match(h.requests.at(-1).url, new RegExp('\\?hist=Marc%20Roy&id=' + EMP + '$'));
+  h.app.progPushSoon(); h.app.clearIdentity();                       // sous terre, au changement de personne : la file la garde aussi
+  assert.equal(h.file().at(-1).p.employeeId, EMP);
+});
+
 /* ---------- Worker (worker/worker.js) ---------- */
 const chargerWorker = () => import('data:text/javascript;base64,' + Buffer.from(lire('worker/worker.js')).toString('base64'));
 async function worker(corps, airtable) {
@@ -239,7 +321,6 @@ async function worker(corps, airtable) {
     return { statut: r.status, data: await r.json(), appels };
   } finally { globalThis.fetch = vrai; }
 }
-const EMP = 'rec' + 'E'.repeat(14);
 const ATTEST = { name: 'Élodie Roy', employeeId: EMP, module: '03 · X', score: '80 %', date: '2026-12-21', moduleSeconds: 320, quizSeconds: 130 };
 
 test('Worker : la progression d\'un deuxième appareil n\'efface pas les modules déjà au dossier', async () => {
@@ -249,6 +330,32 @@ test('Worker : la progression d\'un deuxième appareil n\'efface pas les modules
   const ecrit = JSON.parse(r.appels.find((a) => a.methode === 'PATCH').corps.fields['Progression RodBot (web)']);
   assert.deepEqual(ecrit.pq, { 0: { s: 100, done: true }, 1: { s: 80, done: true } });
   assert.equal(r.data.linked, true);
+});
+
+test('Worker : deux employés du même nom, chacun garde sa progression et ses attestations', async () => {
+  const A = 'rec' + 'A'.repeat(14), B = 'rec' + 'B'.repeat(14);
+  const fiches = { [A]: { Name: 'Marc Roy' }, [B]: { Name: 'Marc Roy' } };
+  const attest = [['01', [A]], ['02', [B]], ['03', undefined]].map(([Module, lien]) => ({ id: Module, createdTime: '2026-12-22T15:00:00.000Z', fields: { Module, Date: '2026-12-22', 'Score global': '90 %', 'Employé': lien } }));
+  const base = (a) => {
+    if (a.methode === 'PATCH') { Object.assign(fiches[a.url.split('/').pop()], a.corps.fields); return [200, {}]; }
+    return [200, { records: a.url.includes('tbla1k6GBJMr2afmH') ? attest : Object.entries(fiches).map(([id, fields]) => ({ id, fields })) }];
+  };
+  const envoyer = async (employeeId, pq) => (await worker({ type: 'progress', name: 'Marc Roy', employeeId, data: { v: 1, pq } }, base)).data.linked;
+  const lireSur = async (q) => (await worker(q, base)).data;
+  assert.equal(await envoyer(undefined, { 0: { s: 90, done: true } }), false, 'sans fiche touchée, on ne devine pas');
+  assert.equal(await envoyer(A, { 0: { s: 90, done: true } }), true);
+  assert.equal(await envoyer(B, { 1: { s: 100, done: true }, 2: { s: 60, done: false } }), true);
+  assert.deepEqual((await lireSur('?progress=Marc%20Roy&id=' + A)).progress.pq, { 0: { s: 90, done: true } });
+  assert.deepEqual(Object.keys((await lireSur('?progress=Marc%20Roy&id=' + B)).progress.pq), ['1', '2']);
+  assert.equal((await lireSur('?progress=Marc%20Roy')).progress, null);
+  for (const [id, module] of [[A, '01'], [B, '02']]) {
+    const d = await lireSur('?hist=Marc%20Roy&id=' + id);
+    assert.deepEqual(d.results, [{ module, date: '2026-12-22', score: '90 %', quand: '2026-12-22T15:00:00.000Z' }]);
+  }
+  assert.deepEqual((await lireSur('?q=marc%20roy')).results, [{ id: A, name: 'Marc Roy', modules: 1 }, { id: B, name: 'Marc Roy', modules: 1 }]);
+  delete fiches[B];                                                  // plus d'homonyme : une attestation sans lien est la sienne
+  assert.deepEqual((await lireSur('?hist=Marc%20Roy&id=' + A)).results.map((r) => r.module), ['01', '03']);
+  assert.equal('modules' in (await lireSur('?q=marc%20roy')).results[0], false);
 });
 
 test('Worker : Airtable en panne n\'est jamais pris pour « nom inconnu »', async () => {
