@@ -637,11 +637,16 @@ export class RodBot {
       const p = _a.set(x, 0.3, z).applyMatrix4(this.racine.matrixWorld);
       if (p.z < G.z0 + 0.3 || p.z > G.z1 - 0.3 || p.x < G.x0 + 0.3 || p.x > G.x1 - 0.3) return 'f_mur';
       if (contreBarriere(p, 0)) return 'f_poste';
-      if (p.x > C.x0 - 0.05 && p.x < C.x1 + 0.05 && p.z > C.z0 - 0.05 && p.z < C.z1 + 0.05) return 'f_foreuse';
-      if (Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z) < 0.45 || Math.hypot(p.x - FOREUSE.x, p.z - FOREUSE.z + 0.45) < 0.4) return 'f_foreuse';
     }
-    // bout d'une barrière entre deux de ces points
     const inv = _m.copy(this.racine.matrixWorld).invert();
+    // la foreuse : tout le rectangle du RodBot, pas seulement ces points (en virage, le pied du mât passait entre deux). Le pied : deux disques.
+    const disque = (x, z, r) => { const l = _a.set(x, 0.3, z).applyMatrix4(inv); return Math.hypot(Math.max(Math.abs(l.x) - 1.55, 0), Math.max(Math.abs(l.z) - 0.78, 0)) < r; };
+    if (disque(FOREUSE.x, FOREUSE.z, 0.45) || disque(FOREUSE.x, FOREUSE.z - 0.45, 0.4)) return 'f_foreuse';
+    // son châssis : deux rectangles se touchent, sauf si un de leurs quatre axes les sépare
+    const e = this.racine.matrixWorld.elements, dx = e[12] - (C.x0 + C.x1) / 2, dz = e[14] - (C.z0 + C.z1) / 2, hx = (C.x1 - C.x0) / 2 + 0.05, hz = (C.z1 - C.z0) / 2 + 0.05;
+    const separe = (x, z) => Math.abs(dx * x + dz * z) > hx * Math.abs(x) + hz * Math.abs(z) + 1.55 * Math.abs(e[0] * x + e[2] * z) + 0.78 * Math.abs(e[8] * x + e[10] * z);
+    if (!separe(1, 0) && !separe(0, 1) && !separe(e[0], e[2]) && !separe(e[8], e[10])) return 'f_foreuse';
+    // bout d'une barrière entre deux de ces points
     for (const s of LISSES) for (const e of [s.a, s.b]) { const l = _a.copy(e).applyMatrix4(inv); if (Math.abs(l.x) < 1.55 + BARRIERE.e && Math.abs(l.z) < 0.78 + BARRIERE.e) return 'f_poste'; }
     return null;
   }

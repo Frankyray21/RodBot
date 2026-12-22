@@ -656,3 +656,33 @@ test('tige livrée, grappin encore autour : pivoter coince, le message et 🆘 d
   assert.deepEqual(contact('c_griffes', 'attente'), [t('t_contact_griffes'), 'q_contact']);
   assert.ok(contact('c_tiges', 'attente')[0].startsWith(t('t_contact_tiges')));
 });
+
+test('déplacement : le RodBot s’arrête dès que son flanc touche la foreuse, aussi entre deux coins, avec moins de 5 cm de recouvrement', async () => {
+  const { rb, evts, poser } = await monde(false), { FOREUSE, V_RALENTI } = { ...await module_('simulateur/js/env.js'), ...await module_('simulateur/js/controle.js') }, r = rb.racine, C = FOREUSE.chassis;
+  poser({ slew: 0, epaule: 0, tele: 0, poignet: 0, rot: 0, incl: 0 }); rb.verins = [0, 0, 0, 0];
+  // recouvrement mesuré à part : points serrés sur le contour et dans le rectangle du RodBot, enfoncés dans le pied (disque) ou dans le châssis
+  const enfonce = () => {
+    const a = r.rotation.y, c = Math.cos(a), s = Math.sin(a); let m = 0;
+    for (let i = -31; i <= 31; i++) for (let k = -16; k <= 16; k++) {
+      const x = i * 0.05, z = k * 0.78 / 16, X = r.position.x + c * x + s * z, Z = r.position.z - s * x + c * z;
+      m = Math.max(m, 0.45 - Math.hypot(X - FOREUSE.x, Z - FOREUSE.z), Math.min(X - C.x0, C.x1 - X, Z - C.z0, C.z1 - Z));
+    }
+    return m;
+  };
+  const depart = (x, z, a) => { r.position.x = x; r.position.z = z; r.rotation.y = a; rb.chenilles.g = rb.chenilles.d = 0; rb.appliquer(); rb.evts.length = 0; };
+  const touche = () => rb.evts.some(e => e.t === 'faute' && e.code === 'f_foreuse');
+  // devant la foreuse, au point de travail : rien ne touche
+  depart(0, 0, 0); assert.equal(rb.heurtChassis(), null);
+  // le constat : chenille gauche 1 s, les deux 4 s, puis la gauche encore ; avant, le flanc entrait de 24 cm dans le pied avant l'arrêt
+  const v = V_RALENTI || 0.42;
+  for (let i = 0; i < 12 * 30 && !touche(); i++) { rb.rouler(1 / 30, v, i > 30 && i < 150 ? v : 0); assert.ok(enfonce() < 0.05, `à ${(i / 30).toFixed(1)} s : ${(enfonce() * 100).toFixed(0)} cm`); }
+  // conduite au hasard (suite fixe) : jamais plus de 5 cm, ni dans le pied, ni dans le châssis
+  let g = 7, contacts = 0; const alea = () => (g = (g * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 24; n++) {
+    depart(0, 0, 0);
+    for (let j = 0; j < 8; j++) { const vg = (alea() * 2 - 1) * v, vd = (alea() * 2 - 1) * v; for (let i = 0; i < 90; i++) rb.rouler(1 / 30, vg, vd); assert.ok(enfonce() < 0.05, `essai ${n} : ${(enfonce() * 100).toFixed(0)} cm`); }
+    if (touche()) contacts++;
+  }
+  assert.ok(contacts > 0, 'la conduite au hasard touche la foreuse au moins une fois');
+  assert.deepEqual(evts, []);
+});
