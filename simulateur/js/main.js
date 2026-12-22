@@ -189,8 +189,11 @@ function horsLigne() {
   let natif = false;
   try { natif = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) {}
   // Dans l'application Android (APK), tout est déjà sur l'appareil : aucun service worker.
-  if (natif || !('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return;
-  const sw = navigator.serviceWorker, controleAuDepart = !!sw.controller;
+  if (natif || !location.protocol.startsWith('http')) return;
+  let sw = null;
+  try { sw = navigator.serviceWorker; } catch (e) {}   // refusé par certains réglages du navigateur : le simulateur marche, sans copie hors ligne
+  if (!sw) return;
+  const controleAuDepart = !!sw.controller;
   let amorce = false;
   const amorcer = () => {
     if (amorce) return; amorce = true;

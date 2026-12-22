@@ -329,3 +329,12 @@ test('barre du haut : aucun titre coupé ; au téléphone debout, le numéro de 
   // mots longs dans un bouton étroit : ils se coupent là où il faut (trait d'union conditionnel), le texte lu reste le même
   for (const k of ['tiroir', 'rearm', 'incliner']) assert.ok(T[k][0].includes('\u00AD'), k);
 });
+
+test('service worker refusé par le navigateur : le simulateur démarre quand même, sans copie hors ligne', () => {
+  const corps = main.match(/\nfunction horsLigne\(\) \{([\s\S]*?)\n\}\n/)[1];
+  const jouer = navigateur => new Function('window', 'navigator', 'location', 'performance', 'fetch', corps)({ addEventListener() {} }, navigateur, { protocol: 'https:', origin: 'https://x' }, { getEntriesByType: () => [] }, async () => {});
+  assert.doesNotThrow(() => jouer({ get serviceWorker() { throw new Error('refusé'); } })); assert.doesNotThrow(() => jouer({}));
+  const dits = [], pret = Promise.resolve({ active: { postMessage: m => dits.push(m.type) } });
+  jouer({ serviceWorker: { controller: {}, ready: pret, addEventListener() {}, register: async u => { dits.push(u); return { update: async () => {} }; } } });
+  assert.deepEqual(dits, ['../sw.js']); return pret.then(() => {}).then(() => assert.ok(dits.includes('PRECACHE')));
+});
