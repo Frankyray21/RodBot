@@ -243,7 +243,7 @@
     "Leviers manuels du mât": "Manual boom levers",
     "Observe leur emplacement et leur débattement. Le manuel décrit la commande manuelle en LOCAL.": "Look at where they are and how far they move. The manual explains manual control in LOCAL.",
     "Leviers du poste latéral": "Side station levers",
-    "Observe les leviers et leur position de repos.": "Look at the levers and their rest position.",
+    "Leviers des chenilles et des vérins. Ne déplace jamais le RodBot avec eux : tu pourrais être heurté ou écrasé. Prends toujours la télécommande radio.": "Levers of the tracks and jacks. Never tram the RodBot with them: you could be struck or run over. Always use the radio remote.",
     "Arrêt radio actif en REMOTE. Il est inactif en LOCAL.": "The radio E-stop works in REMOTE. It does not work in LOCAL.",
     "Arrêt du circuit de sécurité de la machine simulée.": "Stops the safety circuit of the simulated machine.",
     "Enfoncer cet arrêt": "Press this stop",
@@ -261,7 +261,7 @@
   };
 
   /* Page du manuel anglais (82 pages) qui dit la même chose que chaque page française citée dans l'atelier. */
-  var PAGES_EN = { 12: 11, 13: 13, 14: 14, 21: 21, 22: 21, 47: 44, 49: 46, 50: 47, 51: 47, 54: 51, 55: 52, 57: 53, 65: 61 };
+  var PAGES_EN = { 12: 11, 13: 13, 14: 14, 21: 21, 22: 21, 47: 44, 49: 46, 50: 47, 51: 47, 52: 48, 54: 51, 55: 52, 57: 53, 65: 61 };
 
   /* Une clé ne dépend ni du genre d'apostrophe, ni des espaces insécables, ni des retours à la ligne. */
   function cle(texte) { return String(texte).replace(/\u00a0|\u202f/g, ' ').replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim(); }

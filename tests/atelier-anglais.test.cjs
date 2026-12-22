@@ -84,6 +84,14 @@ test("l'anglais suit les règles de texte : pas de tiret long, pas de français,
   }
 });
 
+test('les leviers des chenilles rappellent le danger du manuel (p. 52, EN p. 48)', () => {
+  const carte = /'side-levers':\{title:'[^']*',text:'([^']*)',page:(\d+)\}/.exec(exercices);
+  assert.match(carte[1], /Ne déplace jamais le RodBot avec eux/);
+  assert.equal(+carte[2], 52);
+  langue.regler('en');
+  try { assert.match(langue.t(carte[1]), /Never tram the RodBot with them/); assert.equal(langue.page(52), 48); } finally { langue.regler('fr'); }
+});
+
 test('chaque page citée ouvre la bonne page du manuel anglais', () => {
   const citees = new Set([...page.matchAll(/"page": (\d+)/g), ...exercices.matchAll(/\bpage:(\d+)/g)].map(m => +m[1]));
   assert.ok(citees.size >= 12);

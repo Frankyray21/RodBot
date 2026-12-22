@@ -28,7 +28,7 @@ const CONTROL_INFO = {
   'source-selector':{title:'Sélecteur LOCAL / REMOTE',text:'En LOCAL, la radio ne commande pas les mouvements du RodBot.',page:14},
   rearm:{title:'Réarmement de sécurité',text:'Le déverrouillage et le réarmement sont deux actions différentes.',page:49},
   'front-levers':{title:'Leviers manuels du mât',text:'Observe leur emplacement et leur débattement. Le manuel décrit la commande manuelle en LOCAL.',page:50},
-  'side-levers':{title:'Leviers du poste latéral',text:'Observe les leviers et leur position de repos.',page:50}
+  'side-levers':{title:'Leviers du poste latéral',text:'Leviers des chenilles et des vérins. Ne déplace jamais le RodBot avec eux : tu pourrais être heurté ou écrasé. Prends toujours la télécommande radio.',page:52}
 };
 
 /* Textes en français par défaut. La page donne son traducteur (i18n.js) pour l'anglais. */
