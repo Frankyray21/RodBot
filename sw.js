@@ -293,8 +293,10 @@ self.addEventListener('activate', (e) => {
       .then(purgerRetires)
       .then(() => self.clients.claim())
   );
-  // Téléchargement complet du contenu dès la première installation
-  e.waitUntil(precacherTout());
+  // Téléchargement complet du contenu dès la première installation. Jamais dans e.waitUntil : tant que l'activation
+  // n'est pas finie, le navigateur retient l'ouverture de toute page du site. Réseau lent ou muet : page blanche
+  // jusqu'au dernier fichier. Les pages ouvertes l'accompagnent jusqu'au bout (message PRECACHE).
+  precacherTout();
 });
 
 /* Les pages envoient PRECACHE à chaque chargement et au retour du réseau :
@@ -370,7 +372,22 @@ function garder(key, response, cacheName = CACHE, allowOpaque = false) {
   if (!response || !(response.ok || (allowOpaque && response.type === 'opaque')) || response.status === 206) return Promise.resolve();
   let copie;
   try { copie = response.clone(); } catch (error) { return Promise.resolve(); }
-  return Promise.resolve().then(() => caches.open(cacheName)).then((c) => c.put(key, copie)).catch(() => {});
+  return (key === PAGE_SIMULATEUR ? autreVersion(copie) : Promise.resolve(false))
+    .then((autre) => (autre ? null : caches.open(cacheName).then((c) => c.put(key, copie)))).catch(() => {});
+}
+
+/* Le simulateur ne marche qu'avec une page, un style et des modules de la MÊME version. Ceux d'une autre version,
+   arrivés avant la mise à jour de la coquille, n'écrasent pas les copies d'ici : l'appareil garde une version
+   entière, qui démarre même hors ligne (garde du démarrage, simulateur/index.html). */
+const SIMULATEUR_URL = new URL('simulateur/', APP_ROOT).href;
+const PAGE_SIMULATEUR = SIMULATEUR_URL + 'index.html';
+async function autreVersion(page) {
+  const m = /js\/main\.js\?v=([\d.]+)/.exec(await page.clone().text());
+  return !!m && m[1] !== VERSION;
+}
+function codeEtranger(adresse) {
+  const m = /\?v=(\d+\.\d+\.\d+)/.exec(adresse);
+  return !!m && m[1] !== VERSION && adresse.startsWith(SIMULATEUR_URL);
 }
 
 async function copieLocale(key, isHome) {
@@ -397,7 +414,7 @@ async function offlineResponse(key, isHome) {
 // l'erreur est rendue telle quelle. Dans tous les cas, garder() n'écrit jamais une erreur dans le cache.
 function reseauPuisCopie(e, req, key, isHome) {
   const reseau = fetch(req);
-  tenirEnVie(e, reseau.then((r) => garder(key, r), () => {}));
+  tenirEnVie(e, reseau.then((r) => (codeEtranger(req.url) ? null : garder(key, r)), () => {}));
   return borner(reseau.catch(() => null), DELAI_RESEAU).then(async (r) => {
     if (r === DELAI) {
       muetJusqua = Date.now() + PAUSE_MUET;

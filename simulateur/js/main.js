@@ -16,6 +16,7 @@ import { VueTrajectoire } from './vuetraj.js';
 import { Telecommande3D } from './telecommande3d.js';
 import { Tactile3D } from './tactile3d.js';
 import { Reperes } from './repere.js';
+import { ASSEMBLIES } from '../../3d/eclate/asm/index.js';
 import { ENV, POSTES, postesMonde, chemin, dureeMarche, avance, regard, ecartPoste, dansZone, interditDeplacement, refusMarche, pointChemin } from './operateur.js';
 
 // La version vient de l'adresse du script (index.html) : un seul endroit à incrémenter.
@@ -25,7 +26,7 @@ const balise = document.querySelector('script[type="module"][src*="js/main.js"]'
 export const VERSION = ((balise && balise.getAttribute('src').match(/[?&]v=([0-9.]+)/)) || [])[1] || 'dev';
 const $ = id => document.getElementById(id);
 appliquer();
-$('version').textContent = 'v' + VERSION;
+$('version').textContent = 'v' + VERSION; $('outils').dataset.version = 'RodBot LP v' + VERSION;
 
 // ---------- rendu ----------
 // Niveau de qualité (qualite.js) : choix gardé par l'utilisateur, sinon d'après l'appareil. Il fixe l'anticrénelage.
@@ -57,6 +58,8 @@ scene.add(camera);
 // La barre de progression suit la construction du modèle (le plus long) ; le personnage se charge en même temps.
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const charge = url => new Promise((ok, ko) => loader.load(url, ok, undefined, ko));
+// Fichier absent (jamais téléchargé, réseau coupé) : l'erreur le dit, et le message de panne envoie en surface, avec le réseau.
+const fichier = p => p.catch(e => { throw Object.assign(new Error((e && e.message) || String(e)), { fichier: true }); });
 
 let rb, sys, evalu, travailleur = null, intrus = null, vueTraj = null, tele3d = null, tactile = null, reperes = null;
 // panneauOuvert : la fenêtre du panneau 24 V (IHM, voyant Radio) est à l'écran (scénario 8, manuel 10.1 étape 5)
@@ -131,8 +134,10 @@ function placerPoste() {
 async function demarrer() {
   // Le modèle est construit par code d'après le livre de pièces : quelques secondes.
   // La Cubex (modèle du livre de pièces, allégé) se charge en même temps.
-  const [machine, w] = await Promise.all([RodBot.creer(scene, p => { $('ch-prog').value = p; }), charge('assets/travailleur.glb').catch(() => null),
-    foreuse.charger(loader, 'assets/', inscrireFusion)]);
+  // Les pièces du RodBot d'abord : s'il en manque une, le modèle se construirait sans elle.
+  const pieces = fichier(Promise.all(ASSEMBLIES.map(n => import(`../../3d/eclate/asm/${n}.js`))));
+  const [machine, w] = await Promise.all([pieces.then(() => RodBot.creer(scene, p => { $('ch-prog').value = p; })), charge('assets/travailleur.glb').catch(() => null),
+    fichier(foreuse.charger(loader, 'assets/', inscrireFusion))]);
   rb = machine; rb.foreuse = foreuse;
   rb.liaison = construireLiaisons(scene);   // câbles et flexibles entre le RodBot et la foreuse (manuel 11.1)
   // Au départ, la foreuse a déjà foré deux tiges : elles sont dans le trou (scénario 7, remontée)
@@ -159,6 +164,7 @@ async function demarrer() {
   vue('op');
   $('chargement').hidden = true;
   lancerScenario(SCENARIOS[0]);
+  if (valvesLimitees()) ui.toast(t('limite_ihm'));   // réglage gardé d'une visite à l'autre : la machine est lente, on dit pourquoi
   horsLigne();
   let prec = performance.now();
   // Affichage lent : plusieurs pas de logique par image, pour que le temps simulé suive le temps réel
@@ -187,8 +193,11 @@ function horsLigne() {
   let natif = false;
   try { natif = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) {}
   // Dans l'application Android (APK), tout est déjà sur l'appareil : aucun service worker.
-  if (natif || !('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return;
-  const sw = navigator.serviceWorker, controleAuDepart = !!sw.controller;
+  if (natif || !location.protocol.startsWith('http')) return;
+  let sw = null;
+  try { sw = navigator.serviceWorker; } catch (e) {}   // refusé par certains réglages du navigateur : le simulateur marche, sans copie hors ligne
+  if (!sw) return;
+  const controleAuDepart = !!sw.controller;
   let amorce = false;
   const amorcer = () => {
     if (amorce) return; amorce = true;
@@ -197,7 +206,8 @@ function horsLigne() {
     }
   };
   const precache = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'PRECACHE' }); }).catch(() => {});
-  sw.addEventListener('controllerchange', () => { if (!controleAuDepart) amorcer(); });
+  // nouveau service worker : cette page accompagne son téléchargement jusqu'au bout
+  sw.addEventListener('controllerchange', () => { precache(); if (!controleAuDepart) amorcer(); });
   // sans réseau, la vérification de mise à jour échoue : c'est normal sous terre, on ne le signale pas
   sw.register('../sw.js').then(reg => { try { const u = reg.update(); if (u && u.catch) u.catch(() => {}); } catch (e) {} return sw.ready; })
     .then(() => { if (!controleAuDepart && sw.controller) amorcer(); }).catch(() => {});
@@ -426,7 +436,7 @@ const REPOS = { x: 4.6, z: 2.3 };   // place du travailleur hors de la zone
 let teleRouverte = false;
 function majRepli() {
   const tele = $('tele'), repli = modeVue === 'tele' && !teleRouverte;
-  $('app').classList.toggle('vue-tele', modeVue === 'tele');
+  $('app').classList.toggle('vue-tele', modeVue === 'tele'); $('app').classList.toggle('vue-op', modeVue === 'op');
   if (repli && tele.classList.contains('ouvert')) { tele.classList.remove('ouvert'); $('b-tiroir').setAttribute('aria-expanded', 'false'); }
   tele.classList.toggle('replie', repli);
   const b = $('b-rouvrir'), k = repli ? 'tele_rouvrir' : 'tele_replier';
@@ -588,7 +598,7 @@ function initUI() {
   $('btn-langue').onclick = () => {
     setLang(lang() === 'en' ? 'fr' : 'en'); vue(modeVue);
     if (evalu.sc) ui.mission(evalu.sc, evalu, true);
-    remplirMenu(); remplirAide(); ui.majLeviers(); remplirPostes();
+    remplirMenu(); remplirAide(); remplirGuide(); ui.majLeviers(); remplirPostes();
     if (ihm.page === 'reglages') remplirReglages(); else if (ihm.page === 'alarmes') remplirAlarmes(); else if (ihm.page === 'diag') remplirDiag(); else if (ihm.page === 'traj') remplirTraj();
     else if (ihm.page === 'etal') remplirEtal(); else if (ihm.page === 'connexion') { const n = $('cx-nom'); if (n) cx.nom = n.value; remplirConnexion(); }
     majBoutonsIHM();
@@ -638,6 +648,12 @@ function initUI() {
   // panneau 24 V : les mots LOCAL et À DISTANCE se touchent aussi, pour aller vers cette position
   document.querySelector('#panneau .sel-g').onclick = () => { if (sys.distance) sys.commutateur(); };
   document.querySelector('#panneau .sel-d').onclick = () => { if (!sys.distance) sys.commutateur(); };
+  $('lien-retour').addEventListener('click', e => {
+    if (!scenarioNote() || e.ctrlKey || e.metaKey || e.shiftKey) return;   // nouvel onglet : le scénario reste ici
+    e.preventDefault(); quitterScenario(() => { location.href = $('lien-retour').href; });
+  });
+  $('qt-continuer').onclick = () => ui.fenetre('quitter', false);
+  $('gd-zoom').onclick = () => agrandirGuide($('gd-zoom').getAttribute('aria-pressed') !== 'true');
   $('btn-qr').onclick = () => ui.fenetre('qr');   // code QR : ouvrir le simulateur sur une autre tablette
   $('btn-zone').onclick = () => { const v = $('btn-zone').getAttribute('aria-pressed') !== 'true'; $('btn-zone').classList.toggle('actif', v); $('btn-zone').setAttribute('aria-pressed', String(v)); majZone(); };
   document.querySelectorAll('[data-ferme]').forEach(b => b.onclick = () => ui.fenetre(b.dataset.ferme, false));
@@ -962,8 +978,11 @@ function messageQuoi() {
   if (note && ctx.f.rPlus) return t('t_r_plus');   // scénario 7 : plus aucune tige à ranger
   if (sc && sc.bloque) return t(sc.bloque);        // scénario 7 lancé avec un trou vide : par où commencer
   const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
-  const etape = i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) : null;
-  if (!b) return etape || t('q_rien').replace('{m}', sys.modeCourant());
+  const lent = valvesLimitees() ? ' ' + t('limite_ihm') : '';
+  // scénario 7, grappin vide laissé dans le mât : la tête attend qu'il en sorte, l'étape « Attendre » n'avancerait jamais
+  const voie = note && sc.id === 's7' && !rb.tigeTenue && foreuse.etat === 'r_attend' && !foreuse.voieLibre(rb);
+  const etape = voie ? '👉 ' + t('a_r_place') : i >= 0 ? t('q_etape').replace('{n}', i + 1).replace('{texte}', t(evalu.etapes[i].k)) + lent : null;
+  if (!b) return etape || t('q_rien').replace('{m}', sys.modeCourant()) + lent;
   if (etape && (ETAT_GARDE[b.k] || []).includes(evalu.etapes[i].k)) return etape;
   return sys.messageBlocage(b);
 }
@@ -1003,7 +1022,7 @@ ui.toast = (m, c) => {
 ui.viderToasts = () => $('toasts').replaceChildren();
 // Fenêtres : petit écran, une seule à la fois ; ailleurs, une seule grande (scénarios, résultat, commandes) à la fois.
 ui.compact = matchMedia('(max-width: 699px), (max-height: 679px), (max-width: 979px) and (max-height: 999px)');
-ui.LARGES = ['menu', 'resultat', 'aide', 'qr'];
+ui.LARGES = ['menu', 'resultat', 'quitter', 'guide', 'aide', 'qr'];
 ui.BOUTONS = { deplacer: 'btn-deplacer', panneau: 'btn-panneau', leviers: 'btn-leviers', aide: 'btn-aide', menu: 'btn-menu', qr: 'btn-qr' };
 ui.pile = [];   // fenêtres ouvertes, la dernière en haut (Échap la ferme)
 ui.fenetre = (id, ouvrir) => {
@@ -1038,16 +1057,21 @@ ui.mission = (sc, ev, garder) => {
   // dépannage : le symptôme, en gras sous la consigne
   if (!sc.libre && ev.symptome) { const b = document.createElement('b'); b.className = 'm-symptome'; b.textContent = t(ev.symptome); $('m-desc').append(b); }
   $('m-etapes').innerHTML = sc.libre ? '' : ev.etapes.map((e, i) => `<li value="${i + 1}" data-i="${i}">${t(e.k)}</li>`).join('');
-  // vérifications du début de quart : « Signaler un problème » reste visible, même la consigne repliée
-  const signal = !sc.libre && !!sc.signaler;
-  $('m-act').innerHTML = sc.libre ? '' : `${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
+  // vérifications du début de quart : « Signaler un problème » reste visible, même la consigne repliée ; en dépannage, le guide aussi
+  const signal = !sc.libre && !!sc.signaler, guide = !sc.libre && !!sc.aideCachee;
+  // pratique libre : le scénario à faire ensuite, à un toucher ; à la première visite, la consigne s'ouvre et dit par où commencer
+  const faits = progres.lire(NOTES), premiere = sc.libre && !Object.keys(faits).length;
+  const suite = sc.libre && SCENARIOS.find(s => s.id === progres.bilan(faits, NOTES).suivant);
+  $('m-act').innerHTML = sc.libre ? (suite ? `<button class="btn" id="m-suite">👉 ${t(premiere ? 'commencer_ici' : 'prochain').replace('{s}', t(suite.titre))}</button>` : '') : `${guide ? `<button class="btn petit m-signaler" id="m-guide">${t('guide_titre')}</button>` : ''}${signal ? `<button class="btn petit m-signaler" id="m-signaler">${t('signaler')}</button>` : ''}<button class="btn petit" id="m-fin">${t('fin_scenario')}</button>`;
   $('mission').classList.toggle('a-signal', signal);
   // scénario impossible pour l'instant : un bouton mène à celui qui le rend possible
   if (sc.bloque && sc.vers) $('m-act').innerHTML = `<button class="btn petit" id="m-vers">👉 ${t(sc.vers)}</button>`;
   const va = $('m-vers'); if (va) va.onclick = () => lancerScenario(SCENARIOS.find(x => x.id === sc.vers));
   const b = $('m-fin'); if (b) b.onclick = () => ev.terminer();
   const s = $('m-signaler'); if (s) s.onclick = () => ev.signaler();
-  if (!garder) { ui.plier(ui.compact.matches); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
+  const g = $('m-guide'); if (g) g.onclick = () => ouvrirGuide();
+  const s1 = $('m-suite'); if (s1) s1.onclick = () => lancerScenario(suite);
+  if (!garder) { ui.plier(ui.compact.matches && !premiere && !sc.bloque); $('m-dernier').textContent = ''; $('mission').scrollTop = 0; }
   ui.majEtapes(ev); ui.majFautes(ev);
 };
 ui.majEtapes = ev => {
@@ -1114,13 +1138,13 @@ function remplirMenu() {
   const sc = b.suivant && SCENARIOS.find(s => s.id === b.suivant);
   const tete = `<p class="progres">📊 ${t('progres').replace('{n}', b.reussis).replace('{t}', b.total)}<br>${sc ? '👉 ' + t('prochain').replace('{s}', t(sc.titre)) : '✅ ' + t('tout_reussi')}</p>`;
   $('menu-liste').innerHTML = tete + SCENARIOS.map((s, i) => `<button class="carte-sc${s.id === b.suivant ? ' suivant' : ''}" data-sc="${i}"><b>${etat(s)}${t(s.titre)}</b><span>${t(s.desc)}</span></button>`).join('');
-  document.querySelectorAll('[data-sc]').forEach(el => el.onclick = () => { ui.fenetre('menu', false); lancerScenario(SCENARIOS[+el.dataset.sc]); });
+  document.querySelectorAll('[data-sc]').forEach(el => el.onclick = () => quitterScenario(() => { ui.fenetre('menu', false); lancerScenario(SCENARIOS[+el.dataset.sc]); }));
   // historique : une valeur abîmée dans le stockage ne doit pas bloquer le menu
   let h = [];
   try { h = JSON.parse(localStorage.getItem('rodbot-sim-resultats') || '[]'); } catch (e) {}
   if (!Array.isArray(h)) h = [];
   h = h.filter(x => x && typeof x === 'object' && x.id);
-  const rien = !h.length && !Object.keys(m).length;
+  const rien = !h.length && !Object.keys(m).length && !sys.courbe && !valvesLimitees();
   $('menu-histo').innerHTML = (h.length ? `<h4>${t('historique')}</h4>` + h.slice(0, 8).map(x => {
     const s = SCENARIOS.find(y => y.id === x.id);
     return `<div class="histo">${x.reussi ? '✅' : '🛑'} ${s ? t(s.titre) : propre(x.id)} · ${Number(x.score) || 0}${pc} · ${fmt(Number(x.temps) || 0)} · <small>${propre(x.date)}</small></div>`;
@@ -1128,7 +1152,7 @@ function remplirMenu() {
   // tablette partagée : effacer en deux touchers, sans fenêtre de confirmation du navigateur
   const ef = $('h-effacer');
   if (ef) ef.onclick = () => {
-    if (ef.dataset.conf) { progres.effacer(); ui.toast(t('res_efface')); remplirMenu(); const l = document.querySelector('#menu-liste .carte-sc'); if (l) l.focus(); return; }
+    if (ef.dataset.conf) { progres.effacer(); reglagesUsine(); ui.toast(t('res_efface')); remplirMenu(); const l = document.querySelector('#menu-liste .carte-sc'); if (l) l.focus(); return; }
     ef.dataset.conf = '1'; ef.textContent = t('effacer_conf'); ef.classList.add('conf');
     setTimeout(() => { if (ef.isConnected && ef.dataset.conf) { delete ef.dataset.conf; ef.textContent = t('effacer_res'); ef.classList.remove('conf'); } }, 5000);
   };
@@ -1151,6 +1175,13 @@ function lireValves() {
   return v;
 }
 const garderValves = () => { try { localStorage.setItem(CLE_VALVES, JSON.stringify(sys.valves)); } catch (e) {} };
+const valvesLimitees = () => VALVES.some(k => sys.valves[k] < VALVE_MAX);
+// Nouvel opérateur sur la même tablette : la machine revient à ses réglages d'usine.
+function reglagesUsine() {
+  sys.courbe = 0; sys.valves = valvesUsine(); reglage.pave = null;
+  try { localStorage.removeItem(CLE_COURBE); localStorage.removeItem(CLE_VALVES); } catch (e) {}
+  if (ihm.page === 'reglages') remplirReglages();
+}
 // Pages de l'IHM : null (écran d'accueil), 'reglages' (7.1.4), 'diag' (7.1.6, section 9), 'alarmes' (7.1.7),
 // 'etal' (étalonnage, 8.1 et 8.2), 'connexion' (7.1.5) ou 'traj' (7.1.8). Les boutons suivent la barre latérale du manuel (p. 25).
 // Comme sur l'IHM réelle (7.1), on touche l'icône d'une page pour l'ouvrir, et la même icône pour revenir à l'écran d'accueil.
@@ -1549,112 +1580,146 @@ function remplirAide() {
   // au doigt : PINCE et le levier du grappin se tiennent à deux doigts, comme sur la vraie télécommande
   if (geste()) $('aide-corps').insertAdjacentHTML('afterbegin', `<p>👉 ${t('t_pince_doigt')}</p>`);
 }
-function remplirAideCorps() {
+// Guide de dépannage du manuel (section 12) : ses trois pages, gardées sur l'appareil avec celles de la formation (sw.js).
+// Sur un écran étroit, elles s'ouvrent agrandies (texte lisible, on glisse) ; « Agrandir » montre la page entière.
+const PAGES_GUIDE = { fr: [67, 68, 69], en: [63, 64, 65] };
+function remplirGuide() {
+  if ($('guide').hidden) return;
   const en = lang() === 'en';
-  $('aide-corps').innerHTML = en ? `
-  <p>👉 Use the remote on screen (touch or mouse), the keyboard or a USB gamepad.</p>
-  <p>ℹ️ The real remote is engraved in French, in both manuals. The simulator shows the same words. The English name is in brackets.</p>
-  <table><tr><th>Remote</th><th>Keyboard</th><th>Gamepad</th></tr>
-  <tr><td>JS1 (left joystick)</td><td>W A S D, twist Q E</td><td>Left stick, LB RB</td></tr>
-  <tr><td>JS3 (right joystick)</td><td>I J K L, twist U O</td><td>Right stick, LT RT</td></tr>
-  <tr><td>JS2 gripper toggle</td><td>R (up) F (down)</td><td>D-pad up / down</td></tr>
-  <tr><td>Green PINCE button (gripper enable)</td><td>Space</td><td>A</td></tr>
-  <tr><td>Yellow TRAJ button (path enable)</td><td>T</td><td>Y</td></tr>
-  <tr><td>E-stop (GSS)</td><td>X (hold 1 s to release)</td><td>B (hold 1 s to release)</td></tr>
-  <tr><td>COMMENCER (Start)</td><td>Enter</td><td>Start</td></tr>
-  <tr><td>ATTENTE (Standby) / DIRECT / LINÉAIRE (Linear) / DÉP. LENTE (Crawl) / STABS (Jacks)</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = PATH settings)</td><td>Back / D-pad left / right</td></tr>
-  <tr><td>PTS AUTO ↑↓ · ENR (save) / SUPPRIMER (delete)</td><td>Page Up / Down · Home / End</td><td></td></tr>
-  <tr><td>KLAXON (horn) · GYROPHARE (amber strobe) · Magnet · Rabbit / Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
-  <tr><td>Move (safe spots)</td><td>P</td><td></td></tr>
-  <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>
-  <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
-  <p>⚙️ Moves too quick? Open the 24 V panel, then System Settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
-  <p>⚙️ A joint still too fast? Press ▶ in System Settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
-  <p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
-  <p>📊 HMI, Diagnostics: encoders, valves and machine inputs (manual 9). In ARM mode, valves 108 to 112 are red: this is normal.</p>
-  <p>🦾 HMI, PATH View: the arm and the obstacles that the path planner sees (manual 7.1.8). Touch a view to enlarge it.</p>
-  <p>🎯 HMI, Calibration (manual 8.1 and 8.2): encoder zero points and slew limits. Log in first with 🔑 Login. The user name and password are in the manual, section 7.1.5.</p>
-  <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
-  <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>
-  <p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
-  <p>👉 LINÉAIRE mode (Linear, orange labels): the gripper moves in a straight line. Left joystick: UP, DOWN, LEFT, RIGHT. Right joystick: IN brings the gripper closer to the RodBot, OUT moves it away.</p>
-  <p>👉 Path: hold TRAJ and push the right joystick. Left: to the DRILL. Right: to the RACK. Once the arm moves, you can release TRAJ: keep holding the joystick.</p>
-  <p>👉 STABS mode (jacks):</p>
-  <ul><li>Left joystick forward or back: front right jack, up or down.</li>
-  <li>Left joystick left or right: front left jack, up or down.</li>
-  <li>Right joystick forward or back: both rear jacks, up or down.</li>
-  <li>JS2 toggle up or down: all 4 jacks, up or down.</li></ul>
-  <p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>
-  <p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>
-  <p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot of the rack.</p>
-  <p>👉 To change the remote battery (scenario 8, manual 10.1):</p>
-  <ol><li>24 V panel: switch to LOCAL.</li>
-  <li>Turn the remote off: press its e-stop.</li>
-  <li>Change the battery: 🔋 button under the remote.</li>
-  <li>Turn it back on: release the e-stop, then COMMENCER (Start) twice.</li>
-  <li>On the panel, the Radio light must be green.</li>
-  <li>Switch back to REMOTE, then press the safety reset.</li></ol>
-  <p>🛑 Battery removed with the remote on, in REMOTE: e-stop. The RodBot AND the drill stop.</p>
-  <p>👉 Troubleshooting (scenario 9): read the symptom. Look it up in the troubleshooting guide of the manual (section 12). Fix the cause, then get the RodBot working again.</p>
-  <p>🛑 An encoder is red on the 📊 Diagnostics screen: stop moving the RodBot. Press 📋 Report a problem.</p>
-  <p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset.</p>
-  <ul><li>Remote: test in REMOTE only. Then release its e-stop, COMMENCER (Start) twice, safety reset.</li>
-  <li>Panel and chassis: in the 24 V panel window. Lever e-stop: in the Manual levers window.</li>
-  <li>After each test: release the e-stop (hold 1 s), then safety reset.</li>
-  <li>Then, without a rod: move each joint both ways, close and reopen the gripper.</li></ul>
-  <p>🛑 An e-stop that does not stop the RodBot: stop using it. Press 📋 Report a problem.</p>
-  <p>👉 PTS AUTO (path point switch), outside the PATH settings: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>` : `
-  <p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>
-  <table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
-  <tr><td>JS1 (manette gauche)</td><td>W A S D, torsion Q E</td><td>Levier gauche, LB RB</td></tr>
-  <tr><td>JS3 (manette droite)</td><td>I J K L, torsion U O</td><td>Levier droit, LT RT</td></tr>
-  <tr><td>Palette JS2 du grappin</td><td>R (haut) F (bas)</td><td>Croix haut / bas</td></tr>
-  <tr><td>Bouton vert PINCE</td><td>Espace</td><td>A</td></tr>
-  <tr><td>Bouton jaune TRAJ</td><td>T</td><td>Y</td></tr>
-  <tr><td>Arrêt d’urgence (GSS)</td><td>X (tenir 1 s pour déverrouiller)</td><td>B (tenir 1 s pour déverrouiller)</td></tr>
-  <tr><td>COMMENCER</td><td>Entrée</td><td>Start</td></tr>
-  <tr><td>ATTENTE / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
-  <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc. / suiv. · Début / Fin</td><td></td></tr>
-  <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
-  <tr><td>Se déplacer (places sûres)</td><td>P</td><td></td></tr>
-  <tr><td>Fenêtres</td><td>Échap ferme la fenêtre du dessus · ? ouvre cette aide</td><td></td></tr></table>
-  <p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
-  <p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Paramètres système. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
-  <p>⚙️ Une articulation encore trop rapide ? Touchez ▶ dans Paramètres système. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
-  <p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
-  <p>📊 IHM, Diagnostics : codeurs, valves et entrées de la machine (manuel 9). En mode MÂT, les valves 108 à 112 sont rouges : c’est normal.</p>
-  <p>🦾 IHM, Vue TRAJECTOIRE : le mât et les obstacles que voit la trajectoire (manuel 7.1.8). Touchez une vue pour l’agrandir.</p>
-  <p>🎯 IHM, Étalonnage (manuel 8.1 et 8.2) : point zéro des codeurs et limites de pivotement. Connectez-vous d’abord avec 🔑 Connexion. Le nom d’utilisateur et le mot de passe sont dans le manuel, section 7.1.5.</p>
-  <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
-  <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>
-  <p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>
-  <p>👉 Mode LINÉAIRE (étiquettes orange) : le grappin se déplace en ligne droite. Manette gauche : HAUT, BAS, GAUCHE, DROITE. Manette droite : INT. rapproche le grappin du RodBot, EXT. l’éloigne.</p>
-  <p>👉 Trajectoire : tenez TRAJ et poussez la manette droite. À gauche : vers la FOREUSE. À droite : vers le PLATEAU. Dès que le mât bouge, TRAJ peut être lâché : gardez la manette tenue.</p>
-  <p>👉 Mode STABS (stabilisateurs) :</p>
-  <ul><li>Manette gauche avant ou arrière : stabilisateur avant droit, monter ou descendre.</li>
-  <li>Manette gauche à gauche ou à droite : stabilisateur avant gauche, monter ou descendre.</li>
-  <li>Manette droite avant ou arrière : les 2 stabilisateurs arrière, monter ou descendre.</li>
-  <li>Levier JS2 haut ou bas : les 4 stabilisateurs, monter ou descendre.</li></ul>
-  <p>👉 Prendre une tige : aimant SOUS TENSION, grappin ouvert. Tournez le grappin dans l’axe de la tige et posez-le dessus. Levez-la de 10 cm, puis fermez le grappin.</p>
-  <p>👉 Donner la tige à la foreuse : présentez-la dans le mât de la foreuse, bout femelle en haut. Attendez que la tête de rotation la tienne. Ouvrez ensuite le grappin et coupez l’aimant.</p>
-  <p>👉 Remonter une tige (scénario 7) : attendez que la tête la présente. Amenez le grappin ouvert autour de la tige, à son centre, puis fermez-le. Ne bougez plus : la tête lâche la tige. Rangez-la dans une place libre du bac.</p>
-  <p>👉 Changer la batterie de la télécommande (scénario 8, manuel 10.1) :</p>
-  <ol><li>Panneau 24 V : sélecteur sur LOCAL.</li>
-  <li>Éteignez la télécommande : appuyez sur son arrêt d’urgence.</li>
-  <li>Changez la batterie : bouton 🔋 sous la télécommande.</li>
-  <li>Rallumez-la : déverrouillez l’arrêt d’urgence, puis COMMENCER 2 fois.</li>
-  <li>Au panneau, le voyant Radio doit être vert.</li>
-  <li>Remettez le sélecteur sur À DISTANCE, puis faites le réarmement de sécurité.</li></ol>
-  <p>🛑 Batterie retirée télécommande allumée, en À DISTANCE : arrêt d’urgence. Le RodBot ET la foreuse s’arrêtent.</p>
-  <p>👉 Dépannage (scénario 9) : lisez le symptôme. Cherchez-le dans le guide de dépannage du manuel (section 12). Corrigez la cause, puis remettez le RodBot au travail.</p>
-  <p>🛑 Un codeur est rouge à l’écran 📊 Diagnostics : ne bougez plus le RodBot. Appuyez sur 📋 Signaler un problème.</p>
-  <p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé.</p>
-  <ul><li>Télécommande : essai en À DISTANCE seulement. Ensuite, déverrouillez son arrêt d’urgence, COMMENCER 2 fois, réarmement.</li>
-  <li>Panneau et châssis : fenêtre Panneau 24 V. Leviers : fenêtre Leviers manuels.</li>
-  <li>Après chaque essai : déverrouillez l’arrêt d’urgence (tenir 1 s), puis réarmement de sécurité.</li>
-  <li>Ensuite, sans tige : bougez chaque articulation dans les deux sens, fermez et rouvrez le grappin.</li></ul>
-  <p>🛑 Un arrêt d’urgence n’arrête pas le RodBot : ne l’utilisez plus. Appuyez sur 📋 Signaler un problème.</p>
-  <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`;
+  $('gd-pages').replaceChildren(...PAGES_GUIDE[en ? 'en' : 'fr'].map(n => {
+    const p = document.createElement('div'), i = document.createElement('img');
+    p.className = 'gd-p'; i.width = 1275; i.height = 1650; i.alt = t('guide_page').replace('{p}', n);
+    i.onerror = () => { p.textContent = t('guide_absent').replace('{p}', n); };
+    i.src = `../img/manual${en ? '-en' : ''}/p${n}.jpg`; p.append(i);
+    return p;
+  }));
+}
+const agrandirGuide = oui => { $('gd-pages').classList.toggle('zoom', oui); $('gd-zoom').setAttribute('aria-pressed', String(oui)); };
+function ouvrirGuide() { ui.viderToasts(); ui.fenetre('guide', true); remplirGuide(); agrandirGuide($('gd-pages').clientWidth < 520); }
+
+// Fenêtre « Commandes » : une partie par tâche, repliée sous un titre court. Le clavier et la manette de jeu viennent
+// d'abord, ouverts, pour qui s'en sert ; au doigt, ils passent en dernier.
+function remplirAideCorps() {
+  const en = lang() === 'en', doigt = !!geste();
+  const intro = en ? '<p>👉 Use the remote on screen (touch or mouse), the keyboard or a USB gamepad.</p>' : '<p>👉 Utilisez la télécommande à l’écran (tactile ou souris), le clavier ou une manette de jeu USB.</p>';
+  const [clavier, ...parties] = en ? [
+    ['⌨️ Keyboard and gamepad', `<table><tr><th>Remote</th><th>Keyboard</th><th>Gamepad</th></tr>
+        <tr><td>JS1 (left joystick)</td><td>W A S D, twist Q E</td><td>Left stick, LB RB</td></tr>
+        <tr><td>JS3 (right joystick)</td><td>I J K L, twist U O</td><td>Right stick, LT RT</td></tr>
+        <tr><td>JS2 gripper toggle</td><td>R (up) F (down)</td><td>D-pad up / down</td></tr>
+        <tr><td>Green PINCE button (gripper enable)</td><td>Space</td><td>A</td></tr>
+        <tr><td>Yellow TRAJ button (path enable)</td><td>T</td><td>Y</td></tr>
+        <tr><td>E-stop (GSS)</td><td>X (hold 1 s to release)</td><td>B (hold 1 s to release)</td></tr>
+        <tr><td>COMMENCER (Start)</td><td>Enter</td><td>Start</td></tr>
+        <tr><td>ATTENTE (Standby) / DIRECT / LINÉAIRE (Linear) / DÉP. LENTE (Crawl) / STABS (Jacks)</td><td>1 2 3 4 5 (hold 2 or 3 for 3 s = PATH settings)</td><td>Back / D-pad left / right</td></tr>
+        <tr><td>PTS AUTO ↑↓ · ENR (save) / SUPPRIMER (delete)</td><td>Page Up / Down · Home / End</td><td></td></tr>
+        <tr><td>KLAXON (horn) · GYROPHARE (amber strobe) · Magnet · Rabbit / Turtle</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
+        <tr><td>Move (safe spots)</td><td>P</td><td></td></tr>
+        <tr><td>Windows</td><td>Esc closes the top window · ? opens this help</td><td></td></tr></table>`],
+    ['🎮 The remote on screen', `<p>ℹ️ The real remote is engraved in French, in both manuals. The simulator shows the same words. The English name is in brackets.</p>
+        <p>👉 On screen: put a finger on a joystick, then slide. Where the finger lands is the center.</p>
+        <p>🛑 E-stop: one press locks it. To release it, hold it 1 second (on the real remote, you twist it).</p>
+        <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>`],
+    ['🪝 Pick a rod', `<p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p>`],
+    ['⛏️ Hand the rod to the drill', `<p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>`],
+    ['⬆️ Pull a rod out (scenario 7)', `<p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot of the rack.</p>`],
+    ['↔️ DIRECT and LINÉAIRE (Linear) modes', `<p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
+        <p>👉 LINÉAIRE mode (Linear, orange labels): the gripper moves in a straight line. Left joystick: UP, DOWN, LEFT, RIGHT. Right joystick: IN brings the gripper closer to the RodBot, OUT moves it away.</p>`],
+    ['🟡 Path (TRAJ)', `<p>👉 Path: hold TRAJ and push the right joystick. Left: to the DRILL. Right: to the RACK. Once the arm moves, you can release TRAJ: keep holding the joystick.</p>
+        <p>👉 PTS AUTO (path point switch), outside the PATH settings: choose where the path goes. Rack side: RACK 1 or RACK 2. Drill side: DRILL or STAGING. The chosen points are green on the screen.</p>`],
+    ['🦿 Jacks (STABS)', `<p>👉 STABS mode (jacks):</p>
+        <ul><li>Left joystick forward or back: front right jack, up or down.</li>
+        <li>Left joystick left or right: front left jack, up or down.</li>
+        <li>Right joystick forward or back: both rear jacks, up or down.</li>
+        <li>JS2 toggle up or down: all 4 jacks, up or down.</li></ul>`],
+    ['🔋 Change the battery (scenario 8)', `<p>👉 To change the remote battery (scenario 8, manual 10.1):</p>
+        <ol><li>24 V panel: switch to LOCAL.</li>
+        <li>Turn the remote off: press its e-stop.</li>
+        <li>Change the battery: 🔋 button under the remote.</li>
+        <li>Turn it back on: release the e-stop, then COMMENCER (Start) twice.</li>
+        <li>On the panel, the Radio light must be green.</li>
+        <li>Switch back to REMOTE, then press the safety reset.</li></ol>
+        <p>🛑 Battery removed with the remote on, in REMOTE: e-stop. The RodBot AND the drill stop.</p>`],
+    ['✅ Start-of-shift checks (scenario 10)', `<p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset.</p>
+        <ul><li>Remote: test in REMOTE only. Then release its e-stop, COMMENCER (Start) twice, safety reset.</li>
+        <li>Panel and chassis: in the 24 V panel window. Lever e-stop: in the Manual levers window.</li>
+        <li>After each test: release the e-stop (hold 1 s), then safety reset.</li>
+        <li>Then, without a rod: move each joint both ways, close and reopen the gripper.</li></ul>
+        <p>🛑 An e-stop that does not stop the RodBot: stop using it. Press 📋 Report a problem.</p>`],
+    ['🔧 Nothing moves? Troubleshooting (scenario 9)', `<p>⚠️ Remote on, in REMOTE, but nothing moves? Look for a fault on the remote screen, then in HMI ⚠️ Alarms. Tap the fault row, then Clear fault (manual 7.1.7).</p>
+        <p>👉 Troubleshooting (scenario 9): read the symptom. Look it up in the troubleshooting guide of the manual (section 12). Fix the cause, then get the RodBot working again.</p>
+        <p><button class="btn" data-guide>${t('guide_titre')}</button></p>
+        <p>🛑 An encoder is red on the 📊 Diagnostics screen: stop moving the RodBot. Press 📋 Report a problem.</p>`],
+    ['⚙️ Speed and HMI screens', `<p>⚙️ Moves too quick? Open the 24 V panel, then System Settings. Curves 1 to 3 give finer control at the start of the stroke (manual 8.4).</p>
+        <p>⚙️ A joint still too fast? Press ▶ in System Settings. Lower its valve limit, from 10 to 100% (manual 8.5).</p>
+        <p>📊 HMI, Diagnostics: encoders, valves and machine inputs (manual 9). In ARM mode, valves 108 to 112 are red: this is normal.</p>
+        <p>🦾 HMI, PATH View: the arm and the obstacles that the path planner sees (manual 7.1.8). Touch a view to enlarge it.</p>
+        <p>🎯 HMI, Calibration (manual 8.1 and 8.2): encoder zero points and slew limits. Log in first with 🔑 Login. The user name and password are in the manual, section 7.1.5.</p>`],
+  ] : [
+    ['⌨️ Clavier et manette de jeu', `<table><tr><th>Télécommande</th><th>Clavier</th><th>Manette de jeu</th></tr>
+        <tr><td>JS1 (manette gauche)</td><td>W A S D, torsion Q E</td><td>Levier gauche, LB RB</td></tr>
+        <tr><td>JS3 (manette droite)</td><td>I J K L, torsion U O</td><td>Levier droit, LT RT</td></tr>
+        <tr><td>Palette JS2 du grappin</td><td>R (haut) F (bas)</td><td>Croix haut / bas</td></tr>
+        <tr><td>Bouton vert PINCE</td><td>Espace</td><td>A</td></tr>
+        <tr><td>Bouton jaune TRAJ</td><td>T</td><td>Y</td></tr>
+        <tr><td>Arrêt d’urgence (GSS)</td><td>X (tenir 1 s pour déverrouiller)</td><td>B (tenir 1 s pour déverrouiller)</td></tr>
+        <tr><td>COMMENCER</td><td>Entrée</td><td>Start</td></tr>
+        <tr><td>ATTENTE / DIRECT / LINÉAIRE / DÉP. LENTE / STABS</td><td>1 2 3 4 5 (tenir 2 ou 3 pendant 3 s = réglage des points)</td><td>Back / croix gauche / droite</td></tr>
+        <tr><td>PTS AUTO ↑↓ · ENR / SUPPRIMER</td><td>Page préc. / suiv. · Début / Fin</td><td></td></tr>
+        <tr><td>KLAXON · GYROPHARE · Aimant · Lièvre / tortue</td><td>H · G · M · V</td><td>X · · RS · LS</td></tr>
+        <tr><td>Se déplacer (places sûres)</td><td>P</td><td></td></tr>
+        <tr><td>Fenêtres</td><td>Échap ferme la fenêtre du dessus · ? ouvre cette aide</td><td></td></tr></table>`],
+    ['🎮 La télécommande à l’écran', `<p>👉 À l’écran : posez le doigt sur une manette, puis glissez. Le point où le doigt se pose est le centre.</p>
+        <p>🛑 Arrêt d’urgence : un appui l’enclenche. Pour le déverrouiller, tenez-le 1 seconde (sur la vraie, on le tourne).</p>
+        <p>ℹ️ Les manettes suivent la télécommande réelle et les tableaux du manuel (pages 22 et 23).</p>`],
+    ['🪝 Prendre une tige', `<p>👉 Prendre une tige : aimant SOUS TENSION, grappin ouvert. Tournez le grappin dans l’axe de la tige et posez-le dessus. Levez-la de 10 cm, puis fermez le grappin.</p>`],
+    ['⛏️ Livrer la tige à la foreuse', `<p>👉 Donner la tige à la foreuse : présentez-la dans le mât de la foreuse, bout femelle en haut. Attendez que la tête de rotation la tienne. Ouvrez ensuite le grappin et coupez l’aimant.</p>`],
+    ['⬆️ Remonter une tige (scénario 7)', `<p>👉 Remonter une tige (scénario 7) : attendez que la tête la présente. Amenez le grappin ouvert autour de la tige, à son centre, puis fermez-le. Ne bougez plus : la tête lâche la tige. Rangez-la dans une place libre du bac.</p>`],
+    ['↔️ Modes DIRECT et LINÉAIRE', `<p>⚠️ Mode DIRECT : manette gauche vers l’avant, le mât DESCEND. Vers l’arrière, le mât MONTE. Le tableau français de la page 22 est inversé pour le levage en mode DIRECT. Le simulateur suit la télécommande réelle.</p>
+        <p>👉 Mode LINÉAIRE (étiquettes orange) : le grappin se déplace en ligne droite. Manette gauche : HAUT, BAS, GAUCHE, DROITE. Manette droite : INT. rapproche le grappin du RodBot, EXT. l’éloigne.</p>`],
+    ['🟡 Trajectoire (TRAJ)', `<p>👉 Trajectoire : tenez TRAJ et poussez la manette droite. À gauche : vers la FOREUSE. À droite : vers le PLATEAU. Dès que le mât bouge, TRAJ peut être lâché : gardez la manette tenue.</p>
+        <p>👉 PTS AUTO, hors du réglage des points : choisir où va la trajectoire. Côté bac : PLATEAU 1 ou PLATEAU 2. Côté foreuse : FOREUSE ou ATTENTE. Les points choisis sont en vert à l’écran.</p>`],
+    ['🦿 Stabilisateurs (STABS)', `<p>👉 Mode STABS (stabilisateurs) :</p>
+        <ul><li>Manette gauche avant ou arrière : stabilisateur avant droit, monter ou descendre.</li>
+        <li>Manette gauche à gauche ou à droite : stabilisateur avant gauche, monter ou descendre.</li>
+        <li>Manette droite avant ou arrière : les 2 stabilisateurs arrière, monter ou descendre.</li>
+        <li>Levier JS2 haut ou bas : les 4 stabilisateurs, monter ou descendre.</li></ul>`],
+    ['🔋 Changer la batterie (scénario 8)', `<p>👉 Changer la batterie de la télécommande (scénario 8, manuel 10.1) :</p>
+        <ol><li>Panneau 24 V : sélecteur sur LOCAL.</li>
+        <li>Éteignez la télécommande : appuyez sur son arrêt d’urgence.</li>
+        <li>Changez la batterie : bouton 🔋 sous la télécommande.</li>
+        <li>Rallumez-la : déverrouillez l’arrêt d’urgence, puis COMMENCER 2 fois.</li>
+        <li>Au panneau, le voyant Radio doit être vert.</li>
+        <li>Remettez le sélecteur sur À DISTANCE, puis faites le réarmement de sécurité.</li></ol>
+        <p>🛑 Batterie retirée télécommande allumée, en À DISTANCE : arrêt d’urgence. Le RodBot ET la foreuse s’arrêtent.</p>`],
+    ['✅ Vérifications du début de quart (scénario 10)', `<p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé.</p>
+        <ul><li>Télécommande : essai en À DISTANCE seulement. Ensuite, déverrouillez son arrêt d’urgence, COMMENCER 2 fois, réarmement.</li>
+        <li>Panneau et châssis : fenêtre Panneau 24 V. Leviers : fenêtre Leviers manuels.</li>
+        <li>Après chaque essai : déverrouillez l’arrêt d’urgence (tenir 1 s), puis réarmement de sécurité.</li>
+        <li>Ensuite, sans tige : bougez chaque articulation dans les deux sens, fermez et rouvrez le grappin.</li></ul>
+        <p>🛑 Un arrêt d’urgence n’arrête pas le RodBot : ne l’utilisez plus. Appuyez sur 📋 Signaler un problème.</p>`],
+    ['🔧 Rien ne bouge ? Dépannage (scénario 9)', `<p>⚠️ Télécommande allumée, À DISTANCE, mais rien ne bouge ? Cherchez un défaut sur l’écran de la télécommande, puis dans ⚠️ Alarmes à l’IHM. Touchez la ligne du défaut, puis Effacer le défaut (manuel 7.1.7).</p>
+        <p>👉 Dépannage (scénario 9) : lisez le symptôme. Cherchez-le dans le guide de dépannage du manuel (section 12). Corrigez la cause, puis remettez le RodBot au travail.</p>
+        <p><button class="btn" data-guide>${t('guide_titre')}</button></p>
+        <p>🛑 Un codeur est rouge à l’écran 📊 Diagnostics : ne bougez plus le RodBot. Appuyez sur 📋 Signaler un problème.</p>`],
+    ['⚙️ Vitesse et écrans de l’IHM', `<p>⚙️ Mouvements trop vifs ? Ouvrez Panneau 24 V, puis Paramètres système. La courbe 1 à 3 donne plus de précision au début de la course (manuel 8.4).</p>
+        <p>⚙️ Une articulation encore trop rapide ? Touchez ▶ dans Paramètres système. Baissez sa limite de valve, de 10 à 100 % (manuel 8.5).</p>
+        <p>📊 IHM, Diagnostics : codeurs, valves et entrées de la machine (manuel 9). En mode MÂT, les valves 108 à 112 sont rouges : c’est normal.</p>
+        <p>🦾 IHM, Vue TRAJECTOIRE : le mât et les obstacles que voit la trajectoire (manuel 7.1.8). Touchez une vue pour l’agrandir.</p>
+        <p>🎯 IHM, Étalonnage (manuel 8.1 et 8.2) : point zéro des codeurs et limites de pivotement. Connectez-vous d’abord avec 🔑 Connexion. Le nom d’utilisateur et le mot de passe sont dans le manuel, section 7.1.5.</p>`],
+  ];
+  if (doigt) parties.push(clavier); else parties.unshift(clavier);
+  $('aide-corps').innerHTML = intro + parties.map(p => `<details class="aide-p"${p === clavier && !doigt ? ' open' : ''}><summary>${p[0]}</summary>${p[1]}</details>`).join('');
+  document.querySelectorAll('[data-guide]').forEach(b => { b.onclick = () => ouvrirGuide(); });
+}
+
+// Un scénario noté en cours ne se perd pas d'un seul toucher : la question d'abord, « Continuer » sous le doigt.
+const scenarioNote = () => !!evalu && !!evalu.sc && !evalu.sc.libre && !evalu.fini;
+function quitterScenario(suite) {
+  if (!scenarioNote()) { suite(); return; }
+  $('qt-quitter').onclick = () => { ui.fenetre('quitter', false); suite(); };
+  ui.viderToasts();   // au téléphone, un message encore affiché cacherait la question
+  ui.fenetre('quitter', true); $('qt-continuer').focus({ preventScroll: true });
 }
 
 function lancerScenario(sc) {
@@ -1678,6 +1743,7 @@ window.SIM = { get travailleur() { return travailleur; }, avancer: s => { for (l
 demarrer().catch(e => {
   console.error(e);
   const detail = (e && e.message) || String(e);
+  if (garde && e && e.fichier) { garde.echec('fichier', detail); return; }
   if (garde) { garde.echec('demarrage', detail); return; }
   // sans la garde de index.html : message bilingue et bouton pour réessayer
   const boite = document.createElement('div'), p = document.createElement('p'), b = document.createElement('button');

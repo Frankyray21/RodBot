@@ -687,8 +687,12 @@ export class Systeme {
           this.bus.evt('contact', e);
           if (this.temps - this.tContact > 4) {
             this.tContact = this.temps;
+            // tige offerte par la tête de la foreuse (scénario 7) : les mâchoires la prennent, l'aimant n'y sert pas
+            const rb = this.rb, offre = e.quoi === 'c_tiges' && !rb.tigeTenue && rb.tiges.find(x => x.etat === 'foreuse' && x.offerte);
+            const tete = !!offre && rb.centreTige(offre.obj).distanceTo(rb.pointSerrage(new THREE.Vector3())) < 1;
+            if (tete && rb.mach > 0.5) { this.toast('t_contact_offerte'); break; }
             // grappin posé sur les tiges, aimant éteint : on rappelle que l'aimant aide à prendre une tige (6.7)
-            const conseil = e.quoi === 'c_tiges' && !this.rb.aimantOn && !this.rb.tigeTenue ? ' ' + t('t_aimant_conseil') : '';
+            const conseil = e.quoi === 'c_tiges' && !tete && !this.rb.aimantOn && !this.rb.tigeTenue ? ' ' + t('t_aimant_conseil') : '';
             this.toast('t_' + e.quoi.replace('c_', 'contact_'), conseil);
           }
           break;

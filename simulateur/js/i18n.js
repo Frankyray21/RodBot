@@ -47,11 +47,11 @@ const T = {
   aide: ['Commandes', 'Controls'],
   scenarios: ['Scénarios', 'Scenarios'],
   menu: ['Menu', 'Menu'],
-  tiroir: ['Télécommande', 'Remote'],
+  tiroir: ['Télécom\u00ADmande', 'Remote'],   // trait d'union conditionnel : le mot se coupe quand le bouton est étroit
   panneau_titre: ['Panneau de commande basse tension (24 V)', 'Low voltage control panel (24 V)'],
   cmd_operateur: ['Commande par l’opérateur', 'Operator control'],
   distance: ['À DISTANCE', 'REMOTE'],
-  rearm: ['Réarmement de sécurité', 'Safety reset'],
+  rearm: ['Réarme\u00ADment de sécurité', 'Safety reset'],
   // bouton « Paramètres système » de l'IHM (7.1.4, image p. 25) : écrans « Joystick Curve Factor » (8.4) et des valves (8.5)
   reglages: ['⚙️ Paramètres système', '⚙️ System Settings'],
   // la page ouverte : on touche de nouveau son bouton pour revenir au menu principal (7.1)
@@ -191,7 +191,7 @@ const T = {
   fermer: ['FERMER', 'CLOSE'],
   supprimer: ['SUPPRIMER', 'DELETE'],
   pince: ['PINCE', 'GRIPPER'],
-  incliner: ['Incliner la télécommande', 'Tilt the remote'],
+  incliner: ['Incliner la télécom\u00ADmande', 'Tilt the remote'],
   redresser: ['Remettre à plat', 'Put it back level'],
   batterie_changer: ['🔋 Changer la batterie', '🔋 Change the battery'],
   clavier: ['Clavier : touche ? pour la liste', 'Keyboard: press ? for the list'],
@@ -230,7 +230,7 @@ const T = {
   js2_h_r: ['AVANCER', 'FORWARD'], js2_b_r: ['RECULER', 'REVERSE'],
   // stabilisateurs : ▲ = monte, ▼ = descend vers le sol (tableau du manuel, page 23)
   js1_h_s: ['AVANT DROIT ▲', 'FRONT RIGHT ▲'], js1_b_s: ['AVANT DROIT ▼', 'FRONT RIGHT ▼'],
-  js1_g_s: ['AVANT GAUCHE ▲', 'FRONT LEFT ▲'], js1_d_s: ['AVANT GAUCHE ▼', 'FRONT LEFT ▼'],
+  js1_g_s: ['▲ AVANT GAUCHE', '▲ FRONT LEFT'], js1_d_s: ['▼ AVANT GAUCHE', '▼ FRONT LEFT'],   // flèche d'abord : deux lignes au plus
   js3_h_s: ['LES 2 ARRIÈRE ▲', 'BOTH REAR ▲'], js3_b_s: ['LES 2 ARRIÈRE ▼', 'BOTH REAR ▼'],
   js2_h_s: ['TOUS ▲', 'ALL ▲'], js2_b_s: ['TOUS ▼', 'ALL ▼'], rien: ['', ''],
   // torsion des manettes (manuel, page 22) : inclinaison et rotation du grappin ; virage en mode ralenti
@@ -339,7 +339,8 @@ const T = {
   t_mach_bloquee_ouv: ['Les mâchoires butent sur les tiges voisines. Levez un peu le grappin pour finir d’ouvrir.', 'The jaws hit the next rods. Lift the gripper a little to finish opening.'],
   t_contact_bac: ['La tige appuie sur le fond du bac.', 'The rod rests on the rack bed.'],
   t_contact_tiges: ['Le grappin appuie sur les tiges.', 'The gripper rests on the rods.'],
-  t_aimant_conseil: ['👉 Pour prendre une tige : aimant SOUS TENSION (touche M).', '👉 To pick a rod: magnet ON (SOUS TENSION, key M).'],
+  t_contact_offerte: ['Le grappin touche la tige. 👉 Fermez-le : PINCE + levier vers le bas.', 'The gripper touches the rod. 👉 Close it: PINCE + lever down.'],
+  t_aimant_conseil: ['👉 Pour prendre une tige : aimant SOUS TENSION.', '👉 To pick a rod: magnet ON (SOUS TENSION).'],
   t_contact_griffes: ['Les mâchoires touchent une tige voisine. 👉 Mettez le grappin d’aplomb (POIGNET) et centrez-le sur la tige.', 'The jaws touch a nearby rod. 👉 Level the gripper (WRIST) and center it on the rod.'],
   t_tete_vient: ['Tige bien placée : la tête de rotation vient la prendre. Ne bougez plus.', 'Rod well placed: the rotation head comes to take it. Hold still.'],
   t_tete_tient: ['La tête de rotation tient la tige. Ouvrez le grappin et coupez l’aimant.', 'The rotation head holds the rod. Open the gripper and turn the magnet off.'],
@@ -477,10 +478,16 @@ const T = {
   historique: ['Derniers résultats', 'Last results'], abandon: ['Abandonner', 'Quit'],
   progres: ['Scénarios réussis : {n} sur {t}.', 'Scenarios passed: {n} of {t}.'],
   prochain: ['À faire ensuite : {s}', 'Next: {s}'],
+  commencer_ici: ['Commencez ici : {s}', 'Start here: {s}'],
   tout_reussi: ['Tous réussis. Bravo !', 'All passed. Well done!'],
+  qt_titre: ['Quitter le scénario ?', 'Leave the scenario?'],
+  qt_texte: ['Il est en cours. Si vous quittez, il ne sera pas noté.', 'It is in progress. If you leave, it will not be scored.'],
+  qt_continuer: ['Continuer', 'Continue'], qt_quitter: ['Quitter', 'Leave'],
   effacer_res: ['🗑️ Effacer mes résultats (nouvel opérateur)', '🗑️ Clear my results (new operator)'],
   effacer_conf: ['👉 Touchez encore pour effacer', '👉 Tap again to clear'],
-  res_efface: ['Résultats effacés. Le prochain opérateur part de zéro.', 'Results cleared. The next operator starts from zero.'],
+  res_efface: ['Résultats et réglages effacés. Le prochain opérateur part de zéro.', 'Results and settings cleared. The next operator starts from zero.'],
+  // limite des consignes de valve (8.5) laissée sous 100 % : au démarrage, et avec 🆘 quand rien ne bloque
+  limite_ihm: ['⚠️ Vitesse limitée à l’IHM. 👉 Panneau 24 V, ⚙️ Paramètres système, ▶, « Valeurs par défaut ».', '⚠️ Speed limited on the HMI. 👉 24 V panel, ⚙️ System Settings, ▶, “Restore default values”.'],
   fin_scenario: ['Terminer et voir la note', 'Finish and see score'],
   seuil: ['Pour réussir : toutes les étapes, 70 % ou plus, aucune faute critique.', 'To pass: all steps, 70% or more, no critical fault.'],
   // écran de résultat : pourquoi c'est à reprendre, et quoi refaire
@@ -598,7 +605,7 @@ const T = {
   q_cle: ['Pas de clé : la télécommande ne s’allume pas. 👉 Mettez la clé, puis COMMENCER.', 'No key: the remote will not turn on. 👉 Insert the key, then COMMENCER.'],
   q_au_tele: ['🛑 Arrêt d’urgence de la télécommande enfoncé. 👉 Tournez le champignon, puis COMMENCER.', '🛑 Remote e-stop pressed. 👉 Twist the red head, then COMMENCER.'],
   q_inclin_on: ['Télécommande inclinée : elle ne s’allume pas. 👉 Tenez-la à plat, puis COMMENCER.', 'Remote tilted: it will not turn on. 👉 Hold it level, then COMMENCER.'],
-  q_allumer: ['Télécommande éteinte. 👉 Appuyez sur COMMENCER (touche Entrée), puis encore une fois pour appairer.', 'Remote off. 👉 Press COMMENCER (Enter key), then once more to pair.'],
+  q_allumer: ['Télécommande éteinte. 👉 Appuyez sur COMMENCER, puis encore une fois pour appairer.', 'Remote off. 👉 Press COMMENCER, then once more to pair.'],
   q_appairer: ['Télécommande allumée, pas appairée. 👉 Appuyez encore sur COMMENCER.', 'Remote on, not paired. 👉 Press COMMENCER again.'],
   q_inclin: ['⚠️ Arrêt : télécommande inclinée. 👉 Tenez-la à plat, manettes lâchées. La machine revient en VEILLE.', '⚠️ Stop: remote tilted. 👉 Hold it level, joysticks released. The machine goes back to STANDBY.'],
   q_protection: ['🛑 Arrêt de protection. 👉 Sélecteur sur LOCAL, réarmement, puis retour À DISTANCE et réarmement.', '🛑 Protective stop. 👉 Selector to LOCAL, safety reset, then back to REMOTE and safety reset.'],
@@ -622,7 +629,10 @@ const T = {
   q_inattendu: ['🛑 Le mât bouge sans commande. 👉 Arrêt d’urgence, tout de suite.', '🛑 The arm moves without a command. 👉 E-stop, right away.'],
   q_personne: ['🛑 Personne dans la zone. 👉 Lâchez les manettes. Attendez qu’elle sorte.', '🛑 Person in the zone. 👉 Release the joysticks. Wait until they leave.'],
   q_v_defaut: ['🛑 Le RodBot s’est-il arrêté ? 👉 Ne bougez plus. Regardez l’IHM, puis signalez le problème.', '🛑 Did the RodBot stop? 👉 Do not move it. Look at the HMI, then report the problem.'],
-  q_guide: ['ℹ️ Dépannage : trouvez la cause vous-même avec le guide.', 'ℹ️ Troubleshooting: find the cause yourself with the guide.'],
+  q_guide: ['ℹ️ Dépannage : trouvez la cause vous-même. 👉 Touchez 📖 Guide de dépannage.', 'ℹ️ Troubleshooting: find the cause yourself. 👉 Tap 📖 Troubleshooting guide.'],
+  guide_titre: ['📖 Guide de dépannage', '📖 Troubleshooting guide'], guide_zoom: ['🔍 Agrandir', '🔍 Enlarge'],
+  guide_page: ['Guide de dépannage, page {p} du manuel', 'Troubleshooting guide, manual page {p}'],
+  guide_absent: ['⚠️ Page {p} absente. 👉 Réessayez en surface, avec le réseau.', '⚠️ Page {p} missing. 👉 Try again above ground, with network.'],
   // vue télécommande : la télécommande à l'écran se replie, la 3D sert d'interface
   tele_rouvrir: ['🎮 Télécommande à l’écran ▲', '🎮 On-screen remote ▲'],
   tele_replier: ['🎮 Replier la télécommande ▼', '🎮 Fold the remote ▼'],
