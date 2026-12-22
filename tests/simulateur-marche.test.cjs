@@ -412,3 +412,26 @@ test('foreuse : ni le pied du mât ni les tables ne s’enfoncent dans le sol de
   });
   assert.deepEqual(bas, {}, 'sous le sol');
 });
+
+test('suite de la galerie côté bac : elle part du bout du chantier et s’éteint jusqu’au noir, sans bord net', async () => {
+  const { THREE } = await charger(), { construireGalerie, GALERIE } = await module_('simulateur/js/env.js');
+  const dessin = () => new Proxy({}, { get: (_t, k) => k === 'measureText' ? () => ({ width: 10 }) : () => ({ addColorStop() {} }), set: () => true });
+  const el = () => ({ width: 1, height: 1, style: {}, getContext: dessin, addEventListener() {}, removeEventListener() {} });
+  const avant = globalThis.document; globalThis.document = { createElement: el, createElementNS: el };
+  const scene = new THREE.Scene();
+  try { construireGalerie(scene, ''); } finally { if (avant) globalThis.document = avant; else delete globalThis.document; }
+  scene.updateMatrixWorld(true);
+  const bouts = scene.children.filter(o => o.name === 'SuiteGalerie'), v = new THREE.Vector3();
+  assert.equal(bouts.length, 8, 'deux parois, toit, sol, treillis et trois services');
+  for (const o of bouts) {
+    const a = o.geometry.attributes.position, c = o.geometry.attributes.color; let x0 = 99, x1 = -99, clair = 0, bout = 0;
+    for (let i = 0; i < a.count; i++) {
+      v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x);
+      if (v.x < GALERIE.x1 + 0.01) clair = Math.max(clair, c.getX(i));
+    }
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); if (v.x > x1 - 1.5) bout = Math.max(bout, c.getX(i)); }
+    assert.ok(Math.abs(x0 - GALERIE.x1) < 1e-3, `raccordée au chantier : ${x0}`);
+    assert.ok(x1 > GALERIE.x1 + 12, `elle se perd au loin : ${x1}`);
+    assert.ok(clair > 0.99 && bout < 0.01, `claire au raccord (${clair}), noire au bout (${bout})`);
+  }
+});

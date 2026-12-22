@@ -132,6 +132,28 @@ function treillisTexture() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(18, 7); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// Suite de la galerie au-delà du chantier (x > GALERIE.x1) : mêmes parois, qui s'assombrissent jusqu'au noir du fond.
+// Rien ne s'y passe : la zone de travail, les collisions et les places de l'opérateur restent celles de GALERIE.
+const SUITE = 13;
+// Même matière, éteinte par la couleur de sommet : la lumière renvoyée aussi (reflets d'ambiance), sinon le bout se verrait
+function assombrir(mat) {
+  const m = mat.clone(); m.vertexColors = true;
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= vColor.r;\n#include <opaque_fragment>'); };
+  m.customProgramCacheKey = () => 'suite-galerie';
+  return m;
+}
+/** Prolonge un plan de `paroi()` ou du sol : l0, largeur du plan d'origine ; sens, côté de x1 dans son repère ; relief(x, y) : son déplacement. */
+function suite(h, sx, sy, mat, l0, sens, relief) {
+  const g = new THREE.PlaneGeometry(SUITE, h, sx, sy), p = g.attributes.position, uv = g.attributes.uv, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) + sens * (l0 + SUITE) / 2, y = p.getY(i), loin = Math.max(0, Math.abs(x) - l0 / 2) / (SUITE * 0.85);
+    p.setXYZ(i, x, y, relief(x, y)); uv.setX(i, x / l0 + 0.5);   // même pas d'image que le plan d'origine, sans couture
+    c.fill(Math.pow(Math.max(0, 1 - loin), 1.6), i * 3, i * 3 + 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals();
+  const o = new THREE.Mesh(g, assombrir(mat)); o.name = 'SuiteGalerie'; o.raycast = () => {}; return o;
+}
+
 /** Barrières de chantier (BARRIERES) : deux lisses rayées orange et blanc sur des pieds, un peu de boue en bas. Trois maillages en tout. */
 function construireBarrieres(scene) {
   const H = BARRIERE.h, LISSE = 0.15, PAS = 1.5;
@@ -246,6 +268,22 @@ export function construireGalerie(scene, base) {
   const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace;
   const poste = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.5), new THREE.MeshStandardMaterial({ map: pt, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
   poste.name = 'zonePoste'; poste.rotation.x = -Math.PI / 2; poste.position.set(-0.2, 0.012, 0); poste.receiveShadow = true; poste.visible = false; scene.add(poste);
+
+  // Suite de la galerie, côté bac : le bout du chantier ne finit plus par un bord net sur du noir
+  const relief = (hp, amp) => (x, y) => -bruit(x * 0.8, y * 0.9, x * 0.3 + y) * amp * Math.min(1, (hp / 2 - Math.abs(y)) / 0.6 + 0.25), hm = G.h + 0.6;
+  for (const [o, h, sx, sy, sens, r] of [[murN, hm, 50, 24, 1, relief(hm, 0.22)], [murS, hm, 50, 24, -1, relief(hm, 0.22)], [toit, D, 50, 30, 1, relief(D, 0.25)],
+    [msol, D, 40, 24, 1, (x, y) => Math.max(0, Math.abs(y) - D / 2 + 0.7) * 0.25 + bruit(x * 2, y * 2, 0) * 0.004], [tre, D, 20, 1, 1, () => 0]]) {
+    const s = suite(h, sx, sy, o.material, W, sens, r); s.position.copy(o.position); s.quaternion.copy(o.quaternion); s.receiveShadow = false; scene.add(s);
+  }
+  SERVICES.forEach((s, i) => {
+    const g = new THREE.CylinderGeometry(s.r, s.r, SUITE, i === 0 ? 32 : 14, i === 0 ? 30 : 8), p = g.attributes.position, c = new Float32Array(p.count * 3);
+    for (let k = 0; k < p.count; k++) {
+      const y = p.getY(k), f = i === 0 ? 1 + 0.035 * Math.sin((-W / 2 - SUITE / 2 + y) * 9) : 1;   // mêmes plis que la gaine du chantier
+      p.setX(k, p.getX(k) * f); p.setZ(k, p.getZ(k) * f); c.fill(Math.pow(Math.max(0, 1 - (SUITE / 2 - y) / (SUITE * 0.85)), 1.6), k * 3, k * 3 + 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals();
+    const o = new THREE.Mesh(g, assombrir([mVent, mAir, mEau][i])); o.rotation.z = Math.PI / 2; o.position.set(G.x1 + SUITE / 2, s.a.y, s.a.z); o.name = 'SuiteGalerie'; o.raycast = () => {}; scene.add(o);
+  });
 
   const barrieres = construireBarrieres(scene);
   return { sol: msol, zoneJaune: zone, zonePoste: poste, princ, lampes, barrieres };
