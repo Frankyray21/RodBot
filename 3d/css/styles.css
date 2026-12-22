@@ -136,7 +136,7 @@ h3.sub-h::before{content:'';width:5px;height:1.3rem;background:var(--brand);bord
 .brand-logo .brand-sub{font-size:.75rem;font-weight:700;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
 .header-nav{margin-left:auto;display:flex;align-items:center;gap:.3rem}
 .nav-link{
-  display:inline-flex;align-items:center;gap:.45rem;padding:.5rem .95rem;min-height:40px;
+  display:inline-flex;align-items:center;gap:.45rem;padding:.5rem .95rem;min-height:44px;
   border-radius:50px;font-size:.88rem;font-weight:700;color:var(--muted);
   border:1px solid transparent;transition:color .2s,background .2s,border-color .2s;
 }
@@ -146,7 +146,7 @@ h3.sub-h::before{content:'';width:5px;height:1.3rem;background:var(--brand);bord
 }
 /* Choix de la langue, comme dans la vue éclatée */
 .langue-choix{display:flex;gap:2px;padding:3px;border:1px solid var(--border);border-radius:9px}
-.langue-choix button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:.82rem;font-weight:700;min-width:40px;min-height:40px;padding:.3rem .5rem;border-radius:6px;cursor:pointer}
+.langue-choix button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:.82rem;font-weight:700;min-width:44px;min-height:44px;padding:.3rem .5rem;border-radius:6px;cursor:pointer}
 .langue-choix button:hover{color:#fff}
 .langue-choix button[aria-pressed="true"]{background:rgba(255,255,255,.14);color:#fff}
 /* Téléphone : un seul bouton, vers l'autre langue ; la barre tient dans 320 px. */
@@ -220,7 +220,7 @@ h3.sub-h::before{content:'';width:5px;height:1.3rem;background:var(--brand);bord
 .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
 .btn.ghost{background:var(--card-2);border:1px solid var(--border);color:var(--text);box-shadow:none}
 .btn.ghost:hover{border-color:var(--brand)}
-.btn.sm{padding:.55rem 1.1rem;min-height:40px;font-size:.88rem;border-radius:9px}
+.btn.sm{padding:.55rem 1.1rem;min-height:44px;font-size:.88rem;border-radius:9px}
 .btn.lg{padding:1rem 2.2rem;min-height:56px;font-size:1.1rem}
 
 /* ============ 6. GRILLES + CARTES ============ */

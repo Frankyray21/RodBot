@@ -232,7 +232,7 @@ input::placeholder{color:rgba(29,30,27,.35)}
 .rb-toc-home{width:100%;min-height:44px;background:#141413;color:#FFFFFF;border:0;font-weight:900;font-size:12px;letter-spacing:.12em;text-align:left;padding:0 10px;cursor:pointer}
 .rb-toc-list{display:flex;flex-direction:column;gap:6px;margin-top:9px}
 .rb-toc-section-list{margin-top:0}
-.rb-toc-section-item{width:100%;min-height:42px;background:#FFFFFF;color:#1D1E1B;border:1px solid rgba(29,30,27,.14);padding:7px 8px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:center;text-align:left;cursor:pointer;transition:transform .15s,border-color .15s,background .15s,color .15s}
+.rb-toc-section-item{width:100%;min-height:44px;background:#FFFFFF;color:#1D1E1B;border:1px solid rgba(29,30,27,.14);padding:7px 8px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:center;text-align:left;cursor:pointer;transition:transform .15s,border-color .15s,background .15s,color .15s}
 .rb-toc-section-item:hover{transform:translateX(3px);border-color:#D92624}
 .rb-toc-section-item.is-current{background:#141413;color:#FFFFFF;border-color:#D92624;box-shadow:inset 4px 0 #D92624}
 .rb-toc-section-num{height:26px;background:#1D1E1B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;letter-spacing:0}

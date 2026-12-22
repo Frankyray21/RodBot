@@ -74,7 +74,7 @@ body::before{display:none}
 .viewer-section .fiche-body{padding:16px 50px 16px 20px;overflow:visible}
 .viewer-section .fiche-desc{font-size:.9rem;line-height:1.65;margin-bottom:12px}
 .viewer-section .fiche-nav{grid-column:1/-1;padding:10px 16px;justify-content:flex-end;background:#171a1e;gap:8px}
-.viewer-section .fiche-nav .btn{flex:0 1 auto;font-size:.8rem;min-height:40px;padding:.5rem 1rem;border-radius:5px;box-shadow:none}
+.viewer-section .fiche-nav .btn{flex:0 1 auto;font-size:.8rem;min-height:44px;padding:.5rem 1rem;border-radius:5px;box-shadow:none}
 .viewer-section .fiche-manuel{background:none;padding:0;border:0;border-radius:0;margin:0}
 .viewer-section .fm-ic{display:none}
 .viewer-section .fm-titre{font-size:.85rem}

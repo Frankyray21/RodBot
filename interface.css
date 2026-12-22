@@ -332,7 +332,7 @@ html, body { overflow-x: clip; }
   position: absolute; right: 0; bottom: 0; z-index: 2; padding: 10px 12px;
 }
 .rb-scene3d-btn {
-  min-height: 42px; padding: 8px 14px; background: rgba(16,20,25,.82); border: 1px solid #6b6b62;
+  min-height: 44px; padding: 8px 14px; background: rgba(16,20,25,.82); border: 1px solid #6b6b62;
   color: #faf9f5; font: inherit; font-weight: 800; font-size: 12px; letter-spacing: .06em;
   cursor: pointer; transition: border-color .15s, background .15s;
 }
@@ -343,7 +343,7 @@ html, body { overflow-x: clip; }
 }
 .rb-scene3d-etat { font-weight: 700; font-size: 12px; letter-spacing: .06em; color: #c6c4bb; }
 .rb-scene3d-lien {
-  margin-left: auto; min-height: 40px; display: inline-flex; align-items: center;
+  margin-left: auto; min-height: 44px; display: inline-flex; align-items: center;
   color: #fff; font-weight: 800; font-size: 12.5px; letter-spacing: .05em;
   text-decoration: underline; text-underline-offset: 4px;
 }
