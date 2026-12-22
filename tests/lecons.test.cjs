@@ -90,7 +90,8 @@ test('télécommande interactive : chaque repère est posé sur la commande qu�
 
 test('les dangers que l’évaluation des risques confie à la formation sont enseignés', () => {
   // Réf. 4.9 (tige présente au démarrage), 7.2 (faisceau de flexibles trop tendu), 8.7 (bout de tige contre le toit),
-  // 5.3 (rouler bras levé), 5.8 (frein avant de détacher), 8.3 et 8.4 (leviers et charge), 8.6 et 9.6 (deux personnes aux commandes).
+  // 5.3 (rouler bras levé), 5.8 (frein avant de détacher), 8.3 et 8.4 (leviers et charge), 8.6 et 9.6 (deux personnes aux commandes),
+  // 9.8 (nouvelle installation avec d'anciens points en mémoire).
   const dit = (cle, fr, en) => {
     assert.match(textes(ENRICH[cle].blocks).join('\n'), fr, 'leçon ' + cle);
     assert.match(textes(ENRICH_EN[cle].blocks).join('\n'), en, 'lesson ' + cle);
@@ -100,6 +101,7 @@ test('les dangers que l’évaluation des risques confie à la formation sont en
   dit('6-0', /Si un bout frappe le toit/, /If one end hits the back/);
   dit('5-5', /Bras levé, il accroche les conduites et les câbles du plafond/, /With the arm raised, it catches the pipes and cables overhead/);
   dit('7-7', /Remettre les deux bouchons de frein AVANT de détacher la machine/, /Put both brake plugs back BEFORE you unhitch the machine/);
+  dit('6-4', /Nouvelle installation\*\* : supprimer les anciens points.*refaire les essais/, /New setup\*\*: delete the old points.*repeat the tests/);
   dit('5-4', /Personne sous la charge[\s\S]*grappin \*\*en vue\*\*[\s\S]*Une seule personne aux commandes/, /Nobody under the load[\s\S]*gripper \*\*in sight\*\*[\s\S]*Only one person at the controls/);
 });
 
