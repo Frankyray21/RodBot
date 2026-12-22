@@ -127,3 +127,67 @@ test("l'atelier charge le moteur neuf et sa carte d'import three.js", () => {
   // les anciennes pages renvoient vers l'atelier
   for (const f of ['3d/atelier.html', '3d/replique.html']) assert.ok(lire(f).includes("location.replace('./index.html'"), f + ' doit renvoyer vers l\'atelier');
 });
+
+/* Machine neuve et un peu sale, dans une galerie (RA-G04) : modules exécutés avec le three.js du dépôt. */
+async function chargerModule(fichier) {
+  const three = pathToFileURL(path.join(racine, '3d/vendor/three/three.module.min.js')).href;
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-')), 'module.mjs');
+  fs.writeFileSync(tmp, lire(fichier).replace("from 'three'", `from '${three}'`).replace('import.meta.url', "'http://localhost/3d/js/galerie.js'"));
+  return Promise.all([import(pathToFileURL(tmp).href), import(three)]);
+}
+
+test('la saleté est basse et légère : plaques, écrans, voyants et télécommande restent propres', async () => {
+  const [{ salir, doseDe, copier }, THREE] = await chargerModule('3d/eclate/salete.js');
+  const mat = (cle, p = {}) => { const m = new THREE.MeshPhysicalMaterial(p); m.userData.key = cle; return m; };
+  for (const cle of ['label:LP RODBOT', 'screen', 'glass', 'amber', 'redLens', 'ledWhite', 'remoteShell', 'btnGreen', 'estopRed']) assert.equal(doseDe(mat(cle)), 0, cle);
+  for (const cle of ['red', 'white', 'rubber', 'steel']) assert.ok(doseDe(mat(cle)) > 0, cle);
+  const rouge = mat('red', { clearcoat: 0.5 }), boite = (y, id) => { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 0.2, 1), rouge); o.position.y = y; o.userData = { id }; return o; };
+  const root = new THREE.Group(), bas = boite(0.1, 'chassis'), haut = boite(2, 'fleche'), kit = boite(0.1, 'cableKit'); root.add(bas, haut, kit);
+  assert.equal(salir(root, ['cableKit']), 1, 'un matériau partagé est habillé une seule fois');
+  const a = bas.geometry.attributes.aBas;
+  assert.equal(Math.max(...a.array), 255, 'au sol'); assert.ok(Math.min(...a.array) < 210, 'moins haut dans la pièce');
+  assert.equal(haut.geometry.attributes.aBas, undefined, 'la flèche n’a pas de boue'); assert.equal(kit.geometry.attributes.aBas, undefined, 'article livré à part : neuf');
+  // Le shader garde tous ses points d'ancrage (une mise à jour de three.js qui les renomme ferait disparaître la saleté sans bruit).
+  const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  rouge.onBeforeCompile(sh);
+  assert.match(sh.vertexShader, /vBas = aBas/); assert.match(sh.fragmentShader, /float salete = 0\.0/); assert.match(sh.fragmentShader, /material\.clearcoat \*= 1\.0 - salete/);
+  assert.equal(copier(rouge).onBeforeCompile, rouge.onBeforeCompile, 'la pièce choisie garde sa saleté');
+  assert.match(lire('3d/eclate/main.js'), /salir\(built\.root, KIT_ITEMS\)/); assert.match(VIEWER, /salir\(root, KIT_ITEMS\)/);
+});
+
+test('la galerie entoure la machine sans la toucher, et ne pèse pas plus que l’ancien fond', async () => {
+  globalThis.document ??= { createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
+  const [{ construireGalerie, TUNNEL }, THREE] = await chargerModule('3d/js/galerie.js');
+  const { groupe } = construireGalerie(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const [roc, sol] = groupe.children, centre = new THREE.Vector3(0, 1.5, 0);
+  let faces = 0, dedans = 0;
+  for (const o of [roc, sol]) {
+    const p = o.geometry.attributes.position, ix = o.geometry.index;
+    for (let i = 0; i < ix.count; i += 3) {
+      a.fromBufferAttribute(p, ix.getX(i)); b.fromBufferAttribute(p, ix.getX(i + 1)); c.fromBufferAttribute(p, ix.getX(i + 2));
+      n.subVectors(b, a).cross(c.sub(a)); faces++; if (Math.abs(a.x) > 3 || n.dot(centre.clone().sub(a)) > 0) dedans++;
+    }
+    assert.equal(o.material.side, THREE.FrontSide, 'une paroi vue du dehors ne bouche pas la caméra');
+    for (let i = 0; i < p.count; i++) {
+      if (o === sol) { assert.ok(p.getY(i) <= 0); if (Math.abs(p.getX(i)) < 1.6 && Math.abs(p.getZ(i)) < 1) assert.ok(p.getY(i) > -1e-6, 'sol plat sous les chenilles'); }
+      else assert.ok(p.getZ(i) > TUNNEL.z1 - 1.6 || p.getZ(i) < TUNNEL.z0 + 1.6 || p.getY(i) > 3.9, 'le roc reste loin de la machine');
+    }
+  }
+  assert.equal(dedans, faces, 'les faces regardent vers l’intérieur');
+  // Le roc s'efface du côté où la caméra est passée dehors : les points d'ancrage du shader existent toujours.
+  const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader };
+  roc.material.onBeforeCompile(sh);
+  assert.match(sh.vertexShader, /vLieu = position/); assert.match(sh.fragmentShader, /cameraPosition\.z > 4\.30 && vLieu\.z > 2\.80[^;]*discard/);
+  assert.notEqual(roc.material.customProgramCacheKey(), sol.material.customProgramCacheKey(), 'le roc et le sol ne partagent pas leur programme');
+  let tri = 0; groupe.traverse(o => { if (o.isMesh) tri += o.geometry.index.count / 3 * (o.count || 1); });
+  assert.ok(tri < 60000, 'triangles : ' + tri);
+  const poids = f => fs.statSync(path.join(racine, f)).size;
+  const total = poids('3d/assets/entrepot-512.hdr') + poids('simulateur/assets/tex/roc_mega_couleur_1k.jpg') + poids('simulateur/assets/tex/sol_couleur_1k.jpg');
+  assert.ok(total < 1672140, 'octets : ' + total);   // l'ancien éclairage seul
+  // L'image d'attente (accueil, atelier) montre la même machine, dans la même galerie.
+  const affiche = lire('scene3d.js').match(/AFFICHE = '\.\/([^']+)'/)[1];
+  assert.ok(poids(affiche) < 150000, 'affiche : ' + poids(affiche));
+  for (const m of lire('3d/index.html').matchAll(/assets\/([\w-]+-poster\.jpg)/g)) assert.equal('3d/assets/' + m[1], affiche);
+  const sw = lire('sw.js');
+  for (const f of [affiche, '3d/js/galerie.js', '3d/eclate/salete.js', '3d/assets/entrepot-512.hdr', 'simulateur/assets/tex/roc_mega_couleur_1k.jpg', 'simulateur/assets/tex/sol_couleur_1k.jpg']) assert.ok(sw.includes(`'./${f}'`), f);
+});

@@ -24,7 +24,7 @@ const CORE = [
   /* Vue éclatée (1.133.0) : modèle construit par code, three.js servi depuis le dépôt. */
   './3d/eclate/model.js', './3d/eclate/rig.js',
   /* Atelier 3D (1.133.0) : même modèle, articulé. atelier.html renvoie vers 3d/index.html. */
-  './3d/atelier.html', './3d/js/viewer-v6.js', './3d/js/hotspots-v41.js', './3d/assets/rodbot-pm-poster.jpg',
+  './3d/atelier.html', './3d/js/viewer-v6.js', './3d/js/galerie.js', './3d/js/hotspots-v41.js', './3d/assets/rodbot-galerie-poster.jpg',
   './3d/eclate.html',
   './3d/eclate/eclate.css',
   './3d/eclate/main.js',
@@ -37,6 +37,7 @@ const CORE = [
   './3d/eclate/asm/crane.js',
   './3d/eclate/asm/gripper.js',
   './3d/eclate/asm/electrical.js',
+  './3d/eclate/salete.js',
   './3d/eclate/asm/accessories.js',
   './3d/eclate/asm/hoses.js',
   './3d/vendor/three/three.module.min.js',
@@ -113,7 +114,7 @@ const POLICES = [
 
 /* Le modèle 3D est construit par code depuis la 1.133.0 (3d/eclate, précaché dans CORE) :
    il ne reste que son éclairage à télécharger. L'atelier marche sous terre comme le reste. */
-const MODELE_3D = ['./3d/assets/warehouse-v5.hdr'];
+const MODELE_3D = ['./3d/assets/entrepot-512.hdr'];
 /* Simulateur opérateur : la machine est construite par code (3d/eclate, dans CORE). Restent le
    personnage et les textures de la galerie : lourds, ils ne vont pas dans CORE. Ils sont téléchargés
    avec le reste du contenu et comptés dans « Prêt pour le terrain » : le simulateur s'ouvre sous terre
@@ -127,9 +128,9 @@ const SIMULATEUR = [
   './simulateur/assets/tex/tele_face_sans_relief_2048_e66fe2.jpg', './simulateur/assets/tex/tele_ecran_1024_2f4a7c.jpg',
   './simulateur/assets/tex/tele_cap_incl_pince_512_3c9eae.jpg', './simulateur/assets/tex/tele_cap_rotation_pince_512_0defb2.jpg'
 ];
-/* Contenu retiré : l'ancienne réplique GLB (27 Mo), son affiche et son décodeur, et l'ancien
-   modèle GLB du simulateur (6 Mo). Supprimé du cache de contenu des appareils à l'activation. */
-const RETIRES = [/\/3d\/assets\/rodbot-v\d+[^/]*$/, /\/3d\/vendor\/draco\//, /\/3d\/vendor\/model-viewer/, /\/simulateur\/assets\/rodbot-v\d+[^/]*$/, /\/simulateur\/assets\/cubex5200-v[12]\.glb$/];
+/* Contenu retiré : l'éclairage HDR en 1024 px (1,7 Mo, remplacé par 512 px), l'ancienne réplique GLB (27 Mo),
+   son affiche et son décodeur, et l'ancien modèle GLB du simulateur (6 Mo). Supprimé du cache de contenu des appareils à l'activation. */
+const RETIRES = [/\/3d\/assets\/warehouse-v5\.hdr$/, /\/3d\/assets\/rodbot-v\d+[^/]*$/, /\/3d\/vendor\/draco\//, /\/3d\/vendor\/model-viewer/, /\/simulateur\/assets\/rodbot-v\d+[^/]*$/, /\/simulateur\/assets\/cubex5200-v[12]\.glb$/];
 
 /* Contenu de formation précaché (généré depuis l'arborescence du dépôt).
    La réplique articulée et son éclairage sont aussi conservés pour le terrain.
@@ -145,9 +146,9 @@ const PRECACHE = [
   './img/fig-en/p17.jpg', './img/fig-en/p18.jpg', './img/fig-en/p19.jpg', './img/fig-en/p20.jpg', './img/fig-en/p21.jpg', './img/fig-en/p22.jpg', './img/fig-en/p23.jpg',
   './img/fig-en/p24.jpg', './img/fig-en/p25.jpg', './img/fig-en/p27.jpg', './img/fig-en/p28.jpg', './img/fig-en/p29.jpg', './img/fig-en/p31.jpg',
   './img/fig-en/p32.jpg', './img/fig-en/p33.jpg', './img/fig-en/p34.jpg', './img/fig-en/p35.jpg', './img/fig-en/p36.jpg', './img/fig-en/p39.jpg',
-  './img/fig-en/p41.jpg', './img/fig-en/p44.jpg', './img/fig-en/p45.jpg', './img/fig-en/p46.jpg', './img/fig-en/p47.jpg', './img/fig-en/p48.jpg',
+  './img/fig-en/p41.jpg', './img/fig-en/p42.jpg', './img/fig-en/p44.jpg', './img/fig-en/p45.jpg', './img/fig-en/p46.jpg', './img/fig-en/p47.jpg', './img/fig-en/p48.jpg',
   './img/fig-en/p49.jpg', './img/fig-en/p50.jpg', './img/fig-en/p51.jpg', './img/fig-en/p52.jpg', './img/fig-en/p53.jpg', './img/fig-en/p54.jpg',
-  './img/fig-en/p54.5.jpg', './img/fig-en/p55.jpg', './img/fig-en/p56.jpg', './img/fig-en/p57.jpg', './img/fig-en/p59.jpg', './img/fig-en/p61.jpg', './img/fig-en/p62.jpg',
+  './img/fig-en/p54.5.jpg', './img/fig-en/p55.jpg', './img/fig-en/p56.jpg', './img/fig-en/p57.jpg', './img/fig-en/p58.jpg', './img/fig-en/p59.jpg', './img/fig-en/p61.jpg', './img/fig-en/p62.jpg',
   './img/fig-en/p63.jpg', './img/fig-en/p64.jpg', './img/fig-en/p65.jpg', './img/fig-en/p66.jpg', './img/fig-en/p71.jpg', './img/fig-en/p73.jpg', './img/fig-en/p74.jpg', './img/fig-en/p75.jpg',
   './img/fig-en/p76.jpg', './img/fig-en/p77.jpg', './img/fig-en/p78.jpg', './img/fig-en/p81.jpg', './img/fig-en/p86.jpg', './img/fig/p01.jpg',
   './img/fig/p02.jpg', './img/fig/p03.jpg', './img/fig/p04.jpg', './img/fig/p05.jpg', './img/fig/p06.jpg', './img/fig/p07.jpg',
@@ -464,15 +465,15 @@ self.addEventListener('fetch', (e) => {
       (url.pathname === APP_ROOT.pathname || url.pathname === APP_ROOT.pathname + 'index.html');
     const est3d = req.mode === 'navigate' &&
       (url.pathname === APP_ROOT.pathname + '3d/' || url.pathname === APP_ROOT.pathname + '3d/index.html');
-    const estReplique = req.mode === 'navigate' &&
-      url.pathname === APP_ROOT.pathname + '3d/replique.html';
+    const autre3d = req.mode === 'navigate' &&
+      url.pathname.slice(APP_ROOT.pathname.length).match(/^3d\/(?:eclate|atelier|replique)\.html$/);
     const estSimulateur = req.mode === 'navigate' &&
       (url.pathname === APP_ROOT.pathname + 'simulateur/' || url.pathname === APP_ROOT.pathname + 'simulateur/index.html');
     let key = req;
     if (estAccueil) key = new URL('index.html', APP_ROOT).href;
     else if (est3d) key = new URL('3d/index.html', APP_ROOT).href;
-    // FR et EN utilisent le même document, y compris après un changement de langue hors ligne.
-    else if (estReplique) key = new URL('3d/replique.html', APP_ROOT).href;
+    // FR et EN utilisent le même document (?lang=) : vue éclatée et anciennes pages 3D aussi, même jamais visitées.
+    else if (autre3d) key = new URL(autre3d[0], APP_ROOT).href;
     else if (estSimulateur) key = new URL('simulateur/index.html', APP_ROOT).href;
     else if (req.mode !== 'navigate') {
       // app.js?v=... retrouve app.js précaché, uniquement dans cette version.

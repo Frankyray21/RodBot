@@ -338,6 +338,20 @@ test('3d entry and viewer scripts work offline immediately after core installati
   assert.equal((await h.request('3d/js/missing.js')).type, 'error');
 });
 
+test('vue éclatée : les liens de l\'accueil (?lang=fr, ?lang=en) s\'ouvrent sous terre, sans visite préalable', async () => {
+  const accueil = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
+  const liens = [...accueil.matchAll(/href="((?:3d|simulateur)\/[^"#]*)"/g)].map(m => m[1]);
+  assert.ok(liens.includes('3d/eclate.html?lang=fr') && liens.includes('3d/eclate.html?lang=en'));
+  const h = harness();
+  await h.lifecycle('install');
+  for (const lien of new Set([...liens, '3d/eclate.html', '3d/atelier.html?lang=fr'])) {
+    const r = await h.request(lien, { mode: 'navigate' });
+    assert.notEqual(r.type, 'error', lien + ' : page introuvable hors ligne');
+    const page = lien.replace(/[?].*/, '').replace(/\/$/, '/index.html');
+    assert.equal(await r.text(), 'core:./' + page);
+  }
+});
+
 test('replica language URLs share their own visited document offline', async () => {
   const h = harness();
   h.seed(CURRENT, 'index.html', 'training home');

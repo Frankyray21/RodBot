@@ -12,10 +12,11 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildModel } from './model.js';
+import { buildModel, KIT_ITEMS } from './model.js';
+import { salir, copier } from './salete.js';
 import { BY_NUM } from './bom.js';
 
-const HDR_URL = new URL('../assets/warehouse-v5.hdr', import.meta.url).href;
+const HDR_URL = new URL('../assets/entrepot-512.hdr', import.meta.url).href;
 const MANUAL_DIR = new URL('./manuel/', import.meta.url).href;
 const $ = (s) => document.querySelector(s);
 
@@ -23,18 +24,18 @@ const $ = (s) => document.querySelector(s);
 const TXT = {
   fr: {
     training: 'Formation', replica: 'Réplique 3D', eyebrow: 'Manuel de pièces PM10654', workshop: 'Atelier 3D', h1: 'Vue éclatée',
-    intro: 'Chaque pièce porte le numéro du manuel de pièces. Touche une pièce pour voir sa nomenclature.',
+    intro: 'Chaque pièce porte le numéro du manuel de pièces. Touchez une pièce pour voir sa nomenclature.',
     explode: 'Éclater', play: 'Éclater', gather: 'Rassembler', loading: 'Construction du modèle 3D',
     legend: 'Ensembles', parts: 'Pièces et sous-ensembles', options: 'Affichage', quality: 'Rendu réaliste', spin: 'Rotation lente', ghost: 'Voir à travers si la pièce est cachée',
     source: 'ℹ️ Modèle neuf, construit d\'après les dessins du manuel de pièces PM10654 R0 (MEDATECH Borterra). Les formes cachées ou non cotées sont estimées. ⚠️ Pièce de rechange critique (p. 85).',
     close: 'Fermer', machine: 'Machine', balloonsTip: 'Afficher ou cacher les repères', homeTip: 'Recentrer la vue',
-    machineTitle: 'LP RodBot complet', machineLede: '👉 Touche un ensemble pour voir sa nomenclature. Ouvre-le pour voir ses pièces.',
-    detailLede: '👉 Touche une pièce. Glisse le curseur pour écarter les pièces.',
+    machineTitle: 'LP RodBot complet', machineLede: '👉 Touchez un ensemble pour voir sa nomenclature. Ouvrez-le pour voir ses pièces.',
+    detailLede: '👉 Touchez une pièce. Glissez le curseur pour écarter les pièces.',
     item: 'Repère', pn: 'N° de pièce', qty: 'Quantité', section: 'Section', page: 'Page du manuel', desc: 'Description (manuel)',
     open: 'Voir en détail', manual: 'Voir la page du manuel', spare: '⚠️ Rechange critique', approx: 'Forme estimée',
     bomOf: 'Nomenclature', noBom: 'Pas de tableau dans le manuel pour cet élément.', loadingMod: 'Ensemble', missing: 'manquant',
-    pageShort: 'p.', ready: 'Prêt', hint3d: 'Glisse pour tourner. Pince ou molette pour zoomer.', notInBom: 'Hors nomenclature',
-    loadError: 'Le modèle 3D ne peut pas s\'afficher. Recharge la page.', backTo: 'Retour',
+    pageShort: 'p.', ready: 'Prêt', hint3d: 'Glissez pour tourner. Pincez ou tournez la molette pour zoomer.', notInBom: 'Hors nomenclature',
+    loadError: 'Le modèle 3D ne peut pas s\'afficher. Rechargez la page.', backTo: 'Retour',
   },
   en: {
     training: 'Training', replica: '3D replica', eyebrow: 'Parts manual PM10654', workshop: '3D workshop', h1: 'Exploded view',
@@ -145,6 +146,7 @@ async function load() {
   const only = new URLSearchParams(location.search).get('asm');
   const built = await buildModel({ only: only ? only.split(',') : null, onProgress: (f, k, n) => { txt.textContent = `${t('loadingMod')} ${k} / ${n}`; bar.value = Math.round(100 * f); } });
   const missing = built.missing, st = built.stats;
+  salir(built.root, KIT_ITEMS);   // machine neuve qui travaille : un peu sale, jamais rouillée
   txt.textContent = '…'; bar.value = 96;
   built.root.children.slice().forEach(c => root.add(c));
   root.updateMatrixWorld(true);
@@ -226,7 +228,7 @@ const HOME_DIR = new THREE.Vector3(0.62, 0.48, -0.62); // comme la vue CAO p. 7 
 /* ---------------- Sélection et visibilité ---------------- */
 function hiMat(m) {
   // léger éclaircissement neutre : la couleur réelle de la pièce reste lisible ; le contour fait le repérage
-  if (!highlightCache.has(m)) { const h = m.clone(); h.emissive = new THREE.Color('#ffffff'); h.emissiveIntensity = 0.06; highlightCache.set(m, h); }
+  if (!highlightCache.has(m)) { const h = copier(m); h.emissive = new THREE.Color('#ffffff'); h.emissiveIntensity = 0.06; highlightCache.set(m, h); }
   return highlightCache.get(m);
 }
 function selectedMeshes() {
@@ -238,7 +240,7 @@ function selectedMeshes() {
 const ghostCache = new Map(); let ghost = false;
 function ghostMat(m) {
   if (!ghostCache.has(m)) {
-    const g = m.clone(); g.transparent = true; g.opacity = 0.16; g.depthWrite = false;
+    const g = copier(m); g.transparent = true; g.opacity = 0.16; g.depthWrite = false;
     if (g.transmission) g.transmission = 0;
     ghostCache.set(m, g);
   }

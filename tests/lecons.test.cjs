@@ -116,6 +116,25 @@ test('leçon 4.8 : les mots anglais de l’écran et les étiquettes françaises
   for (const m of ['COMMENCER', 'ATTENTE', 'DÉP. LENTE', 'STABS', 'PINCE', 'AIMANT', 'Staging Point']) assert.ok(mots(ENRICH_EN).includes(m), m);
 });
 
+test('en français, l’arrêt d’urgence, les manettes et la machine gardent un seul nom', () => {
+  // « e-Stop » est donné une fois, entre parenthèses, à la première leçon. Les questions de quiz ne sont pas touchées ici.
+  const dit = textes(Object.values(ENRICH)).join('\n');
+  assert.equal((dit.match(/e-stop/gi) || []).length, 1); assert.match(dit, /arrêts d'urgence## \(e-Stop\)/);
+  assert.doesNotMatch(dit, /joystick|RRC e-|(?<!« )Rod Handler/i);
+  const d = src.indexOf('SIM_MODES = ['), modes = src.slice(d, src.indexOf('];', d));
+  assert.doesNotMatch(modes, /e-stop|"TRAM"/i); assert.equal((modes.match(/id:"/g) || []).length, 7);
+});
+
+test('IHM et OVERRIDE sont expliqués dès leur première apparition', () => {
+  // Première leçon affichée qui dit IHM : la 2.4, pour trouver l'arrêt d'urgence du panneau (FR p.12).
+  assert.match(src, /"Panneau basse tension","Juste sous l'écran tactile \(IHM\)"/); assert.match(src, /"Just below the touch screen \(HMI\)"/);
+  const lus = (nom) => { const d = src.indexOf('var ' + nom + ' = ['), c = vm.createContext({}); vm.runInContext(src.slice(d, src.indexOf('\n];', d) + 3), c); return textes(c[nom]); };
+  const premier = (t, mot) => t.find(x => x.includes(mot));
+  const fr = lus('FIELD_GUIDES_FR'), en = lus('FIELD_GUIDES_EN');
+  assert.match(premier(fr, 'IHM'), /écran du panneau \(IHM\)/); assert.match(premier(en, 'HMI'), /panel screen \(HMI\)/);
+  assert.match(premier(fr, 'OVERRIDE'), /OVERRIDE \(neutraliser\)/);   // manuel p.32 : NEUTRALISER LES LIMITES D'ARTICULATION
+});
+
 test('les figures de sécurité montrent l’objet que la légende nomme (pages relues dans les deux manuels)', () => {
   const page = (t, cle) => t[cle].figures.map(f => f.page);
   // Leviers des chenilles : FR p.52, EN p.48. Bac et fourreaux à fourches : FR p.66, EN p.62.
@@ -127,6 +146,70 @@ test('les figures de sécurité montrent l’objet que la légende nomme (pages 
   for (const [cle, p] of [['4-1', 28], ['4-2', 29], ['5-1', 49], ['5-3', 51]]) assert.deepEqual([page(ENRICH, cle)[0], page(ENRICH_EN, cle)[0]], [p, p], 'leçon ' + cle);
   // Pages de texte seulement : jamais montrées comme figure.
   for (const [t, cle, p] of [[ENRICH, '6-0', 55], [ENRICH, '6-5', 64], [ENRICH_EN, '6-5', 64], [ENRICH_EN, '5-0', 45]]) assert.ok(!page(t, cle).includes(p), `leçon ${cle} : page ${p}`);
+  // Zone de travail (2.3, 7.5) : l'amplitude du mât, pas une page de titre ni les zones interdites du logiciel.
+  for (const cle of ['1-2', '6-4']) assert.deepEqual([[...page(ENRICH, cle)], [...page(ENRICH_EN, cle)].map(p => PAGE_MAP_EN[p])], [[54], [51]], 'leçon ' + cle);
+  // Diagnostics : les trois écrans (FR p.42 et 43, EN p.39 et 40). Mode LINÉAIRE : le dessin des trois directions.
+  assert.deepEqual([[...page(ENRICH, '4-8')], [...page(ENRICH_EN, '4-8')].map(p => PAGE_MAP_EN[p])], [[42, 43], [39, 40]]);
+  assert.deepEqual([page(ENRICH, '6-1')[0], PAGE_MAP_EN[page(ENRICH_EN, '6-1')[0]]], [57, 54]);
   // Amplitude du mât : EN p.51, pas la valve de la page 50.
   for (const cle of ['0-3', '5-6', '6-1']) assert.ok(page(ENRICH_EN, cle).map(p => PAGE_MAP_EN[p]).includes(51), 'lesson ' + cle);
+});
+
+test('les règles gardent la condition que le manuel leur donne', () => {
+  const dit = (t, cle) => textes(t[cle].blocks).join(' ').replace(/[*#]/g, '');
+  for (const [cle, fr, en, source] of [
+    ['1-2', /(?:sait|savoir|connaît).*zone/i, /know.*(?:zone|area)/i, 'l’opérateur sait qui est dans la zone (FR p.11)'],
+    ['1-2', /capots de sécurité quand le système est sous tension et en marche/, /covers while the system is powered and running/, 'capots : la condition entière (FR p.11)'],
+    ['1-3', /marche seulement si le panneau est sur À DISTANCE/, /only works? .*REMOTE/, 'l’arrêt de la télécommande est sans effet en LOCAL (FR p.17)'],
+    ['3-1', /ON.*voyant.*vert.*À DISTANCE/, /ON.*green.*REMOTE/, 'allumer d’abord, puis passer à distance (FR p.18)'],
+    ['4-5', /deux cas/i, /two cases/i, 'contournement permis dans deux cas seulement (FR p.32)'],
+    ['4-6', /mode DIRECT/, /DIRECT/, 'limites de valve : mode DIRECT seulement (FR p.34)'],
+    ['5-4', /Jamais pour rouler/, /Never to travel/, 'les leviers ne servent pas à rouler (FR p.51)'],
+    ['5-4', /Condition : .*LOCAL/, /Condition: .*LOCAL/, 'leviers : seulement en LOCAL (FR p.50)'],
+    ['6-2', /ATTENTE/, /WAIT|STAGING/, 'le point ATTENTE est obligatoire (FR p.60)'],
+    ['6-3', /obligatoires/i, /mandatory|required/i, 'limites obligatoires en TRAJECTOIRE (FR p.61)'],
+    ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
+  ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
+});
+
+test('en français, la deuxième articulation du mât n’a qu’un nom : épaule', () => {
+  // « Levage » désigne une charge soulevée. Il ne reste que là où la leçon traduit le mot du manuel ou de l'écran.
+  const app = lignes.filter((l) => !/^var (QUIZ2|ENRICH|FIELD_GUIDES|MODULES)_?EN/.test(l) && !l.startsWith('var QUIZ2')).join('\n');
+  assert.doesNotMatch(app, /pivotement et levage|Levage abaissé|J2 · (?!ÉPAULE|ARTICULATION \(shoulder\))/);
+  assert.match(app, /J2 · ÉPAULE/);
+  const atelier = fs.readFileSync(path.join(__dirname, '../3d/js/training-ui.js'), 'utf8');
+  assert.doesNotMatch(atelier, /levage haut|Levage et pivotement/i);
+});
+
+test('dépannage : chaque panne dit quoi faire en phrases, sans flèche ni sigle (FR p.67 à 69, EN p.63 à 65)', () => {
+  for (const [t, remise, codeurs] of [[ENRICH, /réinitialiser\.\nEnsuite, toujours : bouton SAFETY RESET/, /codeur/], [ENRICH_EN, /reset it\.\nThen, always: SAFETY RESET/, /encoder/]]) {
+    const pannes = t['7-0'].blocks.find((b) => b.t === 'specs').rows;
+    assert.equal(pannes.length, 10);
+    for (const [panne, geste] of pannes) assert.doesNotMatch(panne + geste, /→|·|\bRRC\b|e-stop/i, panne);
+    assert.match(pannes[0][1], remise, 'les deux causes finissent par le bouton de sécurité du panneau');
+    assert.equal(pannes.filter((p) => codeurs.test(p[1])).length, 4, 'les quatre pannes de codeur');
+    const patins = textes(t['7-5'].blocks).join(' ');
+    assert.match(patins, /3 (?:à|to) 6/); assert.match(patins, /contre-écrou|jam nut/);
+  }
+});
+
+test('en français, le bac de la machine n’a qu’un nom : bac à tiges', () => {
+  const dit = textes(Object.values(ENRICH)).join('\n').replace(/la figure dit « [^»]+ »/gi, '');
+  assert.doesNotMatch(dit, /bac à tubes|râtelier|plateau à tiges/i);
+});
+
+test('une quantité devant une fraction de pouce s’écrit en lettres (« 2 3/8 in » se lit deux pouces trois huitièmes)', () => {
+  for (const t of [ENRICH, ENRICH_EN]) assert.doesNotMatch(textes(Object.values(t)).join('\n'), /\d \d+\/\d+ ?(?:in|po|")/);
+  assert.match(textes(Object.values(ENRICH_EN)).join('\n'), /two 3\/8 in bolts/);   // manuel anglais p.45 : « QTY 2 3/8" »
+});
+
+test('sur un téléphone, une ponctuation, une page ou une unité ne passe jamais seule à la ligne', () => {
+  const bout = (nom) => { const d = src.indexOf('function ' + nom); return src.slice(d, src.indexOf('\n}\n', d) + 3); };
+  const c = vm.createContext({});
+  vm.runInContext(lignes.find((l) => l.startsWith('function esc(')) + '\n' + bout('insec') + bout('richHtml'), c);
+  assert.equal(c.insec('sur « LOCAL » : 24 V, p. 12 (± 2 po) ?'), 'sur «\u00a0LOCAL\u00a0»\u00a0: 24\u00a0V, p.\u00a012 (±\u00a02\u00a0po)\u00a0?');
+  assert.equal(c.insec('3 points, 30 secondes'), '3 points, 30 secondes');
+  assert.match(c.richHtml('coupée : ##NON##'), /^coupée\u00a0: <strong/);
+  // Les trois chemins du texte affiché passent par là : texte fixe, texte calculé, mise à jour douce.
+  assert.equal(src.match(/createTextNode\(insec\(|nodeValue = insec\(/g).length, 3);
 });

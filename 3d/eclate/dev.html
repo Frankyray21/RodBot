@@ -26,7 +26,7 @@ scene.add(key);
 const ground = new THREE.Mesh(new THREE.CircleGeometry(12, 64), new THREE.ShadowMaterial({ opacity: 0.28 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 window.api = {};
 const pmrem = new THREE.PMREMGenerator(renderer);
-new HDRLoader().load('../assets/warehouse-v5.hdr', (hdr) => { scene.environment = pmrem.fromEquirectangular(hdr).texture; scene.environmentIntensity = 0.9; hdr.dispose(); start(); }, undefined, () => start());
+new HDRLoader().load('../assets/entrepot-512.hdr', (hdr) => { scene.environment = pmrem.fromEquirectangular(hdr).texture; scene.environmentIntensity = 0.9; hdr.dispose(); start(); }, undefined, () => start());
 async function start() {
   try {
     const name = q.get('asm') || 'all';

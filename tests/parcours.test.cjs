@@ -334,3 +334,41 @@ test('au réveil, le toucher qui fait apparaître « Êtes-vous toujours … ? �
   h.passer(500);
   assert.equal(h.classes.has('rb-repos'), false);
 });
+
+/* Texte d'une leçon tel qu'affiché : un bloc par paragraphe, puce, étape ou ligne d'avertissement. */
+const blocsLus = (lecon) => lecon.blocks.flatMap((b) => b.isP ? [b.text] : b.isWarn ? b.lines.map((l) => l.text) : b.isSteps ? b.steps.map((e) => e.text)
+  : b.isUl ? b.items.flatMap((i) => i.hasSub ? [i.text, ...i.sub] : [i.text]) : []);
+const leconsLues = (lang) => { const h = harness({ lang }), v = []; h.app.M().forEach((m, i) => { h.lireModule(i); h.app.state.view = 'module'; v.push(...h.app.renderVals().mod.sections); }); return v; };
+
+test('une leçon ne dit pas deux fois la même consigne (moins de 3 % de mots répétés)', () => {
+  // Deux phrases de deux blocs différents qui partagent les deux tiers de leurs mots : la seconde est comptée répétée.
+  const vides = new Set('le la les de du des un une et ou en au aux dans par pour sur est sont avec sans ne pas plus se sa son ses ce cette ces il elle qui que tout tous toute toutes the of and to in on is are with from for its an'.split(' '));
+  const mots = (t) => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}°%-]+/gu, ' ').split(' ').filter((m) => m.length > 2 && !vides.has(m)).map((m) => m.slice(0, 6)));
+  for (const lang of ['fr', 'en']) {
+    let total = 0, repetes = 0; const pires = [];
+    for (const lecon of leconsLues(lang)) {
+      const blocs = blocsLus(lecon), vues = []; let ici = 0;
+      blocs.forEach((bloc, i) => { for (const p of bloc.split(/(?<=[.!?;:])\s+/)) {
+        const m = mots(p); total += p.split(/\s+/).length;
+        if (m.size < 4) continue;
+        if (vues.some((v) => v.i !== i && [...m].filter((x) => v.m.has(x)).length / Math.min(m.size, v.m.size) >= 0.66)) ici += p.split(/\s+/).length;
+        vues.push({ i, m });
+      } });
+      repetes += ici; if (ici >= 25) pires.push(`${lecon.ref} : ${ici} mots`);
+    }
+    assert.ok(total > 3500, `${lang} : ${total} mots lus`);
+    assert.ok(repetes / total < 0.03, `${lang} : ${repetes} mots répétés sur ${total}`);
+    assert.deepEqual(pires, [], lang);
+  }
+});
+
+test('les avertissements d’un même niveau tiennent dans une carte, une ligne par règle', () => {
+  const [fr, en] = ['fr', 'en'].map(leconsLues);
+  assert.equal(fr.length, 55);
+  fr.forEach((lecon, i) => {
+    const cartes = (l) => [...l.blocks].filter((b) => b.isWarn).map((b) => `${b.wIcon} ${b.lines.length}`);
+    assert.deepEqual(cartes(en[i]), cartes(lecon), `leçon ${lecon.ref} : mêmes cartes en français et en anglais`);
+    for (const b of lecon.blocks) if (b.isWarn) for (const l of b.lines) assert.ok(l.text && l.text.length > 8, `leçon ${lecon.ref} : ligne vide`);
+  });
+  assert.ok(fr.some((l) => l.blocks.some((b) => b.isWarn && b.lines.length > 2)), 'au moins une carte à plusieurs lignes');
+});
