@@ -49,3 +49,19 @@ test('la leçon des chenilles montre la chenille, pas les patins du télescope',
     assert.ok(Array.from(source['7-5'].figures, x => x.page).includes(75), 'la page 75 montre les patins du télescope');
   }
 });
+
+test('faits de sécurité vérifiés dans les deux manuels : les anciennes erreurs ne reviennent pas', () => {
+  const app = lignes.filter((l) => !l.startsWith('var QUIZ2')).join('\n');
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  for (const [faux, pourquoi] of [
+    [/zone morte (de 30° à l'|)avant|30° directement à l'avant|directly in front of the robotic|front dead zone/, 'zone morte : du côté opposé au bac (OM EN p.31, dessin OM FR p.54)'],
+    [/from either side of the barrier/, 'barrière : opérateur et machine de chaque côté (OM EN p.42)'],
+    [/L'arrière \(Back\)/, '« back » est le toit (OM EN p.59)'],
+    [/clapet anti-retour|check-valve coil/, 'vérifier le connecteur de la valve d\'activation (OM EN p.63)'],
+    [/batterie\*\* s'affiche en haut à droite|shown at the top right of the remote/, 'batterie en haut à gauche (OM EN p.41, dessin OM FR p.24)'],
+    [/dans le puits|in the pit/, 'galerie (OM EN p.6)'],
+    [/AUTO \/ TIP/, 'TRAJECTOIRE ou LINÉAIRE (OM EN p.64)'],
+    [/sonne \*\*à chaque changement de mode|\*\*at every mode change/, 'klaxon entre déplacement et mât (évaluation des risques 4.10)']
+  ]) assert.doesNotMatch(app, faux, pourquoi);
+  assert.doesNotMatch(html, /vrai arrêt d.urgence|real emergency stop/, 'le champignon de l\'écran est simulé');
+});
