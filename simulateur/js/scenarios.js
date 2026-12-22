@@ -18,6 +18,16 @@ export const GRAVITE = {
   // dépannage (scénario 9) : codeur en défaut vu à l'IHM, mais le RodBot travaille encore (2.3)
   f_c_defaut: ['majeure', 10],
 };
+// Écran de résultat : le geste qui évite chaque faute, tiré du manuel. [texte, page du manuel FR, page du manuel EN]
+// Sans page sûre au manuel, pas de conseil : stabilisateurs au sol, tige bougée dans la tête, tige posée hors du bac.
+export const CONSEILS = {
+  f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11],
+  f_poste: ['cs_poste', 45, 42], f_services: ['cs_services', 55, 52], f_foreuse: ['cs_foreuse', 60, 56], f_machine: ['cs_machine', 60, 56],
+  f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur', 61, 57], f_toit: ['cs_toit', 62, 59], f_pose: ['cs_pose', 52, 49],
+  f_protection: ['cs_protection', 50, 47], f_hors_centre: ['cs_hors_centre', 60, 57],
+  f_batt_au: ['cs_batt', 44, 41], f_batt_ordre: ['cs_batt', 44, 41], f_batt_vide: ['cs_batt_vide', 44, 41],
+  f_v_defaut: ['cs_defaut', 12, 11], f_c_defaut: ['cs_defaut', 12, 11],
+};
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
 const DEGAGEMENT_BAC = 0.10;

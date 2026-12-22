@@ -125,6 +125,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ft.critique { background: #3a1210; color: #ffc9c2; }
 .ft.mineure { background: #22232a; }
 .ft small { font-size: 12.5px; opacity: .9; }
+/* résultat : le geste qui évite la faute, avec la page du manuel */
+.ft .conseil { margin-top: 3px; color: #fff; font-size: 14.5px; line-height: 1.35; }
 #m-dernier { margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--bord); color: var(--doux); font-size: 13px; }
 #m-dernier:empty { display: none; }
 #mission.plie #m-desc, #mission.plie #m-etapes li:not(.courant), #mission.plie:not(.a-signal) .m-act, #mission.plie .m-act > :not(.m-signaler), #mission.plie #m-dernier, #mission.plie .ft:not(:last-child) { display: none; }

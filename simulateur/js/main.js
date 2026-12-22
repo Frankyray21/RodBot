@@ -7,7 +7,7 @@ import { RodBot, VITESSES, LIMITES } from './machine.js';
 import { R, initTelecommande, lireEntrees, dessinerTelecommande, brancherMessages, appui, champignon } from './remote.js';
 import { Systeme, LISTE_POINTS, COURBES, VALVES, VALVE_MIN, VALVE_MAX, valvesUsine, DEFAUTS, BATT_FAIBLE, CODEUR, BUTEES_USINE, BUTEE_MIN, BUTEE_MAX } from './controle.js';
 import { creerSons } from './sons.js';
-import { SCENARIOS, Evaluation, GRAVITE, NOTES } from './scenarios.js';
+import { SCENARIOS, Evaluation, GRAVITE, CONSEILS, NOTES } from './scenarios.js';
 import * as progres from './progres.js';
 import { Travailleur } from './travailleur.js';
 import { alleger, suivreCorps, inscrireFusion } from './allege.js';
@@ -1062,12 +1062,14 @@ ui.detail = (f, temps = true) => [t(f.grav), t('pts_moins').replace('{n}', f.pts
 ui.majFautes = ev => {
   $('m-fautes').innerHTML = ev.fautes.map(f => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small></div>`).join('');
 };
-// Résultat : la vraie règle, ce qui manque pour réussir, et les étapes à refaire
+// Résultat : la vraie règle, ce qui manque pour réussir, les étapes à refaire et le geste qui évite chaque faute
 ui.resultat = (sc, r, fautes) => {
   ui.dernierResultat = [sc, r, fautes];
   ui.viderToasts();   // la note reste lisible
   const el = $('resultat'), en = lang() === 'en', dp = en ? ':' : ' :', pc = en ? '%' : ' %';
   const manque = r.manque || [];
+  // le conseil du manuel vient avec la première faute de sa sorte
+  const conseil = (f, i) => { const c = CONSEILS[f.code]; return c && fautes.findIndex(x => x.code === f.code) === i ? `<div class="conseil">👉 ${t(c[0])} <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small></div>` : ''; };
   const raisons = r.reussi ? [] : [manque.length ? 'res_manque' : '', r.critique ? 'res_critique' : '', r.score < 70 ? 'res_note' : ''].filter(Boolean);
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
@@ -1076,7 +1078,7 @@ ui.resultat = (sc, r, fautes) => {
     <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0)} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
     ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}</li>`).join('')}</ol>` : ''}
     <p class="note">ℹ️ ${t('seuil')}</p>
-    <h4>${t('fautes')}</h4>${fautes.length ? fautes.map(f => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small></div>`).join('') : `<p>${t('aucune_faute')}</p>`}
+    <h4>${t('fautes')}</h4>${fautes.length ? fautes.map((f, i) => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small>${conseil(f, i)}</div>`).join('') : `<p>${t('aucune_faute')}</p>`}
     <div class="r-act"><button class="btn" id="r-again">${t('recommencer')}</button><button class="btn" id="r-menu">${t('scenarios')}</button></div>`;
   $('r-x').onclick = () => ui.fenetre('resultat', false);
   $('r-again').onclick = () => { ui.fenetre('resultat', false); lancerScenario(sc); };

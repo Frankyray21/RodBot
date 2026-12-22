@@ -921,6 +921,24 @@ test('scénarios : 2e tige rangée dans le bac, points zéro justes, zone jaune,
   assert.match(lire('simulateur/js/controle.js'), /\$\{refuse \? '⚠' : fait \? '☑' : '☐'\}/);
 });
 
+test('écran de résultat : chaque faute a le geste qui l’évite, court, en FR et EN, avec la page du manuel', () => {
+  const T = textes(), sc = lire('simulateur/js/scenarios.js'), main = lire('simulateur/js/main.js');
+  const G = new Function('return ' + sc.match(/export const GRAVITE = (\{[\s\S]*?\n\});/)[1])();
+  const C = new Function('return ' + sc.match(/export const CONSEILS = (\{[\s\S]*?\n\});/)[1])();
+  // aucune page du manuel ne donne le geste pour ces trois fautes : on n'invente pas de conseil
+  const sansPage = ['f_stabs_sol', 'f_arrache', 'f_tige_posee'];
+  assert.deepEqual(Object.keys(C).sort(), Object.keys(G).filter(k => !sansPage.includes(k)).sort());
+  const mots = s => s.split(/\s+/).filter(m => /[\p{L}\p{N}]/u.test(m)).length;
+  for (const [code, [cle, fr, en]] of Object.entries(C)) {
+    assert.ok(T[cle] && T[cle].length === 2, code);
+    T[cle].forEach((v, i) => assert.ok(v && mots(v) <= 15, `${cle} [${i}] : ${mots(v)} mots`));
+    assert.ok(Number.isInteger(fr) && fr >= 1 && fr <= 87 && Number.isInteger(en) && en >= 1 && en <= 82, code + ' : pages');
+  }
+  assert.ok(T.cs_page.every(v => v.includes('{p}')));
+  assert.match(main, /\$\{fautes\.length \? fautes\.map\(\(f, i\) => `[^`]*\$\{conseil\(f, i\)\}<\/div>`\)/);
+  assert.match(main, /replace\('\{p\}', c\[en \? 2 : 1\]\)/);
+});
+
 test('messages, fenêtres et commandes au doigt (téléphone et tablette)', () => {
   const main = lire('simulateur/js/main.js'), css = lire('simulateur/sim.css'), rem = lire('simulateur/js/remote.js');
   // un même message n'est pas répété ; 2 au plus sur un petit écran, 3 ailleurs ; vidés au départ d'un scénario et au résultat
