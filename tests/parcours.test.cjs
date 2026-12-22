@@ -325,6 +325,28 @@ test('signature au clavier : le nom tapé signe, et le PDF le dit', () => {
   assert.match(source, /var SIGNATURE_CLAVIER = false;/);
 });
 
+test('l’attestation cite le manuel de sa langue : OM 10667 en français, OM 10631 en anglais, à l’écran comme dans le PDF (RA-D19)', () => {
+  const html = lire('index.html');
+  const milieu = html.indexOf('OPERATOR\'S MANUAL OM 10631');   // pied de l'accueil anglais : tout ce qui suit est en anglais
+  assert.ok(milieu > 0);
+  const ecran = { fr: html.slice(html.indexOf('</head>'), milieu), en: html.slice(milieu) };
+  for (const [lang, om, autre] of [['fr', 'OM 10667', 'OM 10631'], ['en', 'OM 10631', 'OM 10667']]) {
+    const { app } = harness({ lang });
+    app.state.completed = Object.fromEntries(app.M().map((_, i) => [i, { score: 100 }]));
+    Object.assign(app.state, { view: 'cert', name: 'Alice Tremblay' });
+    const window = {};
+    new Function('window', lire('pdf.js'))(window);
+    const d = app.certPdfPayload();
+    assert.equal(d.labels.ref, om + ' · R0 · BM260024');
+    assert.ok(d.phrase.includes(om) && !JSON.stringify(d).includes(autre), lang);
+    const pdf = Buffer.from(window.RodbotPdf.attestation(d)).toString('latin1');
+    assert.ok(pdf.includes(om) && !pdf.includes(autre), 'PDF ' + lang);
+    // Le même numéro sur l'attestation à l'écran, et aucun renvoi au manuel de l'autre langue dans cette moitié de la page.
+    assert.ok(ecran[lang].includes(`>${om} · R0 · BM260024</div>`), 'écran ' + lang);
+    if (lang === 'en') assert.ok(!ecran.en.includes(autre));
+  }
+});
+
 test('attestation finale : des leçons lues sur un autre appareil ne deviennent pas « 0 lue »', () => {
   for (const [lang, ailleurs, note] of [['fr', 'ailleurs*', /autre appareil/], ['en', 'elsewhere*', /another device/]]) {
     const { app } = harness({ lang });

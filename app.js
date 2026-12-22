@@ -2616,13 +2616,13 @@ class Component extends DCLogic {
     const dateLongue=now.toLocaleDateString(en?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
     const heure=heureConnue ? now.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit"}) : "";
     const iso=now.getFullYear()+"-"+("0"+(now.getMonth()+1)).slice(-2)+"-"+("0"+now.getDate()).slice(-2);
-    const nMod=M.length;
+    const nMod=M.length, om=en ? "OM 10631" : "OM 10667";   // chaque langue a son manuel (même révision, même projet)
     return {
       name:(S.name||"").trim(),
       date:dateLongue, heure:heure,
       phrase: en
-        ? "has completed and passed the field training for the Borterra RodBot LP robotic system: "+nMod+" modules and "+nSec+" lessons from operator manual OM 10667. The pass mark is 70 % per module."
-        : "a suivi et validé la formation terrain du système robotisé Borterra RodBot LP : "+nMod+" modules et "+nSec+" leçons tirés du manuel de l'opérateur OM 10667. Le seuil de réussite est de 70 % par module.",
+        ? "has completed and passed the field training for the Borterra RodBot LP robotic system: "+nMod+" modules and "+nSec+" lessons from operator manual "+om+". The pass mark is 70 % per module."
+        : "a suivi et validé la formation terrain du système robotisé Borterra RodBot LP : "+nMod+" modules et "+nSec+" leçons tirés du manuel de l'opérateur "+om+". Le seuil de réussite est de 70 % par module.",
       cles:[
         { k:this.tr("SCORE GLOBAL","OVERALL SCORE"), v:overall+" %", rouge:true },
         { k:this.tr("MODULES VALIDÉS","MODULES PASSED"), v:M.filter((m,i)=>this.moduleDone(i)).length+" / "+nMod },
@@ -2646,7 +2646,7 @@ class Component extends DCLogic {
                    "Local copy · RodBot LP "+APP_VERSION+" · English · "+(S.attQueued?"Kept on the device, sent when the network returns.":S.attDone?"Sent to the training registry.":"Not yet sent to the registry.")),
       fileName:this.pdfFileName(S.name, iso),
       labels:{
-        marque:"BORTERRA RODBOT LP", ref:"OM 10667 · R0 · BM260024",
+        marque:"BORTERRA RODBOT LP", ref:om+" · R0 · BM260024",
         titre:this.tr("ATTESTATION DE FORMATION","TRAINING CERTIFICATE"),
         atteste:this.tr("Ce document atteste que","This document certifies that"),
         detail:this.tr("DÉTAIL PAR MODULE","MODULE BY MODULE"),
