@@ -367,3 +367,14 @@ test('les leçons se lisent sans effort : phrases courtes, aucun tiret long, mê
   const forme = lecon => lecon.blocks.map(b => b.t + (b.w || '') + (b.items || b.rows || []).length).join(' ');
   for (const cle of Object.keys(ENRICH)) assert.equal(forme(ENRICH_EN[cle]), forme(ENRICH[cle]), 'leçon ' + cle);
 });
+
+test('la manette droite garde son nom et son sens : INTÉRIEUR à gauche, EXTÉRIEUR à droite, FOREUSE à gauche, PLATEAU à droite', () => {
+  // Tableaux des manettes, p. 22 ; mode TRAJECTOIRE, p. 58. Un « levier » est un levier hydraulique, interdit en mode À DISTANCE.
+  const dit = (T, cle) => textes([T[cle].blocks.filter(b => b.t !== 'links'), T[cle].figures]).join('\n');
+  for (const cle of ['0-1', '6-5']) { assert.match(dit(ENRICH, cle), /bouton jaune[^.]*manette droite/i); assert.match(dit(ENRICH_EN, cle), /yellow button[^.]*right joystick/i); }
+  assert.doesNotMatch(dit(ENRICH, '6-5').replace('(« levier droit » au quiz)', ''), /levier/); assert.doesNotMatch(dit(ENRICH_EN, '6-5').replace('("right lever" in the quiz)', ''), /lever/);
+  assert.match(dit(ENRICH, '6-1'), /À gauche \(INTÉRIEUR\), la tige vient vers la base[^]*À droite \(EXTÉRIEUR\), elle s'éloigne/);
+  assert.match(dit(ENRICH_EN, '6-1'), /Left \(IN\), the rod comes toward the base[^]*Right \(OUT\), it moves away/);
+  assert.match(src, /name:"Manette droite \(JS3\)"[^\n]*à gauche, la tige vient vers la base\. À droite, elle s'éloigne\./);
+  assert.match(src, /name:"Right joystick \(JS3\)"[^\n]*left, the rod comes toward the base\. Right, it moves away\./);
+});
