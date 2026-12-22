@@ -291,22 +291,16 @@ test('nom absent du registre : l\'écran le dit et laisse continuer', async () =
   }
 });
 
-test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vrais scénarios ; modules 2 et 3 : à leur exercice 3D', () => {
-  const noms = lire('simulateur/js/i18n.js'), exercices = lire('3d/js/training-ui.js') + lire('3d/js/i18n.js');
+test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vrais scénarios', () => {
+  const noms = lire('simulateur/js/i18n.js');
   for (const lang of ['fr', 'en']) {
     const h = harness({ lang });
     for (let i = 0; i < 8; i++) for (const view of ['module', 'quiz']) {
       h.lireModule(i);
       Object.assign(h.app.state, { view, graded: view === 'quiz', lastScore: 40, qResults: [false, true, false, true, false] });
       const p = h.app.renderVals().pratique;
-      assert.equal(p.montrer, ![0, 4].includes(i), `${lang} ${view} module ${i + 1}`);
-      if ([1, 2].includes(i)) {
-        const exercice = i === 1 ? 'emergency-points' : 'panel';
-        assert.equal(p.href, `3d/index.html?exercise=${exercice}&lang=${lang}`); assert.ok(exercices.includes(`id:'${exercice}'`));
-        assert.match(p.consigne + p.bouton, lang === 'fr' ? /atelier 3D/ : /3D workshop/); assert.equal(p.scenarios.length, 1);
-        assert.ok(exercices.includes(p.scenarios[0].titre), 'exercice inconnu de l’atelier : ' + p.scenarios[0].titre);
-        continue;
-      }
+      if ([1, 2].includes(i)) continue; // l'exercice de l'atelier 3D : essai suivant
+      assert.equal(p.montrer, [3, 5, 6, 7].includes(i), `${lang} ${view} module ${i + 1}`);
       assert.match(p.consigne + p.bouton, lang === 'fr' ? /simulateur/ : /simulator/);
       // Module 7 : le scénario le plus important pour la sécurité vient en premier (RA-C09).
       if (i === 6) assert.equal(p.scenarios[0].titre, lang === 'fr' ? '6. Personne dans la zone' : '6. Person in the zone');
@@ -316,6 +310,22 @@ test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vra
   }
   const html = lire('index.html');
   for (const m of ['data-rb-pratique', '{{ pratique.consigne }}', '{{ pratique.bouton }}', '{{ pratique.href }}']) assert.equal(html.split(m).length - 1, 4, m + ' : module et résultat, français et anglais');
+});
+
+test('modules 2 et 3 : « Pratiquer » mène à leur exercice de l’atelier 3D, dans la langue affichée (RA-C09)', () => {
+  const atelier = lire('3d/js/training-ui.js') + lire('3d/js/i18n.js');
+  for (const lang of ['fr', 'en']) for (const [i, exercice] of [[1, 'emergency-points'], [2, 'panel']]) for (const view of ['module', 'quiz']) {
+    const h = harness({ lang });
+    h.lireModule(i);
+    Object.assign(h.app.state, { view, graded: view === 'quiz', lastScore: 40, qResults: [false, true, false, true, false] });
+    const p = h.app.renderVals().pratique;
+    assert.equal(p.montrer, true, `${lang} ${view} module ${i + 1}`);
+    assert.equal(p.href, `3d/index.html?exercise=${exercice}&lang=${lang}`);
+    assert.ok(atelier.includes(`id:'${exercice}'`), 'exercice absent de l’atelier : ' + exercice);
+    assert.match(p.consigne + p.bouton, lang === 'fr' ? /atelier 3D/ : /3D workshop/);
+    assert.equal(p.scenarios.length, 1);
+    assert.ok(atelier.includes(p.scenarios[0].titre), 'titre inconnu de l’atelier : ' + p.scenarios[0].titre);
+  }
 });
 
 test('application Android : une version publiée plus récente s\'annonce en ligne, jamais hors ligne ni sur le site', async () => {
