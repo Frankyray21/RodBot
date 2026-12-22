@@ -391,13 +391,19 @@ async function offlineResponse(key, isHome) {
 }
 
 // Page ou code : le réseau d'abord, la copie locale passé DELAI_RESEAU (s'il y en a une).
+// Le serveur répond, mais en erreur (panne de l'hébergeur : 5xx, trop de demandes : 429) : la copie
+// de l'appareil est complète et de cette version, elle passe avant une page d'erreur. Sans copie,
+// l'erreur est rendue telle quelle. Dans tous les cas, garder() n'écrit jamais une erreur dans le cache.
 function reseauPuisCopie(e, req, key, isHome) {
   const reseau = fetch(req);
   tenirEnVie(e, reseau.then((r) => garder(key, r), () => {}));
   return borner(reseau.catch(() => null), DELAI_RESEAU).then(async (r) => {
-    if (r !== DELAI) return r || offlineResponse(key, isHome);
-    muetJusqua = Date.now() + PAUSE_MUET;
-    return (await copieLocale(key, isHome)) || (await reseau.catch(() => null)) || Response.error();
+    if (r === DELAI) {
+      muetJusqua = Date.now() + PAUSE_MUET;
+      return (await copieLocale(key, isHome)) || (await reseau.catch(() => null)) || Response.error();
+    }
+    if (r && (r.status >= 500 || r.status === 429)) return (await copieLocale(key, isHome)) || r;
+    return r || offlineResponse(key, isHome);
   });
 }
 
