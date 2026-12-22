@@ -72,6 +72,30 @@ test('les ressources d’interface et la version sont cohérentes', () => {
   assert.ok(sw.includes('rodbot-formation-v' + version));
 });
 
+/* Chaque toucher redessine toute la page : son fondu d'arrivée rejouait à chaque fois, et l'écran clignotait. */
+test('même écran redessiné après un toucher : pas de nouveau fondu ; un nouvel écran garde le sien', () => {
+  const { beforeRender } = require('../interface.js');
+  const classes = new Set(), app = { contains: () => false, classList: { toggle: (c, oui) => (oui ? classes.add(c) : classes.delete(c)) } };
+  const state = { view: 'module', activeId: 1, lang: 'fr', home: 'formation', qIdx: 0, graded: false };
+  const sansFondu = (patch) => { Object.assign(state, patch); beforeRender(app, { state }); return classes.has('rb-meme-ecran'); };
+  globalThis.document = { activeElement: null };
+  try {
+    assert.equal(sansFondu({}), false, 'première arrivée');
+    for (const toucher of [{ openKey: '1-2' }, { mpage: 21 }, { mpage: 22 }, { mpage: null }, { attName: 'Al' }]) assert.equal(sansFondu(toucher), true, JSON.stringify(toucher));
+    for (const ecran of [{ view: 'quiz' }, { qIdx: 1 }, { graded: true }, { view: 'module', graded: false }, { activeId: 2 }, { view: 'home' }, { home: 'choix' }, { lang: 'en' }]) {
+      assert.equal(sansFondu(ecran), false, JSON.stringify(ecran));
+      assert.equal(sansFondu({ qSel: 1 }), true, 'toucher après ' + JSON.stringify(ecran));
+    }
+  } finally { delete globalThis.document; }
+  // La règle couvre tous les fondus du gabarit ; une fenêtre garde celui de son ouverture, jamais aux touchers suivants.
+  const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8'), css = read('interface.css');
+  assert.match(css, /#app\.rb-meme-ecran \[style\*="rbFade"\]:not\(\[data-rb-dialog\]\), #app\.rb-meme-ecran \.rb-stagger > \*,\s*#app \.rb-deja, #app \.rb-deja \[style\*="rbPop"\] \{ animation-delay: -1s !important; \}/);
+  // Une seconde suffit à finir chacun de ces fondus.
+  for (const [, duree] of read('index.html').matchAll(/animation:rb(?:Fade|Pop) ([\d.]+)s/g)) assert.ok(+duree < 1, duree);
+  assert.match(read('styles.css'), /\.rb-stagger>\*\{animation:rbRise \.55s/);
+  assert.match(read('interface.js'), /if \(nextType === modalType\) dialog\.classList\.add\('rb-deja'\)/);
+});
+
 test('le générateur PDF est chargé avant app.js', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(html.indexOf('pdf.js?v=') < html.indexOf('src="app.js?v='),

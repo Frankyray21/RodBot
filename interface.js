@@ -71,13 +71,18 @@
     });
     return results.map(function (r, i) { r.i = i; return r; }).sort(function (a, b) { return a.rang - b.rang || a.i - b.i; }).map(function (r) { return r.result; });
   }
-  var before = null, view = '', modalType = '', modalReturns = {}, component = null, panelOpen = false, panelReturn = null;
+  var before = null, view = '', ecranVu = '', modalType = '', modalReturns = {}, component = null, panelOpen = false, panelReturn = null;
   function viewKey(c) { return [c.state.view, c.state.activeId, c.state.lang].join('|'); }
+  /* L'écran qu'on lit : même clé, ce n'est qu'une mise à jour de cet écran. */
+  function ecran(c) { var s = c.state; return [viewKey(c), s.home, s.qIdx, s.graded].join('|'); }
   /* Place du curseur dans un champ qu'on est en train de remplir : le rendu recrée le champ, la frappe continue au même endroit. */
   function curseur(champ) { try { return champ && champ.selectionStart != null ? [champ.selectionStart, champ.selectionEnd] : null; } catch (_) { return null; } }
   function focus(element) { if (element) { try { element.focus({ preventScroll: true }); } catch (_) { element.focus(); } } }
   function beforeRender(app, c) {
     component = c;
+    // Chaque toucher redessine toute la page : le fondu ne joue qu'à l'arrivée d'un nouvel écran, sinon tout clignote.
+    app.classList.toggle('rb-meme-ecran', ecranVu === ecran(c));
+    ecranVu = ecran(c);
     var active = document.activeElement;
     before = { inside: !!(active && app.contains(active)), key: active && active.getAttribute('data-rb-focus'), remoteSpot: !!(active && active.classList.contains('rb-spot')), view: view, curseur: curseur(active) };
   }
@@ -103,6 +108,7 @@
     app.querySelectorAll('[data-rb-inert]').forEach(function (node) { node.inert = false; node.removeAttribute('data-rb-inert'); });
     if (dialog) {
       dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+      if (nextType === modalType) dialog.classList.add('rb-deja');   // déjà ouverte : elle ne rejoue pas son arrivée
       var names = { manual: ['Manuel de l’opérateur', 'Operator manual'], image: ['Image agrandie', 'Enlarged image'], remote: ['Commande de la télécommande', 'Remote control command'], install: ['Installer l’application', 'Install the app'] };
       // Une fenêtre qui porte déjà son titre dans le gabarit (quiz, app Android, rappel) le garde.
       if (names[nextType] || !dialog.getAttribute('aria-label')) dialog.setAttribute('aria-label', (names[nextType] || ['Information','Information'])[c.state.lang === 'en' ? 1 : 0]);

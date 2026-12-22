@@ -486,6 +486,11 @@ html, body { overflow-x: clip; }
   .rb-home-hero *, .rb-home-tools *, .rb-quick-nav * { animation: none !important; transition: none !important; }
 }
 
+/* Même écran redessiné après un toucher, ou fenêtre déjà ouverte : le fondu est déjà fini à la première image
+   (voir interface.js). « animation: none » changerait l'ordre des calques : l'écran passerait devant l'en-tête. */
+#app.rb-meme-ecran [style*="rbFade"]:not([data-rb-dialog]), #app.rb-meme-ecran .rb-stagger > *,
+#app .rb-deja, #app .rb-deja [style*="rbPop"] { animation-delay: -1s !important; }
+
 /* Après « Question suivante » : 0,5 s sans réponse possible, le temps que le doigt se lève (voir reposEcran). */
 .rb-repos { pointer-events: none; }
 
