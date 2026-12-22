@@ -248,6 +248,11 @@ export class Systeme {
     // En LOCAL, l'arrêt d'urgence de la télécommande éteint seulement la télécommande (6, 6.3, 10.1)
     if (source === 'tele' && !this.distance) { this.teleOn = false; this.appaire = false; this.toast('t_au_local'); return; }
     this.securite = false; this.traj = null; this.derive = 0;   // plus de pression : le mouvement inattendu s'arrête
+    // L'aimant perd son alimentation (autocollant du panneau, page 14 ; évaluation des risques du fabricant, réf. 10.4) : une tige
+    // qu'il tient seul tombe, une tige serrée par les mâchoires reste. Il revient avec un mode de travail, interrupteur resté en haut.
+    // Ces sources ne parlent que de l'arrêt d'urgence : arrêt d'inclinaison, arrêt de protection et passage en LOCAL ne changent rien.
+    if (this.rb.tenuePar === 'aimant') this.tigeAu = this.rb.tigeTenue;
+    this.rb.aimantOn = false;
     if (source === 'tele' || source === 'cle' || source === 'batterie') { this.teleOn = false; this.appaire = false; }
     if (this.arret !== 'PROTECTION') this.arret = 'AU';
     this.foreuseArretee = true; this.toast(message);
@@ -584,6 +589,8 @@ export class Systeme {
     return faute;
   }
 
+  // Une faute et sa cause : le bilan donne le conseil qui va avec cette cause (CONSEILS, scenarios.js)
+  faute(code, cause = null) { this.cause = cause; this.bus.faute(code); this.cause = null; }
   // Une collision compte une faute par contact : tant que la pièce pousse, la même faute n'est pas recomptée à chaque pas
   fauteContact1(code) {
     this.tFauteContact = this.temps;
@@ -667,15 +674,18 @@ export class Systeme {
           this.toast(e.tige && e.tige.offerte ? 't_saisie_r' : 't_serree'); this.bus.evt('serree', e); break;
         case 'relache':
           if (e.ou === 'foreuse') this.toast('t_livree'); else if (e.ou === 'bac') this.toast('t_rangee'); else if (e.ou === 'tete') this.toast('t_tete_garde');
+          if (e.ou !== 'chute') this.tigeAu = null;
           this.bus.evt('relache', e.ou);
           if (e.ou === 'bac') this.bus.evt('rangee', e.tige);
           break;
         case 'pose': {
           // tige lâchée : échappée si elle tombe de 15 cm ou plus. Posée en douceur : rangée dans le bac, sinon posée hors du bac.
-          const loin = e.ou !== 'bac' && !this.rb.aPortee(e.tige);
-          if (e.chute >= 0.15) this.bus.faute('f_chute');
+          const loin = e.ou !== 'bac' && !this.rb.aPortee(e.tige), au = e.tige === this.tigeAu; this.tigeAu = null;
+          // cause, pour le bilan : l'arrêt d'urgence ou l'interrupteur a coupé l'aimant, mâchoires ouvertes. Sinon, le grappin s'est ouvert.
+          if (e.chute >= 0.15) this.faute('f_chute', au ? 'au' : e.tige.lachee === 'aimant' ? 'aimant' : null);
           else if (e.ou === 'bac') this.toast('t_rangee');
           else { if (!loin) this.toast('t_posee'); this.bus.faute('f_tige_posee'); }
+          if (au && (e.chute >= 0.15 || e.ou !== 'bac')) this.toast('t_au_aimant');
           // hors de portée du grappin : on ne demande pas de la reprendre, et la remontée (scénario 7) ne l'attend plus
           if (loin) { this.toast('t_hors_portee'); if (e.tige.remontee) { e.tige.remontee = false; e.tige.perdue = true; } }
           this.bus.evt('pose', e);

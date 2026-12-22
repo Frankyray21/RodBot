@@ -458,3 +458,35 @@ test('boue du RodBot : sur les matières pleines, dans le repère de la machine,
   assert.ok(new THREE.Vector3(-3, 0, 0.2).applyMatrix4(sh.uniforms.uInvR.value).length() < 1e-9, 'le motif roule avec la machine');
   for (const m of [vitre, feu]) assert.doesNotMatch(m.customProgramCacheKey(), /rodbot-boue/);
 });
+
+test('arrêt d’urgence : il coupe l’aimant (autocollant du panneau, page 14) ; une tige non serrée tombe, une tige serrée reste', async () => {
+  const { t } = await module_('simulateur/js/i18n.js'), { SCENARIOS, Evaluation, conseilDe } = await module_('simulateur/js/scenarios.js');
+  const essai = async (quel, par) => {
+    const { rb, foreuse, sys } = await monde(2), dits = [], ctx = { f: {}, rb, sys, foreuse };
+    const ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+    ev.demarrer(SCENARIOS.find(s => s.id === 's6')); clearTimeout(ev.tFin);
+    sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+    const tige = tenir(rb, rb.tiges.find(x => x.etat === 'bac').nom);
+    if (par === 'aimant') { rb.mach = rb.machCible = 1; rb.tenuePar = 'aimant'; }
+    rb.aimantOn = true; rb.j.epaule = 40; rb.j.slew = -60; rb.appliquer(); rb.evts.length = 0; dits.length = 0;
+    const y = () => rb.centreTige(tige.obj).y, haut = y();
+    if (quel === 'tele') sys.arretUrgence('tele'); else sys.auBouton(quel);
+    for (let i = 0; i < 90; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); rb.majTiges(1 / 30, foreuse, false); sys.evenementsMachine(); }
+    assert.equal(rb.aimantOn, false, quel + ' : aimant coupé');
+    return { tenue: rb.tigeTenue === tige, etat: tige.etat, chute: haut - y(), fautes: ev.fautes, dits };
+  };
+  for (const quel of ['tele', 'panneau', 'chassis', 'leviers']) {
+    const a = await essai(quel, 'aimant');
+    assert.ok(!a.tenue && a.etat !== 'main' && a.chute > 0.5, quel + ' : la tige tombe et reste en bas : ' + a.chute.toFixed(2));
+    assert.deepEqual(a.fautes.map(f => f.code), ['f_chute'], quel);
+    assert.ok(a.dits.includes(t('t_au_aimant')), quel + ' : le message dit pourquoi');
+    assert.deepEqual(conseilDe(a.fautes[0]), ['cs_chute_au', 14, 14], 'le bilan aussi');
+    const p = await essai(quel, 'pince');
+    assert.ok(p.tenue && p.etat === 'main' && Math.abs(p.chute) < 0.02 && !p.fautes.length, quel + ' : serrée, elle reste');
+  }
+  // scénario 6 : la tige est serrée avant de la lever et de pivoter, donc avant que la personne entre ; l'aide le dit aussi
+  const k = SCENARIOS.find(s => s.id === 's6').etapes.map(e => e.k);
+  assert.deepEqual(k.slice(1, 5), ['st_saisir', 'st_serrer', 'st_lever', 'st_arret_personne']);
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  assert.match(main, /L’arrêt d’urgence coupe l’aimant : une tige non serrée tombe\./); assert.match(main, /The e-stop cuts the magnet: a rod that is not clamped falls\./);
+});

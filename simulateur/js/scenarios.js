@@ -27,7 +27,11 @@ export const CONSEILS = {
   f_protection: ['cs_protection', 50, 47], f_hors_centre: ['cs_hors_centre', 60, 57],
   f_batt_au: ['cs_batt', 44, 41], f_batt_ordre: ['cs_batt', 44, 41], f_batt_vide: ['cs_batt_vide', 44, 41],
   f_v_defaut: ['cs_defaut', 12, 11], f_c_defaut: ['cs_defaut', 12, 11],
+  // une faute peut avoir plusieurs causes (controle.js, faute()) : « faute:cause » donne le geste qui aurait évité celle-là
+  'f_chute:au': ['cs_chute_au', 14, 14], 'f_chute:aimant': ['cs_chute_aimant', 14, 14],
 };
+/** Conseil d'une faute du bilan : celui de sa cause, sinon celui de la faute. */
+export const conseilDe = f => CONSEILS[f.code + ':' + f.cause] || CONSEILS[f.code] || null;
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
 const DEGAGEMENT_BAC = 0.10;
@@ -40,6 +44,7 @@ const lever = { k: 'st_lever', ok: c => (tigeLevee(c) && !c.f.horsMode) || !!c.f
 // Livraison d'une tige à la foreuse : l'aimant la sort du bac, les mâchoires la serrent, la tête de rotation la prend dans le mât.
 // Une étape déjà dépassée (tige tenue, tige livrée) compte comme faite.
 const tenue = c => !!c.rb.tigeTenue && !!c.f.saisieBac && !c.f.horsMode;
+const serrer = { k: 'st_serrer', ok: c => (tenue(c) && c.rb.tenuePar === 'pince') || !!c.f.prise || !!c.f.livree };
 const FIN_LIVRAISON = [
   { k: 'st_presenter', ok: c => !!c.f.prise || !!c.f.livree },
   { k: 'st_lacher', ok: c => !!c.f.livree },
@@ -50,7 +55,7 @@ const livraison = (mode) => [
   { k: 'st_aimant', ok: c => c.rb.aimantOn || tenue(c) || !!c.f.livree },
   { k: 'st_ouvrir', ok: c => c.rb.mach > 0.95 || tenue(c) || !!c.f.livree },
   { k: 'st_saisir', ok: c => tenue(c) || !!c.f.livree },
-  { k: 'st_serrer', ok: c => (tenue(c) && c.rb.tenuePar === 'pince') || !!c.f.prise || !!c.f.livree },
+  serrer,
   lever,
   ...FIN_LIVRAISON,
 ];
@@ -298,6 +303,7 @@ export const SCENARIOS = [
     etapes: [
       { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
       { k: 'st_saisir', ok: c => tenue(c) || !!c.f.livree },
+      serrer,   // l'arrêt d'urgence à venir coupe l'aimant : une tige qu'il tient seul tomberait (page 14)
       lever,
       { k: 'st_arret_personne', ok: c => c.f.arretPersonne },
       { k: 'st_attendre_sortie', ok: c => c.f.personneSortie },
@@ -554,7 +560,7 @@ export class Evaluation {
     const dern = this.fautes.filter(x => x.code === code).pop();
     if (dern && s - dern.s < 4) return;
     const [grav, pts] = GRAVITE[code] || ['mineure', 5];
-    this.fautes.push({ code, grav, pts, s });
+    this.fautes.push({ code, cause: this.ctx.sys.cause || null, grav, pts, s });
     this.ui.toast('⚠️ ' + t(code), 'faute');
     this.ui.majFautes(this);
   }

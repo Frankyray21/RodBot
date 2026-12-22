@@ -387,6 +387,7 @@ const T = {
   t_manuel_remote: ['Levier manuel touché en mode À DISTANCE : arrêt de protection.', 'Manual lever moved in REMOTE mode: protective stop.'],
   t_protection_fin: ['Pour annuler : panneau en LOCAL, puis réarmement.', 'To clear: panel to LOCAL, then safety reset.'],
   t_inclin_fin: ['Télécommande à plat : retour en VEILLE.', 'Remote level: back to STANDBY.'],
+  t_au_aimant: ['🛑 L’arrêt d’urgence coupe l’aimant : la tige est tombée. 👉 Fermez le grappin avant de pivoter.', '🛑 The e-stop cuts the magnet: the rod fell. 👉 Close the gripper before you swing.'],
   t_au_foreuse: ['Arrêt d’urgence : le RodBot ET la foreuse sont arrêtés.', 'E-stop: the RodBot AND the drill are stopped.'],
   t_au_local: ['Panneau en LOCAL : cet arrêt d’urgence éteint seulement la télécommande.', 'Panel in LOCAL: this e-stop only turns the remote off.'],
   t_inclin_on: ['Télécommande inclinée : tenez-la à plat pour l’allumer.', 'Remote tilted: hold it level to turn it on.'],
@@ -428,6 +429,8 @@ const T = {
   // écran de résultat : le geste qui évite la faute, tiré du manuel (pages : CONSEILS, scenarios.js), 15 mots au plus
   cs_page: ['(manuel, page {p})', '(manual, page {p})'],
   cs_chute: ['Ouvrez le grappin seulement dans le bac, ou quand la foreuse tient la tige.', 'Open the gripper only in the rack, or when the drill holds the rod.'],
+  cs_chute_au: ['Fermez le grappin sur la tige avant de pivoter : l’arrêt d’urgence coupe l’aimant.', 'Close the gripper on the rod before you swing: the e-stop cuts the magnet.'],
+  cs_chute_aimant: ['Fermez le grappin sur la tige avant de couper l’aimant.', 'Close the gripper on the rod before you turn the magnet off.'],
   cs_personne: ['Regardez la zone avant chaque mouvement. Gardez les gens dehors avec des barrières.', 'Check the zone before each move. Keep people out with barricades.'],
   cs_op_zone: ['Restez de l’autre côté de la barrière quand le RodBot bouge.', 'Stay on the other side of the barrier while the RodBot moves.'],
   cs_liaison: ['Regardez les flexibles et câbles de liaison. Gardez-les loin des chenilles et du passage.', 'Watch the tether hoses and cables. Keep them clear of the tracks and path.'],

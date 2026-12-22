@@ -888,6 +888,7 @@ export class RodBot {
   // Relâcher : la tête de la foreuse tient la tige, ou la tige est posée à sa place dans le bac, ou elle tombe.
   relacher() {
     const t = this.tigeTenue; if (!t) return null;
+    t.lachee = this.tenuePar;   // ce qui la tenait : 'pince' (mâchoires ouvertes) ou 'aimant' (courant coupé)
     this.tigeTenue = null; this.tenuePar = null; t.cale = null; t.droite = false;
     // la foreuse prend la tige ('foreuse'), ou sa tête la tient encore pendant la remontée ('tete')
     let ou = this.foreuse ? this.foreuse.recevoir(t) : false;

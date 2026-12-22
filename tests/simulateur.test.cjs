@@ -935,7 +935,9 @@ test('écran de résultat : chaque faute a le geste qui l’évite, court, en FR
   const C = new Function('return ' + sc.match(/export const CONSEILS = (\{[\s\S]*?\n\});/)[1])();
   // aucune page du manuel ne donne le geste pour ces trois fautes : on n'invente pas de conseil
   const sansPage = ['f_stabs_sol', 'f_arrache', 'f_tige_posee'];
-  assert.deepEqual(Object.keys(C).sort(), Object.keys(G).filter(k => !sansPage.includes(k)).sort());
+  // « faute:cause » : le conseil d'une cause précise ; la faute elle-même a toujours le sien
+  assert.deepEqual(Object.keys(C).filter(k => !k.includes(':')).sort(), Object.keys(G).filter(k => !sansPage.includes(k)).sort());
+  for (const k of Object.keys(C)) assert.ok(G[k.split(':')[0]], k + ' : faute inconnue');
   const mots = s => s.split(/\s+/).filter(m => /[\p{L}\p{N}]/u.test(m)).length;
   for (const [code, [cle, fr, en]] of Object.entries(C)) {
     assert.ok(T[cle] && T[cle].length === 2, code);
