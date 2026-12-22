@@ -317,3 +317,33 @@ test('scénario 6 : la personne entre pendant que le mât bouge ; rester sans ri
   const pause = essai(30, s => s < 2);
   assert.equal(pause.f.arretPersonne, true); assert.deepEqual(pause.dits, ['t_personne_arrete'], 'déjà arrêté : on le dit');
 });
+
+test('scénario 6, mouvement inattendu (pages 45 et 58) : le mât bouge sans commande, seul l’arrêt d’urgence l’arrête, le temps est jugé', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(2);
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js');
+  const ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast() {}, mission() {}, majEtapes() {}, majFautes() {}, resultat() {} });
+  sys.bus = { toast() {}, evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  const jouer = s => { for (let i = 0; i < s * 30; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); ev.pas(); } };
+  const debut = () => {
+    ev.demarrer(SCENARIOS.find(s => s.id === 's6')); clearTimeout(ev.tFin);
+    poser({ slew: 80, epaule: 40, tele: 0.2, poignet: 0, rot: 0, incl: 0 }); sys.choisirMode('DIRECT');
+    ev.etat = ev.etapes.map(e => e.k !== 'st_inattendu');   // tige livrée : il ne reste que cette étape
+  };
+  assert.equal(SCENARIOS.find(s => s.id === 's6').etapes.at(-1).k, 'st_inattendu');
+  // manette tenue : rien ne part tout seul ; manettes lâchées : le mât pivote sans commande
+  debut(); manette(sys, R, 0, {}); R.js1 = { x: 0, y: -0.2, tw: 0 }; jouer(2); assert.equal(sys.derive, 0, 'pas pendant un geste');
+  R.js1 = { x: 0, y: 0, tw: 0 }; jouer(1.2); assert.notEqual(sys.derive, 0);
+  assert.equal(sys.blocage().k, 'q_inattendu', '🆘 dit l’arrêt d’urgence');
+  let a = rb.j.slew; jouer(1); assert.ok(Math.abs(rb.j.slew - a) > 2, 'le mât pivote : ' + (rb.j.slew - a).toFixed(1) + '°');
+  // changer de mode ou passer en VEILLE n'y fait rien
+  sys.choisirMode('VEILLE'); a = rb.j.slew; jouer(0.5); assert.ok(Math.abs(rb.j.slew - a) > 1, 'VEILLE ne l’arrête pas');
+  sys.arretUrgence('tele'); jouer(1); a = rb.j.slew; jouer(1);
+  assert.equal(rb.j.slew, a, 'arrêt d’urgence : le mât ne bouge plus'); assert.ok(ev.etat.every(Boolean), 'étape faite');
+  const b = ev.note(); assert.deepEqual(ev.fautes, []); assert.ok(b.reussi && b.bilan.v > 1 && b.bilan.v < 3, 'temps au bilan : ' + b.bilan.v); assert.deepEqual(b.bilan.p, [45, 42]);
+  clearTimeout(ev.tFin);
+  // trop tard : une faute, une seule, et l'étape attend toujours l'arrêt d'urgence
+  debut(); jouer(12); assert.deepEqual(ev.fautes.map(f => f.code), ['f_inattendu']); assert.equal(ev.etat.at(-1), false);
+  sys.arretUrgence('panneau'); jouer(0.2); assert.equal(ev.etat.at(-1), true); clearTimeout(ev.tFin);
+  // le scénario suivant repart sans mouvement inattendu
+  ev.demarrer(SCENARIOS.find(s => s.id === 's6')); assert.equal(sys.derive, 0); clearTimeout(ev.tFin);
+});

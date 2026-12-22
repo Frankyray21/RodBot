@@ -48,6 +48,7 @@ export function cibleBlocage(k, e) {
     case 'q_batt': return C('#b-batterie', 'r_batterie');
     case 'q_cle': return C('#b-cle', 'r_cle');
     case 'q_au_tele': return C('au', 'r_au_tourner');
+    case 'q_inattendu': return C('au', 'r_au_enfoncer');
     case 'q_inclin_on': case 'q_inclin': return C('#b-incliner', 'r_a_plat');
     case 'q_allumer': return C('commencer', 'r_allumer');
     case 'q_appairer': return C('commencer', 'r_appairer');

@@ -8,7 +8,7 @@ import { STAB_SOL, CODEURS, CODEUR, ZERO_TOL, BUTEES_USINE } from './controle.js
 import { garder } from './progres.js';
 
 export const GRAVITE = {
-  f_chute: ['critique', 30], f_personne: ['critique', 30], f_op_zone: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30], f_rearme_zone: ['majeure', 10],
+  f_chute: ['critique', 30], f_personne: ['critique', 30], f_op_zone: ['critique', 30], f_reaction: ['critique', 30], f_poste: ['critique', 30], f_rearme_zone: ['majeure', 10], f_inattendu: ['majeure', 10],
   f_services: ['majeure', 15], f_foreuse: ['majeure', 10], f_machine: ['majeure', 10], f_sol: ['majeure', 10], f_mur: ['majeure', 10], f_toit: ['majeure', 10],
   f_pose: ['majeure', 10], f_a_cote: ['majeure', 10], f_protection: ['majeure', 10], f_stabs_sol: ['majeure', 10], f_arrache: ['majeure', 15], f_hors_centre: ['mineure', 5], f_tige_posee: ['mineure', 5],
   // batterie de la télécommande (10.1) : le RodBot et la foreuse s'arrêtent
@@ -21,7 +21,7 @@ export const GRAVITE = {
 // Écran de résultat : le geste qui évite chaque faute, tiré du manuel. [texte, page du manuel FR, page du manuel EN]
 // Sans page sûre au manuel, pas de conseil : stabilisateurs au sol, tige bougée dans la tête, tige posée hors du bac.
 export const CONSEILS = {
-  f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11], f_rearme_zone: ['cs_rearme_zone', 11, 11],
+  f_chute: ['cs_chute', 60, 57], f_personne: ['cs_personne', 63, 60], f_op_zone: ['cs_op_zone', 45, 42], f_reaction: ['cs_reaction', 12, 11], f_rearme_zone: ['cs_rearme_zone', 11, 11], f_inattendu: ['cs_inattendu', 45, 42],
   f_poste: ['cs_poste', 45, 42], f_services: ['cs_services', 55, 52], f_foreuse: ['cs_foreuse', 60, 56], f_machine: ['cs_machine', 60, 56],
   f_sol: ['cs_sol', 63, 59], f_mur: ['cs_mur', 61, 57], f_toit: ['cs_toit', 62, 59], f_pose: ['cs_pose', 52, 49], f_a_cote: ['cs_a_cote', 53, 49],
   f_protection: ['cs_protection', 50, 47], f_hors_centre: ['cs_hors_centre', 60, 57],
@@ -170,6 +170,20 @@ function suivreDepannage(c, ev) {
   if (auTravail(c) || !d) c.f.avisZero = d ? d.k : null;
 }
 
+// Mouvement inattendu (pages 45 et 58), à la fin du scénario 6 : tige livrée, manettes lâchées, le mât pivote seul, lentement.
+// La seule bonne réponse est l'arrêt d'urgence, tout de suite. Le manuel ne chiffre pas « immédiatement » : le délai de 4 s
+// avant la faute est un choix du simulateur (voir le mouvement, puis atteindre le bouton). Le bilan donne le temps mesuré.
+const REPOS_MANETTES = 0.7, DELAI_INATTENDU = 4;
+function suivreInattendu(c, ev) {
+  const f = c.f, sys = c.sys, i = ev.etat.indexOf(false);
+  if (i < 0 || ev.etapes[i].k !== 'st_inattendu' || f.reaction != null) return;
+  if (f.tDerive == null) {
+    if (!sys.actif || !sys.neutre()) { f.tRepos = null; return; }
+    if (f.tRepos == null) f.tRepos = sys.temps;
+    if (sys.temps - f.tRepos >= REPOS_MANETTES) { f.tDerive = sys.temps; sys.derive = c.rb.j.slew >= 0 ? -1 : 1; }   // il s'éloigne de la foreuse
+  } else if (!f.tropTard && sys.temps - f.tDerive > DELAI_INATTENDU) { f.tropTard = true; ev.faute('f_inattendu'); }
+}
+
 // Vérifications du début de quart (13.2) : le tour des flexibles et des câbles (quotidien), l'interrupteur d'inclinaison
 // (6.5, chaque quart), les quatre arrêts d'urgence (2.4, hebdomadaire) et le RodBot testé sans tige (quotidien). Une fois
 // sur deux, un arrêt d'urgence est défectueux : il s'enfonce sans rien couper. Le RodBot ne doit alors plus être utilisé
@@ -279,7 +293,8 @@ export const SCENARIOS = [
     ],
   },
   {
-    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: forage, avis: AVIS_LIVRAISON,
+    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: forage, avis: AVIS_LIVRAISON, suivre: suivreInattendu,
+    bilan: c => c.f.reaction == null ? null : { cle: 'bi_inattendu', v: c.f.reaction, page: 'cs_page', p: [45, 42] },
     etapes: [
       { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
       { k: 'st_saisir', ok: c => tenue(c) || !!c.f.livree },
@@ -288,6 +303,7 @@ export const SCENARIOS = [
       { k: 'st_attendre_sortie', ok: c => c.f.personneSortie },
       { k: 'st_redemarrer', ok: c => c.f.arretPersonne && (!c.f.auPersonne || (c.f.rearmeApres && c.sys.actif)) },
       ...FIN_LIVRAISON,
+      { k: 'st_inattendu', ok: c => c.f.reaction != null },
     ],
   },
   {
@@ -438,6 +454,8 @@ export class Evaluation {
     if (nom === 'inclin_fin' && f.inclin) f.inclinFin = true;
     if (nom === 'config') f.config = true;
     if (nom === 'au' && this.ctx.intrus && this.ctx.intrus.dansZone) { f.auPersonne = true; }
+    // scénario 6 : arrêt d'urgence pendant le mouvement inattendu ; temps de réaction au dixième de seconde
+    if (nom === 'au' && f.tDerive != null && f.reaction == null) f.reaction = Math.round((this.ctx.sys.temps - f.tDerive) * 10) / 10;
     // scénario 6 : arrêté pour la personne, on réarme ou on choisit un mode avant qu'elle soit sortie (page 11). Une faute, pas deux.
     if ((nom === 'rearm' || (nom === 'mode' && d !== 'VEILLE')) && this.ctx.intrus && this.ctx.intrus.dansZone && f.arretPersonne && !f.rearmeTot) { f.rearmeTot = true; this.faute('f_rearme_zone'); }
     if (nom === 'veille' && f.auPersonne) f.rearmeApres = true;
