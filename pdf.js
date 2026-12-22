@@ -396,7 +396,10 @@
     doc.texte(L.signature || 'SIGNATURE DE L\'OPERATEUR', MG, doc.y, { size: 7.5, bold: true, color: PALE, track: 1 });
     doc.texte(L.dateLabel || 'DATE DE DELIVRANCE', MG + colL, doc.y, { size: 7.5, bold: true, color: PALE, track: 1 });
     doc.y += 8;
-    doc.signature(d.strokes, MG, doc.y, colL - 30, 58, d.sigW || 600, d.sigH || 200);
+    if (d.strokes && d.strokes.texte) {              // signature tapee au clavier : le dire
+      doc.nom(d.strokes.texte, MG, doc.y + 24, colL - 30, { size: 14, color: NOIR });
+      doc.texte(d.sigMention || 'Signe au clavier', MG, doc.y + 52, { size: 8, color: GRIS });
+    } else doc.signature(d.strokes, MG, doc.y, colL - 30, 58, d.sigW || 600, d.sigH || 200);
     doc.texte(d.date || '', MG + colL, doc.y + 24, { size: 12, bold: true });
     doc.texte(d.heure || '', MG + colL, doc.y + 40, { size: 9, color: GRIS });
     doc.y += 58;

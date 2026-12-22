@@ -151,3 +151,30 @@ test('la recherche trouve les mots du terrain dans les vraies leçons, jamais da
     }));
   }
 });
+
+test('signature au clavier : le nom tapé signe, et le PDF le dit', () => {
+  for (const [lang, mention] of [['fr', 'Signé au clavier'], ['en', 'Signed by keyboard']]) {
+    const h = harness({ lang });
+    const { app } = h;
+    const window = {};
+    new Function('window', lire('pdf.js'))(window);
+    h.lireModule(2);
+    Object.assign(app.state, { view: 'module', attempts: { 2: 80 } });
+    app.sigTaper();                                      // sans nom : refusé
+    assert.equal(app.sigEmpty(), true);
+    assert.notEqual(app.state.attError, '');
+    app.state.name = 'Alice Tremblay';
+    app.renderVals().sig.taper();
+    assert.equal(app.sigEmpty(), false);
+    assert.equal(app.state.attError, '');
+    h.passer(80);
+    assert.equal(h.elements['rb-annonce'].textContent, mention + ' : Alice Tremblay');
+    const pdf = Buffer.from(window.RodbotPdf.attestation(app.certPdfPayload())).toString('latin1');
+    assert.ok(pdf.includes(mention.replace('é', '\\351')), 'mention sur le PDF');
+    app.sigClear();
+    assert.equal(app.sigEmpty(), true);
+    app.sigStrokes = [[{ x: 1, y: 1 }]];                 // un simple tapotement ne signe toujours pas
+    assert.equal(app.sigEmpty(), true);
+  }
+  assert.equal(lire('index.html').split('class="rb-sig-clavier" onClick="{{ sig.taper }}"').length - 1, 6);
+});

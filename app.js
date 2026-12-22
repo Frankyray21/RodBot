@@ -2335,7 +2335,7 @@ class Component extends DCLogic {
     c.__rbSig = true;
     const self=this;
     let cur=null;
-    c.addEventListener('pointerdown', function(e){ e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
+    c.addEventListener('pointerdown', function(e){ e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} if(self.sigStrokes.texte) self.sigStrokes=[]; cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
     c.addEventListener('pointermove', function(e){ if(!cur) return; e.preventDefault(); cur.push(self.sigPt(c,e)); self.sigPaint(c); });
     const end=function(){ cur=null; };
     c.addEventListener('pointerup', end);
@@ -2346,6 +2346,17 @@ class Component extends DCLogic {
     const g=c.getContext('2d');
     g.fillStyle='#FFFFFF'; g.fillRect(0,0,c.width,c.height);
     g.strokeStyle='#1D1E1B'; g.lineWidth=3; g.lineCap='round'; g.lineJoin='round';
+    const tape=this.sigStrokes.texte;
+    c.setAttribute('role','img');
+    c.setAttribute('aria-label', tape ? this.sigMention()+' : '+tape
+      : this.sigEmpty() ? this.tr("Cadre de signature, vide","Signature box, empty") : this.tr("Cadre de signature, signé","Signature box, signed"));
+    if(tape){
+      g.fillStyle='#1D1E1B'; g.textAlign='center';
+      let px=64; do { g.font='italic '+px+'px Georgia, "Times New Roman", serif'; px-=4; } while(px>14 && g.measureText(tape).width>c.width-40);
+      g.fillText(tape, c.width/2, 110);
+      g.fillStyle='#666560'; g.font='20px Heebo, sans-serif'; g.fillText(this.sigMention(), c.width/2, 170);
+      return;
+    }
     for(const s of this.sigStrokes){
       if(!s.length) continue;
       g.beginPath(); g.moveTo(s[0].x, s[0].y);
@@ -2356,7 +2367,19 @@ class Component extends DCLogic {
   }
   sigRefresh(){ const l=document.querySelectorAll('canvas.rb-sig'); for(let i=0;i<l.length;i++) this.sigWire(l[i]); }
   /* Trop peu de points = pas une vraie signature (un simple tapotement ne passe pas). */
-  sigEmpty(){ let n=0; for(const s of this.sigStrokes) n+=s.length; return n<8; }
+  sigVide(t){ let n=0; for(const s of t) n+=s.length; return !t.texte && n<8; }
+  sigEmpty(){ return this.sigVide(this.sigStrokes); }
+  /* Au clavier, on ne peut pas tracer : le nom tapé tient lieu de signature. L'image et
+     le PDF disent « Signé au clavier », pour que le registre fasse la différence. */
+  sigMention(){ return this.tr("Signé au clavier","Signed by keyboard"); }
+  sigTaper = ()=>{
+    const name=(this.state.name||"").trim();
+    if(name.length<2){ this.setState({ attError:this.tr("Écrivez d'abord votre nom.","Write your name first.") }); return; }
+    this.sigStrokes=Object.assign([],{ texte:name });
+    this.setState({ attError:"" });
+    this.sigRefresh();
+    annoncer(this.sigMention()+" : "+name);
+  };
   sigClear = ()=>{ this.sigStrokes=[]; this.sigRefresh(); };
   sigDataUrl(){ const c=document.createElement('canvas'); c.width=600; c.height=200; this.sigPaint(c); return c.toDataURL('image/png'); }
 
@@ -2366,9 +2389,9 @@ class Component extends DCLogic {
      bibliotheque : voir pdf.js. */
   sigForPdf(){
     if(!this.sigEmpty()) return this.sigStrokes;
-    return (this._sigSent && this._sigSent.length) ? this._sigSent : [];
+    return (this._sigSent && !this.sigVide(this._sigSent)) ? this._sigSent : [];
   }
-  sigPdfEmpty(){ const t=this.sigForPdf(); let n=0; for(const s of t) n+=s.length; return n<8; }
+  sigPdfEmpty(){ return this.sigVide(this.sigForPdf()); }
   /* Nom de fichier lisible partout : accents retires, espaces en tirets. */
   pdfFileName(name, date){
     let base="";
@@ -2409,7 +2432,7 @@ class Component extends DCLogic {
       ],
       modules:mods,
       totaux:{ score:overall+" %", lues:nLues+"/"+nSec, lecture:fmtDuration(msLect), quiz:fmtDuration(msQuiz) },
-      strokes:this.sigForPdf(), sigW:600, sigH:200,
+      strokes:this.sigForPdf(), sigW:600, sigH:200, sigMention:this.sigMention(),
       notes:[
         this.tr("Seuil de réussite : 70 % par module. Un module sous 70 % doit être refait.",
                 "Pass mark: 70 % per module. A module below 70 % must be retaken."),
@@ -3142,7 +3165,8 @@ class Component extends DCLogic {
     };
     // Cadre de signature (obligatoire pour toute attestation)
     base.sig={ label:this.tr("SIGNATURE (OBLIGATOIRE)","SIGNATURE (REQUIRED)"),
-               clearLabel:this.tr("Effacer","Clear"), clear:this.sigClear };
+               clearLabel:this.tr("Effacer","Clear"), clear:this.sigClear,
+               taper:this.sigTaper, taperLabel:this.tr("⌨️ Impossible de tracer ? Signer avec mon nom","⌨️ Can't draw? Sign with my name") };
     base.traineeName=S.name; base.setName=this.setName;
     // Badge discret dans l'en-tête : distingue un NOM CONFIRMÉ (correspond à un
     // employé du registre, liaison sûre) d'un nom simplement tapé mais pas
