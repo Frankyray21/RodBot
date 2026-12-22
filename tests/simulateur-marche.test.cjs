@@ -435,3 +435,14 @@ test('suite de la galerie côté bac : elle part du bout du chantier et s’éte
     assert.ok(clair > 0.99 && bout < 0.01, `claire au raccord (${clair}), noire au bout (${bout})`);
   }
 });
+
+test('déblais au collet : gravier de moins de 5 mm, posé sur le sol, qui s’efface à son bord', async () => {
+  const { THREE, construireForeuse } = await charger();
+  const g = construireForeuse(new THREE.Scene(), null).groupe, grains = g.getObjectByName('DeblaisGrains'), m = new THREE.Matrix4(), s = new THREE.Vector3();
+  const forme = grains.geometry.attributes.position; let cote = 0;   // plus grande longueur d'un grain de taille 1
+  for (let i = 0; i < forme.count; i++) for (let k = 0; k < i; k++) cote = Math.max(cote, new THREE.Vector3().fromBufferAttribute(forme, i).distanceTo(s.fromBufferAttribute(forme, k)));
+  for (let i = 0; i < grains.count; i++) { grains.getMatrixAt(i, m); s.setFromMatrixScale(m); assert.ok(cote * s.x < 0.005, `grain de ${(cote * s.x * 1000).toFixed(1)} mm`); }
+  const tas = g.getObjectByName('Deblais').geometry.attributes, n = tas.position.count;
+  for (let i = 0; i < n; i++) assert.ok(tas.position.getY(i) >= 0 && tas.position.getY(i) < 0.12, `tas posé sur le sol : ${tas.position.getY(i)}`);
+  for (let i = n - 97; i < n; i++) assert.equal(tas.color.getW(i), 0, 'le bord se perd dans le sol');
+});

@@ -380,17 +380,39 @@ function salir(mat, mobile = false) {
   mat.needsUpdate = true;
 }
 
-/** Anneau de déblais autour du trou (repère : collet à l'origine, sol en y = 0), UV au pas de la texture du sol. */
+// Déblais d'un forage ITH : petit gravier de moins de 5 mm, avec un peu de boue. Image dessinée une fois, la même à chaque
+// chargement : 512 points pour 40 cm, grains de 1,8 à 4,8 mm. Le relief sort des mêmes grains.
+const GRAVIER = 0.40;
+function imagesGravier() {
+  const N = 512, C = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }), [x, y] = C.map(c => c.getContext('2d'));
+  x.fillStyle = '#2f2b25'; x.fillRect(0, 0, N, N); y.fillStyle = '#202020'; y.fillRect(0, 0, N, N);
+  let g = 7; const al = () => (g = g * 16807 % 2147483647) / 2147483647;
+  const grain = (c, u, v, a, b, r, t) => { c.fillStyle = t; for (const du of [-N, 0, N]) for (const dv of [-N, 0, N]) { if (u + du < -6 || u + du > N + 6 || v + dv < -6 || v + dv > N + 6) continue; c.beginPath(); c.ellipse(u + du, v + dv, a, b, r, 0, Math.PI * 2); c.fill(); } };
+  for (let i = 0; i < 11000; i++) {
+    const u = al() * N, v = al() * N, a = 1.15 + al() * 1.85, b = a * (0.55 + al() * 0.45), r = al() * Math.PI, l = 46 + al() * 62, k = al() < 0.25 ? 0.9 : 1;
+    const gris = m => `rgb(${l * m | 0},${l * m * 0.97 * k | 0},${l * m * 0.91 * k | 0})`;
+    grain(x, u + 0.7, v + 0.8, a, b, r, 'rgba(24,21,17,0.55)'); grain(x, u, v, a, b, r, gris(1)); grain(x, u - a * 0.25, v - b * 0.3, a * 0.5, b * 0.45, r, gris(1.22));
+    const h = 110 + al() * 130 | 0; grain(y, u, v, a, b, r, `rgb(${h},${h},${h})`);
+  }
+  return C.map((c, i) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (!i) t.colorSpace = THREE.SRGBColorSpace; return t; });
+}
+function matiereDeblais() {
+  const [map, bumpMap] = imagesGravier();
+  return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 1.6, vertexColors: true, transparent: true, roughness: 0.96, metalness: 0, envMapIntensity: 0.35 });
+}
+/** Anneau de déblais autour du trou (repère : collet à l'origine, sol en y = 0). Couleur de sommet : gravier, plaques de boue plus
+ *  sombres ; transparence : le tas se perd dans le sol, sans bord de nappe. */
 function tasDeblais() {
-  const NA = 48, NR = 10, R0 = 0.15, R1 = 0.72, W = GALERIE.x1 - GALERIE.x0, D = GALERIE.z1 - GALERIE.z0;
-  const pos = [], uv = [], idx = [];
+  const NA = 96, NR = 14, R0 = 0.15, R1 = 0.72;
+  const pos = [], uv = [], idx = [], col = [];
   for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
     const a = i / NA * Math.PI * 2, t = j / NR;
-    const bos = bruit(Math.cos(a) * 9, Math.sin(a) * 9, t * 6);           // bord irrégulier, petites mottes
+    const bos = bruit(Math.cos(a) * 5, Math.sin(a) * 5, t * 3);           // contour irrégulier
     const r = (R0 + (R1 - R0) * t) * (1 + (t > 0 ? 0.12 * bos : 0));
     const x = Math.cos(a) * r, z = Math.sin(a) * r * 1.25;
-    const h = 0.095 * Math.pow(1 - t, 1.5) + (t > 0 && t < 1 ? 0.012 * bruit(x * 23, z * 23, a) : 0) - (t === 1 ? 0.01 : 0);
-    pos.push(x, h, z); uv.push(x / W, -z / D);
+    const h = 0.095 * Math.pow(1 - t, 1.5) + (t > 0 && t < 1 ? 0.008 * bruit(x * 23, z * 23, a) * (1 - t) : 0) + 0.006;
+    const boue = Math.min(1, Math.max(0, (bruit(x * 7 + 3, a * 2, z * 7) + 0.1) * 1.6)) * (1 - 0.35 * t);
+    pos.push(x, h, z); uv.push(x / GRAVIER, -z / GRAVIER); col.push(1 - 0.50 * boue, 1 - 0.55 * boue, 1 - 0.62 * boue, t === 1 ? 0 : 1 - THREE.MathUtils.smoothstep(t + 0.12 * bruit(x * 17, z * 13, 2), 0.62, 0.98));
   }
   for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) {
     const a = j * (NA + 1) + i, b = a + NA + 1;
@@ -399,8 +421,21 @@ function tasDeblais() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
   g.setIndex(idx); g.computeVertexNormals();
   return g;
+}
+/** Grains épars au bord du tas (moins de 5 mm) : il finit en gravier qui s'éclaircit, pas en bord de nappe. */
+function grainsDeblais() {
+  const n = 1400, o = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1), new THREE.MeshStandardMaterial({ color: 0x57534b, roughness: 1 }), n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+  let g = 11; const al = () => (g = g * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) {
+    const a = al() * Math.PI * 2, d = 0.6 + 0.42 * al() * al(), r = 0.0010 + al() * 0.0012;   // rayon du grain : 1,0 à 2,2 mm
+    o.setMatrixAt(i, m.compose(new THREE.Vector3(Math.cos(a) * d, 0.004 + r * 0.4, Math.sin(a) * d * 1.25), q.setFromEuler(e.set(al() * 6, al() * 6, al() * 6)), new THREE.Vector3(r, r, r)));
+    o.setColorAt(i, c.setScalar(0.65 + al() * 0.6));
+  }
+  o.name = 'DeblaisGrains'; o.receiveShadow = true; o.raycast = () => {};
+  return o;
 }
 
 // Le pied du mât et la demi-table arrière du modèle descendent 10 cm sous le sol de la galerie. Leur bas est ramené à fleur du
@@ -545,11 +580,10 @@ export function construireForeuse(scene, solMat) {
   tables.forEach((g, i) => { g.name = i ? 'Table_D' : 'Table_G'; mt.add(g); });
   let ouvert = 0;   // ouverture des tables, 0 à 1
 
-  // --- trou : collet et déblais de forage (boue grise, roche concassée) ---
-  // Tas de déblais : anneau bosselé autour du collet, texture du sol de la galerie, en plus pâle (poudre de roc sèche).
-  const deblais = new THREE.Mesh(tasDeblais(), solMat ? solMat.clone() : new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 1 }));
-  if (solMat) { deblais.material.color.set(0xb4b0a8); deblais.material.envMapIntensity = 0.4; }
-  deblais.position.set(F.x, 0, F.z); deblais.receiveShadow = true; groupe.add(deblais);
+  // --- trou : collet et déblais de forage ITH (petit gravier, un peu de boue) ---
+  const deblais = new THREE.Mesh(tasDeblais(), solMat ? matiereDeblais() : new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 1 }));
+  deblais.name = 'Deblais'; deblais.position.set(F.x, 0, F.z); deblais.receiveShadow = true; groupe.add(deblais);
+  const grains = grainsDeblais(); grains.position.copy(deblais.position); groupe.add(grains);
   const collet = new THREE.Mesh(new THREE.CircleGeometry(0.16, 28), new THREE.MeshBasicMaterial({ color: 0x050505 }));
   collet.rotation.x = -Math.PI / 2; collet.scale.y = 1.25; collet.position.set(F.x, 0.093, F.z); groupe.add(collet);
 
@@ -715,7 +749,7 @@ export function construireForeuse(scene, solMat) {
         groupe.updateMatrixWorld(true);
         poserAuSol(tables[1]); poserAuSol(groupe, PIED);
         for (const g of [groupe]) g.traverse(o => {
-          if (!o.isMesh || o === deblais || o === collet) return;
+          if (!o.isMesh || o === deblais || o === grains || o === collet) return;
           o.castShadow = true; o.receiveShadow = true;
           const f = o.userData.fusion;
           if (f && inscrire) inscrire(o, f);
