@@ -1497,6 +1497,7 @@ class Component extends DCLogic {
       const sections=Array.from(ROOT.querySelectorAll("[data-rb-scroll-section]"));
       const buttons=Array.from(nav.querySelectorAll("[data-rb-toc-key]"));
       if(!sections.length) return;
+      const accueil=nowTitle ? nowTitle.textContent : "";   // haut de l'accueil : aucune section de la liste
       bind(()=>{
         const marker=Math.min(240,Math.max(120,window.innerHeight*.3));
         let current=sections[0];
@@ -1514,7 +1515,7 @@ class Component extends DCLogic {
           if(active) title=button.getAttribute("data-rb-toc-title")||button.textContent.trim();
         });
         if(nowLabel) nowLabel.textContent=this.tr("SECTION EN COURS","CURRENT SECTION");
-        if(nowTitle) nowTitle.textContent=title;
+        if(nowTitle) nowTitle.textContent=title||accueil;
       });
       return;
     }
