@@ -123,6 +123,10 @@ test('les figures de sécurité montrent l’objet que la légende nomme (pages 
   // Pose de transport puis valve Hi/Lo : FR p.52 et 53, EN p.49 et 50.
   assert.deepEqual([...page(ENRICH, '5-5')], [52, 53]);
   assert.deepEqual([...page(ENRICH_EN, '5-5')].map(p => PAGE_MAP_EN[p]), [49, 50]);
+  // ALARMES : la liste des défauts, pas la fenêtre de connexion. Flexibles : la prise de pression, pas le panneau.
+  for (const [cle, p] of [['4-1', 28], ['4-2', 29], ['5-1', 49], ['5-3', 51]]) assert.deepEqual([page(ENRICH, cle)[0], page(ENRICH_EN, cle)[0]], [p, p], 'leçon ' + cle);
+  // Pages de texte seulement : jamais montrées comme figure.
+  for (const [t, cle, p] of [[ENRICH, '6-0', 55], [ENRICH, '6-5', 64], [ENRICH_EN, '6-5', 64], [ENRICH_EN, '5-0', 45]]) assert.ok(!page(t, cle).includes(p), `leçon ${cle} : page ${p}`);
   // Amplitude du mât : EN p.51, pas la valve de la page 50.
   for (const cle of ['0-3', '5-6', '6-1']) assert.ok(page(ENRICH_EN, cle).map(p => PAGE_MAP_EN[p]).includes(51), 'lesson ' + cle);
 });
