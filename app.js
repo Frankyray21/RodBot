@@ -83,6 +83,29 @@ function envoyerRegistre(payload){
 function dateLocale(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 /* Dernière activité sur l'appareil, et durée après laquelle on redemande qui est là. */
 var ACTIVITE_KEY = "rodbot_activite_v1";
+/* ---------- App installée et onglet ouverts ensemble ----------
+   Deux fenêtres partagent la même mémoire. Avant d'écrire, chacune relit ce qui est gardé et n'y change
+   que ce qui a changé chez elle depuis sa dernière lecture (voir relireFormation). « seance » dit à qui
+   est cette mémoire : elle change quand une autre personne prend l'appareil. */
+var FORMATION_KEY = "rodbot_formation_v3";
+/* null : rien de gardé. undefined : mémoire illisible, on n'en conclut rien. */
+function formationGardee(){
+  try {
+    var t = localStorage.getItem(FORMATION_KEY); if (t == null) return null;
+    var g = JSON.parse(t); return g && typeof g === "object" ? g : undefined;
+  } catch (e) { return undefined; }
+}
+function pareil(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
+/* La même liste lue la dernière fois (base), gardée maintenant (garde) et ici. Changé d'un seul côté : ce côté
+   l'emporte. Changé des deux : « deux » choisit. */
+function fusionner(base, garde, ici, deux){
+  var r = {}; base = base || {}; garde = garde || {}; ici = ici || {};
+  Object.keys(Object.assign({}, garde, ici)).forEach(function (k) {
+    var v = pareil(ici[k], base[k]) ? garde[k] : pareil(garde[k], base[k]) ? ici[k] : deux(garde[k], ici[k], base[k]);
+    if (v !== undefined) r[k] = v;
+  });
+  return r;
+}
 /* Noms proposés à la fois, au plus : le Worker n'en rend pas davantage. */
 var SUG_MAX = 8;
 /* Hauteur que l'en-tête cache en haut de l'écran : 0 quand il défile avec la page (téléphone couché). */
@@ -1252,8 +1275,8 @@ class Component extends DCLogic {
 
   constructor(props){
     super(props);
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem("rodbot_formation_v3")||"{}"); } catch(e){}
+    const saved = formationGardee() || {};
+    this._base = formationGardee() || {};   // copie à part : les temps de lecture de l'état changent sur place
     let savedLang = "fr";
     try { savedLang = localStorage.getItem("rodbot_lang") || "fr"; } catch(e){}
     this.state = {
@@ -1290,7 +1313,8 @@ class Component extends DCLogic {
     // ou en plein quiz (batterie, redémarrage), on restaure l'endroit exact et
     // les réponses déjà données. Instantané valide 24 h.
     try {
-      var rz = JSON.parse(localStorage.getItem("rodbot_reprise_v1")||"null");
+      this._rz = localStorage.getItem("rodbot_reprise_v1");
+      var rz = JSON.parse(this._rz||"null");
       if (rz && rz.ts && (Date.now()-rz.ts) < 86400000 &&
           (rz.view==="module" || rz.view==="quiz") &&
           typeof rz.activeId==="number" && this.MODULES[rz.activeId]) {
@@ -1336,9 +1360,11 @@ class Component extends DCLogic {
   }
   resumeFlush(){
     try {
+      if (!this.relireFormation()) return;
       var S = this.state;
-      if (S.view!=="module" && S.view!=="quiz") { localStorage.removeItem("rodbot_reprise_v1"); return; }
-      localStorage.setItem("rodbot_reprise_v1", JSON.stringify({
+      // L'instantané d'une autre fenêtre, encore dans son quiz, reste en place.
+      if (S.view!=="module" && S.view!=="quiz") { if (localStorage.getItem("rodbot_reprise_v1")===this._rz) localStorage.removeItem("rodbot_reprise_v1"); return; }
+      localStorage.setItem("rodbot_reprise_v1", this._rz = JSON.stringify({
         ts:Date.now(), v:APP_VERSION, view:S.view, activeId:S.activeId, openKey:S.openKey,
         qIdx:S.qIdx, qSel:S.qSel, qChecked:S.qChecked, qResults:S.qResults,
         graded:S.graded, lastScore:S.lastScore, lastPassed:S.lastPassed,
@@ -1423,11 +1449,47 @@ class Component extends DCLogic {
   /* Mémoire de l'appareil pleine ou bloquée : on le dit sous l'en-tête, sinon la personne
      croit ses modules gardés et les perd en fermant l'app. */
   persist(){
+    if(!this.relireFormation()) return;
+    const S=this.state, seance=this._base.seance || Date.now().toString(36)+Math.random().toString(36).slice(2,8);
     let garde=true;
-    try { localStorage.setItem("rodbot_formation_v3", JSON.stringify({ completed:this.state.completed, attempts:this.state.attempts, name:this.state.name, attEmpId:this.state.attEmpId, nomUtilise:this.state.nomUtilise, recus:this.state.recus, read:this.state.read, lms:this.state.lms })); } catch(e){ garde=false; }
+    try {
+      localStorage.setItem(FORMATION_KEY, JSON.stringify({ seance, completed:S.completed, attempts:S.attempts, name:S.name, attEmpId:S.attEmpId, nomUtilise:S.nomUtilise, recus:S.recus, read:S.read, lms:S.lms }));
+      this._base=formationGardee() || {};
+    } catch(e){ garde=false; }
     if(garde===!this.state.nonGarde) return;
     this.setState({ nonGarde:!garde });
     if(!garde) annoncer(this.nonGardeMsg());
+  }
+  /* Reprend ce que l'autre fenêtre (app installée, onglet) a gardé depuis la dernière lecture, sans rien écrire.
+     Rend faux si une autre personne a pris l'appareil là-bas : cette fenêtre montre alors sa formation à elle. */
+  relireFormation(){
+    const garde=formationGardee(), base=this._base, S=this.state;
+    if(garde===undefined || pareil(garde||{}, base)) return true;
+    if(base.seance && (!garde || (garde.seance && garde.seance!==base.seance))){
+      const g=garde||{};
+      this._base=g;
+      this.oublierPersonne({ completed:{...g.completed}, attempts:{...g.attempts}, name:g.name||"", attEmpId:g.attEmpId||"", nomUtilise:!!g.nomUtilise, recus:{...g.recus}, read:{...g.read}, lms:{...g.lms} });
+      return false;
+    }
+    if(!garde) return true;
+    const qui=o=>({ name:o.name||"", attEmpId:o.attEmpId||"", nomUtilise:!!o.nomUtilise });
+    const sur=q=>!!q.name.trim() && (!!q.attEmpId || q.nomUtilise);
+    const la=qui(garde), ici=qui(S), changeLa=!pareil(la, qui(base)), changeIci=!pareil(ici, qui(base));
+    const apres={
+      // Un nom confirmé là-bas l'emporte sur un nom en train d'être écrit ici.
+      ...(changeIci && !(changeLa && sur(la) && !sur(ici)) ? ici : la),
+      completed:fusionner(base.completed, garde.completed, S.completed, (a,b)=>!a ? b : !b || a.score>=b.score ? a : b),
+      attempts:fusionner(base.attempts, garde.attempts, S.attempts, (a,b)=>Math.max(a||0, b||0)),
+      recus:fusionner(base.recus, garde.recus, S.recus, (a,b)=>a||b),
+      read:fusionner(base.read, garde.read, S.read, ()=>1),
+      lms:fusionner(base.lms, garde.lms, S.lms, (a,b,c)=>Math.max(0, (a||0)+(b||0)-(c||0)))
+    };
+    const change=Object.keys(apres).some(k=>k!=="lms" && !pareil(apres[k], S[k]));
+    if(apres.name!==S.name){ this.sigStrokes=[]; this._sigSent=null; }   // une signature n'est jamais celle d'un autre nom
+    this._base=garde;
+    Object.assign(S, apres);
+    if(change) this.setState({});
+    return true;
   }
   nonGardeMsg(){
     return this.tr("⚠️ L'appareil ne garde plus vos modules : sa mémoire est pleine ou bloquée. Envoyez vos attestations avant de fermer l'app.",
@@ -2115,6 +2177,7 @@ class Component extends DCLogic {
   pickSuggestion = (sg)=>{
     if(!sg || !sg.id || !sg.name) return;
     // Un autre employé que celui déjà confirmé : ses modules ne sont pas ceux à l'écran.
+    this.relireFormation();
     if(this.state.attEmpId && sg.id!==this.state.attEmpId) this.clearIdentity();
     if(sg.name!==this.state.name || sg.id!==this.state.attEmpId){
       this.invalidateIdentityRequests();
@@ -2149,7 +2212,21 @@ class Component extends DCLogic {
      La progression sauvegardée côté serveur, elle, n'est jamais touchée :
      le prochain travailleur qui s'identifie retrouve la sienne normalement. */
   clearIdentity = ()=>{
+    if(!this.relireFormation()) return;   // l'autre fenêtre a déjà changé de personne
     this.progMettreEnFile();
+    this.oublierPersonne();
+    this._base={};
+    try{
+      const keys=[FORMATION_KEY,"rodbot_prog_dirty","rodbot_prog_pull_t","rodbot_reprise_v1","rodbot_cert_remise"];
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        if(/^rodbot_pt_(?:page|quiz)_\d+$/.test(key||"")) keys.push(key);
+      }
+      keys.forEach(key=>localStorage.removeItem(key));
+    }catch(e){}
+  };
+  /* L'écran repart à l'accueil, sans rien de la personne d'avant. formation : celle de la personne d'après, si on la connaît. */
+  oublierPersonne(formation){
     this.invalidateIdentityRequests();
     // Chrono de lecture : on coupe le compte en cours, sinon le prochain tour
     // crediterait la leçon du travailleur qui vient de partir.
@@ -2171,17 +2248,10 @@ class Component extends DCLogic {
       attDone:false, attQueued:false, attLinked:false, attError:"", attSending:false, attRemind:false,
       pdfError:"", pdfOk:false,
       progRestoredMsg:"", suiviHist:null, suiviHistState:"", showInstallHelp:false,
-      rrcInfoOpen:false, estopped:false, klaxon:false
+      rrcInfoOpen:false, estopped:false, klaxon:false,
+      ...formation
     },()=>window.scrollTo(0,0));
-    try{
-      const keys=["rodbot_formation_v3","rodbot_prog_dirty","rodbot_prog_pull_t","rodbot_reprise_v1","rodbot_cert_remise"];
-      for(let i=0;i<localStorage.length;i++){
-        const key=localStorage.key(i);
-        if(/^rodbot_pt_(?:page|quiz)_\d+$/.test(key||"")) keys.push(key);
-      }
-      keys.forEach(key=>localStorage.removeItem(key));
-    }catch(e){}
-  };
+  }
   /* ---------- Tablette partagée : « Pas vous ? » ----------
      Dès qu'un nom est confirmé, ou qu'une attestation est partie à ce nom, il ne
      s'efface plus en écrivant par-dessus : les modules à l'écran sont à lui, et le
@@ -4022,6 +4092,11 @@ function bootRodbot() {
   // L'app est rendue : on retire immédiatement l'écran de démarrage (logo) pour
   // qu'il ne masque jamais la manette interactive. Repli CSS si l'appel manque.
   try { if (window.__rbBootHide) window.__rbBootHide(); } catch (e) {}
+  // App installée et onglet ouverts ensemble : chacun reprend aussitôt ce que l'autre vient de garder.
+  try {
+    if (!COMP._base.seance && COMP.hasLocalProgress()) COMP.persist();
+    window.addEventListener('storage', function (e) { if (!e.key || e.key === FORMATION_KEY) { try { COMP.relireFormation(); } catch (_) {} } });
+  } catch (e) {}
   // Chrono de lecture visible : une seule boucle d'une seconde pour tout le site.
   try { LT.t0 = Date.now(); setInterval(ltTick, 1000); ltPaint(); } catch (e) {}
   // Suivi de formation du même utilisateur : si un nom est déjà connu sur cet
@@ -4060,7 +4135,7 @@ function bootRodbot() {
     ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (evt) {
       window.addEventListener(evt, idleKick, { passive: true, capture: true });
     });
-    var idleReveil = function () { if (!document.hidden) { try { if (COMP && COMP.verifierVeille()) idleArmer(); } catch (e) {} } };
+    var idleReveil = function () { if (!document.hidden) { try { if (COMP) COMP.relireFormation(); if (COMP && COMP.verifierVeille()) idleArmer(); } catch (e) {} } };
     document.addEventListener('visibilitychange', idleReveil);
     window.addEventListener('pageshow', idleReveil);
     window.addEventListener('focus', idleReveil);
