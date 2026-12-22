@@ -357,6 +357,7 @@ const T = {
   t_hors_portee: ['Tige hors de portée du grappin. Laissez-la et continuez.', 'Rod out of the gripper’s reach. Leave it and continue.'],
   t_r_plus: ['Plus aucune tige à ranger. 👉 Terminez pour voir la note. Livrez une tige (scénario 2), puis recommencez.', 'No rod left to store. 👉 Finish to see the score. Deliver a rod (scenario 2), then start again.'],
   t_posee: ['Tige posée hors du bac. Reprenez-la et rangez-la dans le bac.', 'Rod set down outside the tub. Pick it up and store it in the tub.'],
+  t_posee_tiges: ['Elle est sur les autres tiges. 👉 Reprenez-la et décalez-la d’une place.', 'It lies on the other rods. 👉 Pick it up and shift it one place over.'],
   t_route_tige: ['🛑 Une tige au sol bloque la route. 👉 Ramassez-la avant de rouler.', '🛑 A rod on the ground blocks the way. 👉 Pick it up before you crawl.'],
   t_touche_socle: ['👉 Le socle du mât est touché. Levez la tige plus haut.', '👉 The boom base was hit. Lift the rod higher.'],
   t_touche_bac: ['👉 Le bac est touché. Gardez la tige de niveau et levez-la au-dessus des flancs.', '👉 The tub was hit. Keep the rod level and lift it above the tub sides.'],

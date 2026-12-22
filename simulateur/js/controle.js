@@ -696,6 +696,7 @@ export class Systeme {
           // cause, pour le bilan : l'arrêt d'urgence ou l'interrupteur a coupé l'aimant, mâchoires ouvertes. Sinon, le grappin s'est ouvert.
           if (e.chute >= 0.15) this.faute('f_chute', au ? 'au' : e.tige.lachee === 'aimant' ? 'aimant' : null);
           else if (e.ou === 'bac') this.toast('t_rangee');
+          else if (e.surTiges) this.toast('t_posee_tiges');
           else { if (!loin) this.toast('t_posee'); this.bus.faute('f_tige_posee'); }
           if (au && (e.chute >= 0.15 || e.ou !== 'bac')) this.toast('t_au_aimant');
           // hors de portée du grappin : on ne demande pas de la reprendre, et la remontée (scénario 7) ne l'attend plus

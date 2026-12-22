@@ -530,3 +530,26 @@ test('bilan : le conseil est celui de la cause (pièce touchée, aimant coupé, 
   // en reculant contre la foreuse : regarder le chemin (page 53)
   assert.deepEqual(conseil('DEPLENT', () => { rb.verins = [0, 0, 0, 0]; rb.racine.position.x = 0; rb.racine.rotation.y = 1.57; poser({ slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 }); }, { y: -1 }, { y: -1 }), ['f_foreuse', 'cs_route', 53]);
 });
+
+test('scénario 7 : une tige lâchée sur les autres roule dans la place libre d’à côté ; elle est rangée, sans monter ni sauter', async () => {
+  const { rb, sys } = await monde(0), { THREE } = base, R2 = 2 * rb.rayonTige, { t } = await module_('simulateur/js/i18n.js');
+  const nom = z => rb.tiges.find(x => x.etat === 'bac' && Math.abs(rb.cases[x.cas].z - z) < 0.02 && rb.cases[x.cas].row === 1), a = nom(-0.459), b = nom(-0.328);
+  // la 1re tige rapportée est au milieu du bac, là où le point PLATEAU 1 mène aussi la 2e
+  rb.cases[a.cas].occupee = null; const ia = rb.cases.findIndex(c => c.row === 1 && Math.abs(c.z + 0.066) < 0.01); rb.ranger(a, { i: ia, x: rb.cases[ia].x, sens: 1 });
+  const dos = z => Math.max(rb.cases[0].y, ...rb.cases.filter(c => c.occupee && Math.abs(c.z - z) < R2).map(c => c.y + Math.sqrt(R2 * R2 - (c.z - z) ** 2)));
+  for (const z of [-0.4, -0.26, -0.18, -0.14, -0.1, -0.066, 0, 0.03, 0.13, 0.24, 0.3, 0.33]) {
+    if (b.cas >= 0) { rb.cases[b.cas].occupee = null; b.cas = -1; }
+    const o = b.obj; rb.scene.attach(o); o.position.copy(rb.caisse.localToWorld(new THREE.Vector3(rb.cases[0].x, dos(z), z))); o.quaternion.identity(); b.etat = 'chute'; b.chute = { v: 0, y0: o.position.y }; rb.evts.length = 0;
+    let av = o.position.clone();
+    for (let i = 0; i < 90 && b.etat === 'chute'; i++) {
+      rb.majTiges(1 / 30, null, false); const c = rb.centreTige(o), l = rb.caisse.worldToLocal(c.clone());
+      assert.ok(c.y < av.y + 0.004, `z ${z} : elle monte de ${c.y - av.y}`); assert.ok(Math.abs(c.z - av.z) < 0.02, `z ${z} : saut de côté`); av = c;
+      for (const k of rb.cases) if (k.occupee && k.occupee !== o) assert.ok(Math.hypot(k.z - l.z, k.y - l.y) > R2 - 0.006, `z ${z} : dans une autre tige`);
+    }
+    const e = rb.evts.find(x => x.t === 'pose'); assert.equal(b.etat, 'bac', 'z ' + z); assert.equal(e.ou, 'bac'); assert.ok(e.chute < 0.15, 'rouler dans le creux n’est pas une chute');
+  }
+  // sans place à côté : le message dit de se décaler, pas « hors du bac », et ce n'est pas une faute
+  const dits = [], fautes = []; sys.bus = { toast: m => dits.push(m), evt() {}, faute: c => fautes.push(c) };
+  rb.evts.push({ t: 'pose', ou: 'machine', chute: 0.01, tige: b, surTiges: true }); sys.evenementsMachine();
+  assert.ok(dits.includes(t('t_posee_tiges')), dits.join()); assert.deepEqual(fautes, []);
+});
