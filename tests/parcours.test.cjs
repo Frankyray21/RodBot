@@ -135,3 +135,19 @@ test('mémoire de l\'appareil pleine : l\'app le dit, puis se tait quand elle ga
   }
   assert.equal(lire('index.html').split('class="rb-nongarde">{{ nonGarde }}<').length - 1, 2);
 });
+
+test('la recherche trouve les mots du terrain dans les vraies leçons, jamais dans les quiz', () => {
+  const { searchLessons, phrases } = require('../interface.js');
+  for (const [lang, mots] of [
+    ['fr', ['pente', 'stabilisateur', 'aimant', 'huile', 'zone', 'fuite', 'klaxon', 'boyau', 'pince', 'pile']],
+    ['en', ['tracks', 'stabilizer', 'hose', 'slope', 'leak', 'horn', 'magnet', 'boom']]
+  ]) {
+    const { app } = harness({ lang });
+    const contenu = (mi, si) => phrases([...app.lessonPhrases(mi, si)]);
+    for (const mot of mots) assert.ok(searchLessons(app.M(), mot, (p) => p, contenu).length > 0, `${lang} : ${mot}`);
+    app.M().forEach((m, mi) => m.sections.forEach((_, si) => {
+      const texte = [...app.lessonPhrases(mi, si)].join('\n');
+      for (const q of app.quizFor(mi)) assert.ok(!texte.includes(q.text), `question du quiz dans la recherche : ${q.text}`);
+    }));
+  }
+});

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { searchLessons, normalize } = require('../interface.js');
+const { searchLessons, phrases, normalize } = require('../interface.js');
 
 const modules = [
   { title: 'Commandes', short: 'Télécommande', sections: [
@@ -40,6 +40,18 @@ test('les pages affichées suivent le manuel traduit', () => {
     { module: 0, lesson: 0, title: 'Emergency stop', moduleTitle: 'Controls', page: 21 }
   ]);
   assert.deepEqual(searchLessons(en, 'page 18', page => page + 3), []);
+});
+
+test('le texte des leçons est cherché aussi, après les titres, avec la phrase trouvée', () => {
+  const textes = { '0-0': ['Pente maximale : 10°', 'Le panneau est à droite.'], '0-1': ['Vérifiez les freins et les flexibles.'], '1-0': ['Une fuite d’eau se signale.', 'Les freins'] };
+  const contenu = (mi, si) => phrases(textes[mi + '-' + si]);
+  const cherche = (mot) => searchLessons(modules, mot, null, contenu).map((r) => [r.module + '-' + r.lesson, r.extrait]);
+  assert.deepEqual(cherche('pentes'), [['0-0', 'Pente maximale : 10°']]);
+  assert.deepEqual(cherche('freins'), [['0-1', undefined], ['1-0', 'Les freins']]);   // le titre d'abord
+  assert.deepEqual(cherche('eau'), [['1-0', 'Une fuite d’eau se signale.']]);          // pas « panneau »
+  assert.deepEqual(cherche('boyau'), [['0-1', 'Vérifiez les freins et les flexibles.']]);
+  assert.deepEqual(cherche('page 10'), []);                                            // un numéro de page n'est pas une pente
+  assert.deepEqual(cherche('secrète'), []);
 });
 
 test('les résultats ne modifient pas les modules', () => {

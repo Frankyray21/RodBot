@@ -1847,16 +1847,12 @@ class Component extends DCLogic {
   }
   lessonMs(i,si){ return (this.state.lms && this.state.lms[i+"-"+si]) || 0; }
   moduleReadMs(i){ if(i==null) return 0; let t=0; for(let s=0;s<this.lessonsTotal(i);s++) t+=this.lessonMs(i,s); return t; }
-  /* Temps de lecture ESTIMÉ d'une leçon. Reprend les mêmes règles de fusion
-     des blocs que le rendu (voir la construction de allBlocks dans
-     renderVals) : si celles-ci changent, mettre les deux à jour.
-     Calculé une seule fois par leçon et par langue. */
-  lessonEstMs(i,si){
-    const ck=this.state.lang+"-"+i+"-"+si;
-    this._est = this._est || {};
-    if(this._est[ck]!=null) return this._est[ck];
+  /* Blocs affichés dans une leçon. Reprend les mêmes règles de fusion que le
+     rendu (voir la construction de allBlocks dans renderVals) : si celles-ci
+     changent, mettre les deux à jour. */
+  lessonBlocks(i,si){
     const mod=this.M()[i], sec=mod&&mod.sections[si];
-    if(!sec) return 0;
+    if(!sec) return [];
     const key=i+"-"+si;
     const SRC=(this.state.lang==="en" && typeof ENRICH_EN!=="undefined") ? ENRICH_EN : (typeof ENRICH!=="undefined"?ENRICH:null);
     const enr=(SRC && SRC[key]) ? SRC[key] : {};
@@ -1866,7 +1862,26 @@ class Component extends DCLogic {
     const baseKept=sec.blocks.filter(b=>(b.t==="p"||b.t==="ul"||b.t==="steps") ? !enrHasProse : true);
     const enrKept=enrBlocks.filter(b=> b.t==="specs" ? !baseHasSpecs : true);
     const figs=(enr.figures||[]).map(f=>({ t:"img", cap:f.cap||"" }));
-    let blocks=baseKept.concat(enrKept).concat(figs);
+    return baseKept.concat(enrKept).concat(figs);
+  }
+  /* Phrases d'une leçon, pour la recherche. Jamais le quiz. */
+  lessonPhrases(i,si){
+    const out=[];
+    const prendre=v=>{
+      if(typeof v==="string") out.push(v.replace(/\*\*|##/g,"").trim());
+      else if(Array.isArray(v)) v.forEach(prendre);
+      else if(v && typeof v==="object") ["text","items","rows","cap","label"].forEach(k=>prendre(v[k]));
+    };
+    this.lessonBlocks(i,si).forEach(b=> b.t==="specs" ? (b.rows||[]).forEach(r=>out.push(r.join(" : "))) : prendre(b));
+    return out.filter(Boolean);
+  }
+  /* Temps de lecture ESTIMÉ d'une leçon. Calculé une seule fois par leçon et par langue. */
+  lessonEstMs(i,si){
+    const ck=this.state.lang+"-"+i+"-"+si;
+    this._est = this._est || {};
+    if(this._est[ck]!=null) return this._est[ck];
+    let blocks=this.lessonBlocks(i,si);
+    if(!blocks.length) return 0;
     if(!blocks.some(b=>b.t==="img")) blocks=blocks.concat([{ t:"img", cap:"" }]);
     const ms=estArrondi(estBlocsMs(blocks));
     this._est[ck]=ms;

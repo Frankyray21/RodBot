@@ -2,18 +2,44 @@
 (function (root) {
   'use strict';
   function normalize(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
-  function searchLessons(modules, query, mapPage) {
+  /* Mots de mine, en français et en anglais, pour une même pièce : « boyau » trouve « flexible ». */
+  var PAREILS = [
+    ['boyau', 'flexible', 'tuyau', 'hose', 'tether'], ['jack', 'stabilisateur', 'stabilizer'],
+    ['pince', 'grappin', 'machoire', 'gripper', 'jaw'], ['panier', 'bac', 'basket', 'tub'],
+    ['bras', 'mat', 'fleche', 'boom', 'mast'], ['klaxon', 'avertisseur', 'horn'],
+    ['pile', 'batterie', 'battery'], ['chenille', 'track', 'tram', 'crawl']
+  ];
+  /* Phrases d'une leçon, prêtes pour la recherche. */
+  function phrases(liste) { return liste.map(function (t) { return { texte: t, mots: ' ' + normalize(t) + ' ' }; }); }
+  /* Le pluriel ne compte pas. Plus un mot est court, plus il doit être exact : « eau » n'est pas « panneau ». */
+  function contient(mots, w) {
+    if (w.length >= 5) return mots.indexOf(w) !== -1;
+    if (w.length === 4) return mots.indexOf(' ' + w) !== -1;
+    return ['', 's', 'x'].some(function (fin) { return mots.indexOf(' ' + w + fin + ' ') !== -1; });
+  }
+  function phraseAvec(liste, word) {
+    var w = word.length > 3 ? word.replace(/[sx]$/, '') : word;
+    var groupe = PAREILS.find(function (g) { return g.indexOf(w) !== -1; }) || [];
+    return [w].concat(groupe).reduce(function (vu, x) { return vu || liste.find(function (p) { return contient(p.mots, x); }); }, null);
+  }
+  /* contenu(mi, si), facultatif : phrases affichées dans la leçon. Les titres passent en premier. */
+  function searchLessons(modules, query, mapPage, contenu) {
     var words = normalize(query).split(' ').filter(Boolean);
     if (!words.length) return [];
-    var results = [];
+    var results = [], dansLeTexte = [], pageSeule = /^p(age)? ?\d+$/.test(words.join(' '));
     modules.forEach(function (module, mi) {
       module.sections.forEach(function (lesson, si) {
         var page = mapPage ? mapPage(lesson.page) : lesson.page;
         var haystack = normalize(module.title + ' ' + (module.short || '') + ' ' + lesson.title + ' page ' + page);
-        if (words.every(function (word) { return haystack.indexOf(word) !== -1; })) results.push({ module: mi, lesson: si, title: lesson.title, moduleTitle: module.title, page: page });
+        var reste = words.filter(function (word) { return haystack.indexOf(word) === -1; });
+        var result = { module: mi, lesson: si, title: lesson.title, moduleTitle: module.title, page: page };
+        if (!reste.length) { results.push(result); return; }
+        if (!contenu || pageSeule) return;
+        var liste = contenu(mi, si), vues = reste.map(function (word) { return phraseAvec(liste, word); });
+        if (vues.every(Boolean)) { result.extrait = vues[0].texte; dansLeTexte.push(result); }
       });
     });
-    return results;
+    return results.concat(dansLeTexte);
   }
   var before = null, view = '', modalType = '', modalReturns = {}, component = null, panelOpen = false, panelReturn = null;
   function viewKey(c) { return [c.state.view, c.state.activeId, c.state.lang].join('|'); }
@@ -76,21 +102,25 @@
     dialog.innerHTML = '<div class="rb-search-head"><h2 id="rb-search-title"></h2><button class="rb-search-close" type="button">✕</button></div><label for="rb-search-input"></label><input class="rb-search-input" id="rb-search-input" type="search" autocomplete="off"><p class="rb-search-count" role="status" aria-live="polite"></p><div class="rb-search-results"></div>';
     dialog.querySelector('h2').textContent = en ? 'Find a lesson' : 'Trouver une leçon';
     dialog.querySelector('label').textContent = en ? 'Topic or manual page' : 'Sujet ou page du manuel';
-    var input = dialog.querySelector('input'); input.placeholder = en ? 'Remote, brakes, page 18…' : 'Télécommande, freins, page 18…';
+    var input = dialog.querySelector('input'); input.placeholder = en ? 'Remote, slope, leak, page 18…' : 'Télécommande, pente, fuite, page 18…';
     var close = dialog.querySelector('button'); close.setAttribute('aria-label', en ? 'Close search' : 'Fermer la recherche');
     close.addEventListener('click', function () { dialog.close(); });
     dialog.addEventListener('close', function () { dialog.remove(); if (opener && opener.isConnected) focus(opener); });
     var list = dialog.querySelector('.rb-search-results'), count = dialog.querySelector('.rb-search-count');
+    var memo = {};
+    function contenu(mi, si) { var k = mi + '-' + si; return memo[k] || (memo[k] = phrases(c.lessonPhrases(mi, si))); }
     function update() {
       list.replaceChildren();
-      if (!input.value.trim()) { count.textContent = en ? 'Search lesson titles. Quiz answers are not included.' : 'Recherchez dans les titres. Les réponses aux quiz sont exclues.'; return; }
-      var results = searchLessons(c.M(), input.value, c.mp.bind(c));
-      count.textContent = results.length ? results.length + (en ? ' lessons found.' : ' leçons trouvées.') : (en ? 'No lesson found. Try another word.' : 'Aucune leçon trouvée. Essayez un autre mot.');
+      if (!input.value.trim()) { count.textContent = en ? 'Search the lessons: titles and text. Quiz answers are not included.' : 'Cherchez dans les leçons : titres et texte. Les réponses aux quiz sont exclues.'; return; }
+      var results = searchLessons(c.M(), input.value, c.mp.bind(c), contenu);
+      count.textContent = results.length ? results.length + (en ? (results.length > 1 ? ' lessons found.' : ' lesson found.') : (results.length > 1 ? ' leçons trouvées.' : ' leçon trouvée.')) : (en ? 'No lesson found. Try another word.' : 'Aucune leçon trouvée. Essayez un autre mot.');
       results.forEach(function (result) {
         var button = document.createElement('button'); button.type = 'button'; button.className = 'rb-search-result';
         var label = document.createElement('strong'), meta = document.createElement('span'); label.textContent = result.title;
         meta.textContent = (en ? 'Module ' : 'Module ') + (result.module + 1) + ' · ' + result.moduleTitle + ' · p. ' + result.page;
-        button.append(label, meta);
+        button.append(label);
+        if (result.extrait) { var extrait = document.createElement('span'); extrait.className = 'rb-search-extrait'; extrait.textContent = result.extrait; button.append(extrait); }
+        button.append(meta);
         button.addEventListener('click', function () { dialog.close(); c.openLesson(result.module, result.lesson); });
         list.appendChild(button);
       });
@@ -117,6 +147,6 @@
       }
     }, true);
   }
-  root.RBInterface = { beforeRender: beforeRender, afterRender: afterRender, openSearch: openSearch, searchLessons: searchLessons, normalize: normalize };
+  root.RBInterface = { beforeRender: beforeRender, afterRender: afterRender, openSearch: openSearch, searchLessons: searchLessons, phrases: phrases, normalize: normalize };
   if (typeof module === 'object' && module.exports) module.exports = root.RBInterface;
 })(typeof window === 'object' ? window : globalThis);

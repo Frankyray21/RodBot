@@ -196,6 +196,7 @@ html, body { overflow-x: clip; }
 }
 .rb-search-results button:hover { border-color: #d92624; box-shadow: inset 3px 0 #d92624; }
 .rb-search-results button span, .rb-search-results button small { display: block; color: #64635d; font-size: 12px; font-weight: 400; margin-top: 4px; }
+.rb-search-results button .rb-search-extrait { font-size: 14px; line-height: 1.45; color: #3a3b38; }
 .rb-search-empty { padding: 24px 0; color: #64635d; }
 
 /* ===== Accueil : deux chemins =========================================
