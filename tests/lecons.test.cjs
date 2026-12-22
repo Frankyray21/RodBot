@@ -99,7 +99,7 @@ test('les dangers que l’évaluation des risques confie à la formation sont en
   dit('5-2', /ne sait pas si une tige est dans le grappin/, /does not know if a rod is in the gripper/);
   dit('5-5', /surveiller le jeu des flexibles pendant le déplacement/, /watch the slack in the hoses while tramming/);
   dit('6-0', /Si un bout frappe le toit/, /If one end hits the back/);
-  dit('5-5', /Bras levé, il accroche les conduites et les câbles du plafond/, /With the arm raised, it catches the pipes and cables overhead/);
+  dit('5-5', /Bras levé, le RodBot peut accrocher les conduites et les câbles du plafond/, /With the arm raised, the RodBot can catch the pipes and cables overhead/);
   dit('7-7', /Remettre les deux bouchons de frein AVANT de détacher la machine/, /Put both brake plugs back BEFORE you unhitch the machine/);
   dit('6-4', /Nouvelle installation\*\* : supprimer les anciens points.*refaire les essais/, /New setup\*\*: delete the old points.*repeat the tests/);
   dit('5-4', /Personne sous la charge[\s\S]*grappin \*\*en vue\*\*[\s\S]*Une seule personne aux commandes/, /Nobody under the load[\s\S]*gripper \*\*in sight\*\*[\s\S]*Only one person at the controls/);
@@ -269,4 +269,22 @@ test('sur un téléphone, une ponctuation, une page ou une unité ne passe jamai
   assert.match(c.richHtml('coupée : ##NON##'), /^coupée\u00a0: <strong/);
   // Les trois chemins du texte affiché passent par là : texte fixe, texte calculé, mise à jour douce.
   assert.equal(src.match(/createTextNode\(insec\(|nodeValue = insec\(/g).length, 3);
+});
+
+test('les leçons se lisent sans effort : phrases courtes, aucun tiret long, mêmes blocs en français et en anglais', () => {
+  // Règle du projet : 15 mots environ. 18 au plus : une seule règle du manuel les atteint (2.3, capots).
+  const longues = [];
+  for (const [langue, T] of [['fr', ENRICH], ['en', ENRICH_EN]]) for (const [cle, lecon] of Object.entries(T)) for (const b of lecon.blocks) {
+    if (b.t === 'links') continue;
+    for (const t of textes(b)) {
+      assert.doesNotMatch(t, /[—–]/, `${langue} ${cle} : tiret long`);
+      for (const phrase of t.replace(/[*#]/g, '').split(/(?<=[.!?:;])\s+/)) {
+        const mots = phrase.split(/\s+/).filter(m => /[\p{L}\d]/u.test(m)).length;
+        if (mots > 18) longues.push(`${langue} ${cle} (${mots} mots) : ${phrase}`);
+      }
+    }
+  }
+  assert.deepEqual(longues, []);
+  const forme = lecon => lecon.blocks.map(b => b.t + (b.w || '') + (b.items || b.rows || []).length).join(' ');
+  for (const cle of Object.keys(ENRICH)) assert.equal(forme(ENRICH_EN[cle]), forme(ENRICH[cle]), 'leçon ' + cle);
 });
