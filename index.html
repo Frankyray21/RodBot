@@ -110,6 +110,9 @@
   <sc-if value="{{ nonGarde }}" hint-placeholder-val="{{ false }}">
     <div class="rb-nongarde">{{ nonGarde }}</div>
   </sc-if>
+  <sc-if value="{{ apkNouvelle }}" hint-placeholder-val="{{ false }}">
+    <div class="rb-nongarde" data-rb-apk-nouvelle role="status">🔄 {{ apkNouvelleMsg }} <a href="{{ apkNouvelleUrl }}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:44px;color:#1D1E1B;font-weight:900;text-decoration:underline">Télécharger</a></div>
+  </sc-if>
 
   <nav class="rb-side-toc" aria-label="Table des matières">
     <div class="rb-toc-kicker">TABLE DES MATIÈRES</div>
@@ -1616,6 +1619,9 @@
   </sc-if>
   <sc-if value="{{ nonGarde }}" hint-placeholder-val="{{ false }}">
     <div class="rb-nongarde">{{ nonGarde }}</div>
+  </sc-if>
+  <sc-if value="{{ apkNouvelle }}" hint-placeholder-val="{{ false }}">
+    <div class="rb-nongarde" data-rb-apk-nouvelle role="status">🔄 {{ apkNouvelleMsg }} <a href="{{ apkNouvelleUrl }}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:44px;color:#1D1E1B;font-weight:900;text-decoration:underline">Download</a></div>
   </sc-if>
 
   <nav class="rb-side-toc" aria-label="Table of contents">

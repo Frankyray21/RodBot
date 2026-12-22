@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const lire = (f) => readFileSync(join(__dirname, '..', f), 'utf8');
 const source = lire('app.js');
 
-function harness({ lang = 'fr', donnees = {} } = {}) {
+function harness({ lang = 'fr', donnees = {}, natif = false } = {}) {
   const storage = new Map(Object.entries({ rodbot_lang: lang, ...donnees }));
   const timers = new Map();
   const elements = { 'rb-annonce': { textContent: '' } };
@@ -25,7 +25,7 @@ function harness({ lang = 'fr', donnees = {} } = {}) {
       hidden: false, readyState: 'loading', addEventListener() {},
       getElementById: (cle) => elements[cle] || null, querySelectorAll: () => [], querySelector: () => null
     },
-    window: { addEventListener() {}, scrollTo() {} },
+    window: { addEventListener() {}, scrollTo() {}, ...(natif ? { Capacitor: { isNativePlatform: () => true } } : {}) },
     setTimeout(callback, ms) { timers.set(++id, { callback, ms }); return id; },
     clearTimeout(n) { timers.delete(n); },
     fetch: () => new Promise(() => {})
@@ -291,4 +291,32 @@ test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vra
     }
   }
   assert.equal(lire('index.html').split('data-rb-pratique').length - 1, 4, 'module et résultat, français et anglais');
+});
+
+test('application Android : une version publiée plus récente s\'annonce en ligne, jamais hors ligne ni sur le site', async () => {
+  const essai = async ({ natif = true, enLigne = true, titre, lang = 'fr' }) => {
+    const h = harness({ natif, lang });
+    let appels = 0;
+    h.context.navigator.onLine = enLigne;
+    h.context.fetch = async () => { appels++; return { ok: true, json: async () => ({ name: titre }) }; };
+    h.app.chercherNouvelApk();
+    for (let i = 0; i < 4; i++) await new Promise((ok) => setImmediate(ok));
+    const v = h.app.renderVals();
+    return { visible: v.apkNouvelle, texte: v.apkNouvelleMsg, lien: v.apkNouvelleUrl, appels };
+  };
+  const version = /APP_VERSION\s*=\s*["'](\d+)\.(\d+)\.(\d+)/.exec(source).slice(1).map(Number);
+  const titre = (a, b, c) => `RodBot LP ${a}.${b}.${c} (APK Android)`;
+  const [x, y, z] = version;
+  const neuve = await essai({ titre: titre(x, y + 1, 0) });
+  assert.equal(neuve.visible, true);
+  assert.equal(neuve.texte, `Nouvelle version de l'application : ${x}.${y + 1}.0.`);
+  assert.match(neuve.lien, /RodBot-LP\.apk$/);
+  assert.match((await essai({ titre: titre(x, y + 1, 0), lang: 'en' })).texte, /^New version of the app/);
+  assert.equal((await essai({ titre: titre(x, y, z) })).visible, false, 'même version');
+  assert.equal((await essai({ titre: titre(x, Math.max(0, y - 1), 9) })).visible, false, 'version plus ancienne');
+  assert.equal((await essai({ titre: 'sans numéro' })).visible, false);
+  const horsLigne = await essai({ titre: titre(x + 1, 0, 0), enLigne: false });
+  assert.deepEqual([horsLigne.visible, horsLigne.appels], [false, 0]);
+  assert.equal((await essai({ titre: titre(x + 1, 0, 0), natif: false })).appels, 0, 'le site se met à jour tout seul');
+  assert.match(lire('.github/workflows/android-apk.yml'), /--title "RodBot LP \$VERSION \(APK Android\)"/, 'le titre de la Release porte la version');
 });

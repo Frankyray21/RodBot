@@ -33,6 +33,8 @@ var ATTEST_ENDPOINT = "https://attestations-rodbot.frankyray-21.workers.dev";
    adresse. Le code QR (qr-apk-android.svg) pointe dessus et reste donc valable. */
 var APK_URL = "https://github.com/Frankyray21/RodBot/releases/download/apk-latest/RodBot-LP.apk";
 var APK_PAGE_URL = "https://github.com/Frankyray21/RodBot/releases/tag/apk-latest";
+// Fiche publique de la même Release : son titre porte la version de l'APK (.github/workflows/android-apk.yml)
+var APK_API_URL = "https://api.github.com/repos/Frankyray21/RodBot/releases/tags/apk-latest";
 var APK_QR = "qr-apk-android.svg";
 var APK_TAILLE = "111 Mo";
 
@@ -2693,6 +2695,17 @@ class Component extends DCLogic {
     const mod=this.M()[idx];
     return (mod?mod.quiz:[]).map(q=>({ type:"qcm", text:q.text, options:q.options, correct:q.correct, page:0, fb:"" }));
   }
+  /* App Android : aucun service worker ne la met à jour. En ligne, on compare avec l'APK publié et
+     on le dit sur l'accueil. Hors ligne ou sans réponse : rien ne s'affiche. */
+  chercherNouvelApk(){
+    if(!IS_NATIVE || !navigator.onLine) return;
+    fetch(APK_API_URL).then(r=>r.ok ? r.json() : null).then(d=>{
+      const m=/(\d+)\.(\d+)\.(\d+)/.exec((d && d.name)||""); if(!m) return;
+      const ici=APP_VERSION.split(".").map(Number), la=m.slice(1).map(Number);
+      const k=la.findIndex((n,i)=>n!==ici[i]);
+      if(k>=0 && la[k]>ici[k]) this.setState({ apkNouvelle:m[0] });
+    }).catch(()=>{});
+  }
   /* Une attestation gardée hors ligne vient de partir : l'écran dit ce que le registre a répondu. */
   apresEnvoiDiffere(res){
     if(!res || !this.state.attQueued) return;
@@ -3318,6 +3331,9 @@ class Component extends DCLogic {
     // Bannière discrète (6 s) confirmant une restauration de progression.
     base.progRestoredMsg = S.progRestoredMsg || "";
     base.showProgRestored = !!S.progRestoredMsg;
+    base.apkNouvelle = S.view==="home" && !!S.apkNouvelle;
+    base.apkNouvelleMsg = this.tr("Nouvelle version de l'application : ","New version of the app: ")+(S.apkNouvelle||"")+".";
+    base.apkNouvelleUrl = APK_URL;
     base.nonGarde = S.nonGarde ? this.nonGardeMsg() : "";
     // ===== Attestation PAR MODULE : disponible sur l'écran de résultat du quiz ET sur la page du module =====
     if(S.activeId!=null && this.M()[S.activeId]){
@@ -4170,6 +4186,9 @@ function bootRodbot() {
   window.addEventListener('offline', __surReseau);
   if (IS_NATIVE) {
     setTimeout(pdfNatifPurger, 5000);
+    var __nouvelApk = function () { if (COMP) COMP.chercherNouvelApk(); };
+    setTimeout(__nouvelApk, 3000);
+    window.addEventListener('online', __nouvelApk);
     // APK : les liens vers un PDF (manuel, analyse de risques) s'ouvrent avec le
     // lecteur du téléphone. Le fragment #page=N n'est pas transmis au lecteur.
     document.addEventListener('click', function (e) {
