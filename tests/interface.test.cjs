@@ -64,7 +64,8 @@ test('les ressources d’interface et la version sont cohérentes', () => {
   const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
   const version = read('app.js').match(/var APP_VERSION = '([^']+)'/)[1];
   const html = read('index.html'), sw = read('sw.js');
-  for (const file of ['app.js', 'pdf.js', 'interface.js', 'interface.css']) {
+  // styles.css a gardé longtemps le même numéro : dix minutes après une mise en ligne, l'ancien style habillait la page neuve.
+  for (const file of ['app.js', 'pdf.js', 'interface.js', 'interface.css', 'styles.css', 'fonts/fonts.css']) {
     assert.ok(html.includes(file + '?v=' + version), file + ' versionné');
     assert.ok(sw.includes("'./" + file + "'"), file + ' précaché');
   }

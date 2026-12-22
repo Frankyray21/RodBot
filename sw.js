@@ -393,7 +393,7 @@ function garder(key, response, cacheName = CACHE, allowOpaque = false) {
   if (!response || !(response.ok || (allowOpaque && response.type === 'opaque')) || response.status === 206) return Promise.resolve();
   let copie;
   try { copie = response.clone(); } catch (error) { return Promise.resolve(); }
-  return (key === PAGE_SIMULATEUR ? autreVersion(copie) : Promise.resolve(false))
+  return (PAGES_VERSION.has(key) ? autreVersion(copie, PAGES_VERSION.get(key)) : Promise.resolve(false))
     .then((autre) => (autre ? null : caches.open(cacheName).then((c) => c.put(key, copie)))).catch(() => {});
 }
 
@@ -401,9 +401,14 @@ function garder(key, response, cacheName = CACHE, allowOpaque = false) {
    arrivés avant la mise à jour de la coquille, n'écrasent pas les copies d'ici : l'appareil garde une version
    entière, qui démarre même hors ligne (garde du démarrage, simulateur/index.html). */
 const SIMULATEUR_URL = new URL('simulateur/', APP_ROOT).href;
-const PAGE_SIMULATEUR = SIMULATEUR_URL + 'index.html';
-async function autreVersion(page) {
-  const m = /js\/main\.js\?v=([\d.]+)/.exec(await page.clone().text());
+/* L'atelier 3D et la vue éclatée suivent la même règle : leur page nomme la version de chacun de ses modules. */
+const PAGES_VERSION = new Map([
+  [SIMULATEUR_URL + 'index.html', /js\/main\.js\?v=([\d.]+)/],
+  [new URL('3d/index.html', APP_ROOT).href, /css\/styles\.css\?v=([\d.]+)/],
+  [new URL('3d/eclate.html', APP_ROOT).href, /eclate\/main\.js\?v=([\d.]+)/]
+]);
+async function autreVersion(page, motif) {
+  const m = motif.exec(await page.clone().text());
   return !!m && m[1] !== VERSION;
 }
 function codeEtranger(adresse) {

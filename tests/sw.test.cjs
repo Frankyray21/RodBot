@@ -571,6 +571,23 @@ test('simulateur : la page, le style et les modules d\'une autre version sont se
   assert.equal(await (await h.request('simulateur/vendor/three.module.min.js?v=187')).text(), 'moteur');
 });
 
+test('atelier 3D et vue éclatée : la page d\'une autre version est servie, jamais gardée avec les modules d\'ici', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  for (const [page, marque] of [['3d/index.html', 'css/styles.css?v='], ['3d/eclate.html', './eclate/main.js?v=']]) {
+    assert.ok(readFileSync(join(__dirname, '..', page), 'utf8').includes(marque + VERSION), page + ' : repère de version introuvable');
+    h.network.set(BASE + page + '?lang=fr', new Response(`neuve ${marque}9.9.9`));
+    assert.equal(await (await h.request(page + '?lang=fr', { mode: 'navigate' })).text(), `neuve ${marque}9.9.9`);
+    h.network.clear();
+    assert.equal(await (await h.request(page + '?lang=en', { mode: 'navigate' })).text(), 'core:./' + page, page + ' : la copie d\'ici reste');
+    // La page de cette version, elle, rafraîchit la copie.
+    h.network.set(BASE + page, new Response(`ici ${marque}${VERSION}`));
+    await h.request(page, { mode: 'navigate' });
+    h.network.clear();
+    assert.equal(await (await h.request(page, { mode: 'navigate' })).text(), `ici ${marque}${VERSION}`);
+  }
+});
+
 test('mise à jour coupée en route : l\'appareil garde l\'ancienne version entière, jamais une page neuve avec un vieux app.js', async () => {
   const h = harness();
   await h.lifecycle('install');

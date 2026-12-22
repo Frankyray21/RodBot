@@ -155,6 +155,46 @@ test('chaque asset cité par le code 3D existe sur disque', () => {
   }
 });
 
+/* Dix minutes après une mise en ligne, le navigateur garde encore les anciens fichiers : un module demandé sans numéro
+   revenait de l'ancienne version, et le service worker l'écrivait dans la nouvelle coquille. Chaque page qui montre la
+   machine en 3D nomme donc la version de tous ses modules (carte d'importation), comme le simulateur. */
+test('accueil, atelier 3D et vue éclatée : chaque module est demandé avec la version de la page, une seule fois', () => {
+  const lire = n => fs.readFileSync(path.join(__dirname, '..', n), 'utf8');
+  const version = lire('app.js').match(/var APP_VERSION = '([^']+)'/)[1];
+  const ensembles = lire('3d/eclate/asm/index.js').match(/\[([^\]]+)\]/)[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
+  const sw = lire('sw.js');
+  for (const [page, departs] of [['index.html', ['./3d/js/viewer-v6.js']], ['3d/index.html', ['./js/viewer-v6.js?v=', './js/hotspots-v41.js?v=', './js/tour.js?v=', './js/training-ui.js?v=']], ['3d/eclate.html', ['./eclate/main.js?v=']]]) {
+    const html = lire(page), base = 'https://x.test/' + page;
+    const carte = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
+    const parAdresse = new Map(Object.entries(carte).filter(([k]) => k.startsWith('.')).map(([k, v]) => [new URL(k, base).href, new URL(v, base).href]));
+    // Résolution comme le navigateur : nom exact ou préfixe de la carte, sinon l'adresse relative au module, que la carte peut remplacer.
+    const resoudre = (spec, depuis) => {
+      if (carte[spec] && !spec.startsWith('.')) return new URL(carte[spec], base).href;
+      const prefixe = Object.keys(carte).find(c => c.endsWith('/') && spec.startsWith(c));
+      if (prefixe) return new URL(carte[prefixe] + spec.slice(prefixe.length), base).href;
+      const adresse = new URL(spec, depuis).href;
+      return parAdresse.get(adresse) || adresse;
+    };
+    const source = page === 'index.html' ? lire('scene3d.js') : html, vus = new Map(), pile = [];
+    for (const d of departs) { assert.ok(source.includes("'" + d) || source.includes('"' + d), page + ' : ' + d + ' introuvable'); pile.push(resoudre(d.endsWith('?v=') ? d + version : d, base)); }
+    while (pile.length) {
+      const adresse = pile.pop(), u = new URL(adresse), f = u.pathname.slice(1);
+      if (vus.get(f) === adresse) continue;
+      assert.ok(!vus.has(f), page + ' : ' + f + ' chargé deux fois (' + vus.get(f) + ' et ' + adresse + ')');
+      vus.set(f, adresse);
+      if (!f.startsWith('3d/vendor/')) assert.equal(u.search, '?v=' + version, page + ' : ' + f + ' demandé sans sa version');
+      assert.ok(sw.includes("'./" + f + "'"), f + ' : absent de la coquille hors ligne');
+      const code = lire(f);
+      const specs = [...code.matchAll(/(?:^|[;\s}])(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?["']([^"']+)["']/g)].map(m => m[1]);
+      if (/import\(`\.\/asm\/\$\{/.test(code)) specs.push(...ensembles.map(e => './asm/' + e + '.js'));
+      for (const s of specs) pile.push(resoudre(s, adresse));
+    }
+    assert.ok(vus.has('3d/eclate/asm/crane.js') && vus.has('3d/vendor/three/three.module.min.js'), page + ' : relevé des imports incomplet');
+    // Rien de trop dans la carte : une entrée oubliée après un renommage ne servirait plus à rien.
+    for (const v of parAdresse.values()) assert.ok(vus.has(new URL(v).pathname.slice(1)), page + ' : entrée inutile ' + v);
+  }
+});
+
 test('les listes du service worker ne citent que des fichiers qui existent', () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   const racine = path.join(__dirname, '..');
