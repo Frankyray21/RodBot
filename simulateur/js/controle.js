@@ -7,6 +7,7 @@ import { JOINTS, VITESSES, LIMITES, POSE_TRANSPORT, BANDE_APPUI } from './machin
 
 const D2R = Math.PI / 180;
 export const LISTE_POINTS = ['PLATEAU1', 'PLATEAU2', 'ATTENTE', 'FOREUSE', 'POINT1', 'POINT2', 'LIMSUP', 'LIMINF'];
+const AVERT = 0.6;   // s : coup d'avertisseur au passage entre le mât et les chenilles. Aucune source ne donne sa durée : choix du simulateur.
 export const STAB_SOL = 0.98;   // vérin sorti au delà de cette course : le stabilisateur porte au sol
 export const HMI_DEMARRAGE = 30;   // s : « Attendez que l'écran de l'IHM s'allume (environ 30 secondes) » (11.2)
 // Batterie de la télécommande (10.1) : son niveau s'affiche sur l'écran de la télécommande et en bas de l'IHM.
@@ -98,6 +99,8 @@ export class Systeme {
     this.tOuvre = 0; this.tContact = -9;
     this.gyro = false; this.klaxonPrec = null; this.ptsPrec = null; this.enrPrec = null;
     this.fautePince = 0; this.dejaDeplace = false; this.foreuseArretee = false;
+    this.tAvert = 0; this.groupe = null;   // avertisseur : temps restant, dernier groupe commandé ('mat' ou 'chenilles')
+    this.attendDepart = false;   // après un réarmement : toutes les manettes doivent revenir au neutre
     this.batterie = 0.86; this.battAverti = false;
     this.courbe = 0;             // courbe des manettes choisie à l'IHM (8.4) : réglage de la machine, gardé d'un scénario à l'autre
     this.valves = valvesUsine(); // limite des consignes de valve (8.5), en % : réglage de la machine, lui aussi gardé
@@ -133,7 +136,7 @@ export class Systeme {
   remiseAZero() {
     this.demarrage = 0; this.arret = null; this.mode = 'VEILLE';
     this.destBac = 'PLATEAU1'; this.destForeuse = 'FOREUSE'; this.finReglage();
-    this.traj = null; this.attendNeutre = false; this.tOuvre = 0; this.refusStabs = false;
+    this.traj = null; this.attendNeutre = false; this.attendDepart = false; this.tOuvre = 0; this.refusStabs = false; this.tAvert = 0; this.groupe = null;
     this.foreuseArretee = false; this.auPanneau = false; this.auChassis = false; this.auLeviers = false;
     this.derive = 0;        // mouvement inattendu du mât (scénario 6) : sens du pivotement que personne ne commande, 0 = aucun
     this.auDefaut = null;   // un arrêt d'urgence signalé défectueux est réparé par l'entretien avant le scénario suivant
@@ -294,7 +297,7 @@ export class Systeme {
         case 'mode': this.choisirMode(e.mode); break;
         case 'config':
           if (!this.actif) break;
-          this.mode = e.mode; this.config = true; this.traj = null; this.toast('t_config'); this.bus.evt('config'); break;
+          this.mode = e.mode; this.config = true; this.traj = null; this.avertir(e.mode); this.toast('t_config'); this.bus.evt('config'); break;
       }
     }
   }
@@ -309,8 +312,17 @@ export class Systeme {
     // le manuel ne refuse le mode que mâchoires fermées ; une tige pendue à l'aimant seul n'est pourtant pas la pose de transport
     if (m === 'DEPLENT' && this.rb.tigeTenue) this.toast('t_ralenti_tige');
     if (this.config) { this.finReglage(); this.toast('t_config_fin'); }
-    this.mode = m; this.traj = null; this.butee = null; this.bus.evt('mode', m);
+    this.mode = m; this.traj = null; this.butee = null; this.avertir(m); this.bus.evt('mode', m);
     if (m === 'VEILLE') this.toastAide('t_veille');
+  }
+
+  // L'avertisseur sonne au passage entre le mât et les chenilles, dans les deux sens (évaluation des risques, réf. 4.10), aussi en passant par
+  // STABS ou VEILLE. Pas entre DIRECT et LINÉAIRE : c'est toujours le mât.
+  avertir(m) {
+    const g = m === 'DEPLENT' ? 'chenilles' : m === 'DIRECT' || m === 'LINEAIRE' ? 'mat' : null;
+    if (!g) return;
+    if (this.groupe && g !== this.groupe) this.tAvert = AVERT;
+    this.groupe = g;
   }
 
   // Changer la batterie de la télécommande (10.1). La bonne façon : panneau en LOCAL, télécommande éteinte (son arrêt
@@ -350,6 +362,8 @@ export class Systeme {
       // 11.2 : en À DISTANCE, le réarmement exige la télécommande allumée et appairée ; sinon l'arrêt reste affiché
       if (!this.teleOn || !this.appaire) { this.toast('t_rearm_tele'); return; }
       this.demarrage = 2.5; this.mode = 'VEILLE'; this.finReglage();
+      // au démarrage, aucune commande n'est permise tant que toutes les manettes ne sont pas au neutre (évaluation des risques, réf. 2.3 et 4.11)
+      this.attendDepart = true;
     }
     if (this.arret === 'AU') this.arret = null;
     this.securite = true; this.foreuseArretee = false;
@@ -463,6 +477,7 @@ export class Systeme {
     if (this.derive) return { k: 'q_inattendu' };   // le mât bouge sans commande (page 45) : avant toute autre cause
     if (this.defauts.length) return { k: 'q_defaut' };
     if (this.mode === 'VEILLE') return { k: 'q_veille' };
+    if (this.attendDepart) return { k: 'q_depart' };
     if (this.attendNeutre) return { k: 'q_neutre' };
     if (this.config) return { k: 'q_reglage' };
     if (this.codeurDefaut && this.mode === 'LINEAIRE') return { k: 'q_codeur' };
@@ -504,16 +519,19 @@ export class Systeme {
     const rb = this.rb;
     const f = R.vitesse === 'haut' ? 1 : 0.5;     // lièvre / tortue (6.4) : articulations en DIRECT, LINÉAIRE et TRAJECTOIRE seulement
     const cmd = {}; let vg = 0, vd = 0;
+    if (this.attendDepart && this.neutre()) this.attendDepart = false;
     if (this.actif) {
       // klaxon, gyrophare, points de trajectoire (fronts)
       if (R.klaxon === 'bas' && this.klaxonPrec !== 'bas') this.gyro = !this.gyro;
-      this.klaxonActif = R.klaxon === 'haut';
+      this.klaxonActif = R.klaxon === 'haut' || this.tAvert > 0;
+      this.tAvert = Math.max(0, this.tAvert - dt);
       if (this.config) {
         if (R.pts && R.pts !== this.ptsPrec) this.sel = (this.sel + (R.pts === 'haut' ? -1 : 1) + LISTE_POINTS.length) % LISTE_POINTS.length;
         if (R.enr && R.enr !== this.enrPrec) this.enregistrer(R.enr === 'haut');
       } else if (R.pts && R.pts !== this.ptsPrec) this.choisirDestination(R.pts === 'haut' ? -1 : 1);
       const m = this.mode;
-      if (m === 'DIRECT' || m === 'LINEAIRE') {
+      if (this.attendDepart && m !== 'VEILLE') { rb.vVerins = [0, 0, 0, 0]; this.aideGeste('t_depart'); }
+      else if (m === 'DIRECT' || m === 'LINEAIRE') {
         // après un trajet (fini, arrêté ou refusé), la manette droite doit revenir au neutre avant toute autre commande du mât
         if (this.attendNeutre && Math.abs(R.js3.x) < 0.15 && Math.abs(R.js3.y) < 0.15 && !R.js3.tw) this.attendNeutre = false;
         if (this.attendNeutre) { if (this.temps - this.tNeutre > 2) this.aideGeste('t_neutre'); }   // ni commande manuelle ni nouveau trajet
@@ -549,7 +567,7 @@ export class Systeme {
       // électroaimant (6.7) : l'interrupteur agit dès que les commandes sont traitées. Sinon l'aimant garde son état.
       if (m !== 'VEILLE') rb.aimantOn = R.aimant === 'haut';
     } else {
-      rb.vVerins = [0, 0, 0, 0]; this.traj = null; this.attendNeutre = false; this.refusStabs = false; this.klaxonActif = false;
+      rb.vVerins = [0, 0, 0, 0]; this.traj = null; this.attendNeutre = false; this.refusStabs = false; this.klaxonActif = false; this.tAvert = 0;
       // gestes ignorés : on aide l'apprenant à comprendre pourquoi
       // (en LOCAL, seulement si la télécommande est allumée : les leviers du panneau commandent alors la machine)
       if (this.distance || this.teleOn) this.aideBlocage();

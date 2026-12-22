@@ -604,3 +604,34 @@ test('chemin et fin de tâche : le scénario 5 commence par regarder le chemin (
   for (const c of ['st_pt_attente', 't_ptr_pres', 't_ptr_loin']) { assert.match(T[c][0], /environ 60 cm \(2 pieds\) de FOREUSE/, c); assert.match(T[c][1], /about 60 cm \(2 feet\) from DRILL/, c); }
   for (const c of ['st_pt_attente', 't_ptr_pres']) { assert.match(T[c][0], /LINÉAIRE.*INT\./, c); assert.match(T[c][1], /LINEAR mode, move IN/, c); }
 });
+
+test('redémarrage manette tenue : rien ne bouge, un message dit de lâcher ; au neutre, tout repart (évaluation des risques, réf. 2.3 et 4.11)', async () => {
+  const { rb, sys, R, poser } = await monde(2), { t } = await module_('simulateur/js/i18n.js'), { cibleBlocage } = await module_('simulateur/js/repere.js'), dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute() {} };
+  const pas = (s, js1 = {}) => { R.js1 = { x: 0, y: 0, tw: 0, ...js1 }; R.js3 = { x: 0, y: 0, tw: 0 }; for (let i = 0; i < s * 30; i++) sys.pas(1 / 30, { j: {}, mach: 0 }); };
+  const redemarrer = js1 => { sys.arretUrgence('tele'); pas(1, js1); R.au = false; sys.teleOn = sys.appaire = true; sys.rearmement(); pas(3, js1); };
+  sys.pretDirect(); poser({ slew: 40, epaule: 45, tele: 0.4, poignet: -45, rot: 0, incl: 0 });
+  for (const mode of ['DIRECT', 'LINEAIRE', 'STABS']) {
+    redemarrer({ x: 1 }); R.evts.push({ t: 'mode', mode }); dits.length = 0; sys.tIgnore = -9;
+    const j0 = { ...rb.j }, v0 = [...rb.verins]; pas(2, { x: 1 });
+    assert.equal(sys.mode, mode); assert.deepEqual(rb.j, j0, mode + ' : le mât ne bouge pas'); assert.deepEqual(rb.verins, v0, mode + ' : les stabilisateurs non plus');
+    assert.ok(dits.includes(t('t_depart')), mode + ' : le message le dit'); assert.equal(sys.blocage().k, 'q_depart');
+    assert.deepEqual(cibleBlocage('q_depart', {}), { cible: null, et: 'r_lacher' });
+    pas(0.1); assert.equal(sys.blocage(), null, 'manettes au neutre');
+    pas(1, { x: mode === 'STABS' ? -1 : 1 }); assert.ok(mode === 'STABS' ? rb.verins.some((v, i) => v !== v0[i]) : Math.abs(rb.j.slew - j0.slew) > 1, mode + ' : tout repart');
+    pas(1);
+  }
+  // manettes lâchées pendant le redémarrage : aucun détour, aucun message
+  redemarrer({}); R.evts.push({ t: 'mode', mode: 'DIRECT' }); dits.length = 0; const s0 = rb.j.slew; pas(1, { x: 1 });
+  assert.ok(Math.abs(rb.j.slew - s0) > 1); assert.ok(!dits.includes(t('t_depart')));
+});
+
+test('avertisseur : il sonne au passage entre le mât et les chenilles, dans les deux sens, pas entre DIRECT et LINÉAIRE (évaluation des risques, réf. 4.10)', async () => {
+  const { rb, sys, R } = await monde(2);
+  R.klaxon = null; R.js1 = { x: 0, y: 0, tw: 0 }; R.js3 = { x: 0, y: 0, tw: 0 }; R.js2 = 0;
+  const sonne = mode => { R.evts.push({ t: 'mode', mode }); let n = 0; for (let i = 0; i < 60; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); if (sys.klaxonActif) n++; } assert.equal(sys.mode, mode); assert.ok(!sys.klaxonActif, 'il se tait seul'); return n; };
+  sys.pretDirect(); rb.mach = rb.machCible = 1;
+  assert.deepEqual(['DIRECT', 'LINEAIRE', 'DIRECT'].map(sonne), [0, 0, 0]);
+  assert.ok(sonne('DEPLENT') > 5, 'du mât aux chenilles'); assert.ok(sonne('LINEAIRE') > 5, 'des chenilles au mât');
+  assert.equal(sonne('STABS'), 0); assert.ok(sonne('DEPLENT') > 5, 'ordre normal du déplacement : mât, STABS, puis chenilles'); assert.equal(sonne('VEILLE'), 0); assert.equal(sonne('DEPLENT'), 0);
+});
