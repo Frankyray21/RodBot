@@ -7,13 +7,13 @@ import { JOINTS, VITESSES, LIMITES, POSE_TRANSPORT, BANDE_APPUI } from './machin
 
 const D2R = Math.PI / 180;
 export const LISTE_POINTS = ['PLATEAU1', 'PLATEAU2', 'ATTENTE', 'FOREUSE', 'POINT1', 'POINT2', 'LIMSUP', 'LIMINF'];
-const AVERT = 0.6;   // s : coup d'avertisseur au passage entre le mât et les chenilles. Aucune source ne donne sa durée : choix du simulateur.
 export const STAB_SOL = 0.98;   // vérin sorti au delà de cette course : le stabilisateur porte au sol
 export const HMI_DEMARRAGE = 30;   // s : « Attendez que l'écran de l'IHM s'allume (environ 30 secondes) » (11.2)
 // Batterie de la télécommande (10.1) : son niveau s'affiche sur l'écran de la télécommande et en bas de l'IHM.
 // Le manuel ne donne pas l'autonomie : 10 h de marche supposées. Sous 10 %, l'écran avertit. À plat, la télécommande
 // s'éteint ; en À DISTANCE, la machine le traite comme un arrêt d'urgence (10.1).
 export const AUTONOMIE_BATT = 10 * 3600, BATT_FAIBLE = 0.10;
+const AVERT = 0.6;   // s : coup d'avertisseur au passage entre le mât et les chenilles. Aucune source ne donne sa durée : choix du simulateur.
 // Courbes des manettes (8.4) : 0 linéaire, 1 à 3 de plus en plus douces au début de la course (plus de précision).
 // L'écran de l'IHM les nomme sans en donner la forme : puissances estimées. Manette à fond : même vitesse pour toutes.
 export const COURBES = [1, 1.5, 2, 2.5];
