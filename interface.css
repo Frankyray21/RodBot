@@ -202,6 +202,7 @@ html, body { overflow-x: clip; }
 .rb-search-dialog::backdrop { background: #141413c7; }
 .rb-search-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .rb-search-dialog h2 { margin: 0; font-size: 23px; line-height: 1.25; font-weight: 900; }
+.rb-search-dialog label { display: block; margin-bottom: 8px; }   /* le cadre rouge du champ ne coupe plus son titre */
 .rb-search-dialog p { color: #64635d; font-size: 14px; line-height: 1.5; }
 .rb-search-close {
   flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
