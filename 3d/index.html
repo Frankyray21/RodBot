@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RodBot 3D : exploration et simulations | Machines Roger International</title>
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
-  <meta name="description" content="Explore la réplique du RodBot. Repère les commandes et pratique les gestes dans les simulations.">
+  <meta name="description" content="Explorez la réplique du RodBot. Repérez les commandes et pratiquez les gestes dans les simulations.">
   <meta name="theme-color" content="#0a0e17">
   <meta name="color-scheme" content="dark">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="fr_CA">
   <meta property="og:title" content="RodBot 3D : Manipulateur de tiges robotisé | Machines Roger International">
-  <meta property="og:description" content="Explore la réplique du RodBot. Repère les commandes et pratique les gestes dans les simulations.">
+  <meta property="og:description" content="Explorez la réplique du RodBot. Repérez les commandes et pratiquez les gestes dans les simulations.">
   <meta property="og:image" content="./assets/rodbot-pm-poster.jpg">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="960">
@@ -49,7 +49,7 @@
       <div class="wrap hero-content">
         <span class="eyebrow">Formation 3D interactive</span>
         <h1>Découvre le <span class="hl">LP RodBot</span></h1>
-        <p>Repère les commandes. Observe les articulations. Vérifie ce que tu as retenu.</p>
+        <p>Repérez les commandes. Observez les articulations. Vérifiez ce que vous avez retenu.</p>
         <div class="hero-actions">
           <a class="btn lg ghost" id="heroExplore" href="#explorer">Explorer les composants</a>
           <a class="btn lg ghost" href="../simulateur/index.html" data-meme-langue>🎮 Conduire : simulateur</a>
@@ -62,8 +62,8 @@
     <section id="explorer" class="viewer-section" aria-labelledby="explorerTitre">
       <div class="wrap">
         <span class="eyebrow">Explorer et pratiquer</span>
-        <h2 class="title" id="explorerTitre">Repère les commandes du RodBot</h2>
-        <p class="lead">Choisis les composants, les arrêts d’urgence ou un exercice. Touche une puce pour découvrir sa commande.</p>
+        <h2 class="title" id="explorerTitre">Repérez les commandes du RodBot</h2>
+        <p class="lead">Choisissez les composants, les arrêts d’urgence ou un exercice. Touchez une puce pour découvrir sa commande.</p>
 
         <div class="mode-bar" role="group" aria-label="Choix du parcours">
           <button class="mode-btn is-on" id="modeComposants" type="button" aria-pressed="true">🔧 Composants <span class="mn">7</span></button>
@@ -95,7 +95,7 @@
           </div>
           <div class="viewer-fallback" id="viewerFallback" hidden>
             <h3>Affichage 3D indisponible</h3>
-            <p>Réessaie le chargement ou consulte les photos de la machine.</p>
+            <p>Réessayez le chargement ou consultez les photos de la machine.</p>
             <button class="btn" id="retryViewer" type="button">Réessayer</button>
           </div>
           <div class="viewer-controls">
@@ -116,7 +116,7 @@
           <div class="tour-info"><span class="tour-etat" id="tourEtat" role="status" aria-live="polite">7 composants à découvrir</span><div class="tour-track" aria-hidden="true"><span id="tourProgress"></span></div></div>
           <button class="vbtn" id="tourStop" type="button" hidden>Terminer</button>
         </div>
-        <p class="viewer-hint" id="viewerInstructions">Glisse pour tourner. Pince ou molette pour zoomer. Touche un repère pour voir sa fiche.</p>
+        <p class="viewer-hint" id="viewerInstructions">Glissez pour tourner. Pincez ou tournez la molette pour zoomer. Touchez un repère pour voir sa fiche.</p>
         <div class="view-bar" id="viewBar" role="group" aria-label="Vues rapides"></div>
       </div>
     </section>
@@ -169,7 +169,7 @@
       <span class="photobox-titre" id="photoboxTitre"></span>
       <button class="photobox-fermer" id="pbFermer" type="button" aria-label="Fermer la page du manuel"><span class="pbf-croix" aria-hidden="true">&times;</span><span class="pbf-mot">Fermer</span></button>
     </div>
-    <span class="photobox-hint">Molette ou pince pour zoomer · glisse pour te déplacer</span>
+    <span class="photobox-hint">Molette ou deux doigts pour zoomer · glissez pour vous déplacer</span>
     <div class="pb-vues" id="pbVues"></div>
     <button class="vbtn pb-basc" id="pbBascule" type="button" aria-pressed="true">Repères</button>
   </div>

@@ -5,30 +5,30 @@ import { createSimulation } from './simulation-state.js';
    pince, arrêt, réarmement, LOCAL/REMOTE, essais libres) ont été retirées.
    Leur moteur reste en place, simplement plus personne ne l'atteint. */
 export const EXERCISES = [
-  { id:'emergency-points', title:'1 · Trouver les quatre arrêts', page:12, prompt:'Tourne autour du RodBot. Touche les quatre repères d’arrêt d’urgence.', targets:['u1','u2','u3','u4'] },
-  { id:'radio-points', title:'2 · Repérer les commandes radio', page:21, prompt:'Trouve JS1, la bascule centrale JS2, JS3 et le bouton vert PINCE.', targets:['js1','js2','js3','grip-enable'] },
-  { id:'panel', title:'Explorer le coffret IHM', page:14, prompt:'Ouvre le coffret. Repère le récepteur radio, le PPU, les borniers et l’arrière de l’écran.', targets:['panel-door','receiver','ppu','panel-terminals','rear-hmi'] },
-  { id:'manual-levers', title:'Observer les leviers manuels', page:50, prompt:'Repère les deux postes. Observe le débattement et le retour au neutre de chaque levier.', targets:['front-levers','side-levers'] }
+  { id:'emergency-points', title:'1 · Trouver les quatre arrêts', page:12, prompt:'Tournez autour du RodBot. Touchez les quatre repères d’arrêt d’urgence.', targets:['u1','u2','u3','u4'] },
+  { id:'radio-points', title:'2 · Repérer les commandes radio', page:21, prompt:'Trouvez JS1, la bascule centrale JS2, JS3 et le bouton vert PINCE.', targets:['js1','js2','js3','grip-enable'] },
+  { id:'panel', title:'Explorer le coffret IHM', page:14, prompt:'Ouvrez le coffret. Repérez le récepteur radio, le PPU, les borniers et l’arrière de l’écran.', targets:['panel-door','receiver','ppu','panel-terminals','rear-hmi'] },
+  { id:'manual-levers', title:'Observer les leviers manuels', page:50, prompt:'Repérez les deux postes. Observez le débattement et le retour au neutre de chaque levier.', targets:['front-levers','side-levers'] }
 ];
 const CONTROL_INFO = {
-  'panel-door':{title:'Porte du panneau IHM',text:'Ouvre et referme la porte pour observer l’intérieur du coffret virtuel.',page:14},
+  'panel-door':{title:'Porte du panneau IHM',text:'Ouvrez et refermez la porte pour observer l’intérieur du coffret virtuel.',page:14},
   receiver:{title:'Récepteur radio',text:'Il reçoit les commandes envoyées par la télécommande.',page:14},
-  ppu:{title:'PPU · Planification de trajectoire',text:'Repère le module à ailettes dans le coffret.',page:14},
+  ppu:{title:'PPU · Planification de trajectoire',text:'Repérez le module à ailettes dans le coffret.',page:14},
   'rear-hmi':{title:'Arrière de l’écran IHM',text:'L’écran et ses raccordements suivent la porte lors de son ouverture.',page:14},
-  'panel-terminals':{title:'Borniers du coffret',text:'Repère les rangées de borniers et la disposition des liaisons.',page:14},
-  js1:{title:'JS1 · Manette gauche',text:'En DIRECT : levage haut/bas et pivotement gauche/droite.',page:22},
+  'panel-terminals':{title:'Borniers du coffret',text:'Repérez les rangées de borniers et la disposition des liaisons.',page:14},
+  js1:{title:'JS1 · Manette gauche',text:'En DIRECT : épaule haut/bas et pivotement gauche/droite.',page:22},
   js2:{title:'JS2 · Bascule centrale',text:'Ouvre ou ferme le grappin avec le bouton vert PINCE.',page:55},
   js3:{title:'JS3 · Manette droite',text:'En DIRECT : poignet haut/bas. Le télescope est expliqué dans le manuel.',page:22},
   'grip-enable':{title:'Bouton vert PINCE',text:'À maintenir avec la bascule centrale. Seul, il ne déplace pas la pince.',page:55},
   horn:{title:'Klaxon et gyrophare',text:'Commande de signalisation. Le son est désactivé dans cet exercice.',page:21},
   'radio-start':{title:'COMMENCER · Bouton latéral',text:'La mise en service de la radio est décrite dans le manuel. Ici, sa liaison est supposée établie.',page:49},
-  'mode-direct':{title:'Mode DIRECT',text:'Chaque manette agit sur une articulation. Essaie les gestes disponibles dans cet atelier.',page:22},
+  'mode-direct':{title:'Mode DIRECT',text:'Chaque manette agit sur une articulation. Essayez les gestes disponibles dans cet atelier.',page:22},
   'mode-standby':{title:'Mode VEILLE',text:'La radio ne traite aucune demande de mouvement dans ce mode.',page:54},
   'mode-linear':{title:'Mode LINÉAIRE',text:'Les affectations diffèrent de DIRECT. Ce mode est présenté en repérage, sans animation de trajectoire.',page:57},
   'source-selector':{title:'Sélecteur LOCAL / REMOTE',text:'En LOCAL, la radio ne commande pas les mouvements du RodBot.',page:14},
   rearm:{title:'Réarmement de sécurité',text:'Le déverrouillage et le réarmement sont deux actions différentes.',page:49},
-  'front-levers':{title:'Leviers manuels du mât',text:'Observe leur emplacement et leur débattement. Le manuel décrit la commande manuelle en LOCAL.',page:50},
-  'side-levers':{title:'Leviers du poste latéral',text:'Leviers des chenilles et des vérins. Ne déplace jamais le RodBot avec eux : tu pourrais être heurté ou écrasé. Prends toujours la télécommande radio.',page:52}
+  'front-levers':{title:'Leviers manuels du mât',text:'Observez leur emplacement et leur débattement. Le manuel décrit la commande manuelle en LOCAL.',page:50},
+  'side-levers':{title:'Leviers du poste latéral',text:'Leviers des chenilles et des vérins. Ne déplacez jamais le RodBot avec eux : vous pourriez être heurté ou écrasé. Prenez toujours la télécommande radio.',page:52}
 };
 
 /* Textes en français par défaut. La page donne son traducteur (i18n.js) pour l'anglais. */
@@ -53,14 +53,14 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
   const find = id => all.find(h=>h.id===id);
   container.innerHTML = `
     <div class="sim-heading"><div><span class="sim-eyebrow">ATELIER VIRTUEL</span><h2>Pratiquer sur le RodBot</h2></div><button type="button" class="vbtn" id="simClose" aria-label="Quitter les exercices">×</button></div>
-    <label class="sim-label" for="simExercise">Choisis un exercice</label>
+    <label class="sim-label" for="simExercise">Choisissez un exercice</label>
     <select id="simExercise">${EXERCISES.map(x=>`<option value="${x.id}">${x.title}</option>`).join('')}</select>
     <p class="sim-prompt" id="simPrompt"></p>
     <div class="sim-progress"><progress id="simProgress" value="0" max="1"></progress><span id="simProgressText" role="status"></span></div>
     <div class="sim-tools"><button type="button" class="vbtn" id="simHint">Me montrer</button><button type="button" class="vbtn" id="simRestart">Recommencer</button><button type="button" class="vbtn" id="simManual">📖 Manuel</button></div>
     <dialog class="sim-info-modal" id="simSelected" aria-labelledby="simSelectedTitle" aria-describedby="simSelectedText"><div class="sim-info-body"><div class="sim-info-heading"><h3 id="simSelectedTitle"></h3><button type="button" class="vbtn" id="simInfoClose" aria-label="Fermer les informations" autofocus>Fermer ×</button></div><p id="simSelectedText"></p><div id="simSelectedActions"></div></div></dialog>
     <div class="sim-panel-access" id="simPanelAccess" hidden><p class="sim-panel-titre">🚪 Le coffret IHM s’ouvre</p><button type="button" class="vbtn" id="simPanelToggle" aria-pressed="false">Ouvrir le coffret</button><p id="simPanelState" role="status">Coffret fermé</p><p class="sim-small">Observation de l’intérieur. Aucune intervention électrique n’est simulée.</p></div>
-    <section class="sim-lever-practice" id="simLeverPractice" hidden aria-labelledby="simLeverTitle"><h3 id="simLeverTitle"></h3><p class="sim-small">Maintiens un bouton pour observer le levier, puis relâche. Débattement visuel seulement.</p><div id="simLeverControls"></div></section>
+    <section class="sim-lever-practice" id="simLeverPractice" hidden aria-labelledby="simLeverTitle"><h3 id="simLeverTitle"></h3><p class="sim-small">Maintenez un bouton pour observer le levier, puis relâchez. Débattement visuel seulement.</p><div id="simLeverControls"></div></section>
     <div id="simPractice">
       <div class="sim-state"><span id="simSource">REMOTE</span><span id="simMode">VEILLE</span><strong id="simArmed">À réarmer</strong></div>
       <p class="sim-feedback" id="simFeedback" role="status" aria-live="polite"></p>
@@ -79,7 +79,7 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
             <span class="sim-stick-center" id="simJS1" aria-hidden="true">●</span>
             <button class="sim-hold right" data-hold="js1_right" aria-label="JS1 vers la droite : pivot horaire">→</button>
             <button class="sim-hold down" data-hold="js1_down" aria-label="JS1 vers le bas : abaisser le bras">↓</button>
-          </div><small>Levage et pivotement</small></div>
+          </div><small>Épaule et pivotement</small></div>
           <div class="sim-stick"><button class="sim-focus" data-focus="js3">JS3 · Droite ↗</button><div class="sim-dpad sim-dpad-vertical" aria-label="Manette droite">
             <button class="sim-hold up" data-hold="js3_up" aria-label="JS3 vers le haut : poignet vers le bas">↑</button>
             <span class="sim-stick-center" id="simJS3" aria-hidden="true">●</span>
@@ -93,7 +93,7 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
         </div>
         <button class="vbtn sim-horn" data-hold="horn">Klaxon · signal simulé</button>
       </div>
-      <div class="sim-demo" id="simDemo" hidden><p>Animation lente du bras, sans charge. Touche un arrêt rouge pour l’immobiliser.</p><button class="vbtn" id="simDemoStart">Lancer la démonstration</button></div>
+      <div class="sim-demo" id="simDemo" hidden><p>Animation lente du bras, sans charge. Touchez un arrêt rouge pour l’immobiliser.</p><button class="vbtn" id="simDemoStart">Lancer la démonstration</button></div>
       <div class="sim-estops"><h3>Arrêts enfoncés</h3><div id="simStopList"></div><p class="sim-small">Déverrouille chaque bouton, puis réarme. Aucune reprise automatique.</p></div>
       <div class="sim-readouts" aria-label="État du modèle"><span>Bras <strong id="simArmValue">0°</strong></span><span>Pince <strong id="simGripValue">0 %</strong></span><span id="simMotionStatus">Au repos</span></div>
     </div>
@@ -152,7 +152,7 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
       const wanted=tasks[exercise.id]||[]; steps=wanted.length; count=wanted.filter(id=>evidence.has(id)).length;
     }
     $('simProgress').max=Math.max(1,steps);$('simProgress').value=count;
-    $('simProgressText').textContent=steps ? (count===steps?t('Exercice parcouru · tu peux recommencer'):t('{n} / {t} étapes observées',{n:count,t:steps})) : t('Essais libres, sans score');
+    $('simProgressText').textContent=steps ? (count===steps?t('Exercice parcouru · vous pouvez recommencer'):t('{n} / {t} étapes observées',{n:count,t:steps})) : t('Essais libres, sans score');
     $('simProgress').hidden=!steps;
     controlsBySelector('[data-target]').forEach(b=>b.classList.toggle('is-found',seen.has(b.dataset.target)));
   }
@@ -427,7 +427,7 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
     const s=simulation.getState();
     if(s.armed&&s.source==='REMOTE'&&s.mode==='DIRECT'&&s.zoneClear&&!Object.values(s.estops).some(Boolean)){
       demonstration=1;demoStart=performance.now();evidence.add('demo');viewer.home(500);
-      showFeedback('Démonstration en cours. Touche un arrêt rouge dans le modèle.');
+      showFeedback('Démonstration en cours. Touchez un arrêt rouge dans le modèle.');
     }
     updateProgress();
   });

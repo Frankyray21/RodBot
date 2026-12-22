@@ -23,18 +23,18 @@ const $ = (s) => document.querySelector(s);
 const TXT = {
   fr: {
     training: 'Formation', replica: 'Réplique 3D', eyebrow: 'Manuel de pièces PM10654', workshop: 'Atelier 3D', h1: 'Vue éclatée',
-    intro: 'Chaque pièce porte le numéro du manuel de pièces. Touche une pièce pour voir sa nomenclature.',
+    intro: 'Chaque pièce porte le numéro du manuel de pièces. Touchez une pièce pour voir sa nomenclature.',
     explode: 'Éclater', play: 'Éclater', gather: 'Rassembler', loading: 'Construction du modèle 3D',
     legend: 'Ensembles', parts: 'Pièces et sous-ensembles', options: 'Affichage', quality: 'Rendu réaliste', spin: 'Rotation lente', ghost: 'Voir à travers si la pièce est cachée',
     source: 'ℹ️ Modèle neuf, construit d\'après les dessins du manuel de pièces PM10654 R0 (MEDATECH Borterra). Les formes cachées ou non cotées sont estimées. ⚠️ Pièce de rechange critique (p. 85).',
     close: 'Fermer', machine: 'Machine', balloonsTip: 'Afficher ou cacher les repères', homeTip: 'Recentrer la vue',
-    machineTitle: 'LP RodBot complet', machineLede: '👉 Touche un ensemble pour voir sa nomenclature. Ouvre-le pour voir ses pièces.',
-    detailLede: '👉 Touche une pièce. Glisse le curseur pour écarter les pièces.',
+    machineTitle: 'LP RodBot complet', machineLede: '👉 Touchez un ensemble pour voir sa nomenclature. Ouvrez-le pour voir ses pièces.',
+    detailLede: '👉 Touchez une pièce. Glissez le curseur pour écarter les pièces.',
     item: 'Repère', pn: 'N° de pièce', qty: 'Quantité', section: 'Section', page: 'Page du manuel', desc: 'Description (manuel)',
     open: 'Voir en détail', manual: 'Voir la page du manuel', spare: '⚠️ Rechange critique', approx: 'Forme estimée',
     bomOf: 'Nomenclature', noBom: 'Pas de tableau dans le manuel pour cet élément.', loadingMod: 'Ensemble', missing: 'manquant',
-    pageShort: 'p.', ready: 'Prêt', hint3d: 'Glisse pour tourner. Pince ou molette pour zoomer.', notInBom: 'Hors nomenclature',
-    loadError: 'Le modèle 3D ne peut pas s\'afficher. Recharge la page.', backTo: 'Retour',
+    pageShort: 'p.', ready: 'Prêt', hint3d: 'Glissez pour tourner. Pincez ou tournez la molette pour zoomer.', notInBom: 'Hors nomenclature',
+    loadError: 'Le modèle 3D ne peut pas s\'afficher. Rechargez la page.', backTo: 'Retour',
   },
   en: {
     training: 'Training', replica: '3D replica', eyebrow: 'Parts manual PM10654', workshop: '3D workshop', h1: 'Exploded view',

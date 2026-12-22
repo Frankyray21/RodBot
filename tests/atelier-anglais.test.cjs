@@ -86,7 +86,7 @@ test("l'anglais suit les règles de texte : pas de tiret long, pas de français,
 
 test('les leviers des chenilles rappellent le danger du manuel (p. 52, EN p. 48)', () => {
   const carte = /'side-levers':\{title:'[^']*',text:'([^']*)',page:(\d+)\}/.exec(exercices);
-  assert.match(carte[1], /Ne déplace jamais le RodBot avec eux/);
+  assert.match(carte[1], /Ne déplacez jamais le RodBot avec eux/);
   assert.equal(+carte[2], 52);
   langue.regler('en');
   try { assert.match(langue.t(carte[1]), /Never tram the RodBot with them/); assert.equal(langue.page(52), 48); } finally { langue.regler('fr'); }
@@ -137,6 +137,15 @@ test("la traduction est servie hors ligne et passe avant l'atelier", () => {
 
 test('l’atelier annonce du repérage, et envoie au simulateur pour conduire', () => {
   const page = lire('3d/index.html');
-  assert.doesNotMatch(page, /Prends les commandes|Essaie les gestes|Simulations</);
+  assert.doesNotMatch(page, /Pren(?:ds|ez) les commandes|Essa(?:ie|yez) les gestes|Simulations</);
   assert.match(page, /<a [^>]*href="\.\.\/simulateur\/index\.html" data-meme-langue>/);
+});
+
+test('l\'atelier 3D et la vue éclatée vouvoient, comme l\'application', () => {
+  const affiches = [...Object.keys(langue.EN), ...textes(page), ...noms(page), ...[...page.matchAll(/content="([^"]+)"/g)].map(m => m[1]),
+    ...textes(lire('3d/eclate.html')), ...noms(lire('3d/eclate.html')),
+    ...[...(exercices + lire('3d/eclate/main.js')).matchAll(/'((?:[^'\\]|\\.)*)'/g)].map(m => chaine(m[1])).filter(t => / /.test(t))];
+  assert.ok(affiches.length > 400, 'textes lus : ' + affiches.length);
+  const tutoie = /(?<![\p{L}’'-])(?:tu|toi|ton|ta|tes|te)(?![\p{L}’'-])|(?:^|[.!?:·>] |👉 )(?:touche|glisse|pince|repère|observe|vérifie|choisis|tourne|trouve|maintiens|essaie|prends|ouvre-le|ouvre le|ouvre et|recharge|réessaie|regarde|explore|appuie|relâche|consulte)(?![\p{L}])(?! :)/iu;
+  for (const t of affiches) assert.doesNotMatch(t, tutoie, t);
 });
