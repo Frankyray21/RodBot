@@ -1356,15 +1356,15 @@
 
     <sc-if value="{{ preQuiz }}" hint-placeholder-val="{{ false }}">
     <div data-rb-dialog="prequiz" role="dialog" aria-modal="true" aria-label="{{ preQuiz.heading }}" onClick="{{ preQuiz.close }}" style="position:fixed;inset:0;z-index:230;background:rgba(20,20,19,.86);display:flex;align-items:center;justify-content:center;padding:14px;animation:rbFade .18s ease both">
-      <div onClick="{{ stopEvt }}" style="width:min(500px,100%);max-height:94vh;overflow:auto;background:#FAF9F5;box-shadow:0 46px 100px -28px rgba(0,0,0,.9);animation:rbPop .22s cubic-bezier(.2,.9,.3,1.15) both">
+      <div onClick="{{ stopEvt }}" class="rb-prequiz" style="width:min(500px,100%);background:#FAF9F5;box-shadow:0 46px 100px -28px rgba(0,0,0,.9);animation:rbPop .22s cubic-bezier(.2,.9,.3,1.15) both">
 
-        <div style="display:flex;align-items:center;gap:13px;padding:14px 16px;background:#141413;border-bottom:3px solid #D92624">
+        <div style="flex:none;display:flex;align-items:center;gap:13px;padding:14px 16px;background:#141413;border-bottom:3px solid #D92624">
           <button onClick="{{ preQuiz.close }}" aria-label="{{ preQuiz.fermer }}" style="flex:none;background:none;border:none;color:#FAF9F5;width:44px;height:44px;font-size:19px;font-weight:800;cursor:pointer;line-height:1" style-hover="color:#E8534F">&#10005;</button>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8534F" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M3 5h6a2.5 2.5 0 0 1 2.5 2.5V20A2 2 0 0 0 9.5 18.5H3z"/><path d="M21 5h-6a2.5 2.5 0 0 0-2.5 2.5V20a2 2 0 0 1 2-1.5H21z"/></svg>
           <span style="font-weight:900;font-size:12.5px;letter-spacing:.17em;text-transform:uppercase;color:#FAF9F5">{{ preQuiz.heading }}</span>
         </div>
 
-        <div style="padding:18px 16px 20px">
+        <div class="rb-prequiz-corps">
           <div style="font-weight:800;font-size:12px;letter-spacing:.06em;color:#666560;margin-bottom:2px">MODULE {{ preQuiz.num }}</div>
           <div style="font-weight:800;font-size:20px;line-height:1.2;color:#1D1E1B;margin-bottom:15px">{{ preQuiz.titre }}</div>
 
@@ -1425,7 +1425,7 @@
             </div>
           </sc-if>
           <sc-if value="{{ preQuiz.court }}" hint-placeholder-val="{{ false }}">
-            <div style="display:flex;gap:12px;align-items:flex-start;background:rgba(217,38,36,.07);border-left:5px solid #D92624;padding:13px 15px;margin-bottom:14px">
+            <div class="rb-prequiz-court" style="display:flex;gap:12px;align-items:flex-start;background:rgba(217,38,36,.07);border-left:5px solid #D92624;padding:13px 15px;margin-bottom:14px">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#D92624" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M12 3.5L1.8 20.5h20.4z"/><path d="M12 10v4.2M12 17.6h.01"/></svg>
               <span style="font-size:13.5px;line-height:1.5;color:#1D1E1B;min-width:0">{{ preQuiz.courtMsg }}</span>
             </div>
@@ -1439,7 +1439,13 @@
               </span>
             </div>
           </sc-if>
+        </div>
 
+        <div class="rb-prequiz-boutons">
+          <div style="display:flex;gap:10px;align-items:flex-start;margin:0 0 10px">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#A9A8A3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.8h.01"/></svg>
+            <span style="font-size:12.5px;line-height:1.45;color:#666560;min-width:0">{{ preQuiz.confirmMsg }}</span>
+          </div>
           <button onClick="{{ preQuiz.go }}" style="width:100%;min-height:62px;background:#141413;color:#FFFFFF;border:none;padding:12px 16px;font-weight:800;font-size:14.5px;line-height:1.3;letter-spacing:.03em;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;gap:12px;text-align:left;transition:background .15s" style-hover="background:#2B2C26">
             <span aria-hidden="true" style="width:20px;height:20px;flex:none;border:2px solid rgba(255,255,255,.9);display:inline-block"></span>
             <span style="flex:1;min-width:0">{{ preQuiz.commencer }}</span>
@@ -1450,11 +1456,6 @@
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1D1E1B" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M3 5h6a2.5 2.5 0 0 1 2.5 2.5V20A2 2 0 0 0 9.5 18.5H3z"/><path d="M21 5h-6a2.5 2.5 0 0 0-2.5 2.5V20a2 2 0 0 1 2-1.5H21z"/></svg>
             <span>{{ preQuiz.relire }}</span>
           </button>
-
-          <div style="display:flex;gap:10px;align-items:flex-start;margin-top:14px">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#A9A8A3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.8h.01"/></svg>
-            <span style="font-size:12.5px;line-height:1.45;color:#666560;min-width:0">{{ preQuiz.confirmMsg }}</span>
-          </div>
         </div>
       </div>
     </div>
@@ -2870,15 +2871,15 @@
 
     <sc-if value="{{ preQuiz }}" hint-placeholder-val="{{ false }}">
     <div data-rb-dialog="prequiz" role="dialog" aria-modal="true" aria-label="{{ preQuiz.heading }}" onClick="{{ preQuiz.close }}" style="position:fixed;inset:0;z-index:230;background:rgba(20,20,19,.86);display:flex;align-items:center;justify-content:center;padding:14px;animation:rbFade .18s ease both">
-      <div onClick="{{ stopEvt }}" style="width:min(500px,100%);max-height:94vh;overflow:auto;background:#FAF9F5;box-shadow:0 46px 100px -28px rgba(0,0,0,.9);animation:rbPop .22s cubic-bezier(.2,.9,.3,1.15) both">
+      <div onClick="{{ stopEvt }}" class="rb-prequiz" style="width:min(500px,100%);background:#FAF9F5;box-shadow:0 46px 100px -28px rgba(0,0,0,.9);animation:rbPop .22s cubic-bezier(.2,.9,.3,1.15) both">
 
-        <div style="display:flex;align-items:center;gap:13px;padding:14px 16px;background:#141413;border-bottom:3px solid #D92624">
+        <div style="flex:none;display:flex;align-items:center;gap:13px;padding:14px 16px;background:#141413;border-bottom:3px solid #D92624">
           <button onClick="{{ preQuiz.close }}" aria-label="{{ preQuiz.fermer }}" style="flex:none;background:none;border:none;color:#FAF9F5;width:44px;height:44px;font-size:19px;font-weight:800;cursor:pointer;line-height:1" style-hover="color:#E8534F">&#10005;</button>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8534F" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M3 5h6a2.5 2.5 0 0 1 2.5 2.5V20A2 2 0 0 0 9.5 18.5H3z"/><path d="M21 5h-6a2.5 2.5 0 0 0-2.5 2.5V20a2 2 0 0 1 2-1.5H21z"/></svg>
           <span style="font-weight:900;font-size:12.5px;letter-spacing:.17em;text-transform:uppercase;color:#FAF9F5">{{ preQuiz.heading }}</span>
         </div>
 
-        <div style="padding:18px 16px 20px">
+        <div class="rb-prequiz-corps">
           <div style="font-weight:800;font-size:12px;letter-spacing:.06em;color:#666560;margin-bottom:2px">MODULE {{ preQuiz.num }}</div>
           <div style="font-weight:800;font-size:20px;line-height:1.2;color:#1D1E1B;margin-bottom:15px">{{ preQuiz.titre }}</div>
 
@@ -2939,7 +2940,7 @@
             </div>
           </sc-if>
           <sc-if value="{{ preQuiz.court }}" hint-placeholder-val="{{ false }}">
-            <div style="display:flex;gap:12px;align-items:flex-start;background:rgba(217,38,36,.07);border-left:5px solid #D92624;padding:13px 15px;margin-bottom:14px">
+            <div class="rb-prequiz-court" style="display:flex;gap:12px;align-items:flex-start;background:rgba(217,38,36,.07);border-left:5px solid #D92624;padding:13px 15px;margin-bottom:14px">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#D92624" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M12 3.5L1.8 20.5h20.4z"/><path d="M12 10v4.2M12 17.6h.01"/></svg>
               <span style="font-size:13.5px;line-height:1.5;color:#1D1E1B;min-width:0">{{ preQuiz.courtMsg }}</span>
             </div>
@@ -2953,7 +2954,13 @@
               </span>
             </div>
           </sc-if>
+        </div>
 
+        <div class="rb-prequiz-boutons">
+          <div style="display:flex;gap:10px;align-items:flex-start;margin:0 0 10px">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#A9A8A3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.8h.01"/></svg>
+            <span style="font-size:12.5px;line-height:1.45;color:#666560;min-width:0">{{ preQuiz.confirmMsg }}</span>
+          </div>
           <button onClick="{{ preQuiz.go }}" style="width:100%;min-height:62px;background:#141413;color:#FFFFFF;border:none;padding:12px 16px;font-weight:800;font-size:14.5px;line-height:1.3;letter-spacing:.03em;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;gap:12px;text-align:left;transition:background .15s" style-hover="background:#2B2C26">
             <span aria-hidden="true" style="width:20px;height:20px;flex:none;border:2px solid rgba(255,255,255,.9);display:inline-block"></span>
             <span style="flex:1;min-width:0">{{ preQuiz.commencer }}</span>
@@ -2964,11 +2971,6 @@
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1D1E1B" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M3 5h6a2.5 2.5 0 0 1 2.5 2.5V20A2 2 0 0 0 9.5 18.5H3z"/><path d="M21 5h-6a2.5 2.5 0 0 0-2.5 2.5V20a2 2 0 0 1 2-1.5H21z"/></svg>
             <span>{{ preQuiz.relire }}</span>
           </button>
-
-          <div style="display:flex;gap:10px;align-items:flex-start;margin-top:14px">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#A9A8A3" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.8h.01"/></svg>
-            <span style="font-size:12.5px;line-height:1.45;color:#666560;min-width:0">{{ preQuiz.confirmMsg }}</span>
-          </div>
         </div>
       </div>
     </div>

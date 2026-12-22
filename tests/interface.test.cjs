@@ -146,6 +146,23 @@ test("l'attestation PDF écrit tous les noms, sans « ? », sans coupure et sans
   }
 });
 
+test('avant le quiz, les deux boutons restent au bas de la fenêtre, hors du texte qui défile (FR et EN)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'interface.css'), 'utf8');
+  const fenetres = html.split('data-rb-dialog="prequiz"').slice(1);
+  assert.equal(fenetres.length, 2);
+  for (const f of fenetres) {
+    const corps = f.indexOf('class="rb-prequiz-corps"'), pied = f.indexOf('class="rb-prequiz-boutons"'), fin = f.indexOf('</sc-if>', pied);
+    assert.ok(corps > 0 && pied > corps, 'le corps qui défile, puis le pied');
+    assert.ok(!/<button/.test(f.slice(corps, pied)), 'aucun bouton dans la partie qui défile');
+    assert.equal((f.slice(pied).split('</div>\n      </div>')[0].match(/<button/g) || []).length, 2, 'les deux boutons dans le pied');
+    assert.ok(fin > pied);
+  }
+  assert.match(css, /\.rb-prequiz \{[^}]*flex-direction: column[^}]*overflow: hidden/);
+  assert.match(css, /\.rb-prequiz-corps \{[^}]*overflow: auto/);
+  assert.match(css, /\.rb-prequiz-boutons \{[^}]*flex: none/);
+});
+
 test('textes gris : assez foncés pour être lus sous terre', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   // Contraste d'un texte presque noir à demi transparent sur fond pâle : illisible sous 55 %.
