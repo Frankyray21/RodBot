@@ -177,6 +177,9 @@ test('signature au clavier : le nom tapé signe, et le PDF le dit', () => {
     assert.equal(app.sigEmpty(), true);
   }
   assert.equal(lire('index.html').split('class="rb-sig-clavier" onClick="{{ sig.taper }}"').length - 1, 6);
+  // bouton éteint tant que le propriétaire n'a pas accepté cette signature au registre
+  assert.equal(lire('index.html').split('<sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier"').length - 1, 6);
+  assert.match(source, /var SIGNATURE_CLAVIER = false;/);
 });
 
 test('attestation finale : des leçons lues sur un autre appareil ne deviennent pas « 0 lue »', () => {

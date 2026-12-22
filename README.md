@@ -36,7 +36,7 @@ l'application, l'atelier 3D, la vue éclatée et le simulateur.
 - Une attestation envoyée sans réseau reste dans la file de l'appareil et part au retour du
   réseau, au nom de la personne qui l'a faite.
 
-## Simulateur opérateur v1.170.0 (version d'essai)
+## Simulateur opérateur v1.171.0 (version d'essai)
 
 Le [simulateur](simulateur/) met l'opérateur aux commandes du RodBot LP dans une galerie de mine, avec la télécommande radio du manuel OM 10667 : deux manettes, arrêt d'urgence, clé, modes VEILLE, DIRECT, LINÉAIRE, TRAJECTOIRE, DÉP. LENTE et STABS, écran, panneau 24 V et leviers manuels. Il se pilote au doigt, au clavier ou avec une manette de jeu.
 
