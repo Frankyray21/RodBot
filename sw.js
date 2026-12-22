@@ -17,7 +17,7 @@ const CORE = [
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './3d/index.html', './3d/css/styles.css', './3d/css/viewer.css',
   './3d/css/training.css', './3d/css/component-popup.css', './3d/js/motion.js', './3d/js/tour.js',
-  './3d/js/training-ui.js', './3d/js/simulation-state.js',
+  './3d/js/training-ui.js', './3d/js/simulation-state.js', './3d/js/i18n.js',
   /* L'ancienne vue libre renvoie vers l'atelier (1.133.0). */
   './3d/replique.html',
   './fonts/fonts.css',

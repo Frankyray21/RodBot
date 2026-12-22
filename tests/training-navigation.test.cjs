@@ -7,6 +7,9 @@ const vm = require('node:vm');
 // Execute the page's actual event wiring. Native inert/focus and GPU behaviour
 // are checked separately in the browser; these tests protect transition order.
 const html = fs.readFileSync(path.join(__dirname, '../3d/index.html'), 'utf8');
+// La page lit ses textes et ses pages de manuel dans js/i18n.js : c'est le vrai module qui sert ici.
+const langue = require('../3d/js/i18n.js');
+const traduction = /const LANGUE = window\.RB3D \|\|[\s\S]*?const imageManuel = [^\n]+/.exec(html)[0];
 
 // La section « L'équipement : en un coup d'œil » et ses boutons « Voir sur le
 // modèle 3D » ont été retirés de la page 3D : la même galerie de figures vit
@@ -20,10 +23,16 @@ test('manual and photo entry points stop training before opening their modal', (
   const calls = [];
   const context = vm.createContext({
     training: { releaseAll: () => calls.push('neutral'),closeInfo:()=>calls.push('close-info') },
-    ouvrirPhoto: photo => calls.push(photo.src), pauserVisite: () => calls.push('pause-tour'),fermerFiche:()=>calls.push('close-card')
+    ouvrirPhoto: photo => calls.push(photo.src), pauserVisite: () => calls.push('pause-tour'),fermerFiche:()=>calls.push('close-card'),
+    window: { RB3D: langue }
   });
+  vm.runInContext(traduction, context);
   vm.runInContext('(function(page){' + manual[1] + '})(55);', context);
   assert.deepEqual(calls, ['neutral', '../img/manual/p55.jpg']);
+  calls.length = 0;
+  langue.regler('en');
+  try { vm.runInContext('(function(page){' + manual[1] + '})(55);', context); } finally { langue.regler('fr'); }
+  assert.deepEqual(calls, ['neutral', '../img/manual-en/p52.jpg'], 'en anglais : la même section, dans le manuel anglais');
   calls.length = 0;
   vm.runInContext('(function(){' + pause[1] + '})();', context);
   assert.deepEqual(calls, ['pause-tour', 'neutral','close-card','close-info']);
@@ -42,8 +51,9 @@ test('photo modal makes background controls inert and restores their prior state
     document: { body: { children: [content, alreadyInert, photobox], style: {} }, activeElement: trigger },
     photoPause: () => calls.push('neutral'), photobox,
     pbVues: { children: [] }, pbTitre: {}, pbImg: {}, pbPoints: {}, pbBascule: { style: {} },
-    pbFermer: { focus: () => calls.push('modal-focus') }
+    pbFermer: { focus: () => calls.push('modal-focus') }, window: { RB3D: langue }
   });
+  vm.runInContext(traduction, context);
   vm.runInContext(html.slice(start, end), context);
   vm.runInContext("ouvrirPhoto({titre:'Manuel',src:'p55.jpg'});", context);
   assert.equal(content.inert, true, 'native keyboard navigation cannot reach the controls behind the modal');
