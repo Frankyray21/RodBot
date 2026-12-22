@@ -121,10 +121,11 @@ const DUREE_MESSAGE = 8;    // s : repère d'un geste refusé
 const DUREE_ETAPE = 15;     // s : repère de l'étape en cours (bouton Aide, rien ne bloque)
 const PULSE = 'repere-pulse';
 const A_LIRE = ['resultat', 'menu', 'quitter', 'qui'];   // fenêtres qu'on lit avant d'agir : le repère en cachait des mots, il attend qu'elles se ferment
+const AUTRES = ['aide', 'guide', 'qr', 'deplacer', 'panneau', 'leviers'];   // les autres : l'étiquette ne se pose dessus que si la commande à toucher y est
 
 export class Reperes {
   /** o : { t, tactile, sys(), evalu(), R, anneau, etiquette, vueTele() } */
-  constructor(o) { Object.assign(this, o); this.actif = null; this.k = null; this.tK = 0; this.tIgnore = undefined; this.pulse = null; this.dernier = null; }
+  constructor(o) { Object.assign(this, o); this.actif = null; this.k = null; this.tK = 0; this.tIgnore = undefined; this.pulse = null; this.dernier = null; this.taille = null; }
   /** Nouveau scénario : repère éteint, les 12 s repartent de zéro. Rien ne reste du scénario d'avant. */
   raz() { const s = this.sys(); this.actif = null; this.k = null; this.tK = s.temps; this.tIgnore = s.tIgnore; }
   permis() { const ev = this.evalu(), sys = this.sys(); return autoPermis(ev && ev.sc, sys.aideCachee); }
@@ -190,10 +191,10 @@ export class Reperes {
       else if (h && h.closest('.fenetre')) couvre = h.closest('.fenetre').querySelector('.fermer');   // une fenêtre la couvre : la fermer
     }
     // commande à l'écran : elle-même si elle se voit, sinon ce qui l'ouvre (télécommande repliée, tiroir, menu)
-    let el = null;
+    let el = null, chez = null;   // chez : la fenêtre où se trouve la commande
     const sel = c.cible ? (c.cible.startsWith('#') ? c.cible : HTML_DE_3D[c.cible]) : null;
     if (sel) {
-      el = document.querySelector(sel);
+      el = document.querySelector(sel); chez = el && el.closest('.fenetre');
       if (el && !visible(el)) {
         if (couvre) el = couvre;
         else if (el.closest('#tele')) el = p3 ? null : document.getElementById(this.vueTele() ? 'b-rouvrir' : 'b-tiroir');
@@ -210,8 +211,9 @@ export class Reperes {
     } else if (!an.hidden) an.hidden = true;
     // étiquette : près de l'anneau, sinon près de la commande à l'écran, sinon au milieu de la vue
     const txt = this.t(c.et);
-    if (et.textContent !== txt) et.textContent = txt;
-    if (et.hidden) et.hidden = false;
+    if (et.textContent !== txt) { et.textContent = txt; this.taille = null; }
+    // sa taille, gardée pendant qu'une fenêtre la cache
+    if (!et.hidden || !this.taille || this.taille.l !== innerWidth) { if (et.hidden) et.hidden = false; this.taille = { l: innerWidth, w: et.offsetWidth, h: et.offsetHeight }; }
     let x, haut, bas;
     if (p3) { const d = Math.max(52, p3.r * 2.6 + 16) / 2; x = p3.x; haut = p3.y - d; bas = p3.y + d; }
     else if (el) {
@@ -220,7 +222,7 @@ export class Reperes {
       x = r.left + r.width / 2; haut = tele ? Math.min(r.top, tele.getBoundingClientRect().top) : r.top; bas = r.bottom;
     }
     else { const r = this.tactile.canvas.getBoundingClientRect(); x = r.left + r.width / 2; haut = bas = r.top + r.height * 0.45; }
-    const w = et.offsetWidth, h = et.offsetHeight, marge = 8, barre = 60;
+    const { w, h } = this.taille, marge = 8, barre = 60;
     let y = haut - h - 10; if (y < barre) y = bas + 10;
     if (y + h > innerHeight - marge) y = Math.max(barre, haut - h - 10);
     let gx = Math.min(innerWidth - w - marge, Math.max(marge, x - w / 2));
@@ -235,6 +237,9 @@ export class Reperes {
       y = Math.max(y, b + 8);
     }
     et.style.left = Math.round(gx) + 'px'; et.style.top = Math.round(y) + 'px';
+    // jamais sur une fenêtre ouverte : elle en cachait une ligne. La commande pulse toujours ; l'étiquette revient quand la fenêtre se ferme.
+    const dessus = AUTRES.some(id => { const f = document.getElementById(id); if (!f || f.hidden || f === chez) return false; const r = f.getBoundingClientRect(); return gx < r.right + 1 && gx + w > r.left - 1 && y < r.bottom + 1 && y + h > r.top - 1; });
+    if (et.hidden !== dessus) et.hidden = dessus;
   }
   pulser(el) {
     if (this.pulse === el) return;

@@ -733,7 +733,7 @@ progress { width: 240px; }
 }
 @keyframes repereAnneau { from { transform: scale(.82); opacity: .75; } to { transform: scale(1.08); opacity: 1; } }
 #repere-txt {
-  position: fixed; left: 0; top: 0; z-index: 14; pointer-events: none; max-width: min(320px, calc(100vw - 16px));
+  position: fixed; left: 0; top: 0; z-index: 14; pointer-events: none; width: max-content; max-width: min(320px, calc(100vw - 16px));
   padding: 7px 12px; border-radius: 10px; background: #ffd54a; color: #111; font-weight: 700; font-size: 16px; line-height: 1.2;
   box-shadow: 0 4px 14px #000c; white-space: normal;
 }

@@ -620,3 +620,29 @@ test('repère jaune : éteint au dépannage (9) et aux vérifications (10), mêm
   } finally { delete globalThis.document; }
   assert.match(main, /\n  evalu\.demarrer\(sc\);\n  if \(reperes\) reperes\.raz\(\);/, 'lancerScenario remet le repère à zéro');
 });
+
+test('repère jaune : l’étiquette ne se pose jamais sur une fenêtre ouverte, sauf celle de la commande à toucher', async () => {
+  const { Reperes } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  // toutes les fenêtres de la page sont connues du repère
+  const connues = [...lire('simulateur/js/repere.js').matchAll(/const (?:A_LIRE|AUTRES) = \[([^\]]*)\]/g)].flatMap(m => m[1].match(/[a-z]+/g));
+  assert.deepEqual(connues.sort(), [...html.matchAll(/<section id="([a-z]+)" class="fenetre /g)].map(m => m[1]).sort());
+  const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top }), classes = new Set();
+  const f = Object.fromEntries(['aide', 'guide', 'qr', 'deplacer', 'panneau', 'leviers'].map(id => [id, { hidden: true, getBoundingClientRect: () => rect(8, 57, 352, 357) }]));
+  const tele = { getBoundingClientRect: () => rect(0, 366, 360, 740) }, bouton = (r, dans = {}) => ({ getBoundingClientRect: () => r, closest: q => dans[q] || null, classList: { add: c => classes.add(c), remove: c => classes.delete(c) } });
+  const page = { '#pn-reset': bouton(rect(40, 200, 200, 244), { '.fenetre': f.panneau }) }, direct = bouton(rect(100, 380, 180, 424), { '#tele': tele });
+  let cause = 'q_veille';
+  const o = { t: k => k, sys: () => ({ temps: 0, blocage: () => ({ k: cause }), distance: true }), evalu: () => null, R: { cle: true }, anneau: { hidden: true, style: {} }, etiquette: { hidden: true, textContent: '', style: {}, get offsetWidth() { return this.hidden ? 0 : 170; }, get offsetHeight() { return this.hidden ? 0 : 34; } } };
+  const r = new Reperes(o); r.actif = { source: 'blocage', cle: cause, t0: 0 };
+  Object.assign(globalThis, { document: { getElementById: id => f[id] || null, querySelector: q => page[q] || direct }, innerWidth: 360, innerHeight: 740 });
+  try {
+    r.afficher(); assert.deepEqual([o.etiquette.hidden, o.etiquette.style.top, classes.size], [false, '322px', 1]);
+    for (const id in f) {
+      f[id].hidden = false; r.afficher(); r.afficher(); assert.deepEqual([o.etiquette.hidden, classes.size], [true, 1], id + ' : étiquette cachée, la commande pulse toujours');
+      f[id].hidden = true; r.afficher(); assert.deepEqual([o.etiquette.hidden, o.etiquette.style.top], [false, '322px'], id + ' fermée');
+    }
+    // la commande est dans la fenêtre : l'étiquette reste près d'elle
+    cause = 'q_rearmer'; r.actif = { source: 'blocage', cle: cause, t0: 0 }; f.panneau.hidden = false; r.afficher(); assert.deepEqual([r.cible().cible, o.etiquette.hidden, o.etiquette.style.top], ['#pn-reset', false, '156px']);
+  } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
+  // sa largeur ne dépend plus de sa place : collée au bord droit, elle se pliait sur trois lignes
+  assert.match(lire('simulateur/sim.css'), /#repere-txt \{[^}]*width: max-content;/);
+});
