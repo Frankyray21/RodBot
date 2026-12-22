@@ -174,6 +174,14 @@ test('textes gris : assez foncés pour être lus sous terre', () => {
   // Rouge des mots-clés dans une leçon et gris des petits titres, sur le fond crème des encadrés.
   const rouge = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8').match(/##\(\[\^#\]\+\)##\/g, '<strong style="color:(#[0-9A-F]{6})/)[1];
   for (const c of [rouge, '#666560']) assert.ok(contraste(c, '#EFEEE9') >= 4.5, c + ' : ' + contraste(c, '#EFEEE9').toFixed(2));
+  // Vert des bonnes nouvelles (« Bonne réponse », « Module validé », « Reprise ») : du texte sur vert pâle, posé sur le fond crème.
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const surCreme = (teinte, part) => '#' + [1, 3, 5].map((i) => Math.round(teinte[(i - 1) / 2] * part + parseInt('#FAF9F5'.slice(i, i + 2), 16) * (1 - part)).toString(16).padStart(2, '0')).join('');
+  const verts = [app.match(/bg:ok\?"rgba\(62,156,90,(\.\d+)\)"[^\n]*fg:ok\?"(#[0-9A-F]{6})"/).slice(1)];
+  for (const m of html.matchAll(/style="([^"]*background:rgba\(62,156,90,(\.\d+)\)[^"]*)"/g)) { const c = /(?:^|;)color:(#[0-9A-F]{6})/.exec(m[1]); if (c) verts.push([m[2], c[1]]); }
+  for (const m of html.matchAll(/color:(#[0-9A-F]{6})">\{\{ preQuiz\.pretTitre \}\}/g)) verts.push(['.1', m[1]]);
+  assert.ok(verts.length >= 9, 'verts lus : ' + verts.length);
+  for (const [part, c] of verts) { const fond = surCreme([62, 156, 90], Number(part)); assert.ok(contraste(c, fond) >= 4.5, `${c} sur ${fond} : ${contraste(c, fond).toFixed(2)}`); }
 });
 
 /* Choix du nom au clavier : la puce touchée disparaît avec le foyer. Sans relais, Tab repartait du haut de la page. */

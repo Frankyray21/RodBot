@@ -3364,7 +3364,7 @@ class Component extends DCLogic {
       if(checked){
         const ok=this.quizCorrect(q,sel);
         base.quiz.fb={ ok:ok, label:this.quizVerdict(ok),
-          bg:ok?"rgba(62,156,90,.1)":"rgba(217,38,36,.08)", bar:ok?"#2F7D48":"#D92624", fg:ok?"#2F7D48":"#B71F1D",
+          bg:ok?"rgba(62,156,90,.1)":"rgba(217,38,36,.08)", bar:ok?"#2F7D48":"#D92624", fg:ok?"#286C3E":"#B71F1D",
           text:q.fb||"", answerText:this.quizAnswerText(q), page:this.pageQuiz(q), pageHref:this.pdfAt(this.pageQuiz(q)), hasPage:!!q.page, open:(()=>this.openManual(this.pageQuiz(q))) };
       } else { base.quiz.fb=null; }
 
