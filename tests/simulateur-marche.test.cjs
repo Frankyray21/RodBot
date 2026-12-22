@@ -852,3 +852,16 @@ test('livraison (scénarios 2, 3, 4 et 6), bac vide : la consigne et 🆘 disent
   // le scénario 7, lui, a de quoi faire
   lancer('s7'); assert.ok(ev.etapes.length > 0 && !ev.sc.bloque); assert.equal(foreuse.mode, 'remontee');
 });
+
+test('deux contacts de même nom en moins de 4 s, causes différentes : une faute, mais le bilan donne aussi le deuxième conseil, sans point en moins', async () => {
+  await charger();
+  const { Evaluation, conseilDe, GRAVITE } = await module_('simulateur/js/scenarios.js'), T = textesSim(), sys = { temps: 0, cause: null };
+  const ev = new Evaluation({ f: {}, sys }, { toast() {}, mission() {}, majEtapes() {}, majFautes() {} }), sc = { id: 'x', titre: 's2', init() {}, etapes: [{ k: 'st_aimant', ok: () => false }] };
+  const contact = (temps, cause) => { sys.temps = temps; sys.cause = cause; ev.faute('f_machine'); }, dire = () => { const n = ev.note(); return [n.score, ev.fautes.map(f => f.cause), n.rappels.map(r => r.cause)]; };
+  const debut = () => { sys.temps = 0; ev.demarrer(sc); ev.etat = [true]; }, reste = 100 - GRAVITE.f_machine[1];
+  const [un, deux] = ['tourelle', 'chassis'].map(cause => T[conseilDe({ code: 'f_machine', cause })[0]]); assert.notEqual(un[0], deux[0]);
+  debut(); contact(1, 'tourelle'); contact(3, 'chassis'); contact(3.5, 'chassis'); assert.deepEqual(dire(), [reste, ['tourelle'], ['chassis']]);
+  for (const [i, l] of ['fr', 'en'].entries()) { const e = await ecranResultat(l, sc, ev.note(), ev.fautes); assert.ok(e.indexOf(un[i]) < e.indexOf(T.retenir[i]) && e.indexOf(T.retenir[i]) < e.indexOf(deux[i]), e); assert.equal(e.split(deux[i]).length, 2); }
+  debut(); contact(1, 'tourelle'); contact(3, 'tourelle'); assert.deepEqual(dire(), [reste, ['tourelle'], []], 'même cause : rien de plus');
+  debut(); contact(1, 'tourelle'); contact(3, 'chassis'); contact(9, 'chassis'); assert.deepEqual(dire(), [reste - GRAVITE.f_machine[1], ['tourelle', 'chassis'], []], 'comptée plus tard : le conseil n’est pas redit');
+});

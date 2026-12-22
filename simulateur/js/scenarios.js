@@ -39,6 +39,7 @@ export const CONSEILS = {
 export const OUBLIS = { o_aimant: ['cs_chute_au', 14, 14] };
 /** Conseil d'une faute du bilan : celui de sa cause, sinon celui de la faute. */
 export const conseilDe = f => CONSEILS[f.code + ':' + f.cause] || CONSEILS[f.code] || OUBLIS[f.code] || null;
+const cleConseil = f => (conseilDe(f) || [])[0];
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
 const DEGAGEMENT_BAC = 0.10;
@@ -596,11 +597,13 @@ export class Evaluation {
   }
   faute(code) {
     if (!this.sc || this.fini) return;
-    const s = this.duree;
+    const s = this.duree, cause = this.ctx.sys.cause || null;
     const dern = this.fautes.filter(x => x.code === code).pop();
-    if (dern && s - dern.s < 4) return;
+    // la même faute en moins de 4 s est comptée une fois. Si la cause a changé (la tourelle, puis le châssis), le bilan donne
+    // aussi le deuxième conseil, sans point en moins.
+    if (dern && s - dern.s < 4) { if (cleConseil({ code, cause }) !== cleConseil(dern)) this.rappeler(code, cause); return; }
     const [grav, pts] = GRAVITE[code] || ['mineure', 5];
-    this.fautes.push({ code, cause: this.ctx.sys.cause || null, grav, pts, s });
+    this.fautes.push({ code, cause, grav, pts, s });
     this.ui.toast('⚠️ ' + t(code), 'faute');
     this.ui.majFautes(this);
   }
@@ -664,9 +667,11 @@ export class Evaluation {
     // dépannage : la cause et la page du guide, montrées au résultat
     const bilan = this.sc && this.sc.bilan ? this.sc.bilan(this.ctx) || null : null;
     // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique
+    // un rappel dont la faute, comptée plus tard, donne déjà le conseil ne se répète pas
+    const rappels = (this.rappels || []).filter(r => !this.fautes.some(f => f.code === r.code && cleConseil(f) === cleConseil(r)));
     // étapes qui n'avaient pas lieu d'être (scénario 6, sans arrêt d'urgence) : comptées, mais jamais montrées comme réussies
     const sans = [...passees.values()].filter(p => p.fait).map(p => p.cle);
-    return { score, faites, n, sautees: so.size, sans, critique, manque, bilan, rappels: this.rappels, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
+    return { score, faites, n, sautees: so.size, sans, critique, manque, bilan, rappels, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
   }
   terminer() {
     if (this.fini || !this.sc) return; this.fini = true;
