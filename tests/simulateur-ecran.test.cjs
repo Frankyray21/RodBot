@@ -305,7 +305,7 @@ test('grappin sur la tige offerte par la tête : « fermez le grappin », jamais
   for (const quoi of ['c_tiges', 'c_griffes']) assert.equal(jouer({ d: 3, sansTige: true, quoi }), 't_contact_lever', quoi);
   assert.equal(jouer({ d: 3, sansTige: true, tenue: {} }), 't_contact_tiges', 'une tige est tenue');
   assert.match(T.t_contact_lever[0], /👉 Levez d’abord le mât/); assert.match(T.t_contact_lever[1], /👉 Raise the arm first/);
-  assert.match(T.t_contact_griffes[0], /👉 Montez un peu\..*d’aplomb, dans l’axe.*centrez/); assert.match(T.t_contact_griffes[1], /👉 Go up a little\..*[Ll]evel.*in line.*center/);
+  assert.match(T.t_contact_griffes[0], /👉 Montez un peu\..*d’aplomb, dans l’axe.*centrez/); assert.match(T.t_contact_griffes[1], /👉 Go up a little\..*[Ll]evel.*line it up.*center/);
 });
 
 test('au doigt, aucun message ne cite une touche du clavier', () => {

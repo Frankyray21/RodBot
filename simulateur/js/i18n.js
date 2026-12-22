@@ -346,7 +346,7 @@ const T = {
   t_aimant_conseil: ['👉 Pour prendre une tige : aimant SOUS TENSION.', '👉 To pick a rod: magnet ON (SOUS TENSION).'],
   t_contact_repos: ['La tige repose encore. 👉 Levez-la tout droit.', 'The rod still rests. 👉 Lift it straight up.'],
   t_contact_degage: ['Les mâchoires entourent encore la tige livrée. 👉 Reculez tout droit, puis pivotez.', 'The jaws are still around the delivered rod. 👉 Back straight out, then swing.'],
-  t_contact_griffes: ['Les mâchoires touchent une tige voisine. 👉 Montez un peu. Mettez le grappin d’aplomb, dans l’axe de la tige, puis centrez-le.', 'The jaws touch a nearby rod. 👉 Go up a little. Level the gripper, in line with the rod, then center it.'],
+  t_contact_griffes: ['Les mâchoires touchent une tige voisine. 👉 Montez un peu. Mettez le grappin d’aplomb, dans l’axe de la tige, puis centrez-le.', 'The jaws touch a nearby rod. 👉 Go up a little. Level the gripper, line it up with the rod, then center it.'],
   t_contact_lever: ['Le grappin touche une tige. 👉 Levez d’abord le mât, puis refaites le mouvement.', 'The gripper touches a rod. 👉 Raise the arm first, then redo the motion.'],
   t_tete_vient: ['Tige bien placée : la tête de rotation vient la prendre. Ne bougez plus.', 'Rod well placed: the rotation head comes to take it. Hold still.'],
   t_tete_tient: ['La tête de rotation tient la tige. Ouvrez le grappin et coupez l’aimant.', 'The rotation head holds the rod. Open the gripper and turn the magnet off.'],
