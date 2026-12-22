@@ -188,6 +188,14 @@ function dlDemander(){
     });
   } catch (e) {}
 }
+/* Nouvelle version prête : la page se recharge une seule fois, jamais sous une signature ou un texte en cours (RA-B16). */
+function rechargerQuandLibre(){
+  if (COMP && COMP.saisieEnCours()) { setTimeout(rechargerQuandLibre, 1000); return; }
+  // Marque le rechargement pour que l'écran de démarrage ne clignote pas
+  // une 2e fois après la mise à jour (« on voit l'ancienne avant »).
+  try { sessionStorage.setItem('rb_reloading', '1'); } catch (e) {}
+  location.reload();
+}
 function dlPhase(d){ return !d.connu ? 'inconnu' : d.enCours ? 'encours' : (d.total > 0 && d.prets >= d.total) ? 'pret' : 'afaire'; }
 function dlMaj(etat){
   if (!COMP) return;
@@ -2550,6 +2558,16 @@ class Component extends DCLogic {
     return (this._sigSent && !this.sigVide(this._sigSent)) ? this._sigSent : [];
   }
   sigPdfEmpty(){ return this.sigVide(this.sigForPdf()); }
+  /* Une mise à jour qui recharge la page effacerait la signature tracée ou le texte en cours : elle attend que
+     l'attestation soit enregistrée, ou que la personne quitte l'écran. L'attestation finale garde sa signature
+     pour le PDF, même une fois enregistrée : là, la recharge attend la sortie de l'écran. */
+  saisieEnCours(){
+    const S=this.state, champ=document.activeElement;
+    if(document.querySelector("canvas.rb-sig") && (S.attSending || this.sigStrokes.length)) return true;
+    if(S.view==="cert" && !this.sigPdfEmpty()) return true;
+    if(S.view==="quiz" && S.qbCommentKey) return true;   // avis sur une question : gardé nulle part avant l'envoi
+    return !!champ && /^(INPUT|TEXTAREA)$/.test(champ.tagName);
+  }
   /* Nom de fichier lisible partout : accents retires, espaces en tirets. */
   pdfFileName(name, date){
     let base="";
@@ -4298,10 +4316,7 @@ function bootRodbot() {
       var __reloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (!__hadController || __reloaded) return; __reloaded = true;
-        // Marque le rechargement pour que l'écran de démarrage ne clignote pas
-        // une 2e fois après la mise à jour (« on voit l'ancienne avant »).
-        try { sessionStorage.setItem('rb_reloading', '1'); } catch (e) {}
-        location.reload();
+        rechargerQuandLibre();
       });
       navigator.serviceWorker.register('sw.js').then(function (reg) {
         // sans réseau, la vérification échoue : c'est normal sous terre, on ne le signale pas

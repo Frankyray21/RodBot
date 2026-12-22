@@ -66,6 +66,50 @@ test('avant l\'envoi, l\'attestation dit ce que le bouton va faire, jamais « en
   }
 });
 
+test('mise à jour pendant une signature ou un texte : la recharge attend, puis se fait (RA-B16)', () => {
+  const essai = (preparer) => {
+    const h = harness();
+    const e = { h, recharges: 0, cadre: true };
+    h.context.location = { reload() { e.recharges++; } };
+    h.context.sessionStorage = { setItem() {} };
+    h.context.document.querySelector = (s) => (s === 'canvas.rb-sig' && e.cadre ? {} : null);
+    h.lireModule(1);
+    Object.assign(h.app.state, { view: 'quiz', graded: true });
+    preparer(h);
+    h.context.rechargerQuandLibre();
+    return e;
+  };
+  const trait = () => [Array.from({ length: 12 }, (_, i) => ({ x: i, y: i }))];
+  const secondes = (e, n) => { for (let i = 0; i < n; i++) e.h.passer(1000); return e.recharges; };
+  // Rien en cours : tout de suite, comme avant. Un quiz commencé est repris après la recharge (rodbot_reprise_v1).
+  assert.equal(essai(() => {}).recharges, 1);
+  // Signature tracée : tant qu'elle n'est ni enregistrée ni abandonnée.
+  let e = essai((h) => { h.app.sigStrokes = trait(); });
+  assert.equal(secondes(e, 90), 0, 'signature effacée par la mise à jour');
+  e.h.app.state.attSending = true; e.h.app._sigSent = e.h.app.sigStrokes; e.h.app.sigStrokes = [];
+  assert.equal(secondes(e, 5), 0, 'envoi en cours');
+  Object.assign(e.h.app.state, { attSending: false, attDone: true });
+  assert.equal(secondes(e, 3), 1, 'enregistrée : une seule recharge');
+  e = essai((h) => { h.app.sigStrokes = trait(); });
+  e.cadre = false; e.h.app.state.view = 'home';
+  assert.equal(secondes(e, 2), 1, 'écran quitté');
+  // Attestation finale enregistrée : son PDF a encore besoin de la signature.
+  e = essai((h) => { Object.assign(h.app.state, { view: 'cert', attDone: true }); h.app._sigSent = trait(); });
+  assert.equal(secondes(e, 60), 0, 'le PDF perdrait sa signature');
+  e.h.app.state.view = 'home'; e.cadre = false;
+  assert.equal(secondes(e, 2), 1);
+  // Nom ou recherche en cours de frappe, puis avis sur une question.
+  e = essai((h) => { h.context.document.activeElement = { tagName: 'INPUT' }; });
+  assert.equal(secondes(e, 30), 0);
+  e.h.context.document.activeElement = { tagName: 'BODY' };
+  assert.equal(secondes(e, 2), 1);
+  e = essai((h) => { Object.assign(h.app.state, { graded: false, qbCommentKey: '1-0', qbComment: 'pas clair' }); });
+  assert.equal(secondes(e, 30), 0);
+  e.h.app.state.qbCommentKey = null;
+  assert.equal(secondes(e, 2), 1);
+  assert.match(source, /addEventListener\('controllerchange', function \(\) \{\s*if \(!__hadController \|\| __reloaded\) return; __reloaded = true;\s*rechargerQuandLibre\(\);/);
+});
+
 test('double toucher sur « Question suivante » : l\'écran attend une demi-seconde', () => {
   const h = harness();
   h.lireModule(1);
