@@ -380,8 +380,8 @@ test('une heure de pratique dans l\'atelier 3D n\'est pas une veille : au retour
   assert.equal(app.state.quiEst, 'retour');
 });
 
-test('l\'atelier 3D et la vue éclatée notent l\'heure du dernier toucher, sauf après 30 min d\'absence', () => {
-  for (const page of ['3d/index.html', '3d/eclate.html']) {
+test('l\'atelier 3D, la vue éclatée et le simulateur notent l\'heure du dernier toucher, sauf après 30 min d\'absence', () => {
+  for (const page of ['3d/index.html', '3d/eclate.html', 'simulateur/index.html']) {
     const html = readFileSync(join(__dirname, '..', page), 'utf8');
     const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('rodbot_activite_v1'));
     assert.ok(script, page);
