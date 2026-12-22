@@ -125,6 +125,8 @@ const A_LIRE = ['resultat', 'menu', 'quitter', 'qui'];   // fenêtres qu'on lit 
 export class Reperes {
   /** o : { t, tactile, sys(), evalu(), R, anneau, etiquette, vueTele() } */
   constructor(o) { Object.assign(this, o); this.actif = null; this.k = null; this.tK = 0; this.tIgnore = undefined; this.pulse = null; this.dernier = null; }
+  /** Nouveau scénario : repère éteint, les 12 s repartent de zéro. Rien ne reste du scénario d'avant. */
+  raz() { const s = this.sys(); this.actif = null; this.k = null; this.tK = s.temps; this.tIgnore = s.tIgnore; }
   permis() { const ev = this.evalu(), sys = this.sys(); return autoPermis(ev && ev.sc, sys.aideCachee); }
   etat() {
     const s = this.sys(), R = this.R, ouvert = id => { const el = document.getElementById(id); return !!el && !el.hidden; };
@@ -152,14 +154,16 @@ export class Reperes {
   }
   /** À chaque pas de logique */
   pas() {
-    const s = this.sys(), b = s.blocage(), k = b ? b.k : null, auto = this.permis();
+    const s = this.sys(), b = s.blocage(), k = b ? b.k : null;
     if (k !== this.k) { this.k = k; this.tK = s.temps; }
+    // dépannage et vérifications : un repère allumé avant suivait la panne et en donnait la réponse
+    if (!this.permis()) { this.actif = null; this.tIgnore = s.tIgnore; return; }
     // la cause a changé : le repère passe à la suivante, ou s'éteint si rien ne bloque
     if (this.actif && this.actif.source === 'blocage' && this.actif.cle !== k) this.actif = k ? { source: 'blocage', cle: k, t0: s.temps } : null;
     // geste ignoré (controle.aideGeste) : le repère s'allume avec le message
-    if (s.tIgnore !== this.tIgnore) { this.tIgnore = s.tIgnore; if (s.tIgnore !== undefined && k && auto) this.actif = { source: 'blocage', cle: k, t0: s.temps }; }
+    if (s.tIgnore !== this.tIgnore) { this.tIgnore = s.tIgnore; if (s.tIgnore !== undefined && k) this.actif = { source: 'blocage', cle: k, t0: s.temps }; }
     // rien n'avance depuis 12 s
-    if (k && auto && !SANS_AUTO.has(k) && s.temps - this.tK >= DELAI_AUTO && !(this.actif && this.actif.source === 'blocage')) this.actif = { source: 'blocage', cle: k, t0: s.temps };
+    if (k && !SANS_AUTO.has(k) && s.temps - this.tK >= DELAI_AUTO && !(this.actif && this.actif.source === 'blocage')) this.actif = { source: 'blocage', cle: k, t0: s.temps };
     const a = this.actif; if (!a) return;
     // message : éteint après 8 s, au premier blocage, ou dès que le geste demandé est fait (PINCE tenu, ouverture tenue 1 s)
     if (a.source === 'message' && (s.temps - a.t0 > DUREE_MESSAGE || k || (a.cle === 't_pince_vert' && this.R.pince) || (a.cle === 't_ouvrir_1s' && s.tOuvre >= 1))) this.actif = null;

@@ -1788,6 +1788,7 @@ function lancerScenario(sc) {
   if (sc.intrus && travailleur) intrus = { etat: 'attend', t: 0 };
   ctx.intrus = intrus;
   evalu.demarrer(sc);
+  if (reperes) reperes.raz();   // repère « quoi faire » : allumé avant, il donnait la réponse du dépannage
   // repères au sol : la zone jaune du déplacement, ou le poste de travail quand le scénario y ramène la machine
   // (retour devant la foreuse, ou scénario 5 relancé alors que la machine est déjà dans la zone jaune)
   env.zoneJaune.visible = !!sc.zone && !ctx.f.versPoste;

@@ -600,3 +600,23 @@ test('repère jaune de 🆘 : jamais par-dessus le résultat, les scénarios ou 
     }
   } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
 });
+
+test('repère jaune : éteint au dépannage (9) et aux vérifications (10), même s’il était allumé avant ; remis à zéro à chaque lancement', async () => {
+  const { Reperes, DELAI_AUTO } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  globalThis.document = { getElementById: () => null };
+  try {
+    let cause = 'q_veille', sc = { id: 'libre', libre: true };
+    const sys = { temps: 0, aideCachee: false, tOuvre: 0, blocage: () => (cause ? { k: cause } : null), batterie: 1, teleOn: true, appaire: true, distance: true, arret: null, mode: 'VEILLE' };
+    const r = new Reperes({ t: k => k, sys: () => sys, evalu: () => ({ sc }), R: { cle: true, au: false }, vueTele: () => false }), passer = s => { for (let i = 0; i < s * 30; i++) { sys.temps += 1 / 30; r.pas(); } };
+    for (const [id, cachee] of [['s9', true], ['s10', false]]) for (const k of ['q_allumer', 'q_au', 'q_au_tele', 'q_inclin', 'q_batt', 'q_cle', 'q_rearmer', 'q_veille', 'q_defaut']) {
+      Object.assign(sys, { aideCachee: false }); sc = { id: 'libre', libre: true }; cause = 'q_veille'; passer(DELAI_AUTO + 1);
+      assert.equal(r.cible().et, 'r_direct', 'pratique libre : le repère aide');
+      sc = { id }; sys.aideCachee = cachee; cause = k; passer(1 / 30); assert.equal(r.cible(), null, id + ', ' + k + ' : le repère donnait la réponse');
+      sys.tIgnore = sys.temps; passer(DELAI_AUTO + 1); r.message('t_cle'); r.aide(); assert.equal(r.cible(), null, id + ', ' + k + ' : il ne se rallume pas');
+    }
+    // lancement : rien ne reste du scénario d'avant, les 12 s repartent de zéro
+    Object.assign(sys, { aideCachee: false }); sc = { id: 's1' }; cause = 'q_veille'; r.raz(); passer(DELAI_AUTO - 1); assert.equal(r.cible(), null); passer(2); assert.equal(r.cible().et, 'r_direct');
+    r.raz(); assert.equal(r.cible(), null);
+  } finally { delete globalThis.document; }
+  assert.match(main, /\n  evalu\.demarrer\(sc\);\n  if \(reperes\) reperes\.raz\(\);/, 'lancerScenario remet le repère à zéro');
+});
