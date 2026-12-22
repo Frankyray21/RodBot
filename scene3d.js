@@ -25,7 +25,7 @@
 
   /* Le moteur est un module : la carte d'import de index.html lui donne three.js. */
   var MOTEUR = './3d/js/viewer-v6.js';
-  var HDR = './3d/assets/warehouse-v5.hdr';
+  var HDR = './3d/assets/entrepot-512.hdr';
   var AFFICHE = './3d/assets/rodbot-pm-poster.jpg';
   /* Point vise et recul de reference (metres) : la machine, le trepied et l'ombilical. */
   var CIBLE = [-0.75, 1.0, 0.45];

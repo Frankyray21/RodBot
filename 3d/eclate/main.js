@@ -12,10 +12,11 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildModel } from './model.js';
+import { buildModel, KIT_ITEMS } from './model.js';
+import { salir, copier } from './salete.js';
 import { BY_NUM } from './bom.js';
 
-const HDR_URL = new URL('../assets/warehouse-v5.hdr', import.meta.url).href;
+const HDR_URL = new URL('../assets/entrepot-512.hdr', import.meta.url).href;
 const MANUAL_DIR = new URL('./manuel/', import.meta.url).href;
 const $ = (s) => document.querySelector(s);
 
@@ -145,6 +146,7 @@ async function load() {
   const only = new URLSearchParams(location.search).get('asm');
   const built = await buildModel({ only: only ? only.split(',') : null, onProgress: (f, k, n) => { txt.textContent = `${t('loadingMod')} ${k} / ${n}`; bar.value = Math.round(100 * f); } });
   const missing = built.missing, st = built.stats;
+  salir(built.root, KIT_ITEMS);   // machine neuve qui travaille : un peu sale, jamais rouillée
   txt.textContent = '…'; bar.value = 96;
   built.root.children.slice().forEach(c => root.add(c));
   root.updateMatrixWorld(true);
@@ -226,7 +228,7 @@ const HOME_DIR = new THREE.Vector3(0.62, 0.48, -0.62); // comme la vue CAO p. 7 
 /* ---------------- Sélection et visibilité ---------------- */
 function hiMat(m) {
   // léger éclaircissement neutre : la couleur réelle de la pièce reste lisible ; le contour fait le repérage
-  if (!highlightCache.has(m)) { const h = m.clone(); h.emissive = new THREE.Color('#ffffff'); h.emissiveIntensity = 0.06; highlightCache.set(m, h); }
+  if (!highlightCache.has(m)) { const h = copier(m); h.emissive = new THREE.Color('#ffffff'); h.emissiveIntensity = 0.06; highlightCache.set(m, h); }
   return highlightCache.get(m);
 }
 function selectedMeshes() {
@@ -238,7 +240,7 @@ function selectedMeshes() {
 const ghostCache = new Map(); let ghost = false;
 function ghostMat(m) {
   if (!ghostCache.has(m)) {
-    const g = m.clone(); g.transparent = true; g.opacity = 0.16; g.depthWrite = false;
+    const g = copier(m); g.transparent = true; g.opacity = 0.16; g.depthWrite = false;
     if (g.transmission) g.transmission = 0;
     ghostCache.set(m, g);
   }

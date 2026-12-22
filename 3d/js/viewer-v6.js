@@ -8,9 +8,11 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildModel, KIT_ITEMS } from '../eclate/model.js';
 import { buildRig } from '../eclate/rig.js';
+import { salir } from '../eclate/salete.js';
+import { construireGalerie, FOND } from './galerie.js';
 import { clamp, ease, nearestYaw, framingScale } from './motion.js';
 
-const ENV_URL = new URL('../assets/warehouse-v5.hdr', import.meta.url).href;
+const ENV_URL = new URL('../assets/entrepot-512.hdr', import.meta.url).href;
 export { KIT_ITEMS };
 
 /* Mouvements de la machine : mêmes clés et bornes que V5, plus l'inclinaison de la pince. */
@@ -82,6 +84,9 @@ export const RodbotViewer = {
     const fill = new THREE.DirectionalLight('#dfe8ff', 0.6); fill.position.set(-5, 3, 4); scene.add(fill);   // côté opérateur et télécommande
     const ground = new THREE.Mesh(new THREE.CircleGeometry(20, 72), new THREE.ShadowMaterial({ opacity: 0.3 }));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+    // la machine travaille sous terre : galerie autour d'elle (galerie.js), sauf si la page n'en veut pas (decor: false)
+    const decor = opts.decor === false ? null : construireGalerie(queueProjection);
+    if (decor) { scene.add(decor.groupe); scene.background = new THREE.Color(FOND); ground.position.y = 0.006; ground.material.opacity = 0.5; }
     const pmrem = new THREE.PMREMGenerator(renderer);
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true; controls.dampingFactor = 0.12;
@@ -370,7 +375,7 @@ export const RodbotViewer = {
         if (frame !== null) cancelAnimationFrame(frame); frame = null;
         resize.disconnect(); intersection.disconnect(); cleanup.forEach(fn => fn()); controls.dispose();
         for (const point of points) point.el.remove();
-        points = []; events.clear(); renderer.dispose(); pmrem.dispose();
+        points = []; events.clear(); decor?.detruire(); renderer.dispose(); pmrem.dispose();
       }
     };
     applyQuality();
@@ -382,7 +387,9 @@ export const RodbotViewer = {
       const built = await buildModel({ onProgress: f => emit('progress', 0.9 * f) });
       if (destroyed) return false;
       await env;
+      if (decor) await Promise.race([decor.pret, new Promise(r => setTimeout(r, 6000))]);   // réseau lent : la machine d'abord
       const root = built.root;
+      salir(root, KIT_ITEMS);
       const hide = new Set(opts.hide || KIT_ITEMS);
       root.traverse(o => { if (o.userData && hide.has(o.userData.id)) o.visible = false; });
       scene.add(root);

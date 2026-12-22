@@ -24,7 +24,7 @@ const CORE = [
   /* Vue éclatée (1.133.0) : modèle construit par code, three.js servi depuis le dépôt. */
   './3d/eclate/model.js', './3d/eclate/rig.js',
   /* Atelier 3D (1.133.0) : même modèle, articulé. atelier.html renvoie vers 3d/index.html. */
-  './3d/atelier.html', './3d/js/viewer-v6.js', './3d/js/hotspots-v41.js', './3d/assets/rodbot-pm-poster.jpg',
+  './3d/atelier.html', './3d/js/viewer-v6.js', './3d/js/galerie.js', './3d/js/hotspots-v41.js', './3d/assets/rodbot-pm-poster.jpg',
   './3d/eclate.html',
   './3d/eclate/eclate.css',
   './3d/eclate/main.js',
@@ -37,6 +37,7 @@ const CORE = [
   './3d/eclate/asm/crane.js',
   './3d/eclate/asm/gripper.js',
   './3d/eclate/asm/electrical.js',
+  './3d/eclate/salete.js',
   './3d/eclate/asm/accessories.js',
   './3d/eclate/asm/hoses.js',
   './3d/vendor/three/three.module.min.js',
@@ -113,7 +114,7 @@ const POLICES = [
 
 /* Le modèle 3D est construit par code depuis la 1.133.0 (3d/eclate, précaché dans CORE) :
    il ne reste que son éclairage à télécharger. L'atelier marche sous terre comme le reste. */
-const MODELE_3D = ['./3d/assets/warehouse-v5.hdr'];
+const MODELE_3D = ['./3d/assets/entrepot-512.hdr'];
 /* Simulateur opérateur : la machine est construite par code (3d/eclate, dans CORE). Restent le
    personnage et les textures de la galerie : lourds, ils ne vont pas dans CORE. Ils sont téléchargés
    avec le reste du contenu et comptés dans « Prêt pour le terrain » : le simulateur s'ouvre sous terre
@@ -127,9 +128,9 @@ const SIMULATEUR = [
   './simulateur/assets/tex/tele_face_sans_relief_2048_e66fe2.jpg', './simulateur/assets/tex/tele_ecran_1024_2f4a7c.jpg',
   './simulateur/assets/tex/tele_cap_incl_pince_512_3c9eae.jpg', './simulateur/assets/tex/tele_cap_rotation_pince_512_0defb2.jpg'
 ];
-/* Contenu retiré : l'ancienne réplique GLB (27 Mo), son affiche et son décodeur, et l'ancien
-   modèle GLB du simulateur (6 Mo). Supprimé du cache de contenu des appareils à l'activation. */
-const RETIRES = [/\/3d\/assets\/rodbot-v\d+[^/]*$/, /\/3d\/vendor\/draco\//, /\/3d\/vendor\/model-viewer/, /\/simulateur\/assets\/rodbot-v\d+[^/]*$/, /\/simulateur\/assets\/cubex5200-v[12]\.glb$/];
+/* Contenu retiré : l'éclairage HDR en 1024 px (1,7 Mo, remplacé par 512 px), l'ancienne réplique GLB (27 Mo),
+   son affiche et son décodeur, et l'ancien modèle GLB du simulateur (6 Mo). Supprimé du cache de contenu des appareils à l'activation. */
+const RETIRES = [/\/3d\/assets\/warehouse-v5\.hdr$/, /\/3d\/assets\/rodbot-v\d+[^/]*$/, /\/3d\/vendor\/draco\//, /\/3d\/vendor\/model-viewer/, /\/simulateur\/assets\/rodbot-v\d+[^/]*$/, /\/simulateur\/assets\/cubex5200-v[12]\.glb$/];
 
 /* Contenu de formation précaché (généré depuis l'arborescence du dépôt).
    La réplique articulée et son éclairage sont aussi conservés pour le terrain.
