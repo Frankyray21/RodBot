@@ -116,6 +116,15 @@ test('leçon 4.8 : les mots anglais de l’écran et les étiquettes françaises
   for (const m of ['COMMENCER', 'ATTENTE', 'DÉP. LENTE', 'STABS', 'PINCE', 'AIMANT', 'Staging Point']) assert.ok(mots(ENRICH_EN).includes(m), m);
 });
 
+test('en français, l’arrêt d’urgence, les manettes et la machine gardent un seul nom', () => {
+  // « e-Stop » est donné une fois, entre parenthèses, à la première leçon. Les questions de quiz ne sont pas touchées ici.
+  const dit = textes(Object.values(ENRICH)).join('\n');
+  assert.equal((dit.match(/e-stop/gi) || []).length, 1); assert.match(dit, /arrêts d'urgence## \(e-Stop\)/);
+  assert.doesNotMatch(dit, /joystick|RRC e-|(?<!« )Rod Handler/i);
+  const d = src.indexOf('SIM_MODES = ['), modes = src.slice(d, src.indexOf('];', d));
+  assert.doesNotMatch(modes, /e-stop|"TRAM"/i); assert.equal((modes.match(/id:"/g) || []).length, 7);
+});
+
 test('repères courts : IHM et OVERRIDE sont expliqués dès leur première apparition', () => {
   const lus = (nom) => { const d = src.indexOf('var ' + nom + ' = ['), c = vm.createContext({}); vm.runInContext(src.slice(d, src.indexOf('\n];', d) + 3), c); return textes(c[nom]); };
   const premier = (t, mot) => t.find(x => x.includes(mot));
