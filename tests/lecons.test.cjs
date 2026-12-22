@@ -240,6 +240,9 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['5-5', /Le klaxon sonne au passage entre le mât et le déplacement, pour prévenir le personnel/, /The horn sounds when you switch between the mast and tramming, to warn nearby personnel/, 'sens du klaxon : dit nulle part dans le manuel, demandé par l’évaluation des risques 4.10'],
     ['5-0', /Le mât bouge tout seul, sans commande \? Appuyer aussitôt sur l'arrêt d'urgence, puis chercher la cause/, /The mast moves by itself, with no command given\? Press the emergency stop at once, then look for the cause/, 'mouvement inattendu (FR p.45, EN p.42)'],
     ['6-4', /Personne ne doit être dans la zone de travail du mât/, /Nobody may be in the mast's work area/, 'empêcher le personnel d’entrer dans la zone (FR p.63, EN p.59)'],
+    ['6-5', /^D'abord, faire sortir tout le monde de la zone du mât\..*jaune TRAJECTOIRE/s, /^First, clear everyone out of the mast's work area\..*yellow TRAJECTORY/s, 'la zone est vide avant de lancer le trajet (FR p.58 et 63, EN p.59)'],
+    ['2-4', /forcer une valve ouverte.*ne peut plus fermer une valve forcée/, /forced open by hand.*can no longer close a forced valve/, 'une valve forcée échappe au système de sécurité, qui la fermait (FR et EN p.16)'],
+    ['7-6', /aucun entretien sur une machine sous tension\..*Accéder à la valve/, /no maintenance on a powered machine\..*Access the track adjustment valve/, 'hors tension avant tout entretien, chenilles comprises (FR p.71, EN p.66)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
 });
