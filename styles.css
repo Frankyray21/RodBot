@@ -112,7 +112,7 @@ input::placeholder{color:rgba(29,30,27,.35)}
 .rb-rrc-photocard{background:#FFFFFF;border:1px solid rgba(29,30,27,.16);box-shadow:0 24px 50px -36px rgba(20,20,19,.6)}
 .rb-rrc-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
   background:#141413;color:#FAF9F5;padding:9px 12px;border-bottom:3px solid #D92624}
-.rb-rrc-bar-t{font-weight:800;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#B8B7B2}
+.rb-rrc-bar-t{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#B8B7B2}
 .rb-rrc-photo{position:relative;overflow:hidden}
 .rb-rrc-hint{margin-top:10px;text-align:center;font-weight:700;font-size:12px;letter-spacing:.02em;color:#6E6D69}
 .rb-rrc-tip{background:#EFEEE9;border:1px solid rgba(29,30,27,.1);padding:15px 17px;font-size:13px;line-height:1.55;color:#535252}
@@ -139,7 +139,7 @@ input::placeholder{color:rgba(29,30,27,.35)}
 @keyframes rbSpotAim{from{transform:scale(1.5);opacity:0}to{transform:scale(1);opacity:1}}
 /* numeros : affiches seulement sur demande, le centre reste vide */
 .rb-spot.is-num{box-shadow:0 0 0 2px rgba(250,249,245,.92),0 0 0 3.5px rgba(20,20,19,.5)}
-.rb-spot.is-num::after{content:attr(data-n);position:absolute;top:-9px;right:-9px;min-width:15px;height:15px;padding:0 2px;background:#1D1E1B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:10px;line-height:1;box-shadow:0 1px 2px rgba(0,0,0,.6)}
+.rb-spot.is-num::after{content:attr(data-n);position:absolute;top:-10px;right:-10px;min-width:17px;height:17px;padding:0 2px;background:#1D1E1B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;line-height:1;box-shadow:0 1px 2px rgba(0,0,0,.6)}
 .rb-spot.is-num.is-sel::after{background:#D92624}
 @media (prefers-reduced-motion:reduce){.rb-spot.is-sel::before{animation:none}}
 
@@ -148,7 +148,7 @@ input::placeholder{color:rgba(29,30,27,.35)}
 @media (prefers-reduced-motion:reduce){.rb-rrc-estop-frame{animation:none;opacity:1}}
 
 /* -- bouton des numeros, dans la barre sombre -- */
-.rb-rrc-numbtn{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:7px 12px;background:transparent;border:1px solid rgba(255,255,255,.3);color:#FAF9F5;font-family:inherit;font-weight:800;font-size:10px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+.rb-rrc-numbtn{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:7px 12px;background:transparent;border:1px solid rgba(255,255,255,.3);color:#FAF9F5;font-family:inherit;font-weight:800;font-size:12px;letter-spacing:.02em;text-transform:uppercase;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
 .rb-rrc-numbtn:hover,.rb-rrc-numbtn:focus-visible{border-color:#D92624;background:rgba(217,38,36,.18);outline:none}
 .rb-rrc-numbtn.is-on{background:#D92624;border-color:#D92624;color:#FFFFFF}
 
@@ -156,7 +156,7 @@ input::placeholder{color:rgba(29,30,27,.35)}
 .rb-rrc-card{background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-top:4px solid #D92624;
   padding:18px 20px 20px;box-shadow:0 20px 44px -30px rgba(20,20,19,.55);
   animation:rbPop .26s cubic-bezier(.2,.9,.3,1.15) both}
-.rb-rrc-card-top{font-weight:800;font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:#D92624;margin-bottom:9px}
+.rb-rrc-card-top{font-weight:800;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#D92624;margin-bottom:9px}
 .rb-rrc-card-head{display:flex;align-items:center;gap:11px;margin-bottom:12px}
 .rb-rrc-n{flex:none;width:34px;height:34px;background:#1D1E1B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px}
 .rb-rrc-name{flex:1;font-weight:900;font-size:18px;line-height:1.15;text-transform:uppercase;color:#1D1E1B}
@@ -225,27 +225,28 @@ input::placeholder{color:rgba(29,30,27,.35)}
 .rb-hero-cta::after{content:"";position:absolute;inset:-20% -35%;background:linear-gradient(105deg,transparent 0%,rgba(255,255,255,.34) 48%,transparent 58%);animation:rbButtonSheen 5.8s ease-in-out infinite;pointer-events:none}
 .rb-hero-secondary{backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 .rb-side-toc{display:none}
-.rb-toc-kicker{font-weight:900;font-size:9.5px;letter-spacing:.18em;color:#D92624;margin-bottom:9px}
+.rb-toc-kicker{font-weight:900;font-size:12px;letter-spacing:.1em;color:#D92624;margin-bottom:9px}
 .rb-toc-now{background:#141413;color:#FFFFFF;border-left:4px solid #D92624;padding:10px 10px 11px;margin-bottom:10px}
-.rb-toc-now-label{display:block;color:#E8534F;font-weight:900;font-size:8.5px;line-height:1.2;letter-spacing:0;text-transform:uppercase;margin-bottom:5px}
-.rb-toc-now-title{display:-webkit-box;color:#FFFFFF;font-weight:900;font-size:12px;line-height:1.18;letter-spacing:0;text-transform:uppercase;overflow:hidden;-webkit-line-clamp:3;-webkit-box-orient:vertical}
-.rb-toc-home{width:100%;height:34px;background:#141413;color:#FFFFFF;border:0;font-weight:900;font-size:10px;letter-spacing:.12em;text-align:left;padding:0 10px;cursor:pointer}
+.rb-toc-now-label{display:block;color:#E8534F;font-weight:900;font-size:12px;line-height:1.2;letter-spacing:0;text-transform:uppercase;margin-bottom:5px}
+.rb-toc-now-title{display:-webkit-box;color:#FFFFFF;font-weight:900;font-size:13px;line-height:1.2;letter-spacing:0;text-transform:uppercase;overflow:hidden;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.rb-toc-home{width:100%;min-height:44px;background:#141413;color:#FFFFFF;border:0;font-weight:900;font-size:12px;letter-spacing:.12em;text-align:left;padding:0 10px;cursor:pointer}
 .rb-toc-list{display:flex;flex-direction:column;gap:6px;margin-top:9px}
 .rb-toc-section-list{margin-top:0}
 .rb-toc-section-item{width:100%;min-height:42px;background:#FFFFFF;color:#1D1E1B;border:1px solid rgba(29,30,27,.14);padding:7px 8px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:8px;align-items:center;text-align:left;cursor:pointer;transition:transform .15s,border-color .15s,background .15s,color .15s}
 .rb-toc-section-item:hover{transform:translateX(3px);border-color:#D92624}
 .rb-toc-section-item.is-current{background:#141413;color:#FFFFFF;border-color:#D92624;box-shadow:inset 4px 0 #D92624}
-.rb-toc-section-num{height:26px;background:#1D1E1B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:9px;letter-spacing:0}
+.rb-toc-section-num{height:26px;background:#1D1E1B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;letter-spacing:0}
 .rb-toc-section-item.is-current .rb-toc-section-num{background:#D92624}
-.rb-toc-section-title{font-weight:900;font-size:11px;line-height:1.15;letter-spacing:0;text-transform:uppercase;overflow-wrap:anywhere}
+.rb-toc-section-title{font-weight:900;font-size:12px;line-height:1.2;letter-spacing:0;text-transform:uppercase;overflow-wrap:break-word}
 .rb-toc-item{position:relative;width:100%;border:1px solid rgba(29,30,27,.14);padding:8px 8px;display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;text-align:left;cursor:pointer;transition:transform .15s,border-color .15s,background .15s}
 .rb-toc-item:hover{transform:translateX(3px);border-color:#D92624 !important}
 .rb-toc-item[aria-current="page"]{box-shadow:inset 4px 0 #D92624}
-.rb-toc-num{height:28px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:10px;letter-spacing:.04em}
+.rb-toc-num{height:28px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;letter-spacing:0}
 .rb-toc-copy{min-width:0;display:block;line-height:1.08;padding-top:1px}
 .rb-toc-short{display:none}
-.rb-toc-title{display:block;font-weight:900;font-size:11px;line-height:1.16;text-transform:uppercase;letter-spacing:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.rb-toc-status{display:block;min-height:9px;margin-top:4px;color:#E8534F;font-weight:900;font-size:8px;line-height:1.1;letter-spacing:0;text-transform:uppercase}
+.rb-toc-title{display:block;font-weight:900;font-size:12px;line-height:1.2;overflow-wrap:break-word;text-transform:uppercase;letter-spacing:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rb-toc-item[aria-current="page"] .rb-toc-status{color:#FF8A86}
+.rb-toc-status{display:block;min-height:9px;margin-top:4px;color:#B71F1D;font-weight:900;font-size:12px;line-height:1.15;letter-spacing:0;text-transform:uppercase}
 .rb-lesson-item{transition:border-color .16s,box-shadow .16s}
 .rb-lesson-item.rb-lesson-current{border-color:rgba(217,38,36,.55) !important;box-shadow:0 0 0 2px rgba(217,38,36,.2)}
 /* La case de suivi de lecture se coche ET se décoche. Elle doit donc répondre
@@ -256,12 +257,12 @@ input::placeholder{color:rgba(29,30,27,.35)}
 .rb-lesson-mark:focus-visible{outline:3px solid #D92624;outline-offset:-3px}
 .rb-lesson-mark:hover>span:first-child{border-color:#D92624 !important}
 @media (min-width:1240px){
-  #app main{margin-left:194px !important}
-  .rb-side-toc{display:block;position:fixed;left:16px;top:82px;z-index:45;width:166px;max-height:calc(100vh - 100px);overflow:auto;background:#FAF9F5;border:1px solid rgba(29,30,27,.16);padding:12px;box-shadow:0 18px 40px -28px rgba(20,20,19,.45)}
+  #app main{margin-left:234px !important}
+  .rb-side-toc{display:block;position:fixed;left:16px;top:82px;z-index:45;width:206px;max-height:calc(100vh - 100px);overflow:auto;background:#FAF9F5;border:1px solid rgba(29,30,27,.16);padding:12px;box-shadow:0 18px 40px -28px rgba(20,20,19,.45)}
 }
 @media (min-width:1440px){
-  #app main{margin-left:208px !important}
-  .rb-side-toc{left:18px;width:178px}
+  #app main{margin-left:244px !important}
+  .rb-side-toc{left:18px;width:212px}
 }
 @media (prefers-reduced-motion: reduce){
   .rb-hero-photo,.rb-hero-badges,.rb-hero-stage h1,.rb-hero-stage h1 span,.rb-hero-copy,.rb-hero-copy strong,.rb-hero-actions,.rb-hero-cta::after{animation:none !important}
@@ -296,7 +297,7 @@ input::placeholder{color:rgba(29,30,27,.35)}
 .rb-manual-details-trigger::before{content:"+";width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;background:#1D1E1B;color:#FFFFFF;font-weight:900;font-size:15px;line-height:1;flex:none}
 .rb-manual-details.is-open .rb-manual-details-trigger::before{content:"−";background:#D92624}
 .rb-manual-details-trigger:hover{color:#1D1E1B}
-.rb-manual-details-page{background:#F1EEE7;color:#D92624;padding:4px 6px;font-weight:900;font-size:9px;line-height:1;white-space:nowrap}
+.rb-manual-details-page{background:#F1EEE7;color:#D92624;padding:4px 6px;font-weight:900;font-size:12px;line-height:1;white-space:nowrap}
 
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001s !important;animation-iteration-count:1 !important;transition-duration:.001s !important}
@@ -438,3 +439,15 @@ html,body{overflow-x:hidden;max-width:100%}
 @media(prefers-reduced-motion:reduce){.rb-hero-photo-card,.rb-hero-photo-card img{animation:none !important}.rb-hero-photo-card video{display:none}.rb-hero-photo-card video+img{display:block !important}}
 /* Les puces d'info gardent leur propre taille malgré la règle mobile .rb-hero-copy */
 .rb-hero-chips{max-width:100% !important}
+
+/* Manuel sur un téléphone couché : toute la hauteur va à la page, pas aux barres */
+@media (max-height:480px){
+  [data-rb-dialog="manual"]{padding:0 !important}
+  [data-rb-dialog="manual"] > div{width:100% !important;max-height:100vh !important;max-height:100dvh !important}
+  [data-rb-dialog="manual"] .rb-manuel-barre{padding:4px 12px !important}
+}
+/* Téléphone : sans l'image du livre, le ✕ du manuel reste entier à 360 px de large */
+@media (max-width:480px){
+  [data-rb-dialog="manual"] .rb-manuel-barre{gap:8px !important;padding:8px 10px !important}
+  [data-rb-dialog="manual"] .rb-manuel-barre > span:first-child{display:none}
+}

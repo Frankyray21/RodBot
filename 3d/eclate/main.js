@@ -52,8 +52,10 @@ const TXT = {
     loadError: 'The 3D model cannot be displayed. Reload the page.', backTo: 'Back',
   },
 };
-let lang = 'fr';
-try { const s = localStorage.getItem('eclate-lang'); if (s === 'en' || s === 'fr') lang = s; } catch (e) { /* stockage indisponible */ }
+/* Une seule langue pour tout le site : ?lang= dans l'adresse, puis celle de l'application (rodbot_lang). */
+let lang = new URLSearchParams(location.search).get('lang');
+if (!lang) try { lang = localStorage.getItem('rodbot_lang'); } catch (e) { /* stockage indisponible */ }
+if (lang !== 'en') lang = 'fr';
 const t = (k) => TXT[lang][k] ?? TXT.fr[k] ?? k;
 
 /* Déplacements des ensembles de 1er niveau (machine), en mètres à 100 %. Rien ne descend sous le sol. */
@@ -483,6 +485,7 @@ $('#oGhost').addEventListener('change', () => { if (sel) updateGhost(0); else di
 /* Langue */
 function applyLang() {
   document.documentElement.lang = lang;
+  document.title = 'LP RodBot ' + t('h1');
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); el.setAttribute('aria-label', t(el.dataset.i18nTitle)); });
   document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
@@ -490,7 +493,12 @@ function applyLang() {
   syncSlider(tGoal);
   if (nodes.length) { renderPanel(); buildBalloons(); }
 }
-document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => { lang = b.dataset.lang; try { localStorage.setItem('eclate-lang', lang); } catch (e) { /* stockage indisponible */ } applyLang(); }));
+document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
+  lang = b.dataset.lang;
+  try { localStorage.setItem('rodbot_lang', lang); } catch (e) { /* stockage indisponible */ }
+  try { const u = new URL(location.href); if (u.searchParams.has('lang')) { u.searchParams.set('lang', lang); history.replaceState(history.state, '', u); } } catch (e) { /* adresse gardée */ }
+  applyLang();
+}));
 
 /* ---------------- Boucle ---------------- */
 function resize() {

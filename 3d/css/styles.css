@@ -143,6 +143,16 @@ h3.sub-h::before{content:'';width:5px;height:1.3rem;background:var(--brand);bord
 .nav-link[aria-current="page"],.nav-link.active{
   background:var(--brand);color:#fff;box-shadow:0 4px 14px rgba(210,35,37,.35);
 }
+/* Choix de la langue, comme dans la vue éclatée */
+.langue-choix{display:flex;gap:2px;padding:3px;border:1px solid var(--border);border-radius:9px}
+.langue-choix button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:.82rem;font-weight:700;min-width:40px;min-height:40px;padding:.3rem .5rem;border-radius:6px;cursor:pointer}
+.langue-choix button:hover{color:#fff}
+.langue-choix button[aria-pressed="true"]{background:rgba(255,255,255,.14);color:#fff}
+/* Téléphone : un seul bouton, vers l'autre langue ; la barre tient dans 320 px. */
+@media (max-width:520px){
+  .langue-choix button[aria-pressed="true"]{display:none}
+  .header-nav{gap:.1rem}
+}
 /* indicateur de page (pastille texte à côté du logo) */
 .header-tag{
   font-family:var(--font-display);font-size:.72rem;font-weight:700;letter-spacing:.12em;
@@ -681,6 +691,12 @@ h3.sub-h::before{content:'';width:5px;height:1.3rem;background:var(--brand);bord
   .g2,.g3{grid-template-columns:1fr}
   .paths{grid-template-columns:1fr}
   .viewer-controls{right:.6rem;bottom:.6rem}
+}
+
+/* Petit téléphone : logo, deux liens et langue sur une seule ligne. */
+@media (max-width:420px){
+  .site-header{gap:.4rem;padding-left:.7rem;padding-right:.7rem}
+  .nav-link{padding:.5rem .4rem;font-size:.78rem}
 }
 
 /* appareils tactiles : pas d'effets de survol flottants */

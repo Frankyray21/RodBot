@@ -17,7 +17,7 @@ const CORE = [
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './3d/index.html', './3d/css/styles.css', './3d/css/viewer.css',
   './3d/css/training.css', './3d/css/component-popup.css', './3d/js/motion.js', './3d/js/tour.js',
-  './3d/js/training-ui.js', './3d/js/simulation-state.js',
+  './3d/js/training-ui.js', './3d/js/simulation-state.js', './3d/js/i18n.js',
   /* L'ancienne vue libre renvoie vers l'atelier (1.133.0). */
   './3d/replique.html',
   './fonts/fonts.css',
@@ -140,15 +140,15 @@ const PRECACHE = [
   './3d/assets/manuel/p52.jpg', './3d/assets/manuel/p55.jpg', './3d/assets/manuel/p65.jpg', './3d/assets/photos/manette.jpg',
   './evaluation-risques.pdf',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './img/directions-manettes.webp', './img/eq-hmi.png', './img/eq-labeled.png',
-  './img/eq-machine-real.png', './img/eq-machine.png', './img/eq-panel.png', './img/eq-track.png', './img/eq-transport.png', './img/fig-en/p07.jpg',
+  './img/eq-machine-real.png', './img/eq-machine.png', './img/eq-panel.png', './img/eq-track.png', './img/eq-transport.png', './img/fig-en/p01.jpg', './img/fig-en/p07.jpg',
   './img/fig-en/p10.jpg', './img/fig-en/p11.jpg', './img/fig-en/p13.jpg', './img/fig-en/p14.jpg', './img/fig-en/p15.jpg', './img/fig-en/p16.jpg',
-  './img/fig-en/p17.jpg', './img/fig-en/p18.jpg', './img/fig-en/p19.jpg', './img/fig-en/p21.jpg', './img/fig-en/p22.jpg', './img/fig-en/p23.jpg',
+  './img/fig-en/p17.jpg', './img/fig-en/p18.jpg', './img/fig-en/p19.jpg', './img/fig-en/p20.jpg', './img/fig-en/p21.jpg', './img/fig-en/p22.jpg', './img/fig-en/p23.jpg',
   './img/fig-en/p24.jpg', './img/fig-en/p25.jpg', './img/fig-en/p27.jpg', './img/fig-en/p28.jpg', './img/fig-en/p29.jpg', './img/fig-en/p31.jpg',
   './img/fig-en/p32.jpg', './img/fig-en/p33.jpg', './img/fig-en/p34.jpg', './img/fig-en/p35.jpg', './img/fig-en/p36.jpg', './img/fig-en/p39.jpg',
   './img/fig-en/p41.jpg', './img/fig-en/p44.jpg', './img/fig-en/p45.jpg', './img/fig-en/p46.jpg', './img/fig-en/p47.jpg', './img/fig-en/p48.jpg',
   './img/fig-en/p49.jpg', './img/fig-en/p50.jpg', './img/fig-en/p51.jpg', './img/fig-en/p52.jpg', './img/fig-en/p53.jpg', './img/fig-en/p54.jpg',
-  './img/fig-en/p55.jpg', './img/fig-en/p56.jpg', './img/fig-en/p57.jpg', './img/fig-en/p59.jpg', './img/fig-en/p61.jpg', './img/fig-en/p62.jpg',
-  './img/fig-en/p63.jpg', './img/fig-en/p64.jpg', './img/fig-en/p65.jpg', './img/fig-en/p73.jpg', './img/fig-en/p74.jpg', './img/fig-en/p75.jpg',
+  './img/fig-en/p54.5.jpg', './img/fig-en/p55.jpg', './img/fig-en/p56.jpg', './img/fig-en/p57.jpg', './img/fig-en/p59.jpg', './img/fig-en/p61.jpg', './img/fig-en/p62.jpg',
+  './img/fig-en/p63.jpg', './img/fig-en/p64.jpg', './img/fig-en/p65.jpg', './img/fig-en/p66.jpg', './img/fig-en/p71.jpg', './img/fig-en/p73.jpg', './img/fig-en/p74.jpg', './img/fig-en/p75.jpg',
   './img/fig-en/p76.jpg', './img/fig-en/p77.jpg', './img/fig-en/p78.jpg', './img/fig-en/p81.jpg', './img/fig-en/p86.jpg', './img/fig/p01.jpg',
   './img/fig/p02.jpg', './img/fig/p03.jpg', './img/fig/p04.jpg', './img/fig/p05.jpg', './img/fig/p06.jpg', './img/fig/p07.jpg',
   './img/fig/p08.jpg', './img/fig/p09.jpg', './img/fig/p10.jpg', './img/fig/p11.jpg', './img/fig/p12.jpg', './img/fig/p13.jpg',
@@ -391,13 +391,19 @@ async function offlineResponse(key, isHome) {
 }
 
 // Page ou code : le réseau d'abord, la copie locale passé DELAI_RESEAU (s'il y en a une).
+// Le serveur répond, mais en erreur (panne de l'hébergeur : 5xx, trop de demandes : 429) : la copie
+// de l'appareil est complète et de cette version, elle passe avant une page d'erreur. Sans copie,
+// l'erreur est rendue telle quelle. Dans tous les cas, garder() n'écrit jamais une erreur dans le cache.
 function reseauPuisCopie(e, req, key, isHome) {
   const reseau = fetch(req);
   tenirEnVie(e, reseau.then((r) => garder(key, r), () => {}));
   return borner(reseau.catch(() => null), DELAI_RESEAU).then(async (r) => {
-    if (r !== DELAI) return r || offlineResponse(key, isHome);
-    muetJusqua = Date.now() + PAUSE_MUET;
-    return (await copieLocale(key, isHome)) || (await reseau.catch(() => null)) || Response.error();
+    if (r === DELAI) {
+      muetJusqua = Date.now() + PAUSE_MUET;
+      return (await copieLocale(key, isHome)) || (await reseau.catch(() => null)) || Response.error();
+    }
+    if (r && (r.status >= 500 || r.status === 429)) return (await copieLocale(key, isHome)) || r;
+    return r || offlineResponse(key, isHome);
   });
 }
 

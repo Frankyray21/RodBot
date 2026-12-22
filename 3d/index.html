@@ -32,8 +32,9 @@
       <span class="brand-sub">Machines Roger International</span></a>
     <span class="header-tag">Exploration 3D</span>
     <nav class="header-nav" aria-label="Navigation principale">
-      <a class="nav-link" href="./eclate.html">Vue éclatée</a>
+      <a class="nav-link" href="./eclate.html" data-meme-langue>Vue éclatée</a>
       <a class="nav-link" href="../">Formation</a>
+      <span class="langue-choix" role="group" aria-label="Langue / Language"><button type="button" data-langue="fr" lang="fr">FR</button><button type="button" data-langue="en" lang="en">EN</button></span>
     </nav>
   </header>
 
@@ -48,10 +49,10 @@
       <div class="wrap hero-content">
         <span class="eyebrow">Formation 3D interactive</span>
         <h1>Découvre le <span class="hl">LP RodBot</span></h1>
-        <p>Repère les commandes. Observe les articulations. Essaie les gestes sur la réplique de formation.</p>
+        <p>Repère les commandes. Observe les articulations. Vérifie ce que tu as retenu.</p>
         <div class="hero-actions">
           <a class="btn lg ghost" id="heroExplore" href="#explorer">Explorer les composants</a>
-          
+          <a class="btn lg ghost" href="../simulateur/index.html" data-meme-langue>🎮 Conduire : simulateur</a>
         </div>
       </div>
       <button class="scroll-cue" id="scrollCue" type="button">Défiler<span aria-hidden="true">&darr;</span></button>
@@ -61,13 +62,13 @@
     <section id="explorer" class="viewer-section" aria-labelledby="explorerTitre">
       <div class="wrap">
         <span class="eyebrow">Explorer et pratiquer</span>
-        <h2 class="title" id="explorerTitre">Prends les commandes du RodBot virtuel</h2>
+        <h2 class="title" id="explorerTitre">Repère les commandes du RodBot</h2>
         <p class="lead">Choisis les composants, les arrêts d’urgence ou un exercice. Touche une puce pour découvrir sa commande.</p>
 
         <div class="mode-bar" role="group" aria-label="Choix du parcours">
           <button class="mode-btn is-on" id="modeComposants" type="button" aria-pressed="true">🔧 Composants <span class="mn">7</span></button>
           <button class="mode-btn mode-btn--urg" id="modeUrgences" type="button" aria-pressed="false">🚨 Arrêts d'urgence <span class="mn">4</span></button>
-          <button class="mode-btn mode-btn--sim" id="modeSimulation" type="button" aria-pressed="false" disabled>🕹️ Simulations</button>
+          <button class="mode-btn mode-btn--sim" id="modeSimulation" type="button" aria-pressed="false" disabled>🎯 Repérage</button>
           <label class="quality-choice" for="qualitySelect">Rendu <select id="qualitySelect" disabled><option value="mobile">Fluide</option><option value="hq">Détaillé</option></select></label>
         </div>
 
@@ -210,6 +211,8 @@
     .manuel-actions{display:flex;gap:.7rem;flex-wrap:wrap}
   </style>
 
+  <!-- Traduit la page en anglais si c'est la langue choisie, avant le module qui suit. -->
+  <script src="./js/i18n.js?v=1.170.0"></script>
   <script type="module">
     /* ============================================================
        Page RodBot : viewer 3D + fiches composants
@@ -325,6 +328,14 @@
           }
     ];
 
+    /* Langue choisie dans l'application (js/i18n.js). Les pages citées ci-dessus sont celles du
+       manuel français : pageManuel() donne la même page dans le manuel de la langue affichée. */
+    /* i18n.js absent (réseau coupé pendant une mise à jour) : l'atelier marche quand même, en français. */
+    const LANGUE = window.RB3D || { langue: () => 'fr', page: (n) => n, repere: (x) => x, traduire() {},
+      t: (fr, v = {}) => fr.replace(/\{(\w+)\}/g, (tout, k) => (k in v ? v[k] : tout)) };
+    const { t, page: pageManuel } = LANGUE;
+    const imageManuel = (n) => (LANGUE.langue() === 'en' ? '../img/manual-en/p' : '../img/manual/p') + String(pageManuel(n)).padStart(2, '0') + '.jpg';
+
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
     const REDUIT = motionPreference.matches;
     const FLY = REDUIT ? 1 : 1100;
@@ -357,7 +368,7 @@
     function pleinActif() { return !!document.fullscreenElement || pleinCss; }
     function appliquerPlein(actif) {
       document.documentElement.classList.toggle('viewer-fullscreen', actif);
-      fullButton.setAttribute('aria-label', actif ? 'Quitter le plein écran' : 'Afficher en plein écran');
+      fullButton.setAttribute('aria-label', t(actif ? 'Quitter le plein écran' : 'Afficher en plein écran'));
       fullButton.setAttribute('aria-pressed', String(actif));
       if (actif) document.getElementById('explorer').scrollIntoView({ block: 'start', behavior: 'instant' });
       orienterPaysage(actif);
@@ -425,7 +436,7 @@
       if (loader) loader.classList.add('hide');
       if (fallback) { fallback.hidden = false; fallback.classList.add('show'); }
       document.getElementById('viewerStage').setAttribute('aria-busy', 'false');
-      document.getElementById('renderStatus').textContent = 'Modèle 3D indisponible.';
+      document.getElementById('renderStatus').textContent = t('Modèle 3D indisponible.');
       document.querySelectorAll('.viewer-controls button, .mode-bar button, .tour-player button, #qualitySelect').forEach(control => { control.disabled = true; });
       const ctrl = document.querySelector('.viewer-controls');
       if (ctrl) ctrl.style.display = 'none';
@@ -459,7 +470,7 @@
               { x: 47, y: 33, n: 10, l: 'JS2 : manette centrale' },
               { x: 86, y: 40, n: 11, l: 'Modes : veille, direct, linéaire' },
               { x: 13, y: 40, n: 12, l: 'Modes : marche, stabilisateurs, balayage' },
-              { x: 26, y: 52, n: 13, l: 'Rapide (lapin) / Lent (tortue) : vitesses à 50 %' }
+              { x: 26, y: 52, n: 13, l: 'Lapin : rapide. Tortue : lent, vitesse à 50 %' }
             ]
           },
           {
@@ -519,11 +530,11 @@
       }
       /* une photo simple {src,points} ou plusieurs vues commutables {vues:[...]} */
       const vues = ph.vues || [{ label: null, src: ph.src, alt: ph.alt, points: ph.points }];
-      pbTitre.textContent = ph.titre;
+      pbTitre.textContent = t(ph.titre);
       pbVues.innerHTML = '';
       const chargerVue = (ix) => {
         const vu = vues[ix];
-        pbImg.alt = vu.alt || ph.titre;
+        pbImg.alt = t(vu.alt || ph.titre);
         pbPoints.innerHTML = '';
         pbImg.onload = () => {
           pb.w = pbImg.naturalWidth; pb.h = pbImg.naturalHeight;
@@ -532,7 +543,7 @@
             el.className = 'pb-pt';
             el.style.left = (p.x / 100 * pb.w) + 'px';
             el.style.top = (p.y / 100 * pb.h) + 'px';
-            el.innerHTML = `<span class="pb-dot">${p.n}</span><span class="pb-lb">${p.l}</span>`;
+            el.innerHTML = `<span class="pb-dot">${p.n}</span><span class="pb-lb">${t(p.l)}</span>`;
             if (p.x > 58) el.classList.add('lb-left'); /* repère à droite : libellé à gauche */
             const dot = el.querySelector('.pb-dot');
             /* tap/clic sur un repère : révèle son libellé (un seul ouvert à la fois),
@@ -561,7 +572,7 @@
           const b = document.createElement('button');
           b.type = 'button';
           b.className = 'vbtn';
-          b.textContent = vu.label || ('Vue ' + (ix + 1));
+          b.textContent = vu.label ? t(vu.label) : t('Vue') + ' ' + (ix + 1);
           b.addEventListener('click', () => chargerVue(ix));
           pbVues.appendChild(b);
         });
@@ -731,6 +742,7 @@
         import('./js/tour.js?v=' + VER)
       ]);
       const TOUS_POINTS = HOTSPOTS.concat(URGENCES);
+      for (const h of TOUS_POINTS.concat(CONTROLS)) h.label = LANGUE.repere(h.label);
 
       const v = await RodbotViewer.create({
         canvas: '#canvas3d',
@@ -757,7 +769,7 @@
       v.on('loading', () => { afficherChargement(true); loaderPct.textContent = '0 %'; loaderFill.style.width = '0%'; });
       v.on('error', () => {
         if (!modelReady) montrerRepli();
-        else { afficherChargement(false); renderStatus.textContent = 'Chargement interrompu. Le rendu actuel est conservé.'; }
+        else { afficherChargement(false); renderStatus.textContent = t('Chargement interrompu. Le rendu actuel est conservé.'); }
       });
       /* Garde-fou : sans reseau et sans modele en cache, la descente reste en
          suspens sans jamais lever d'erreur. Le voile tournerait indefiniment.
@@ -765,9 +777,9 @@
       const gardeChargement = setTimeout(() => {
         if (modelReady) return;
         montrerRepli();
-        renderStatus.textContent = navigator.onLine
+        renderStatus.textContent = t(navigator.onLine
           ? 'Le modèle 3D n\'a pas pu être chargé.'
-          : 'Modèle 3D absent de l\'appareil. Revenez avec du réseau, puis rouvrez cette page.';
+          : 'Modèle 3D absent de l\'appareil. Revenez avec du réseau, puis rouvrez cette page.');
       }, 25000);
 
       await v.ready;
@@ -777,7 +789,7 @@
       try { atelierCharge(); } catch (e) {}
       afficherChargement(false);
       qualitySelect.value = v.quality;
-      renderStatus.textContent = v.quality === 'hq' ? 'Modèle neuf · Détails' : 'Modèle neuf · Fluide';
+      renderStatus.textContent = t(v.quality === 'hq' ? 'Modèle neuf · Détails' : 'Modèle neuf · Fluide');
       document.querySelectorAll('.viewer-controls button, .tour-player button').forEach(button => { button.disabled = false; });
       if (loaderFill) loaderFill.style.width = '100%';
       if (loaderPct) loaderPct.textContent = '100 %';
@@ -807,7 +819,7 @@
       });
       qualitySelect.addEventListener('change', async () => {
         arreterVisite(); reglerRotation(false);
-        try { await v.setQuality(qualitySelect.value); renderStatus.textContent = v.quality === 'hq' ? 'Modèle neuf · Détails' : 'Modèle neuf · Fluide'; }
+        try { await v.setQuality(qualitySelect.value); renderStatus.textContent = t(v.quality === 'hq' ? 'Modèle neuf · Détails' : 'Modèle neuf · Fluide'); }
         catch (_) { /* La dernière qualité chargée reste affichée. */ }
         finally { qualitySelect.value = v.quality; afficherChargement(false); }
       });
@@ -829,7 +841,7 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'vbtn';
-        b.textContent = libelle;
+        b.textContent = t(libelle);
         b.addEventListener('click', () => {
           arreterVisite(); fermerFiche(); reglerRotation(false);
           viewBar.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button === b)));
@@ -880,27 +892,28 @@
         if (!data) return; /* pas de fiche : on vole quand même vers le composant */
         courant = id;
         ficheNum.textContent = h.num;
-        if (ficheKicker) ficheKicker.lastChild.textContent = ' ' + (data.kicker || 'Composant');
-        ficheTitle.textContent = data.titre;
-        ficheDesc.textContent = data.resume;
+        if (ficheKicker) ficheKicker.lastChild.textContent = ' ' + t(data.kicker || 'Composant');
+        ficheTitle.textContent = t(data.titre);
+        ficheDesc.textContent = t(data.resume);
         document.getElementById('fichePanel').hidden = id !== 'elec';
-        ficheManuelRef.textContent = data.manuel.ref + ' · page ' + data.manuel.page;
+        const nPage = pageManuel(data.manuel.page);
+        ficheManuelRef.textContent = t(data.manuel.ref) + ' · ' + t('page {n}', { n: nPage });
         // La vignette montre la page elle-meme : l'operateur reconnait d'un
         // coup d'oeil ou il va, au lieu de lire « Voir la page ».
-        const _srcPage = 'assets/manuel/p' + data.manuel.page + '.jpg';
+        const _srcPage = LANGUE.langue() === 'en' ? imageManuel(data.manuel.page) : 'assets/manuel/p' + data.manuel.page + '.jpg';
         if (ficheManuelImg) {
           ficheManuelBtn.classList.remove('sans-image');
           ficheManuelImg.onerror = () => ficheManuelBtn.classList.add('sans-image');
           ficheManuelImg.src = _srcPage;
-          ficheManuelImg.alt = 'Page ' + data.manuel.page + ' du manuel de l\'opérateur';
+          ficheManuelImg.alt = t('Page {n} du manuel de l\'opérateur', { n: nPage });
         }
-        ficheManuelBtn.setAttribute('aria-label', 'Agrandir la page ' + data.manuel.page + ' du manuel de l\'opérateur');
+        ficheManuelBtn.setAttribute('aria-label', t('Agrandir la page {n} du manuel de l\'opérateur', { n: nPage }));
         ficheManuelBtn.onclick = () => {
           const _src = _srcPage;
           try {
             ouvrirPhoto({
-              titre: 'Manuel : ' + data.titre,
-              vues: [{ label: null, src: _src, alt: 'Page ' + data.manuel.page + ' du manuel de l\'opérateur' }]
+              titre: t('Manuel : {t}', { t: t(data.titre) }),
+              vues: [{ label: null, src: _src, alt: t('Page {n} du manuel de l\'opérateur', { n: nPage }) }]
             });
           } catch (e) { window.open(_src, '_blank', 'noopener'); }
         };
@@ -940,15 +953,15 @@
         const playing = state.status === 'playing';
         const started = state.status !== 'idle';
         componentPopup.setTourActive(started);
-        btnTour.textContent = playing ? 'Pause' : state.status === 'paused' ? 'Reprendre' : state.status === 'complete' ? 'Revoir la visite' : 'Démarrer la visite';
+        btnTour.textContent = t(playing ? 'Pause' : state.status === 'paused' ? 'Reprendre' : state.status === 'complete' ? 'Revoir la visite' : 'Démarrer la visite');
         btnTour.setAttribute('aria-pressed', String(playing));
         document.getElementById('tourStop').hidden = !started;
         document.getElementById('tourPrevious').disabled = !started || state.index === 0;
         document.getElementById('tourNext').disabled = !started || state.index >= state.total - 1;
-        const category = modeActuel === 'urgences' ? 'arrêts' : 'composants';
-        tourEtat.textContent = state.status === 'idle' ? state.total + ' ' + category + ' à découvrir' :
-          state.status === 'complete' ? 'Visite terminée' :
-          (state.status === 'paused' ? 'En pause · ' : '') + (state.index + 1) + ' / ' + state.total;
+        const aDecouvrir = modeActuel === 'urgences' ? '{n} arrêts à découvrir' : '{n} composants à découvrir';
+        tourEtat.textContent = state.status === 'idle' ? t(aDecouvrir, { n: state.total }) :
+          state.status === 'complete' ? t('Visite terminée') :
+          (state.status === 'paused' ? t('En pause') + ' · ' : '') + (state.index + 1) + ' / ' + state.total;
         document.getElementById('tourProgress').style.width = started ? ((state.index + 1) / state.total * 100) + '%' : '0%';
       }
       function arreterVisite() { tour.stop(); v.cancelFlight(); }
@@ -1006,7 +1019,7 @@
       training = mountTraining({
         container: document.getElementById('trainingPanel'), viewer: v,
         panelButton: document.getElementById('btnCabinet'),
-        controls: CONTROLS, emergencies: URGENCES,
+        controls: CONTROLS, emergencies: URGENCES, langue: LANGUE,
         onActivate() {
           arreterVisite(); fermerFiche(); reglerRotation(false); heroPresentation?.pause();
           document.getElementById('explorer').classList.add('training-active');
@@ -1015,10 +1028,11 @@
           btnHotspots.setAttribute('aria-pressed','true');
         },
         onDeactivate() { reglerMode('composants'); },
-        manualSrc: (page) => '../img/manual/p' + String(page).padStart(2, '0') + '.jpg',
+        manualSrc: (page) => imageManuel(page),
         onManual(page) {
           training?.releaseAll();
-          ouvrirPhoto({titre:'Manuel · page ' + page, src:'../img/manual/p'+String(page).padStart(2,'0')+'.jpg', alt:'Page '+page+' du manuel RodBot'});
+          const n = pageManuel(page);
+          ouvrirPhoto({ titre: t('Manuel · page {n}', { n }), src: imageManuel(page), alt: t('Page {n} du manuel de l\'opérateur', { n }) });
         }
       });
       simButton.disabled = false;

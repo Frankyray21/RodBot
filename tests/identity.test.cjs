@@ -278,3 +278,133 @@ test('selecting an employee invalidates previous identity responses and starts a
   assert.equal(h.app.state.completed[1], undefined);
   assert.deepEqual(plain(h.app.sigStrokes), []);
 });
+
+/* ---------- Tablette partagée : veille et changement de personne ---------- */
+const MIN = 60 * 1000;
+const inscrire = (h) => { h.identify(); h.answerModule(); h.app.state.read = { '2-0': 1 }; h.app.persist(); };
+
+test('après plus de 30 min de veille, on demande qui est là avant toute écriture au nom du précédent', () => {
+  const h = harness(); inscrire(h);
+  h.app._activite = Date.now() - 29 * MIN;
+  assert.equal(h.app.verifierVeille(), false);
+  h.app._activite = Date.now() - 31 * MIN;
+  assert.equal(h.app.verifierVeille(), true);
+  assert.equal(h.app.state.quiEst, 'retour');
+  const q = h.app.renderVals().quiEst;
+  assert.match(q.titre, /toujours Alice/);
+  assert.equal(q.annuler, null);              // il faut répondre
+  h.app.navBackOne(); assert.equal(h.app.state.quiEst, 'retour');
+  // Recharger la page ne contourne pas la question : l'activité n'a pas été rafraîchie.
+  h.storage.delete('rodbot_activite_v1'); h.app.noterActivite();
+  assert.equal(h.storage.has('rodbot_activite_v1'), false);
+});
+
+/* Démarre la vraie page (bootRodbot) sans écran : minuteries et événements réels du fichier. */
+function demarrer(h, donnees) {
+  for (const [cle, valeur] of Object.entries(donnees)) h.storage.set(cle, valeur);
+  const ecouteurs = {};
+  Object.assign(h.context, {
+    setInterval() {}, clearInterval() {},
+    DOMParser: function () { this.parseFromString = () => ({ getElementById: () => ({}) }); }
+  });
+  h.context.window.addEventListener = (nom, cb) => { (ecouteurs[nom] ||= []).push(cb); };
+  h.context.document.documentElement = { setAttribute() {} };
+  h.context.document.getElementById = (id) => (id.startsWith('rb-template') ? { textContent: '' } : null);
+  vm.runInContext('bootRodbot()', h.context);
+  return { app: vm.runInContext('COMP', h.context), envoyer: (nom) => (ecouteurs[nom] || []).forEach((cb) => cb({})) };
+}
+
+test('écran allumé, 30 min sans toucher : la question est posée, rien n\'est effacé en silence', () => {
+  for (const nom of ['', 'Nom Inconnu', 'Alice']) {
+    const h = harness();
+    const { app, envoyer } = demarrer(h, {
+      rodbot_formation_v3: JSON.stringify({ name: nom, completed: { 2: { score: 80 } }, attempts: { 2: 80 }, read: { '2-0': 1, '2-1': 1 } })
+    });
+    if (nom === 'Alice') app.state.attEmpId = 'alice-id';
+    envoyer('pointerdown');                          // dernier toucher avant la pause
+    app._activite = Date.now() - 31 * MIN;           // 31 minutes passent, écran allumé
+    h.runDelay(30 * MIN);
+    assert.equal(app.state.quiEst, 'retour', `question posée (${nom || 'sans nom'})`);
+    assert.deepEqual(plain(app.state.read), { '2-0': 1, '2-1': 1 });
+    app.renderVals().quiEst.moi();                   // « Oui »
+    assert.equal(app.state.quiEst, '');
+    assert.equal(app.state.name, nom);
+    assert.deepEqual(plain(app.state.completed), { 2: { score: 80 } });
+    assert.deepEqual(plain(app.state.read), { '2-0': 1, '2-1': 1 });
+    // Nouvelle pause, autre personne : « Non » remet tout à zéro.
+    envoyer('pointerdown');
+    app._activite = Date.now() - 31 * MIN;
+    h.runDelay(30 * MIN);
+    app.renderVals().quiEst.autre();
+    assert.equal(app.state.name, '');
+    assert.deepEqual(plain(app.state.completed), {});
+    assert.deepEqual(plain(app.state.read), {});
+  }
+});
+
+test('« Oui, c\'est moi » : rien n\'est perdu ; « Non » : le suivant repart à zéro', () => {
+  const h = harness(); inscrire(h);
+  h.app._activite = Date.now() - 45 * MIN; h.app.verifierVeille();
+  h.app.renderVals().quiEst.moi();
+  assert.equal(h.app.state.quiEst, '');
+  assert.equal(h.app.state.name, 'Alice');
+  assert.deepEqual(plain(h.app.state.read), { '2-0': 1 });
+  assert.equal(h.app.verifierVeille(), false);
+  h.app._activite = Date.now() - 45 * MIN; h.app.verifierVeille();
+  h.app.renderVals().quiEst.autre();
+  assert.equal(h.app.state.name, '');
+  assert.deepEqual(plain(h.app.state.completed), {});
+  assert.deepEqual(plain(h.app.state.read), {});
+  assert.equal(h.app.state.quiEst, '');
+});
+
+test('appareil jamais utilisé, ou aucune formation commencée : pas de question', () => {
+  const h = harness();
+  h.app._activite = Date.now() - 300 * MIN;
+  assert.equal(h.app.verifierVeille(), false);
+  inscrire(h); h.app._activite = 0;
+  assert.equal(h.app.verifierVeille(), false);
+});
+
+test('un nom confirmé ou déjà sur une attestation ne s\'efface plus en écrivant par-dessus', async () => {
+  const h = harness(); h.answerModule();
+  h.app.setName({ target: { value: 'Alice' } });
+  assert.equal(h.app.renderVals().nomLibre, true);
+  h.app.postAttestation({ module: '03', score: '80 %' });
+  h.requests.at(-1).resolve({ ok: true, linked: false }); await flush();
+  assert.equal(h.app.renderVals().nomFixe, true);
+  assert.equal(JSON.parse(h.storage.get('rodbot_formation_v3')).nomUtilise, true);
+  const b = harness(); b.identify();
+  const vals = b.app.renderVals();
+  assert.equal(vals.nomFixe, true); assert.equal(vals.nomLibre, false);
+  vals.clearIdentity();                       // « Pas vous ? » demande d'abord, n'efface rien
+  assert.equal(b.app.state.name, 'Alice');
+  assert.match(b.app.renderVals().quiEst.titre, /pas Alice/);
+  b.app.navBackOne(); assert.equal(b.app.state.quiEst, '');
+});
+
+test('« corriger mon nom » garde le quiz fait ici et retire les modules du mauvais dossier', async () => {
+  const h = harness(); h.answerModule();      // module 2 réussi, sans nom
+  h.app.pickSuggestion({ name: 'Alicia', id: 'alicia-id' });
+  h.requests.at(-1).resolve({ ok: true, progress: { pq: { 0: { s: 100, done: true }, 2: { s: 100, done: true } } } });
+  await flush();
+  assert.equal(h.app.state.completed[0].score, 100);
+  h.app.corrigerNom();
+  assert.equal(h.app.state.attEmpId, '');
+  assert.deepEqual(plain(h.app.state.completed), { 2: { score: 80 } });
+  assert.deepEqual(plain(h.app.state.attempts), { 2: 80 });
+  assert.equal(h.storage.get('rodbot_prog_dirty'), '1');   // partira au bon nom
+  h.app.pickSuggestion({ name: 'Alice', id: 'alice-id' });
+  h.runDelay(4000);
+  const envoi = h.requests.map((r) => r.options && JSON.parse(r.options.body)).filter(Boolean).at(-1);
+  assert.deepEqual(envoi, { type: 'progress', name: 'Alice', data: { v: 1, pq: { 2: { s: 80, done: true } } } });
+});
+
+test('la signature du précédent ne passe jamais sur le PDF du suivant', async () => {
+  const h = harness(); inscrire(h);
+  h.app.postAttestation({ module: '03', score: '80 %' });
+  h.requests.at(-1).resolve({ ok: true, linked: true }); await flush();
+  assert.equal(h.app.sigPdfEmpty(), false);   // la même personne n'a pas à signer deux fois
+  h.app.clearIdentity(); h.identify('Bob', 'bob-id');
+  assert.equal(h.app.sigPdfEmpty(), true);
+});

@@ -1,0 +1,132 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { test } = require('node:test');
+
+/* Leçons (ENRICH / ENRICH_EN dans app.js) : renvois au manuel et texte français affichés tels quels.
+   Les champs `page` sont traduits à l'affichage (PAGE_MAP_EN) ; une page écrite DANS le texte ne
+   l'est pas : la version anglaise doit donc citer la page du manuel anglais (82 pages). */
+const src = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+const lignes = src.split('\n');
+const contexte = vm.createContext({});
+const ligne = debut => lignes.find(l => l.startsWith(debut));
+vm.runInContext(ligne('var PAGE_MAP_EN = ') + '\n' + ligne('var ENRICH = ') + '\n' + ligne('var ENRICH_EN = '), contexte);
+const i = lignes.indexOf(ligne('var ENRICH_EN = ')) + 1, f = lignes.findIndex(l => l.startsWith('var QUIZ2_EN'));
+vm.runInContext(lignes.slice(i, f).join('\n'), contexte);
+const { ENRICH, ENRICH_EN, PAGE_MAP_EN } = contexte;
+
+const textes = (v, suivre = []) => {
+  if (typeof v === 'string') suivre.push(v);
+  else if (Array.isArray(v)) v.forEach(x => textes(x, suivre));
+  else if (v && typeof v === 'object') for (const k of Object.keys(v)) if (!['t', 'w', 'src'].includes(k)) textes(v[k], suivre);
+  return suivre;
+};
+const pages = v => textes(v).flatMap(t => [...t.matchAll(/\b(?:p\.|page) ?(\d{1,2})(?:-(\d{1,2}))?/g)].flatMap(m => m[2] ? [+m[1], +m[2]] : [+m[1]]));
+
+test('une page citée dans le texte anglais est celle du manuel anglais', () => {
+  assert.deepEqual(Object.keys(ENRICH_EN).sort(), Object.keys(ENRICH).sort());
+  let vues = 0;
+  for (const cle of Object.keys(ENRICH)) {
+    const fr = pages(ENRICH[cle].blocks), en = pages(ENRICH_EN[cle].blocks);
+    assert.deepEqual(en, fr.map(p => PAGE_MAP_EN[p]), `leçon ${cle} : pages FR ${fr} et EN ${en}`);
+    vues += fr.length;
+  }
+  assert.ok(vues >= 10, 'citations lues : ' + vues);
+});
+
+test('les textes français des leçons gardent leurs accents', () => {
+  // Mots du manuel qui n'existent pas sans accent. Les « Notions liées » s'affichaient sans aucun accent.
+  const fautes = /(?<![\p{L}])(?:arrets?|telecommande|securite|securitaire|systeme|operateur|depannage|demarrage|deplacement|reglages?|ecrans?|selecteurs?|electrique|telescope|vehicule|desengager|reinitialisation|caracteristiques|specifications|temoins|degres|cles?|role|procedure|parametres|barriere|capacites?|facade|icone|lineaire)(?![\p{L}])/iu;
+  for (const [cle, lecon] of Object.entries(ENRICH)) for (const t of textes(lecon)) assert.doesNotMatch(t, fautes, `leçon ${cle}`);
+  for (const lecon of Object.values(ENRICH)) for (const b of lecon.blocks) if (b.t === 'links')
+    for (const l of b.items) assert.doesNotMatch(l.label, /(?:^| )a /, 'préposition « à » : ' + l.label);
+});
+
+test('la leçon des chenilles montre la chenille, pas les patins du télescope', () => {
+  for (const source of [ENRICH, ENRICH_EN]) {
+    assert.deepEqual(Array.from(source['7-6'].figures, x => x.page), [76]);
+    assert.ok(Array.from(source['7-5'].figures, x => x.page).includes(75), 'la page 75 montre les patins du télescope');
+  }
+});
+
+test('faits de sécurité vérifiés dans les deux manuels : les anciennes erreurs ne reviennent pas', () => {
+  const app = lignes.filter((l) => !l.startsWith('var QUIZ2')).join('\n');
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  for (const [faux, pourquoi] of [
+    [/zone morte (de 30° à l'|)avant|30° directement à l'avant|directly in front of the robotic|front dead zone/, 'zone morte : du côté opposé au bac (OM EN p.31, dessin OM FR p.54)'],
+    [/from either side of the barrier/, 'barrière : opérateur et machine de chaque côté (OM EN p.42)'],
+    [/L'arrière \(Back\)/, '« back » est le toit (OM EN p.59)'],
+    [/clapet anti-retour|check-valve coil/, 'vérifier le connecteur de la valve d\'activation (OM EN p.63)'],
+    [/batterie\*\* s'affiche en haut à droite|shown at the top right of the remote/, 'batterie en haut à gauche (OM EN p.41, dessin OM FR p.24)'],
+    [/dans le puits|in the pit/, 'galerie (OM EN p.6)'],
+    [/AUTO \/ TIP/, 'TRAJECTOIRE ou LINÉAIRE (OM EN p.64)'],
+    [/sonne \*\*à chaque changement de mode|\*\*at every mode change/, 'klaxon entre déplacement et mât (évaluation des risques 4.10)']
+  ]) assert.doesNotMatch(app, faux, pourquoi);
+  assert.doesNotMatch(html, /vrai arrêt d.urgence|real emergency stop/, 'le champignon de l\'écran est simulé');
+});
+
+test('télécommande interactive : chaque repère est posé sur la commande qu’il nomme (OM p.21)', () => {
+  const bloc = (debut, fin) => {
+    const a = lignes.findIndex(l => l.trim() === debut), b = lignes.indexOf(fin, a);
+    return vm.runInNewContext('[' + lignes.slice(a + 1, b).join('\n') + '\n]');
+  };
+  const fr = bloc('RRC_SPOTS = [', '  ];'), en = bloc('var RRC_SPOTS_EN = [', '];'), zones = bloc('RRC_ZONES = [', '  ];');
+  assert.deepEqual([fr.length, en.length, zones.length], [25, 25, 25]);
+  fr.forEach((r, k) => assert.deepEqual([en[k].x, en[k].y, en[k].page], [r.x, r.y, r.page], 'repère ' + (k + 1)));
+  // Centre de l’étiquette sur la photo img/p21-0.png, en % (mesuré) : le repère doit la contenir.
+  const etiquettes = { 15: [[18, 52.7], [16.4, 63]], 16: [[84.6, 61.4], [86.2, 73]], 17: [[14.7, 74.7]], 25: [[83.2, 50.6]],
+    12: [[80.2, 75]], 22: [[73.5, 75]], 19: [[63.8, 36]], 18: [[38.6, 10]], 24: [[61.1, 10]], 4: [[50.1, 72.3]] };
+  for (const [n, points] of Object.entries(etiquettes)) for (const [x, y] of points) {
+    const r = fr[n - 1], [w, h] = zones[n - 1];
+    assert.ok(Math.abs(x - r.x) <= w / 2 && Math.abs(y - r.y) <= h / 2, `repère ${n} « ${r.name} » à côté de sa commande`);
+  }
+  // La bascule DÉP. LENTE / MÂT allume des feux : elle ne choisit pas le mode.
+  assert.match(fr[11].desc, /feux/); assert.match(en[11].desc, /lights/i);
+  assert.doesNotMatch(fr[11].desc + en[11].desc, /grand mode|major mode/);
+  for (const k of [14, 15]) assert.doesNotMatch(fr[k].desc + en[k].desc, /au-dessus de l'écran|above the screen/);
+});
+
+test('les trois dangers que l’évaluation des risques confie à la formation sont enseignés', () => {
+  // Réf. 4.9 (tige présente au démarrage), 7.2 (faisceau de flexibles trop tendu), 8.7 (bout de tige contre le toit).
+  const dit = (cle, fr, en) => {
+    assert.match(textes(ENRICH[cle].blocks).join('\n'), fr, 'leçon ' + cle);
+    assert.match(textes(ENRICH_EN[cle].blocks).join('\n'), en, 'lesson ' + cle);
+  };
+  dit('5-2', /ne sait pas si une tige est dans le grappin/, /does not know if a rod is in the gripper/);
+  dit('5-5', /surveiller le jeu des flexibles pendant le déplacement/, /watch the slack in the hoses while tramming/);
+  dit('6-0', /Si un bout frappe le toit/, /If one end hits the back/);
+});
+
+test('chaque figure demandée par une leçon existe, en français et en anglais, et part dans la liste hors ligne', () => {
+  const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
+  let vues = 0;
+  for (const [table, dossier] of [[ENRICH, 'fig'], [ENRICH_EN, 'fig-en']]) for (const [cle, l] of Object.entries(table)) for (const f of l.figures || []) {
+    const nom = `img/${dossier}/p${f.page < 10 ? '0' + f.page : f.page}.jpg`;   // comme app.js
+    assert.ok(fs.existsSync(path.join(__dirname, '..', nom)), `leçon ${cle} : ${nom} absent`);
+    assert.ok(sw.includes(`'./${nom}'`), `leçon ${cle} : ${nom} hors de la liste de sw.js`);
+    vues++;
+  }
+  assert.ok(vues > 100, 'figures vues : ' + vues);
+});
+
+test('leçon 4.8 : les mots anglais de l’écran et les étiquettes françaises de la télécommande sont traduits', () => {
+  const mots = t => (t['3-7'].blocks.filter(b => b.t === 'specs').flatMap(b => b.rows)).map(r => r[0]).join(' | ');
+  for (const m of ['Drill Point', 'Staging Point', 'Rack Point 1', 'Upper Limit', 'Lower Limit', 'Path', 'Slew', 'Hoist', 'Wrist', 'Tilt']) assert.ok(mots(ENRICH).includes(m), m);
+  for (const m of ['COMMENCER', 'ATTENTE', 'DÉP. LENTE', 'STABS', 'PINCE', 'AIMANT', 'Staging Point']) assert.ok(mots(ENRICH_EN).includes(m), m);
+});
+
+test('les figures de sécurité montrent l’objet que la légende nomme (pages relues dans les deux manuels)', () => {
+  const page = (t, cle) => t[cle].figures.map(f => f.page);
+  // Leviers des chenilles : FR p.52, EN p.48. Bac et fourreaux à fourches : FR p.66, EN p.62.
+  for (const [cle, p] of [['5-4', 52], ['6-6', 66]]) assert.deepEqual([page(ENRICH, cle)[0], page(ENRICH_EN, cle)[0]], [p, p], 'leçon ' + cle);
+  // Pose de transport puis valve Hi/Lo : FR p.52 et 53, EN p.49 et 50.
+  assert.deepEqual([...page(ENRICH, '5-5')], [52, 53]);
+  assert.deepEqual([...page(ENRICH_EN, '5-5')].map(p => PAGE_MAP_EN[p]), [49, 50]);
+  // ALARMES : la liste des défauts, pas la fenêtre de connexion. Flexibles : la prise de pression, pas le panneau.
+  for (const [cle, p] of [['4-1', 28], ['4-2', 29], ['5-1', 49], ['5-3', 51]]) assert.deepEqual([page(ENRICH, cle)[0], page(ENRICH_EN, cle)[0]], [p, p], 'leçon ' + cle);
+  // Pages de texte seulement : jamais montrées comme figure.
+  for (const [t, cle, p] of [[ENRICH, '6-0', 55], [ENRICH, '6-5', 64], [ENRICH_EN, '6-5', 64], [ENRICH_EN, '5-0', 45]]) assert.ok(!page(t, cle).includes(p), `leçon ${cle} : page ${p}`);
+  // Amplitude du mât : EN p.51, pas la valve de la page 50.
+  for (const cle of ['0-3', '5-6', '6-1']) assert.ok(page(ENRICH_EN, cle).map(p => PAGE_MAP_EN[p]).includes(51), 'lesson ' + cle);
+});

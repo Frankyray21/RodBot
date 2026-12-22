@@ -178,6 +178,48 @@ test('un autre nom écrit par-dessus un employé confirmé : ses modules partent
   assert.equal(h.requests.some((r) => r.body && r.body.name === 'Bob'), false);
 });
 
+test('attestation partie en différé : l\'écran dit si elle est reliée, comme le registre l\'a répondu', async () => {
+  for (const relie of [true, false]) {
+    const h = site({ onLine: false }); h.resultat();
+    vm.runInContext("obAjouter({ type: 'progress', name: 'Alice', data: {} })", h.context);
+    h.app.submitModuleAttestation(); await flush();
+    assert.equal(h.app.state.attQueued, true);
+    h.context.navigator.onLine = true;
+    const fini = h.vider(); await flush();
+    // La progression d'abord : elle ne dit rien de l'attestation, toujours en attente.
+    h.requests.at(-1).repondre({ ok: true }); await flush();
+    assert.equal(h.app.state.attQueued, true);
+    h.requests.at(-1).repondre({ ok: true, linked: relie }); await flush();
+    h.app.apresEnvoiDiffere(await fini);
+    assert.deepEqual([h.app.state.attQueued, h.app.state.attLinked], [false, relie]);
+  }
+});
+
+test('attestation finale rouverte : « Déjà enregistrée le … », et une seule ligne part au registre', async () => {
+  const h = site(); h.resultat();
+  h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+  const envois = () => h.requests.filter((r) => r.body && r.body.module === 'Formation complète (8/8)').length;
+  h.app.ouvrirCert(); h.signer();
+  assert.equal(h.app.renderVals().attest.idle, true);
+  h.app.submitAttestation(); await flush();
+  h.requests.at(-1).repondre({ ok: true, linked: true }); await flush();
+  assert.match(h.app.renderVals().attest.doneMsg, /enregistrée au registre/);
+  h.app.goHome(); h.app.ouvrirCert(); h.signer();
+  const a = h.app.renderVals().attest;
+  assert.equal(a.idle, false, 'le bouton n\'est plus offert');
+  assert.match(a.doneMsg, /Déjà enregistrée le \d{1,2}(?:er)? \S+ \d{4}/);
+  h.app.state.attDone = false; h.app.submitAttestation(); await flush();   // même nom touché de nouveau
+  assert.equal(envois(), 1);
+  // Un quiz refait, ou une autre personne : l'attestation est offerte de nouveau.
+  Object.assign(h.app.state, { view: 'quiz', activeId: 2, graded: false, qIdx: h.app.quizFor(2).length - 1, qChecked: true, qResults: h.app.quizFor(2).map(() => true) });
+  h.app.quizNext();
+  assert.equal(h.app.certRemise(), null, 'quiz refait');
+  h.app.noterCertRemise(); assert.ok(h.app.certRemise());
+  h.app.pickSuggestion({ id: 'b', name: 'Bob' });
+  assert.equal(h.app.certRemise(), null, 'autre personne');
+  assert.equal(h.storage.has('rodbot_cert_remise'), false, 'rien ne reste de la personne d\'avant');
+});
+
 /* ---------- Worker (worker/worker.js) ---------- */
 const chargerWorker = () => import('data:text/javascript;base64,' + Buffer.from(lire('worker/worker.js')).toString('base64'));
 async function worker(corps, airtable) {
@@ -190,7 +232,8 @@ async function worker(corps, airtable) {
   };
   try {
     const { default: w } = await chargerWorker();
-    const req = typeof corps === 'string' ? new Request('https://w.test/' + corps)
+    const req = typeof corps === 'string' && corps[0] === '?' ? new Request('https://w.test/' + corps)
+      : typeof corps === 'string' ? new Request('https://w.test/', { method: 'POST', body: corps })
       : new Request('https://w.test/', { method: 'POST', body: JSON.stringify(corps) });
     const r = await w.fetch(req, { AIRTABLE_TOKEN: 'essai' });
     return { statut: r.status, data: await r.json(), appels };
@@ -233,4 +276,89 @@ test('Worker : fiche employé disparue, l\'attestation est enregistrée « À re
   assert.equal(r.statut, 200);
   assert.equal(r.data.linked, false);
   assert.equal(r.appels.at(-1).corps.fields.Statut, 'À relier');
+});
+
+test('Worker : un corps JSON qui n\'est pas une demande est refusé proprement, sans planter', async () => {
+  for (const corps of ['null', '12', '"texte"', '[]', '{', '']) {
+    const r = await worker(corps, () => assert.fail('aucun appel à Airtable'));
+    assert.equal(r.statut, 400, corps);
+    assert.equal(r.data.ok, false, corps);
+  }
+});
+
+test('Worker : l\'annuaire suit toutes les pages d\'Airtable', async () => {
+  const total = 1234;   // plus de 10 pages : l'ancienne limite coupait la liste à 1000 noms
+  const pages = (a) => {
+    const debut = Number((a.url.match(/&offset=(\d+)/) || [])[1] || 0), fin = Math.min(debut + 100, total);
+    const records = Array.from({ length: fin - debut }, (_, i) => ({ id: 'rec' + (debut + i), fields: { Name: 'Employé ' + (debut + i) } }));
+    return [200, { records, ...(fin < total ? { offset: String(fin) } : {}) }];
+  };
+  const r = await worker('?roster=1', pages);
+  assert.equal(r.data.ok, true);
+  assert.equal(r.data.results.length, total);
+  assert.equal(r.data.results.at(-1).name, 'Employé 1233');
+  assert.equal('incomplet' in r.data, false);
+  // Liste sans fin : elle est rendue, mais annoncée incomplète, et sans dépasser 50 appels.
+  const longue = await worker('?roster=1', () => [200, { records: [{ id: 'rec1', fields: { Name: 'Alice' } }], offset: 'suite' }]);
+  assert.equal(longue.data.incomplet, true);
+  assert.ok(longue.appels.length < 50);
+});
+
+test('Worker : une page de l\'annuaire refusée n\'est jamais une liste complète', async () => {
+  const r = await worker('?roster=1', (a) => /&offset=/.test(a.url) ? [429, {}] : [200, { records: [{ id: 'rec1', fields: { Name: 'Alice' } }], offset: 'p2' }]);
+  assert.equal(r.statut, 502);
+  assert.equal(r.data.ok, false);
+});
+
+test('Worker : le détail d\'un refus d\'Airtable reste au journal, le navigateur ne le reçoit pas', async () => {
+  const journal = [], vrai = console.error;
+  console.error = (...a) => journal.push(a.join(' '));
+  try {
+    const refus = () => [403, { error: { type: 'INVALID_PERMISSIONS', message: 'champ secret appXYZ' } }];
+    for (const corps of [ATTEST, { type: 'feedback', vote: 'up', question: 'M02 Q3' }]) {
+      const r = await worker(corps, (a) => a.methode === 'POST' ? refus() : [200, { records: [] }]);
+      assert.equal(r.statut, 502);
+      assert.deepEqual(Object.keys(r.data).sort(), ['error', 'ok']);
+      assert.doesNotMatch(JSON.stringify(r.data), /appXYZ|INVALID_PERMISSIONS/);
+    }
+    assert.equal(journal.length, 2);
+    assert.match(journal[0], /403.*INVALID_PERMISSIONS/);
+  } finally { console.error = vrai; }
+});
+
+/* Calcule une formule Airtable sur un nom, avec les seules fonctions dont le Worker se sert. */
+function formuleSur(nom, formule) {
+  const js = formule.split(/("[^"]*")/).map((m) => m[0] === '"' ? JSON.stringify(m.slice(1, -1))
+    : m.replace(/\{[^}]+\}/g, 'NOM').replace(/&/g, '+').replace(/=/g, '===')).join('');
+  return !!vm.runInNewContext(js, { NOM: nom, LOWER: (s) => s.toLowerCase(), TRIM: (s) => s.trim(), FIND: (a, b) => b.indexOf(a) + 1,
+    SUBSTITUTE: (s, a, b) => s.split(a).join(b), AND: (...x) => x.every(Boolean), OR: (...x) => x.some(Boolean) });
+}
+const NOMS = ['Alice Tremblay', 'Jean-François Archambault-Desrochers', "Luc D'Amours", 'Élodie Côté', 'Martin Simon'];
+const registre = (a) => {
+  const formule = /filterByFormula=(.*?)&(?:maxRecords|sort)/.exec(a.url)[1];
+  return [200, { records: NOMS.filter((n) => formuleSur(n, formule)).map((n) => ({ id: 'rec' + String(NOMS.indexOf(n)).repeat(14), fields: { Name: n, Nom: n } })) }];
+};
+
+test('Worker : un nom tapé sans trait d\'union, avec une apostrophe d\'iPad ou à l\'envers est trouvé', async () => {
+  const attendu = { "D'Am": 2, 'D’Am': 2, 'Luc D’Amours': 2, damours: 2, 'Jean-Fr': 1, 'Jean Fr': 1, 'jean francois archambault': 1,
+    'Archambault Desrochers': 1, cote: 3, 'Tremblay Alice': 0, 'Alice  Tremblay': 0, 'alice tremblay ': 0, Alise: null };
+  for (const [frappe, i] of Object.entries(attendu)) {
+    const r = await worker('?q=' + encodeURIComponent(frappe), registre);
+    assert.deepEqual(r.data.results.map((x) => x.name), i === null ? [] : [NOMS[i]], frappe);
+    assert.ok(encodeURI(r.appels[0].url).length < 15000, 'adresse trop longue pour Airtable');
+  }
+});
+
+test('Worker : sans choix touché, seule une orthographe équivalente relie ; un nom à l\'envers ne relie jamais', async () => {
+  const relie = async (name) => {
+    let ecrit = null;
+    await worker({ ...ATTEST, name, employeeId: '' }, (a) => {
+      if (a.methode === 'GET') return a.url.includes('filterByFormula') ? registre(a) : [200, { records: [] }];
+      ecrit = ecrit || a.corps; return [200, { id: 'rec' + 'A'.repeat(14), records: [{ id: 'rec' + 'A'.repeat(14) }] }];
+    });
+    return /rec1{14}|rec4{14}/.test(JSON.stringify(ecrit));
+  };
+  assert.equal(await relie('jean francois  archambault desrochers'), true);
+  assert.equal(await relie('Martin Simon'), true);
+  assert.equal(await relie('Simon Martin'), false, 'une autre personne');
 });

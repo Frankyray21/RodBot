@@ -1,18 +1,8 @@
-# English manual — page images (`img/manual-en/`)
+# English manual: page images
 
-Place the **English** operator's-manual page images here, one JPG per page:
+One JPG per page of `manual-en.pdf`: `p01.jpg` to `p82.jpg` (1275 x 1650 pixels).
+The number is the page of the **English** manual. `PAGE_MAP_EN` in `app.js` links each French page
+to its English page.
 
-```
-img/manual-en/p01.jpg
-img/manual-en/p02.jpg
-...
-img/manual-en/p87.jpg
-```
-
-- Same naming as the French plates in `img/manual/` (`p01`…`p87`, zero-padded).
-- These are shown in the in-app manual viewer when the site language is **EN**.
-- If an English page is missing, the app automatically falls back to the French
-  plate of the same page number, so nothing breaks.
-
-**Easiest option:** just add the English PDF (see repo root) and ask to have these
-generated automatically from it — no need to export images by hand.
+If an image is missing, the app shows the French page with the same number.
+To replace the manual, see [`ADD-ENGLISH-MANUAL.md`](../../ADD-ENGLISH-MANUAL.md).

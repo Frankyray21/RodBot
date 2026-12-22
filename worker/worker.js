@@ -114,6 +114,11 @@ export default {
     try {
       body = await request.json();
     } catch (_) {
+      body = null;
+    }
+    // « null », un nombre ou un tableau sont du JSON valide, mais pas une demande :
+    // sans cette garde, le Worker plante et le site reçoit une page d'erreur illisible.
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       return json({ ok: false, error: "Corps JSON invalide." }, 400, cors);
     }
 
@@ -193,11 +198,8 @@ export default {
       return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
     }
     if (!at.ok) {
-      const detail = await at.text();
-      return json(
-        { ok: false, error: "Airtable a refusé l'enregistrement.", detail },
-        502, cors
-      );
+      await journalRefus("attestation", at);
+      return json({ ok: false, error: "Airtable a refusé l'enregistrement." }, 502, cors);
     }
 
     const rec = await at.json();
@@ -280,14 +282,17 @@ async function dejaEnregistree(name, fields, env) {
 
 /* ── recherche d'employés (autocomplétion, insensible casse + accents) ───── */
 async function searchEmployees(q, env, cors) {
-  const term = deburr(clean(q, 50).toLowerCase());
+  const term = cleNom(clean(q, 50));
   if (term.length < 2) return json({ ok: true, results: [] }, 200, cors);
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
   }
-  const field = stripAccentsFormula(`LOWER({${EMP_NAME_FIELD}})`);
-  const safe = term.replace(/["\\]/g, " ");
-  const formula = `FIND("${safe}", ${field})`;
+  // Le texte sans ses espaces (« damours » trouve D'Amours) ; ou chaque mot au début d'un mot, dans
+  // n'importe quel ordre (« Tremblay Alice »). La personne touche ensuite son nom : rien n'est relié ici.
+  const field = cleNomFormula(EMP_NAME_FIELD);
+  const mots = term.split(" ").slice(0, 4).map((m) => `FIND(" ${m}"," "&${field})`);
+  const colle = `FIND("${term.replace(/ /g, "")}",SUBSTITUTE(${field}," ",""))`;
+  const formula = mots.length > 1 ? `OR(${colle},AND(${mots.join(",")}))` : colle;
   const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}`
             + `?filterByFormula=${encodeURIComponent(formula)}`
             + `&maxRecords=8&fields%5B%5D=${encodeURIComponent(EMP_NAME_FIELD)}`;
@@ -306,6 +311,8 @@ async function searchEmployees(q, env, cors) {
 }
 
 /* ── annuaire complet (autocomplétion hors-ligne, mêmes règles que TMS) ──── */
+/* 100 employés par page. Cloudflare limite un appel à 50 sous-requêtes : on reste dessous. */
+const PAGES_ANNUAIRE = 45;
 async function listRoster(env, cors) {
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
@@ -313,21 +320,24 @@ async function listRoster(env, cors) {
   const results = [];
   let offset = "";
   try {
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < PAGES_ANNUAIRE; page++) {
       const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}`
                 + `?pageSize=100&fields%5B%5D=${encodeURIComponent(EMP_NAME_FIELD)}`
                 + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
       const at = await fetch(url, { headers: { "Authorization": `Bearer ${env.AIRTABLE_TOKEN}` } });
-      if (!at.ok) break;
+      // Une page refusée : une liste coupée ferait croire que les autres employés n'existent
+      // pas. On le dit, et le site garde la liste qu'il a déjà.
+      if (!at.ok) return json({ ok: false, error: "Airtable a refusé l'annuaire." }, 502, cors);
       const data = await at.json();
       for (const r of (data.records || [])) {
         const name = String(r.fields[EMP_NAME_FIELD] || "").trim();
         if (name) results.push({ id: r.id, name });
       }
       offset = data.offset || "";
-      if (!offset) break;
+      if (!offset) return json({ ok: true, results }, 200, cors);
     }
-    return json({ ok: true, results }, 200, cors);
+    // Plus d'employés que PAGES_ANNUAIRE × 100 : la liste est utile, mais elle est annoncée incomplète.
+    return json({ ok: true, results, incomplet: true }, 200, cors);
   } catch (e) {
     return json({ ok: false, error: "Airtable injoignable." }, 502, cors);
   }
@@ -343,9 +353,10 @@ async function findEmployeeByName(name, env) {
    n'est lu que si withProgress est vrai. null si aucun employé unique ;
    { id:"", progress:null, erreur:true } si Airtable n'a pas répondu. */
 async function findEmployee(name, env, withProgress) {
-  const term = deburr(clean(name, 120).toLowerCase()).replace(/["\\]/g, " ").trim();
+  // Même ordre des mots exigé : « Martin Simon » et « Simon Martin » sont deux personnes.
+  const term = cleNom(clean(name, 120));
   if (term.length < 2) return null;
-  const field = stripAccentsFormula(`LOWER({${EMP_NAME_FIELD}})`);
+  const field = cleNomFormula(EMP_NAME_FIELD);
   const formula = `TRIM(${field})="${term}"`;
   const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${EMP_TABLE}`
             + `?filterByFormula=${encodeURIComponent(formula)}`
@@ -371,12 +382,12 @@ async function findEmployee(name, env, withProgress) {
    Correspondance EXACTE du nom (casse/accents ignorés). Ne renvoie JAMAIS les
    champs de temps (« Temps sur le module », etc.) : réservés aux gestionnaires. */
 async function listAttestations(name, env, cors) {
-  const term = deburr(clean(name, 120).toLowerCase()).replace(/["\\]/g, " ").trim();
+  const term = cleNom(clean(name, 120));
   if (term.length < 2) return json({ ok: true, results: [] }, 200, cors);
   if (!env.AIRTABLE_TOKEN) {
     return json({ ok: false, error: "AIRTABLE_TOKEN non configuré." }, 500, cors);
   }
-  const field = stripAccentsFormula(`LOWER({Nom})`);
+  const field = cleNomFormula("Nom");
   const formula = `TRIM(${field})="${term}"`;
   const wanted = ["Module", "Date", "Score global"];
   const url = `https://api.airtable.com/v0/${AIRTABLE_BASE}/${AIRTABLE_TABLE}`
@@ -517,8 +528,8 @@ async function saveFeedback(body, env, cors) {
       }
     );
     if (!at.ok) {
-      const detail = await at.text();
-      return json({ ok: false, error: "Airtable a refusé le retour.", detail }, 502, cors);
+      await journalRefus("retour de quiz", at);
+      return json({ ok: false, error: "Airtable a refusé le retour." }, 502, cors);
     }
     const rec = await at.json();
     return json({ ok: true, id: rec.id }, 200, cors);
@@ -546,6 +557,14 @@ function json(obj, status, extra) {
   });
 }
 
+/* Le détail d'un refus Airtable (noms de tables, de champs, valeurs) reste dans le
+   journal du Worker (Cloudflare → Logs) : le navigateur ne reçoit qu'une phrase. */
+async function journalRefus(quoi, reponse) {
+  let detail = "";
+  try { detail = (await reponse.text()).slice(0, 500); } catch (_) {}
+  console.error("Airtable a refusé : " + quoi + " (" + reponse.status + ") " + detail);
+}
+
 function clean(v, max) {
   if (v == null) return "";
   return String(v).trim().slice(0, max);
@@ -568,6 +587,18 @@ function validSeconds(v) {
 
 function deburr(s) {
   return String(s).normalize("NFD").replace(/[̀-ͯ]/g, "");
+}
+
+/* Un nom, écrit comme on l'a tapé ou comme il est au registre, donne la même clé : sans accent, et avec
+   une espace à la place d'un trait d'union, d'une apostrophe (droite ou courbe) ou d'un point. */
+const SIGNES_NOM = ["-", "‑", "'", "’", "."];
+function cleNom(s) {
+  return deburr(String(s).toLowerCase()).replace(/["\\\s\-‑'’.]+/g, " ").trim();
+}
+function cleNomFormula(champ) {
+  let f = stripAccentsFormula(`LOWER({${champ}})`);
+  for (const s of SIGNES_NOM) f = `SUBSTITUTE(${f},"${s}"," ")`;
+  return f;
 }
 
 function stripAccentsFormula(expr) {

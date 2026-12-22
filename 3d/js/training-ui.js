@@ -28,11 +28,18 @@ const CONTROL_INFO = {
   'source-selector':{title:'Sélecteur LOCAL / REMOTE',text:'En LOCAL, la radio ne commande pas les mouvements du RodBot.',page:14},
   rearm:{title:'Réarmement de sécurité',text:'Le déverrouillage et le réarmement sont deux actions différentes.',page:49},
   'front-levers':{title:'Leviers manuels du mât',text:'Observe leur emplacement et leur débattement. Le manuel décrit la commande manuelle en LOCAL.',page:50},
-  'side-levers':{title:'Leviers du poste latéral',text:'Observe les leviers et leur position de repos.',page:50}
+  'side-levers':{title:'Leviers du poste latéral',text:'Leviers des chenilles et des vérins. Ne déplace jamais le RodBot avec eux : tu pourrais être heurté ou écrasé. Prends toujours la télécommande radio.',page:52}
+};
+
+/* Textes en français par défaut. La page donne son traducteur (i18n.js) pour l'anglais. */
+const FRANCAIS = {
+  t:(fr,v={})=>fr.replace(/\{(\w+)\}/g,(tout,k)=>k in v?v[k]:tout),
+  page:n=>n, traduire(){}
 };
 
 // A separate practice session: it never writes to the course, quizzes or certificate.
-export function mountTraining({ container, viewer, controls, emergencies, onActivate, onDeactivate, manualSrc, onManual, panelButton }) {
+export function mountTraining({ container, viewer, controls, emergencies, onActivate, onDeactivate, manualSrc, onManual, panelButton, langue = FRANCAIS }) {
+  const t = langue.t;
   let active = false, selected = null, exercise = EXERCISES[0], seen = new Set(), evidence = new Set();
   let frame = 0, last = 0, demonstration = 0, demoStart = 0, previousFeedback = '', status = null;
   let panelFraction=0, panelGoal=0, panelShown=false, pendingPanelFocus=null;
@@ -92,6 +99,7 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
     </div>
     <div class="sim-discover-list" id="simFindList"></div>
     <details class="sim-limits"><summary>Ce que cet atelier montre</summary><p>Quatre exercices : arrêts d’urgence, commandes radio, intérieur du coffret et leviers manuels.</p><p>L’enfoncement des arrêts, l’ouverture de la porte et le débattement des leviers sont représentés visuellement.</p><p>Les leviers ne commandent pas les fonctions hydrauliques. Amplitudes et vitesses d’animation sont illustratives.</p><p>Ces exercices de repérage ne valident pas l’aptitude à conduire la machine.</p></details>`;
+  langue.traduire(container);
   const $ = id => container.querySelector('#'+id);
   const controlsBySelector = selector => [...container.querySelectorAll(selector)];
   const isFind = () => exercise.targets.length > 0;
@@ -104,17 +112,18 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
   function vignetteManuel(page, surClic) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'fm-vignette sim-manuel';
-    b.setAttribute('aria-label', 'Agrandir la page ' + page + ' du manuel de l\u2019opérateur');
+    const n = langue.page(page);
+    b.setAttribute('aria-label', t('Agrandir la page {n} du manuel de l\u2019opérateur', { n }));
     const img = document.createElement('img');
     img.decoding = 'async';
-    img.alt = 'Page ' + page + ' du manuel de l\u2019opérateur';
+    img.alt = t('Page {n} du manuel de l\u2019opérateur', { n });
     img.onerror = () => b.classList.add('sans-image');
     img.src = pageManuel(page);
     const loupe = document.createElement('span');
     loupe.className = 'fm-loupe'; loupe.setAttribute('aria-hidden', 'true');
-    loupe.textContent = '🔍 Manuel · p. ' + page;
+    loupe.textContent = t('🔍 Manuel · p. {n}', { n });
     const repli = document.createElement('span');
-    repli.className = 'fm-repli'; repli.textContent = 'Manuel · p. ' + page;
+    repli.className = 'fm-repli'; repli.textContent = t('Manuel · p. {n}', { n });
     b.append(img, loupe, repli);
     b.addEventListener('click', surClic);
     return b;
@@ -143,7 +152,7 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
       const wanted=tasks[exercise.id]||[]; steps=wanted.length; count=wanted.filter(id=>evidence.has(id)).length;
     }
     $('simProgress').max=Math.max(1,steps);$('simProgress').value=count;
-    $('simProgressText').textContent=steps ? (count===steps?'Exercice parcouru · tu peux recommencer':`${count} / ${steps} étapes observées`) : 'Essais libres, sans score';
+    $('simProgressText').textContent=steps ? (count===steps?t('Exercice parcouru · tu peux recommencer'):t('{n} / {t} étapes observées',{n:count,t:steps})) : t('Essais libres, sans score');
     $('simProgress').hidden=!steps;
     controlsBySelector('[data-target]').forEach(b=>b.classList.toggle('is-found',seen.has(b.dataset.target)));
   }
@@ -249,9 +258,9 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
     selected=id;
     if(popup&&isFind()&&exercise.targets.includes(id)){seen.add(id);updateProgress();}
     const info=CONTROL_INFO[id]||{title:h.label,text:id==='u2'?'Arrêt radio actif en REMOTE. Il est inactif en LOCAL.':'Arrêt du circuit de sécurité de la machine simulée.',page:12};
-    $('simSelectedTitle').textContent=info.title;$('simSelectedText').textContent=info.text;
+    $('simSelectedTitle').textContent=t(info.title);$('simSelectedText').textContent=t(info.text);
     const actions=$('simSelectedActions');actions.replaceChildren();
-    function action(label,fn,cls='vbtn'){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.addEventListener('click',()=>{closeInfo();fn();});actions.append(b);}
+    function action(label,fn,cls='vbtn'){const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=t(label);b.addEventListener('click',()=>{closeInfo();fn();});actions.append(b);}
     if(id==='panel-door') {
       action('Ouvrir le coffret',()=>setPanel(1));action('Fermer le coffret',()=>setPanel(0));
     } else if(/^u[1-4]$/.test(id)) {
@@ -277,15 +286,15 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
   function showManualLevers(id) {
       releaseAll();
       $('simLeverPractice').hidden=false;
-      $('simLeverTitle').textContent=CONTROL_INFO[id].title;
+      $('simLeverTitle').textContent=t(CONTROL_INFO[id].title);
       const actions=$('simLeverControls');actions.replaceChildren();
       const bank=id==='front-levers'?'front':'side';const count=bank==='front'?7:5;
       for(let i=1;i<=count;i++) {
         const key=bank+String(i).padStart(2,'0');
         const row=document.createElement('div');row.className='sim-lever-row';
-        const name=document.createElement('span');name.textContent='Levier '+i;row.append(name);
+        const name=document.createElement('span');name.textContent=t('Levier {n}',{n:i});row.append(name);
         for(const [label,value] of [['−',-1],['+',1]]) {
-          const b=document.createElement('button');b.type='button';b.className='sim-hold';b.textContent=label;b.setAttribute('aria-label',`Levier ${i}, ${value<0?'reculer':'avancer'}`);
+          const b=document.createElement('button');b.type='button';b.className='sim-hold';b.textContent=label;b.setAttribute('aria-label',t(value<0?'Levier {n}, reculer':'Levier {n}, avancer',{n:i}));
           const start=()=>{releaseAll();pressed.set(b,b);b.classList.add('is-held');viewer.setControlPose?.({[key]:value});};
           const end=()=>{pressed.delete(b);b.classList.remove('is-held');viewer.setControlPose?.({[key]:0});};
           b.addEventListener('pointerdown',e=>{e.preventDefault();b.focus({preventScroll:true});b.setPointerCapture(e.pointerId);start();});
@@ -313,7 +322,7 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
     const ids=isFind()?exercise.targets:exercisePoints[exercise.id];
     const points=(ids?ids.map(find).filter(Boolean):all).filter(h=>!interiorIds.includes(h.id));
     viewer.setHotspots(points);viewer.setHotspotsVisible(true);
-    $('simPrompt').textContent=exercise.prompt;
+    $('simPrompt').textContent=t(exercise.prompt);
     $('simPractice').hidden=isFind();$('simFindList').hidden=!isFind();
     $('simDemo').hidden=exercise.id!=='stop';
     $('simPanelAccess').hidden=!(viewer.availableAccessKeys||[]).includes('panel');
@@ -329,14 +338,14 @@ export function mountTraining({ container, viewer, controls, emergencies, onActi
   function syncPanel() {
     const opening=panelGoal>.5;
     for(const button of [$('simPanelToggle'),panelButton].filter(Boolean)) {
-      const label=opening?'Fermer le coffret':'Ouvrir le coffret';
+      const label=t(opening?'Fermer le coffret':'Ouvrir le coffret');
       const caption=button.querySelector('[data-panel-label]');
       if(caption)caption.textContent=label;else button.textContent=label;
       button.setAttribute('aria-label',label);
       button.setAttribute('aria-pressed',String(opening));
       button.disabled=!(viewer.availableAccessKeys||[]).includes('panel');
     }
-    $('simPanelState').textContent=Math.abs(panelFraction-panelGoal)>.001?(opening?'Ouverture…':'Fermeture…'):panelFraction>.98?'Coffret ouvert':panelFraction<.01?'Coffret fermé':'Porte en pause';
+    $('simPanelState').textContent=t(Math.abs(panelFraction-panelGoal)>.001?(opening?'Ouverture…':'Fermeture…'):panelFraction>.98?'Coffret ouvert':panelFraction<.01?'Coffret fermé':'Porte en pause');
     const shown=panelFraction>.85;
     if(exercise.id==='panel'&&shown!==panelShown){
       panelShown=shown;

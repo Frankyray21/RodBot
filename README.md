@@ -1,4 +1,4 @@
-# Formation opérateur — RodBot LP
+# Formation opérateur : RodBot LP
 
 Site de formation interactif à l'exploitation du système robotisé de manutention
 de tiges de forage **Borterra RodBot LP**, bâti à partir du manuel de l'opérateur
@@ -9,15 +9,32 @@ converti en site **100 % statique, sans aucun framework** (HTML / CSS / JavaScri
 
 ## Contenu
 
-- **Accueil** — présentation, fiche machine, essentiel sécurité, accès aux documents.
-- **8 modules de formation** — leçons dépliables (paragraphes, listes, étapes,
-  fiches techniques, avertissements) et **quiz** noté (70 % requis pour valider),
-  avec progression sauvegardée dans le navigateur (`localStorage`).
-- **3 simulateurs interactifs** :
-  - la télécommande radio (pastilles cliquables, arrêt d'urgence) ;
-  - le mât articulé J1–J6 (curseurs pilotant un schéma SVG en direct) ;
-  - les modes de fonctionnement (voyant ambre, klaxon, valves d'isolement).
-- **Attestation** de fin de parcours personnalisable.
+Tout existe en français et en anglais. La langue choisie (`rodbot_lang`) vaut pour
+l'application, l'atelier 3D, la vue éclatée et le simulateur.
+
+- **Accueil** : deux chemins, la formation et la base de connaissances.
+- **8 modules de formation** : leçons dépliables, puis un quiz de 5 questions
+  (70 % pour réussir). La progression est gardée sur l'appareil (`localStorage`).
+- **Machine en 3D** : [simulateur opérateur](simulateur/) (dix scénarios notés),
+  [atelier 3D](3d/) (fiches, visite guidée, quatre exercices) et
+  [vue éclatée](3d/eclate.html).
+- **Télécommande et modes** : la photo du manuel avec ses commandes à toucher, et
+  l'effet de chaque mode (voyant ambre, klaxon, valves d'isolement).
+- **Attestations** : une par module, offerte après chaque quiz fait, réussi ou non.
+  Le score obtenu y est écrit. Une attestation de formation complète suit les 8 modules.
+  Envoi au registre Airtable (voir [DEPLOIEMENT-ATTESTATIONS.md](DEPLOIEMENT-ATTESTATIONS.md))
+  et copie PDF faite sur l'appareil.
+- **Mon suivi** : progression, temps de lecture et attestations déjà envoyées.
+
+## Tablette partagée
+
+- Un nom confirmé dans le registre ne s'efface plus en écrivant par-dessus. **« Pas vous ? »**
+  demande d'abord : corriger mon nom (mes modules restent) ou autre personne (tout repart à zéro).
+- 30 minutes sans toucher, écran allumé, en veille ou app fermée : l'app demande
+  **« Êtes-vous toujours … ? »** avant de montrer quoi que ce soit. « Oui » : rien n'est perdu.
+  « Non » : le nom et les modules à l'écran sont effacés.
+- Une attestation envoyée sans réseau reste dans la file de l'appareil et part au retour du
+  réseau, au nom de la personne qui l'a faite.
 
 ## Simulateur opérateur v1.170.0 (version d'essai)
 
@@ -146,8 +163,8 @@ Liens : [application de formation](https://frankyray21.github.io/RodBot/) · [at
 
 ## Lancer en local
 
-Aucune dépendance, aucune étape de build. Ouvrez simplement `index.html` dans un
-navigateur, ou servez le dossier :
+Aucune étape de construction, aucune dépendance pour le site. Il faut un serveur HTTP : ouvert
+en `file://`, `index.html` ne charge ni la 3D, ni le simulateur, ni le mode hors ligne.
 
 ```bash
 python3 -m http.server 8000
@@ -156,18 +173,24 @@ python3 -m http.server 8000
 
 ## Architecture
 
-| Fichier       | Rôle                                                                 |
-|---------------|----------------------------------------------------------------------|
-| `index.html`  | Coquille de page + gabarit déclaratif d'origine (dans un `<script type="text/html">`). |
-| `styles.css`  | Styles de base et polices.                                           |
-| `interface.css` | Accueil, navigation mobile, recherche et contrôles accessibles. |
-| `interface.js` | Recherche locale dans les titres et pages, gestion du focus et des modales. |
-| `app.js`      | Petit moteur de rendu (~150 lignes) qui interprète le gabarit (`{{ }}`, `<sc-if>`, `<sc-for>`, `onClick`, `onInput`, `style-hover`) **+** la logique applicative (données des 8 modules, quiz, simulateurs). |
+| Fichier ou dossier | Rôle |
+|---|---|
+| `index.html` | Coquille de page et gabarits déclaratifs FR et EN (`rb-template`, `rb-template-en`). |
+| `app.js` | Moteur de rendu du gabarit (`{{ }}`, `<sc-if>`, `<sc-for>`, `onClick`, `onInput`) et logique : 8 modules, quiz, suivi, attestations. |
+| `interface.js`, `interface.css` | Recherche, focus, fenêtres, navigation mobile. |
+| `styles.css`, `fonts/` | Styles de base et polices locales. |
+| `scene3d.js` | Machine 3D de l'accueil, chargée à la demande. |
+| `pdf.js` | Attestation PDF faite sur l'appareil. |
+| `sw.js` | Hors ligne : `CORE` (code, renouvelé à chaque version) et `PRECACHE` (tout le contenu). |
+| `3d/` | Atelier 3D et vue éclatée. `3d/js/i18n.js` : textes anglais de l'atelier. |
+| `simulateur/` | Simulateur opérateur. |
+| `worker/` | Worker Cloudflare qui relie le site à Airtable. |
+| `apk/` | Application Android (Capacitor). |
+| `img/manual/`, `img/manual-en/` | Pages du manuel, FR et EN. `img/fig/`, `img/fig-en/` : figures des leçons. |
+| `tests/` | Essais : `node --test tests/*.test.cjs`. |
 
 Le moteur fait un rendu complet à chaque action (clic) et une mise à jour « douce »
 en place pendant la saisie continue (curseurs), pour un glissement fluide.
-
-Validation : `node --test tests/*.test.cjs`.
 
 ## Plein écran de l'atelier 3D (1.93.0)
 
@@ -207,8 +230,8 @@ Voir la section « Hors ligne » ci-dessous pour ce qui fonctionne sans réseau.
 Le site est conçu pour la mine, sans réseau :
 
 - Le service worker (`sw.js`) télécharge tout le contenu en arrière-plan à la
-  première visite : leçons, images du manuel FR et EN, figures, PDF **et le
-  éclairage du modèle 3D** (environ 95 Mo au total ; le modèle lui-même est du code). Depuis la 1.95.0 il n'y a
+  première visite : leçons, images du manuel FR et EN, figures, PDF, **éclairage
+  de la 3D, personnage et textures du simulateur** (environ 112 Mo au total ; le modèle 3D est du code). Depuis la 1.95.0 il n'y a
   plus rien à demander séparément : l'atelier 3D marche sous terre comme le
   reste.
 - La carte **« Hors ligne »** (accueil, section Documents) montre l'avancement
@@ -220,6 +243,7 @@ Le site est conçu pour la mine, sans réseau :
 - Les attestations et les avis envoyés sans réseau sont gardés sur l'appareil
   (`rodbot_outbox_v1`) et partent tout seuls au retour du réseau.
 - L'attestation PDF est générée sur l'appareil (`pdf.js` maison, sans réseau).
+- Hébergeur en panne (erreur 5xx) : la page s'ouvre avec la copie de l'appareil.
 
 Seuls l'envoi vers Airtable, les suggestions de noms et l'historique de suivi
 demandent une connexion.
@@ -272,16 +296,6 @@ cd apk && npm ci && npm run apk
 
 Avec Node.js installé, lancer `node --test tests/*.test.cjs`.
 Les tests utilisent des réponses simulées et n'écrivent rien dans le registre des travailleurs.
-
-## Fichiers à ajouter manuellement
-
-Ces fichiers dépassaient la limite de taille de l'export automatique. Le site
-fonctionne sans eux (images remplacées par un cadre, liens PDF inactifs), mais
-pour un rendu complet, déposez-les depuis votre projet Claude Design :
-
-- `img/p21-0.png` et `img/p13-0.png` — voir [`img/README.md`](img/README.md).
-- `manuel-operateur.pdf` — le manuel de l'opérateur (lié depuis toutes les leçons).
-- `evaluation-risques.pdf` — l'évaluation des risques.
 
 ## Déploiement (GitHub Pages)
 

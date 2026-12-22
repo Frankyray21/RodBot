@@ -261,11 +261,34 @@ test('HTTP errors never overwrite good shell entries or cache assets', async () 
   h.seed(CURRENT, 'app.js', 'good script');
   h.network.set(BASE + 'app.js?v=1.41.0', new Response('failed', { status: 503 }));
   h.network.set(BASE + 'img/missing.jpg', new Response('missing', { status: 404 }));
-  assert.equal((await h.request('app.js?v=1.41.0')).status, 503);
+  // Serveur en panne : la copie de l'appareil sert la page (l'erreur, elle, n'aide personne).
+  assert.equal(await (await h.request('app.js?v=1.41.0')).text(), 'good script');
   assert.equal((await h.request('img/missing.jpg')).status, 404);
   h.network.clear();
   assert.equal(await (await h.request('app.js?v=1.41.0')).text(), 'good script');
   assert.equal((await h.request('img/missing.jpg')).type, 'error');
+});
+
+test('hébergeur en panne (5xx) : l\'app s\'ouvre depuis l\'appareil ; sans copie, l\'erreur reste visible', async () => {
+  const h = harness();
+  h.seed(CURRENT, 'index.html', 'accueil gardé');
+  h.seed(CURRENT, '3d/index.html', 'atelier gardé');
+  h.seed(CURRENT, 'app.js', 'code gardé');
+  for (const status of [500, 502, 503, 504, 429]) {
+    for (const [url, attendu] of [['./', 'accueil gardé'], ['3d/', 'atelier gardé']]) {
+      h.network.set(BASE + url.replace('./', ''), new Response('panne', { status }));
+      assert.equal(await (await h.request(url, { mode: 'navigate' })).text(), attendu, status + ' ' + url);
+    }
+    h.network.set(BASE + 'app.js', new Response('panne', { status }));
+    assert.equal(await (await h.request('app.js')).text(), 'code gardé');
+    h.network.set(BASE + 'autre.html', new Response('panne', { status }));
+    assert.equal((await h.request('autre.html', { mode: 'navigate' })).status, status);
+  }
+  // Une page retirée du site (404) n'est pas une panne : la réponse du serveur est gardée.
+  h.network.set(BASE + 'app.js', new Response('absent', { status: 404 }));
+  assert.equal((await h.request('app.js')).status, 404);
+  h.network.clear();
+  assert.equal(await (await h.request('./', { mode: 'navigate' })).text(), 'accueil gardé');
 });
 
 test('partial PDF responses are returned but not stored as a whole document', async () => {
