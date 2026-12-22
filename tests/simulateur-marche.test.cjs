@@ -295,3 +295,25 @@ test('scénario 6 : le RodBot ne se remet pas en marche tant que la personne est
   assert.deepEqual(essai(() => ev.evt('mode', 'VEILLE')), [], 'VEILLE arrête : pas une faute');
   assert.deepEqual(essai(() => { ctx.intrus.dansZone = false; ev.evt('rearm'); ev.evt('mode', 'DIRECT'); }), [], 'personne sortie : aucune faute');
 });
+
+test('scénario 6 : la personne entre pendant que le mât bouge ; rester sans rien faire ne coche pas l’arrêt', () => {
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  const corps = main.match(/function majIntrus\(dt\) \{[\s\S]*?\n\}/)[0];
+  // la personne marche en ligne droite vers la zone (rayon 3,4 m) ; `commande` : l'opérateur tient une manette
+  const essai = (secondes, commande) => {
+    const o = { x: 6, commande: false }, dits = [], fautes = [], ctx = { f: {} }, intrus = { etat: 'attend', t: 0 };
+    const w = { position: o, allerVers(c, dt) { const d = c.x - o.x, p = Math.min(Math.abs(d), 1.2 * dt); o.x += Math.sign(d) * p; return Math.abs(c.x - o.x) < 0.05; } };
+    const maj = new Function('intrus', 'travailleur', 'evalu', 'rb', 'ctx', 'bus', 'ui', 't', 'exposition', 'commandeDonnee', 'commandeBras', 'destinationIntrus', 'REPOS', 'DELAI_REACTION', corps + '; return majIntrus;')(
+      intrus, w, { etapes: [{ k: 'st_lever' }], etat: [true] }, { tigeTenue: {} }, ctx, { faute: c => fautes.push(c) }, { toast: m => dits.push(m) }, k => k,
+      p => ({ mat: p.x < 3.4 }), () => o.commande, () => o.commande, () => ({ x: 2 }), { x: 6 }, 2);
+    for (let i = 0; i < secondes * 30; i++) { o.commande = commande(i / 30, intrus); maj(1 / 30); }
+    return { etat: intrus.etat, f: ctx.f, dits, fautes };
+  };
+  const lit = essai(60, () => false);
+  assert.equal(lit.etat, 'attend', 'manettes lâchées : personne n’entre'); assert.ok(!lit.f.arretPersonne, 'l’étape ne se coche pas seule');
+  const bon = essai(30, (s, i) => !i.dansZone);
+  assert.equal(bon.f.arretPersonne, true); assert.deepEqual(bon.fautes, []); assert.equal(bon.f.personneSortie, true, 'elle ressort ensuite');
+  assert.deepEqual(essai(10, () => true).fautes, ['f_reaction'], 'on continue : réaction trop lente');
+  const pause = essai(30, s => s < 2);
+  assert.equal(pause.f.arretPersonne, true); assert.deepEqual(pause.dits, ['t_personne_arrete'], 'déjà arrêté : on le dit');
+});

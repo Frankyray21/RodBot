@@ -273,10 +273,11 @@ function majIntrus(dt) {
   if (!intrus || !travailleur) return;
   const w = travailleur;
   intrus.t += dt;
-  // la personne arrive 1,5 s après l'étape « lever la tige », machine à son poste : pas pendant la saisie dans le bac
+  // la personne arrive après l'étape « lever la tige », machine à son poste : pas pendant la saisie dans le bac. Elle entre
+  // pendant que le mât bouge (1,5 s de commande) : un apprenant qui lit, manettes lâchées, n'a encore rien arrêté.
   const posteFait = !evalu.etapes.some((e, i) => e.poste && !evalu.etat[i]);
   const iLever = evalu.etapes.findIndex(e => e.k === 'st_lever'), leve = iLever >= 0 && !!evalu.etat[iLever];
-  if (intrus.etat === 'attend' && posteFait && leve && rb.tigeTenue) {
+  if (intrus.etat === 'attend' && posteFait && leve && rb.tigeTenue && commandeBras()) {
     intrus.tArme = (intrus.tArme || 0) + dt;
     if (intrus.tArme > 1.5) { intrus.etat = 'entre'; intrus.cible = destinationIntrus(); }
   }
@@ -287,7 +288,10 @@ function majIntrus(dt) {
   // Elle est lue après le pas de la personne : le délai de réaction part de l'image où elle entre.
   const zone = exposition(w.position).mat;
   intrus.dansZone = zone;
-  if (zone && !intrus.tEntree) intrus.tEntree = intrus.t;
+  if (zone && !intrus.tEntree) {
+    intrus.tEntree = intrus.t;
+    if (!commandeDonnee()) ui.toast(t('t_personne_arrete'));   // déjà à l'arrêt quand elle entre : on le dit, l'étape ne se coche pas en silence
+  }
   // réaction : plus aucune commande en moins de 2 s (manettes au neutre ou arrêt déclenché)
   if (intrus.tEntree && !ctx.f.arretPersonne) {
     if (!commandeDonnee()) ctx.f.arretPersonne = true;
