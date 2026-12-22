@@ -661,6 +661,8 @@ progress { width: 240px; }
   /* résultat : le scénario est fini, la télécommande ne sert plus. La note et les conseils prennent toute la hauteur. */
   #resultat.fenetre { max-height: 100%; }
   #guide.fenetre { max-height: 100%; }   /* on lit, puis on revient à la machine */
+  /* question courte : ses deux boutons entiers, même au téléphone couché. L'arrêt d'urgence, plus bas, reste libre. */
+  #quitter.fenetre, #qui.fenetre { max-height: 100%; }
   #mission { max-height: max(88px, calc(100% - var(--haut) - var(--tele-h, 0px) - 16px)); font-size: 13.5px; }
   @media (orientation: portrait) {
     .tele-corps {
@@ -704,6 +706,16 @@ progress { width: 240px; }
     #tele.ouvert .clav { display: none; }   /* petite fenêtre d'ordinateur : la liste des touches est dans « Commandes » */
     #mission { width: min(320px, 38%); }
     .ecran { align-self: end; }
+  }
+  /* Téléphone couché : il ne reste que 100 px au-dessus de la télécommande, on ne lisait plus une carte de scénario ni le panneau
+     24 V. Les fenêtres prennent toute la hauteur, dans la moitié gauche seulement : l'arrêt d'urgence, PINCE et la manette de
+     droite commencent au milieu de l'écran et restent libres. */
+  @media (orientation: landscape) and (max-height: 479px) {
+    #fenetres > .fenetre:not(#resultat, #guide, #deplacer) { flex: 0 0 calc(50% - 10px); width: calc(50% - 10px); max-height: 100%; margin-right: auto; }
+    #qr .qr-corps { flex-direction: column; align-items: stretch; }
+    #qr .qr-img { width: min(100%, calc(100vh - 150px)); margin: 0 auto; }   /* le code entier, sans défiler */
+    /* les messages passent dans l'autre moitié, au-dessus de la télécommande */
+    body:has(#fenetres > .fenetre:not([hidden])) #toasts { left: auto; right: 8px; width: calc(50% - 12px); transform: none; }
   }
 }
 

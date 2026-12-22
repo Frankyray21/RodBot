@@ -551,6 +551,19 @@ test('copie sans réseau : la fenêtre Scénarios dit où elle en est, et un mes
   assert.match(main.match(/const amorcer = \(\) => \{([\s\S]*?)\n  \};/)[1], /for \(const n of PAGES_GUIDE\[l\]\) fetch\(/);
 });
 
+test('téléphone couché : les fenêtres prennent la hauteur, dans la moitié gauche ; l’arrêt d’urgence commence au milieu', () => {
+  const css = lire('simulateur/sim.css'), couche = css.match(/\n  @media \(orientation: landscape\) \{([\s\S]*?)\n  \}\n/)[1];
+  // la rangée des ronds : deux colonnes de même largeur aux bords, quatre colonnes égales au milieu ; « au » est la première de la moitié droite
+  assert.match(couche, /grid-template-columns: var\(--jw\) repeat\(4, minmax\(0, 1fr\)\) var\(--jw\);/);
+  const bas = [...couche.matchAll(/"([^"]*\bau\b[^"]*)"/g)].map(m => m[1].split(' ')).filter(l => l.includes('j1'));
+  assert.equal(bas.length, 2, 'tiroir fermé et ouvert'); for (const l of bas) assert.deepEqual([l.length, l.indexOf('au'), l.indexOf('pince') > 3, l.indexOf('j3') > 3], [6, 3, true, true]);
+  const f = css.match(/@media \(orientation: landscape\) and \(max-height: 479px\) \{\n    #fenetres > \.fenetre:not\(([^)]*)\) \{([^}]*)\}/);
+  assert.deepEqual(f[1].split(', '), ['#resultat', '#guide', '#deplacer'], 'celles-là prennent déjà tout l’écran');
+  assert.match(f[2], /width: calc\(50% - 10px\); max-height: 100%; margin-right: auto;/);
+  // écran très court, debout : une question garde ses deux boutons entiers
+  assert.match(css, /\n  #quitter\.fenetre, #qui\.fenetre \{ max-height: 100%; \}/);
+});
+
 test('une fenêtre s’ouvre du début : la note du résultat est en vue, même après avoir défilé la dernière fois', () => {
   const corps = main.match(/\nui\.fenetre = \(id, ouvrir\) => \{[\s\S]*?\n\};\n/)[0], el = {};
   const $ = id => el[id] || (el[id] = { hidden: true, scrollTop: 0, focus() {}, setAttribute() {} });
