@@ -1769,9 +1769,18 @@ class Component extends DCLogic {
     if(S.rrcInfoOpen) d += 1;
     return d || (this.parDessus() ? 1 : 0);
   }
-  /* Visite guidée, « Pas vous ? » ou question de veille : posées par-dessus l'écran ouvert, dont l'entrée suffit à « Retour ».
-     À l'accueil il en faut une, sinon « Retour » quitterait l'app au lieu de les fermer. */
-  parDessus(){ return this._tourStep!=null || !!this.state.quiEst; }
+  /* Visite guidée, « Pas vous ? », question de veille ou recherche : posées par-dessus l'écran ouvert, dont l'entrée suffit à
+     « Retour ». À l'accueil il en faut une, sinon « Retour » quitterait l'app au lieu de les fermer. */
+  parDessus(){ return this._tourStep!=null || !!this.state.quiEst || !!this.recherche(); }
+  recherche(){ const f=document.getElementById('rb-search'); return f && f.open ? f : null; }
+  /* La recherche est une fenêtre du navigateur (interface.js), hors du gabarit : l'historique la suit à l'ouverture et à la fermeture. */
+  ouvrirRecherche = ()=>{
+    if(!window.RBInterface) return;
+    window.RBInterface.openSearch(this);
+    const f=this.recherche();
+    if(f) f.addEventListener('close', ()=>this.syncHistory());
+    this.syncHistory();
+  };
   sousAccueil(){ return this.state.home==='formation' || this.state.home==='savoir'; }
   /* Chaque entrée de l'historique porte son niveau. Un appui long sur « Retour », ou un second « Retour » avant la fin
      du premier, saute deux écrans avec un seul avis : on en ferme autant, sinon le « Retour » suivant quitterait la
@@ -1795,7 +1804,8 @@ class Component extends DCLogic {
     if(this.appDepth()>=ouverts) requestAnimationFrame(()=>{ garder(); requestAnimationFrame(garder); });
   }
   navBackOne(){
-    var S=this.state;
+    var S=this.state, f=this.recherche();
+    if(f){ f.close(); return; }
     // Au retour de veille, il faut répondre : Retour ne contourne pas la question.
     if(S.quiEst){ this.setState(S.quiEst==="nom" ? { quiEst:"" } : {}); return; }
     if(this._tourStep!=null){ this.tourClose(true); return; }
@@ -3261,7 +3271,7 @@ class Component extends DCLogic {
       manualUrl:this.manualBase(), raUrl:this.RA,
       goHome:this.goHome, startFirst:this.startFirst, scrollToSafety:this.scrollToSafety,
       openPath:()=>this.scrollHomeSection('path'), openPractice:()=>this.scrollHomeSection('practice'), openDocuments:()=>this.scrollHomeSection('documents'),
-      openSearch:()=>{ if(window.RBInterface) window.RBInterface.openSearch(this); },
+      openSearch:this.ouvrirRecherche,
       navHome:this.tr('Accueil','Home'),navModules:this.tr('Modules','Modules'),navPractice:this.tr('Pratique','Practice'),navSearch:this.tr('Rechercher','Search'),
       ctaLabel, tocHomeMode, tocModuleMode, tocNowLabel, tocNowTitle,
       // Accueil : barre de reprise quand la formation est commencée (façon page de cours)

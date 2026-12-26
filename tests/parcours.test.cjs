@@ -990,6 +990,23 @@ test('« Retour » qui laisse le même écran (visite fermée, question de veill
   }
 });
 
+test('« Retour » ferme la recherche, pas l’écran dessous ni l’app ; une leçon trouvée prend sa place', () => {
+  for (const module of [false, true]) for (const fin of ['retour', '✕', 'leçon']) {
+    const h = harness(), H = avecHistorique(h), app = h.app, avis = [], fenetre = () => h.elements['rb-search'];
+    // Comme le navigateur : la fenêtre n'est plus ouverte tout de suite, l'avis « close » arrive après, et la retire.
+    h.context.window.RBInterface = { openSearch() {
+      const suivre = [() => { delete h.elements['rb-search']; }];
+      h.elements['rb-search'] = { open: true, addEventListener: (_, f) => suivre.push(f), close() { this.open = false; avis.push(...suivre); } };
+    } };
+    if (module) app.openModule(1);
+    app.renderVals().openSearch(); assert.equal(H.ici, 1);
+    if (fin === 'retour') H.arrive(1); else { fenetre().close(); if (fin === 'leçon') app.openLesson(2, 1); }
+    avis.splice(0).forEach((f) => f()); H.arrive();
+    const attendu = fin === 'leçon' ? ['module', 2, 1] : module ? ['module', 1, 1] : ['home', null, 0];
+    assert.deepEqual([app.state.view, app.state.activeId, H.ici, H.sorti, fenetre()], [...attendu, false, undefined], (module ? 'module, ' : 'accueil, ') + fin);
+  }
+});
+
 test('en anglais, les grands mots en arrière-plan sont en anglais', () => {
   const html = lire('index.html'), en = html.slice(html.indexOf('id="rb-template-en"'));
   const mots = [...en.matchAll(/data-ghost="([^"]+)"/g)].map(m => m[1]);
