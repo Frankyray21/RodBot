@@ -256,6 +256,23 @@ test('contact dur : la tige s’arrête au même endroit à toutes les vitesses,
   for (const x of P) { assert.equal(x.faute, 'f_foreuse'); assert.equal(x.aide, 'q_contact'); assert.ok(Math.abs(x.arret - P[0].arret) < 0.1, 'arrêt à ' + x.arret); }
 });
 
+test('conduites du toit : la tige tenue compte un contact quand elle les touche, par son corps ou par ses bouts plats, pas à 6 cm', async () => {
+  const { rb, poser } = await monde(), { SERVICES } = await module_('simulateur/js/env.js'), { THREE } = base;
+  tenir(rb, rb.tiges[0].nom);
+  // air (m) entre la tige, cylindre à bouts plats, et la conduite la plus proche : points serrés sur sa surface
+  const air = () => {
+    const o = rb.tigeTenue.obj, c = rb.centreTige(o, new THREE.Vector3()), a = rb.axeTige(o, new THREE.Vector3()), u = new THREE.Vector3(a.y, -a.x, 0).normalize(), w = a.clone().cross(u); let m = 9;
+    for (let i = 0; i <= 90; i++) for (let k = 0; k < 24; k++) { const p = c.clone().addScaledVector(a, (i / 90 - 0.5) * 1.8288).addScaledVector(u, 0.0635 * Math.cos(k * Math.PI / 12)).addScaledVector(w, 0.0635 * Math.sin(k * Math.PI / 12)); for (const s of SERVICES) m = Math.min(m, Math.hypot(p.y - s.a.y, p.z - s.a.z) - s.r); }
+    return m;
+  };
+  // deux poses où un bout monte vers les conduites d'air et d'eau, une où le corps de la tige passe dessous
+  for (const p of [{ slew: 34.47, tele: 0.42, poignet: 32.59, rot: -76.59, incl: 12.25 }, ATTENTE, { slew: 60, tele: 0.914, poignet: -20, rot: 90, incl: 0 }]) {
+    let e = 45; poser({ ...p, epaule: e }); assert.equal(rb.collision(), null, 'départ libre');
+    while (e < 71 && !rb.collision()) poser({ ...p, epaule: e += 0.05 });
+    assert.equal(rb.collision(), 'f_services', JSON.stringify(p)); assert.ok(Math.abs(air()) < 0.005, `levage ${e.toFixed(2)} : ${(air() * 100).toFixed(1)} cm`);
+  }
+});
+
 test('tiges au sol : jamais l’une dans l’autre, et le RodBot s’arrête avant d’en écraser une', async () => {
   const { rb, foreuse, sys, R, evts } = await monde();
   const { THREE } = base, messages = []; sys.bus.toast = m => messages.push(m);

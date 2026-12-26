@@ -817,8 +817,10 @@ export class RodBot {
     if (tenue) {
       const c = this.centreTige(tenue.obj, _sa), ax = this.axeTige(tenue.obj, _sb);
       const a = _sc.copy(c).addScaledVector(ax, -L_TIGE / 2), b = _sd.copy(c).addScaledVector(ax, L_TIGE / 2);
-      for (const s of SERVICES) if (distSegSeg(a, b, s.a, s.b) < s.r + R_TIGE + marge) return 'f_services';
-      for (const s of LISSES) if (distSegSeg(a, b, s.a, s.b) < BARRIERE.e + R_TIGE + marge) return 'f_poste';
+      // le segment, arrondi à ses bouts, déborde de 6 cm : un vrai contact, donc une faute, se vérifie sur les bouts plats
+      const touche = (s, r) => distSegSeg(a, b, s.a, s.b) < r + R_TIGE + marge && (marge > 0 || toucheTuyau(c, ax, s, r + marge));
+      for (const s of SERVICES) if (touche(s, s.r)) return 'f_services';
+      for (const s of LISSES) if (touche(s, BARRIERE.e)) return 'f_poste';
       if (surRodBot) { this.exces = marge ? 0 : exces; return marge ? null : doux; }
       a.applyMatrix4(inv); b.applyMatrix4(inv);
       // point où la tige coupe le plan axe = v (repère de la machine), ou null
@@ -1185,6 +1187,19 @@ function distSeg(p, a, b) {
   _v.copy(b).sub(a); const l2 = _v.lengthSq();
   const t = l2 > 0 ? Math.max(0, Math.min(1, _w.copy(p).sub(a).dot(_v) / l2)) : 0;
   return _w.copy(a).addScaledVector(_v, t).distanceTo(p);
+}
+// Tige (centre c, axe ax), à bouts plats, contre un tuyau s de rayon r : son corps, puis le bord de chaque bout
+const _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _tu = new THREE.Vector3(), _tw = new THREE.Vector3();
+function toucheTuyau(c, ax, s, r) {
+  const demi = L_TIGE / 2;
+  if (distSegSeg(_t1.copy(c).addScaledVector(ax, R_TIGE - demi), _t2.copy(c).addScaledVector(ax, demi - R_TIGE), s.a, s.b) < r + R_TIGE) return true;
+  _tu.set(Math.abs(ax.y) < 0.9 ? 0 : 1, Math.abs(ax.y) < 0.9 ? 1 : 0, 0).cross(ax).normalize(); _tw.copy(ax).cross(_tu);
+  for (let i = 0; i < 32; i++) {
+    const k = i * Math.PI / 8;   // 16 points par bout
+    _t1.copy(c).addScaledVector(ax, i < 16 ? demi : -demi).addScaledVector(_tu, R_TIGE * Math.cos(k)).addScaledVector(_tw, R_TIGE * Math.sin(k));
+    if (distSeg(_t1, s.a, s.b) < r) return true;
+  }
+  return false;
 }
 const _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _r = new THREE.Vector3();
 const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sc = new THREE.Vector3(), _sd = new THREE.Vector3(), _se = new THREE.Vector3();
