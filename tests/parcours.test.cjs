@@ -187,7 +187,7 @@ test('voyant ambre en anglais : aucun mot français', () => {
   const h = harness({ lang: 'en' });
   // Noms des modes dans les leçons anglaises et le manuel anglais (p.47 et 51).
   assert.deepEqual([...h.app.renderVals().simModes].map((m) => m.name),
-    ['STANDBY', 'CRAWL', 'STABILIZERS', 'DIRECT', 'LINEAR', 'TRAJECTORY', 'LOCAL']);
+    ['STANDBY', 'CRAWL', 'JACKS', 'DIRECT', 'LINEAR', 'PATH', 'LOCAL']);
   for (const m of h.app.renderVals().simModes) {
     m.pick();
     const v = h.app.renderVals();
@@ -708,12 +708,12 @@ const A_RELIRE = [
   [['3.3', /déverrouiller le champignon rouge, puis appuyer de nouveau/, /release the red mushroom button, then press the blue button again/], ['3.2', /Aussi sur ce panneau.*Bouton de réarmement de sécurité/, /on this panel.*Safety reset button/i],
     ['3.3', /Au démarrage : appuyer sur ce bouton/, /At startup: press this button/], ['3.4', /LOCAL.*No Radio/, /LOCAL.*No Radio/], ['2.4', /Juste sous l'écran tactile/, /Just below the touch screen/]],
   [['4.2', /mettre d'abord le panneau sur LOCAL/, /set the panel to LOCAL first/], ['4.5', /tombée.*l'alimentation hydraulique est coupée/, /dropped.*hydraulic power is cut/],
-    ['4.6', /Clignotant Mât en mode TRAJECTOIRE/, /Flashing Mast in TRAJECTORY/], ['4.1', /clé .*Sans elle, la télécommande ne s'allume pas/, /key .*Without it, the remote does not turn on/],
+    ['4.6', /Clignotant Mât en mode TRAJECTOIRE/, /Flashing Arm in PATH/], ['4.1', /clé .*Sans elle, la télécommande ne s'allume pas/, /key .*Without it, the remote does not turn on/],
     ['4.9', /réagit comme à un arrêt d'urgence/, /reacts as to an emergency stop/]],
   [['5.2', /Effacer TOUS les défauts, actifs ET inactifs/, /Clear ALL faults, active AND inactive/], ['5.3', /après une collision/, /after a collision/],
     ['5.5', /dès que l'opérateur quitte l'écran/, /as soon as the operator leaves the screen/], ['5.9', /S'inquiéter seulement si le défaut arrive dans son mode/, /Only worry if the fault happens in its own mode/],
     ['5.8', /saccad/, /jerk/]],
-  [['6.3', /30 secondes.*bouton vert.*réarmement de sécurité/, /30 seconds.*green.*safety reset/i], ['6.4', /STABILISATEURS \(Jacks\) Les 4 vérins uniquement/, /STABILIZERS The 4 cylinders only/],
+  [['6.3', /30 secondes.*bouton vert.*réarmement de sécurité/, /30 seconds.*green.*safety reset/i], ['6.4', /STABILISATEURS \(Jacks\) Les 4 vérins uniquement/, /JACKS \(stabilizers\) The 4 cylinders only/],
     ['6.7', /restent actifs : arrêt d'urgence, interrupteur d'inclinaison/, /stay active: emergency stop, tilt switch/], ['6.5', /mode LOCAL.*réarmement de sécurité/, /LOCAL mode.*SAFETY RESET/], ['6.1', /barrière/, /barrier/]],
   [['7.1', /en même temps.*bouton vert/i, /at the same time.*green/i], ['7.6', /revient au mode LINÉAIRE ou DIRECT/, /returns to the previous LINEAR or DIRECT/],
     ['7.5', /Fin de tâche : les supprimer/, /End of the task: delete them/], ['7.6', /GAUCHE = FOREUSE/, /LEFT = DRILL/], ['7.3', /tige par son centre/, /rod by its center/]],
@@ -750,7 +750,7 @@ test('en anglais, chaque renvoi ouvre la page qui porte le sujet : VEILLE 51, po
   const page = (cle, label) => { const l = liens(cle).find((x) => x.label === label); assert.ok(l, label); return app.mp(l.page); };
   assert.equal(page('3-5', 'CRAWL mode and setpoints'), 60);   // EN p.60 : « all setpoints will be deleted except for RACK POINT 1 »
   assert.equal(page('7-7', 'Transport arm pose'), 49);         // EN p.49 : « position the arm in the pose shown above »
-  assert.equal(page('2-0', 'Mast range of motion'), 51);
+  assert.equal(page('2-0', 'Arm range of motion'), 51);
   assert.equal(app.renderVals().pgPortee.n, 51);
   assert.doesNotMatch(source.replace(/^var QUIZ2.*$/gm, ''), /\bIDLE\b(?!_)/, 'aucun mode ne s’appelle IDLE dans le manuel anglais');
   // M6Q3 (mode VEILLE), écran du quiz et liste « À relire ». La question n'est pas touchée.
@@ -921,4 +921,34 @@ test('les repères se taisent sur ce que personne n’a confirmé sur la machine
       for (const t of [...g.items, g.stop]) assert.doesNotMatch(t, /jaune TRAJ|bouton jaune|yellow (PATH |TRAJ\w* )?button|JS[123]|vers le haut|toggle up|double/i, `${mi + 1}.${si + 1} : ${t}`);
     }));
   }
+});
+
+test('en anglais, un seul mot par pièce, par mode et par point : ceux de la machine et du manuel (arm, PATH, STAGING, RACK POINT, JACKS, CRAWL), hors quiz', () => {
+  const h = harness({ lang: 'en' }), { app } = h, textes = [];
+  const prendre = (v) => { if (typeof v === 'string') textes.push(v); else if (Array.isArray(v)) v.forEach(prendre); else if (v && typeof v === 'object') Object.keys(v).forEach((k) => k !== 'correct' && prendre(v[k])); };
+  app.M().forEach((m, mi) => {
+    [m.title, m.subtitle, m.short, m.intro].forEach(prendre);
+    m.sections.forEach((s, si) => {
+      const enrich = vm.runInContext('ENRICH_EN', h.context)[mi + '-' + si], g = app.lessonGuide(mi, si);
+      [s.title, s.blocks, enrich.blocks, enrich.figures, g.title, g.items, g.stop].forEach(prendre);
+    });
+  });
+  app.spots().forEach((s) => prendre([s.name, s.desc]));
+  app.simModesData().forEach((m) => prendre([m.name, m.tag, m.desc]));
+  const html = lire('index.html'), gabarit = html.slice(html.indexOf('id="rb-template-en"'));
+  textes.push(gabarit.replace(/<!--[\s\S]*?-->/g, ' ').replace(/{{[^}]*}}/g, ' ').replace(/<[^>]*?(?:alt="([^"]*)")?[^>]*>/g, ' $1 '));
+  // Les seuls anciens mots permis : le mât de la foreuse, et le renvoi au mot des questions (« … in the quiz »), tant qu'elles n'ont pas changé.
+  const tout = textes.join('\n').replace(/drill mast/gi, 'drill').replace(/[^.\n(]*\b(in the quiz|The quiz says)\b[^.\n)]*/g, ' ');
+  assert.ok(tout.length > 60000, 'textes lus : ' + tout.length);
+  const compte = {};
+  for (const re of [/\bmasts?\b|\btrajector(?:y|ies)\b|\bbasket \d|\bstabilizers mode|\bgrapple\b|\bend effector\b|\b(?:left|right) lever\b/gi, /\b(?:WAIT|TRAM|TRAY|DECK)\b/g]) {
+    for (const mot of tout.match(re) || []) compte[mot] = (compte[mot] || 0) + 1;
+  }
+  assert.deepEqual(compte, {});
+  // Le mât de la foreuse garde son nom ; le bras du RodBot aussi.
+  const dit = textes.join('\n');
+  assert.doesNotMatch(dit, /drill arm|a arm\b/i); assert.match(dit, /Never stand under the arm or the gripper/); assert.ok((dit.match(/drill mast/gi) || []).length >= 4);
+  // Le mot des questions trouve encore la leçon.
+  const { searchLessons, phrases } = require('../interface.js'), contenu = (mi, si) => phrases([...app.lessonPhrases(mi, si)]);
+  for (const mot of ['trajectory', 'mast', 'jacks', 'stabilizers']) assert.ok(searchLessons(app.M(), mot, (p) => p, contenu).length >= 3, mot);
 });

@@ -6,7 +6,7 @@
   var PAREILS = [
     ['boyau', 'flexible', 'tuyau', 'hose', 'tether'], ['jack', 'stabilisateur', 'stabilizer', 'outrigger'],
     ['pince', 'grappin', 'machoire', 'gripper', 'jaw'], ['panier', 'bac', 'basket', 'tub'],
-    ['bras', 'mat', 'fleche', 'boom', 'mast', 'arm'], ['klaxon', 'avertisseur', 'horn'],
+    ['bras', 'mat', 'fleche', 'boom', 'mast', 'arm'], ['path', 'trajectory', 'trajectoire'], ['klaxon', 'avertisseur', 'horn'],
     ['pile', 'batterie', 'battery'], ['chenille', 'track', 'tram', 'crawl'],
     ['panne', 'depannage', 'depanner', 'defaut', 'probleme', 'breakdown', 'troubleshooting', 'troubleshoot', 'fault', 'problem'],
     ['rearmer', 'rearmement', 'reinitialiser', 'reinitialisation', 'reset'], ['remorquer', 'remorquage', 'tow', 'towing'],
