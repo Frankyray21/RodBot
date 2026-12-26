@@ -5,21 +5,31 @@
   /* Mots de mine, en français et en anglais, pour une même pièce : « boyau » trouve « flexible ». */
   var PAREILS = [
     ['boyau', 'flexible', 'tuyau', 'hose', 'tether'], ['jack', 'stabilisateur', 'stabilizer', 'outrigger'],
-    ['pince', 'grappin', 'machoire', 'gripper', 'grapple', 'jaw'], ['panier', 'bac', 'basket', 'tub', 'bin'],
+    ['pince', 'grappin', 'machoire', 'gripper', 'grapple', 'jaw'], ['panier', 'bac', 'basket', 'tub', 'bin', 'rack', 'tray'],
     ['epaule', 'shoulder', 'hoist'], ['bascule', 'toggle', 'rocker'],
     ['bras', 'mat', 'fleche', 'boom', 'mast', 'arm'], ['path', 'trajectory', 'trajectoire'], ['klaxon', 'avertisseur', 'horn'],
     ['pile', 'batterie', 'battery'], ['chenille', 'track', 'tram', 'crawl'],
     ['panne', 'depannage', 'depanner', 'defaut', 'probleme', 'breakdown', 'troubleshooting', 'troubleshoot', 'fault', 'problem'],
     ['rearmer', 'rearmement', 'reinitialiser', 'reinitialisation', 'reset'], ['remorquer', 'remorquage', 'tow', 'towing'],
-    ['coince', 'coincer', 'bloque', 'bloquer', 'jam', 'stuck'], ['estop', 'arrets d urgence', 'arret d urgence', 'emergency stop'],
+    ['coince', 'coincer', 'bloque', 'bloquer', 'jam', 'stuck', 'jammed', 'telescope sticks', 'liberer la tige', 'release the rod'], ['estop', 'arrets d urgence', 'arret d urgence', 'emergency stop'],
     ['robot', 'rodbot', 'machine'], ['bouger', 'bouge', 'mouvement', 'move', 'movement', 'motion'],
     ['personne', 'personnel', 'travailleur', 'quelqu', 'gens', 'nobody', 'somebody', 'someone', 'person', 'people', 'worker'], ['zone', 'area'], ['seul', 'seule', 'itself', 'alone'],
-    ['inattendu', 'imprevisible', 'unexpected', 'unpredictable'], ['injection', 'injecter', 'inject'], ['laver', 'lavage', 'nettoyer', 'nettoyage', 'wash', 'washing', 'clean', 'cleaning']
+    ['inattendu', 'imprevisible', 'unexpected', 'unpredictable'], ['injection', 'injecter', 'inject'], ['laver', 'lavage', 'nettoyer', 'nettoyage', 'wash', 'washing', 'clean', 'cleaning'],
+    ['joystick', 'manette'], ['recharger', 'recharge', 'recharging', 'chargeur', 'charging'], ['morte', 'a plat', 'dead', 'flat'],
+    ['repond', 'repondre', 'respond', 'responding', 'rien ne bouge', 'nothing moves', 'ne s allume pas', 'won t turn on'],
+    ['noncommande', 'tout seul sans commande', 'by itself with no command', 'sans commande', 'uncommanded', 'involontaire', 'unintended'],
+    ['lever', 'monte', 'monter', 'leve', 'soulever'], ['raise', 'lift'], ['la tige peut tomber', 'tomber', 'tombe', 'chute', 'echapper', 'echappe'], ['the rod can fall', 'drop', 'dropped', 'fall', 'falling'],
+    ['motdepasse', 'password', 'connexion administrateur', 'administrator login'], ['status', 'state', 'etat', 'statut'], ['staging', 'attente', 'wait', 'waiting'],
+    ['associe', 'associer', 'appairer', 'appairage', 'jumeler', 'jumelage', 'pair', 'pairing'], ['pente', 'max grade', 'slope', 'grade', 'rampe', 'ramp']
   ];
+  /* Expressions qui valent un seul mot. */
+  var EXPRESSIONS = [[/\b(js|j|u) (\d)\b/g, '$1$2'], [/\be stop\b/g, 'estop'], [/\bdurgence\b/g, 'urgence'], [/\bmots? de passe\b/g, 'motdepasse'], [/\bnon commandee?s?\b/g, 'noncommande'], [/\bpipe tub/g, 'tub'],
+    [/\b(batterie|pile)( est)? (vide|dechargee|finie)\b/g, 'batterie morte'], [/\bbattery( is)? (empty|drained)\b/g, 'dead battery'], [/\brampe?s?\b/g, 'pente'],
+    [/\b(sou)?lever (la machine|le rodbot|le robot)\b/g, 'levage machine'], [/\blift(ing)? the (machine|rodbot|robot)\b/g, 'lifting machine']];
   /* Petits mots d'une phrase, laissés de côté : « quoi faire si le robot ne bouge plus » cherche « robot » et « bouge ». */
   var PETITS = ' a ai au aux ce ces comment d dans de des du elle en est et faire il ils j je l la le les ma me mes mon n ne on ou pas plus pour quand que qu quoi s sa se ses si sur tout toute un une votre vous and are do does for how i if in is it my not of or that the this to what when why with you your ';
   function motsCherches(query) {
-    var tous = normalize(query).replace(/\b(js|j|u) (\d)\b/g, '$1$2').replace(/\be stop\b/g, 'estop').split(' ').filter(Boolean);
+    var tous = EXPRESSIONS.reduce(function (q, e) { return q.replace(e[0], e[1]); }, normalize(query)).split(' ').filter(Boolean);
     var utiles = tous.filter(function (w) { return PETITS.indexOf(' ' + w + ' ') === -1; });
     return utiles.length ? utiles : tous;
   }
@@ -53,17 +63,58 @@
     if (dans(module, exact) !== -1 || partiel(titre, w) || partiel(module, w)) return { rang: 2 };
     return w.length > 3 ? phrase(3, partiel) : null;
   }
+  /* Fautes entre deux mots : une lettre de trop, de moins, inversée, ou un son voisin (« s » et « z ») compte 1 ; une autre lettre compte 2 (« papier » n'est pas « panier »). */
+  var SONS = ['aeiouy', 'cksqz', 'gj'];
+  function ecart(a, b) {
+    a = a.replace(/ph/g, 'f'); b = b.replace(/ph/g, 'f');
+    var avant2, avant = [], ligne, i, j;
+    for (j = 0; j <= b.length; j++) avant.push(j);
+    for (i = 1; i <= a.length; i++) {
+      ligne = [i];
+      for (j = 1; j <= b.length; j++) {
+        ligne[j] = Math.min(avant[j] + 1, ligne[j - 1] + 1, avant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : SONS.some(function (s) { return s.indexOf(a[i - 1]) !== -1 && s.indexOf(b[j - 1]) !== -1; }) ? 1 : 2));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) ligne[j] = Math.min(ligne[j], avant2[j - 2] + 1);
+      }
+      avant2 = avant; avant = ligne;
+    }
+    return avant[b.length];
+  }
+  /* Mot mal écrit, absent partout : le mot des leçons le plus proche. « télécomande » cherche « télécommande ». Deux fautes : seulement dans un mot long, au milieu. */
+  function motProche(word, mots) {
+    if (word.length < 5) return null;
+    var limite = word.length < 8 ? 1 : 2, mieux = null;
+    Object.keys(mots).forEach(function (m) {
+      if (m[0] !== word[0] || Math.abs(m.length - word.length) > 1) return;
+      var e = ecart(word, m);
+      if (e === 2 && (m.slice(0, 4) !== word.slice(0, 4) || m.slice(-2) !== word.slice(-2))) return;
+      if (e <= limite && (!mieux || e < mieux.e || (e === mieux.e && mots[m] > mots[mieux.m]))) mieux = { m: m, e: e };
+    });
+    return mieux && mieux.m;
+  }
   /* contenu(mi, si), facultatif : phrases affichées dans la leçon. Les réponses les plus justes passent en premier. */
   function searchLessons(modules, query, mapPage, contenu) {
     var words = motsCherches(query);
     if (!words.length) return [];
+    var vusAilleurs = {}, trouves = chercherMots(modules, words, mapPage, contenu, vusAilleurs);
+    if (trouves.length || words.every(function (w) { return vusAilleurs[w]; })) return trouves;
+    // Rien : les mots absents partout sont peut-être mal écrits.
+    var mots = {}, compter = function (texte) { texte.split(' ').forEach(function (m) { if (/^[a-z]{4}/.test(m)) mots[m] = (mots[m] || 0) + 1; }); };
+    modules.forEach(function (module, mi) {
+      compter(normalize(module.title + ' ' + (module.short || '')));
+      module.sections.forEach(function (lesson, si) { compter(normalize(lesson.title)); (contenu ? contenu(mi, si) : []).forEach(function (p) { compter(p.mots); }); });
+    });
+    PAREILS.forEach(function (g) { g.forEach(function (m) { if (m.indexOf(' ') === -1 && !mots[m] && m.length > 3) mots[m] = 0; }); });
+    var corriges = words.map(function (w) { return vusAilleurs[w] ? w : motProche(w.replace(/[sx]$/, ''), mots); });
+    return corriges.every(Boolean) ? chercherMots(modules, corriges, mapPage, contenu, {}) : [];
+  }
+  function chercherMots(modules, words, mapPage, contenu, vusAilleurs) {
     var results = [], pageSeule = /^p(age)? ?\d+$/.test(words.join(' '));
     modules.forEach(function (module, mi) {
       var titreModule = ' ' + normalize(module.title + ' ' + (module.short || '')) + ' ';
       module.sections.forEach(function (lesson, si) {
         var page = mapPage ? mapPage(lesson.page) : lesson.page;
         var titre = ' ' + normalize(lesson.title + ' page ' + page) + ' ', liste = contenu && !pageSeule ? contenu(mi, si) : [];
-        var vus = words.map(function (word) { return chercherMot(word, titre, titreModule, liste); });
+        var vus = words.map(function (word) { var v = chercherMot(word, titre, titreModule, liste); if (v) vusAilleurs[word] = true; return v; });
         if (!vus.every(Boolean)) return;
         var result = { module: mi, lesson: si, title: lesson.title, moduleTitle: module.title, page: page };
         // La phrase montrée : celle qui contient le plus de mots cherchés, puis celle du mot trouvé le plus exactement.

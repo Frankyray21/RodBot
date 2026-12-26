@@ -118,7 +118,7 @@ test('mise à jour pendant une signature ou un texte : la recharge attend, puis 
 test('carte « Hors ligne » : place qui manque, dite en clair avec quoi faire et un bouton (RA-F08)', async () => {
   for (const [lang, titre, quoi, bouton] of [
     ['fr', 'Pas assez de place sur l\'appareil', /environ 120 Mo\. Effacez des photos, des vidéos ou des applications\. Touchez ensuite « Réessayer »\./, 'Réessayer'],
-    ['en', 'Not enough space on the device', /about 120 MB\. Delete photos, videos or apps\. Then tap « Try again »\./, 'Try again']]) {
+    ['en', 'Not enough space on the device', /about 120 MB\. Delete photos, videos or apps\. Then tap "Try again"\./, 'Try again']]) {
     const h = harness({ lang });
     const carte = () => h.app.renderVals().dl;
     h.context.dlMaj({ type: 'PRECACHE_ETAT', prets: 67, total: 400, enCours: false, plein: true });
@@ -142,6 +142,14 @@ test('carte « Hors ligne » : place qui manque, dite en clair avec quoi faire e
   }
   const html = lire('index.html');
   assert.equal(html.split('>{{ dl.bouton }}</button>').length - 1, 2);
+});
+
+test('en anglais, les textes d’installation n’ont pas de guillemets français', () => {
+  const { app } = harness({ lang: 'en' }), dits = [];
+  const prendre = (v) => { if (typeof v === 'string') dits.push(v); else if (Array.isArray(v)) v.forEach(prendre); else if (v && typeof v === 'object') Object.values(v).forEach(prendre); };
+  prendre(app.renderVals().apk); prendre(app.renderVals().dl);
+  assert.ok(dits.some((x) => /unknown sources/.test(x)) && dits.length > 20, 'textes lus : ' + dits.length);
+  for (const x of dits) assert.doesNotMatch(x, /[«»]/, x);
 });
 
 test('installation refusée à la première visite : la carte offre de réessayer, et « Réessayer » redemande le service worker (RA-F08)', async () => {
@@ -291,6 +299,31 @@ test('la recherche trouve les étiquettes de la vraie télécommande : MAG, PTS 
     assert.equal(trouve('MAG')[0], '7.6', lang); assert.equal(trouve('PTS AUTO')[0], '7.3', lang);
     for (const lecon of ['4.2', '4.9', '6.3']) assert.ok(trouve('COMMENCER').includes(lecon), lang + ' ' + lecon);
   }
+});
+
+test('la recherche comprend les mots de tous les jours : batterie morte, joystick, mot de passe, tige échappée, « ne répond plus »', () => {
+  const fr = chercher('fr'), en = chercher('en');
+  for (const [q, lecon] of [['batterie morte', '4.9'], ['la batterie est vide', '4.9'], ['batterie déchargée', '4.9'], ['recharger la batterie', '4.9'], ['joystick', '4.7'], ['la télécommande ne répond plus', '8.1'], ['mouvement non commandé', '6.1'],
+    ['lever le mât', '3.1'], ['lever la machine', '8.8'], ['tige échappée', '7.1'], ['appairer', '4.2'], ['jumeler', '4.1']]) assert.equal(fr(q)[0], lecon, q);
+  for (const [q, lecon] of [['dead battery', '4.9'], ['recharge', '4.9'], ['remote not responding', '8.1'], ['uncommanded movement', '6.1'], ['lift the arm', '3.1'], ['raise the mast', '3.1'],
+    ['lifting the machine', '8.8'], ['dropped rod', '7.1'], ['rod stuck', '7.1'], ['status column', '5.2'], ['wait point', '7.3']]) assert.equal(en(q)[0], lecon, q);
+  // La limite de pente (1.5) sort avec les mots du quiz et du terrain, pas seulement avec « grade ».
+  for (const q of ['slope', 'ramp', 'grade', 'slope with full bin']) assert.ok(en(q).includes('1.5'), q); for (const q of ['pente', 'rampe', 'pente bac plein']) assert.ok(fr(q).slice(0, 2).includes('1.5'), q);
+  assert.equal(en('ramp')[0], '1.5'); assert.equal(fr('rampe').at(-1), '6.2');   // « rampe » est aussi un réglage de technicien (6.2) : en dernier
+  // Le mot de passe : les leçons qui disent à qui revient la connexion administrateur, et rien d'autre.
+  assert.deepEqual(fr('mot de passe'), ['5.1', '5.6', '8.9']); assert.deepEqual(en('password'), ['5.1', '5.6', '8.9']);
+  // Sans fausse piste : « enlever » n'est plus la première réponse à « lever », ni « corresponding » à « responding ».
+  assert.notEqual(fr('lever')[0], '5.6'); assert.notEqual(en('the remote does not respond')[0], '5.4');
+});
+
+test('un mot mal écrit trouve quand même sa leçon ; un mot hors sujet ne trouve rien', () => {
+  const fr = chercher('fr'), en = chercher('en');
+  for (const [faute, mot] of [['télécomande', 'télécommande'], ['telecomende', 'télécommande'], ['grapin', 'grappin'], ['baterie', 'batterie'], ['hydrolique', 'hydraulique'], ['stabilizateur', 'stabilisateur'],
+    ['pante', 'pente'], ['gyrofare', 'gyrophare'], ['boyeaux', 'boyau'], ['arret durgence', "arrêt d'urgence"], ['urjence', 'urgence']]) { assert.ok(fr(mot).length, mot); assert.deepEqual(fr(faute), fr(mot), faute); }
+  for (const [faute, mot] of [['batery', 'battery'], ['hydrolic', 'hydraulic'], ['griper', 'gripper'], ['joystik', 'joystick'], ['emergancy stop', 'emergency stop']]) { assert.ok(en(mot).length, mot); assert.deepEqual(en(faute), en(mot), faute); }
+  // « papier » n'est pas « panier », « superviseur » n'est pas « supérieur », « shirt » n'est pas « shift ».
+  for (const mot of ['papier', 'superviseur', 'vapeur', 'électricien', 'caméra', 'casque', 'salaire', 'absence']) assert.deepEqual(fr(mot), [], mot);
+  for (const mot of ['shirt', 'market', 'mountain', 'electrician', 'camera', 'helmet', 'supervisor']) assert.deepEqual(en(mot), [], mot);
 });
 
 test('les phrases de sécurité de la formation et du simulateur ouvrent la bonne leçon : mât qui bouge seul (6.1), personne dans la zone (7.5)', () => {
@@ -987,7 +1020,17 @@ test('les repères se taisent sur ce que personne n’a confirmé sur la machine
   }
 });
 
-test('en anglais, un seul mot par pièce, par mode et par point : ceux de la machine et du manuel (arm, PATH, STAGING, RACK POINT, JACKS, CRAWL), hors quiz', () => {
+test('en français, le mât et le bac du RodBot gardent un seul nom, dans les leçons, les repères et l’accueil', () => {
+  const { app } = harness(), dits = [];
+  app.M().forEach((m, mi) => m.sections.forEach((s, si) => { const g = app.lessonGuide(mi, si); dits.push(s.title, ...app.lessonPhrases(mi, si), g.title, ...g.items, g.stop); }));
+  app.renderVals().equip.forEach((p) => dits.push(p.tag, p.desc));
+  const html = lire('index.html'); dits.push(...[...html.slice(html.indexOf('id="rb-template"'), html.indexOf('id="rb-template-en"')).matchAll(/<small>([^<{]+)</g)].map((x) => x[1]));
+  assert.ok(dits.length > 900 && dits.includes('Le mât, le grappin, le bac à tiges, les stabilisateurs.'), 'textes lus : ' + dits.length);
+  // « bras robotisé » reste une seule explication, entre parenthèses, à côté de « mât ».
+  for (const t of dits) { assert.doesNotMatch(t.replace(/\*\*/g, '').replace(/\(bras robotisé\)/g, ''), /\bbras\b/i, t); assert.doesNotMatch(t, /\bpaniers?\b/i, t); }
+});
+
+test('en anglais, un seul mot par pièce, par mode et par point : ceux de la machine et du manuel (arm, tub, PATH, STAGING, RACK POINT, JACKS, CRAWL), hors quiz', () => {
   const h = harness({ lang: 'en' }), { app } = h, textes = [];
   const prendre = (v) => { if (typeof v === 'string') textes.push(v); else if (Array.isArray(v)) v.forEach(prendre); else if (v && typeof v === 'object') Object.keys(v).forEach((k) => k !== 'correct' && prendre(v[k])); };
   app.M().forEach((m, mi) => {
@@ -999,13 +1042,16 @@ test('en anglais, un seul mot par pièce, par mode et par point : ceux de la mac
   });
   app.spots().forEach((s) => prendre([s.name, s.desc]));
   app.simModesData().forEach((m) => prendre([m.name, m.tag, m.desc]));
+  app.renderVals().equip.forEach((p) => prendre([p.tag, p.desc]));
   const html = lire('index.html'), gabarit = html.slice(html.indexOf('id="rb-template-en"'));
   textes.push(gabarit.replace(/<!--[\s\S]*?-->/g, ' ').replace(/{{[^}]*}}/g, ' ').replace(/<[^>]*?(?:alt="([^"]*)")?[^>]*>/g, ' $1 '));
   // Les seuls anciens mots permis : le mât de la foreuse, et le renvoi au mot des questions (« … in the quiz »), tant qu'elles n'ont pas changé.
-  const tout = textes.join('\n').replace(/drill mast/gi, 'drill').replace(/[^.\n(]*\b(in the quiz|The quiz says)\b[^.\n)]*/g, ' ');
+  // « Rack » : le point de la machine (RACK POINT), l'écran (Rack Positions) et les râteliers posés au sol, jamais le bac du RodBot (« rod tub » au manuel).
+  const tout = textes.join('\n').replace(/drill mast/gi, 'drill').replace(/[^.\n(]*\b(in the quiz|The quiz says)\b[^.\n)]*/g, ' ')
+    .replace(/RACK POINT|[Rr]ack [Pp]ositions|drills, rod racks and pallets|Second rack, on the ground|parallel to the rack\b/g, ' ');
   assert.ok(tout.length > 60000, 'textes lus : ' + tout.length);
   const compte = {};
-  for (const re of [/\bmasts?\b|\btrajector(?:y|ies)\b|\bbasket \d|\bstabilizers mode|\bgrapple\b|\bend effector\b|\b(?:left|right) lever\b/gi, /\b(?:WAIT|TRAM|TRAY|DECK)\b/g]) {
+  for (const re of [/\bmasts?\b|\btrajector(?:y|ies)\b|\bbasket \d|\bstabilizers mode|\bgrapple\b|\bend effector\b|\b(?:left|right) lever\b|\bbaskets?\b|\bbins?\b|\b(?:rod )?trays?\b|\bpipe tubs?\b|\bracks?\b/gi, /\b(?:WAIT|TRAM|TRAY|DECK)\b/g]) {
     for (const mot of tout.match(re) || []) compte[mot] = (compte[mot] || 0) + 1;
   }
   assert.deepEqual(compte, {});
@@ -1016,6 +1062,10 @@ test('en anglais, un seul mot par pièce, par mode et par point : ceux de la mac
   const { searchLessons, phrases } = require('../interface.js'), contenu = (mi, si) => phrases([...app.lessonPhrases(mi, si)]);
   for (const mot of ['trajectory', 'mast', 'jacks', 'stabilizers']) assert.ok(searchLessons(app.M(), mot, (p) => p, contenu).length >= 3, mot);
   // Le quiz anglais garde ses anciens mots tant que François ne l'a pas relu : la recherche les comprend.
+  assert.match(dit, /Tub capacity \("basket" in the quiz\)/); assert.match(dit, /Max grade, full tub \("bin" in the quiz\)/);
+  const trouve = (q) => searchLessons(app.M(), q, (p) => p, contenu).map((r) => `${r.module + 1}.${r.lesson + 1}`);
+  for (const mot of ['tub', 'rod tub', 'basket', 'bin', 'rack', 'tray', 'pipe tub']) assert.equal(trouve(mot)[0], '7.7', mot);
+  assert.equal(trouve('RACK POINT')[0], '7.3');
   for (const [mot, lecon] of [['grapple', '7.1'], ['rocker', '7.1'], ['bin', '7.7'], ['right lever', '7.6'], ['shoulder', '3.1']])
     assert.ok(searchLessons(app.M(), mot, (p) => p, contenu).slice(0, 3).some((r) => `${r.module + 1}.${r.lesson + 1}` === lecon), mot);
 });
