@@ -111,6 +111,23 @@ test('même écran redessiné après un toucher : pas de nouveau fondu ; un nouv
   assert.match(read('interface.js'), /if \(nextType === modalType\) dialog\.classList\.add\('rb-deja'\)/);
 });
 
+/* « Enregistrer mon attestation » disparaît une fois touché : au clavier, Tab repartait du haut de la page. */
+test('attestation enregistrée : le foyer va au résultat, à côté de la suite ; un autre bouton disparu rend le titre', () => {
+  const { beforeRender, afterRender } = require('../interface.js');
+  const vus = [], cible = (nom) => ({ focus: () => vus.push(nom) }), resultat = cible('résultat'), titre = cible('titre');
+  const app = { contains: () => true, classList: { toggle() {} }, querySelectorAll: () => [], querySelector: (s) => (s === '[data-rb-suite]' ? resultat : s === 'main h1, main' ? titre : null) };
+  const c = { state: { view: 'module', activeId: 1, lang: 'fr' } };
+  try {
+    for (const dansLeBloc of [true, true, false]) {
+      globalThis.document = { activeElement: { getAttribute: () => '7:', classList: { contains: () => false }, closest: (s) => (dansLeBloc && s === '[data-rb-suite]' ? {} : null) }, querySelector: () => null, querySelectorAll: () => [] };
+      beforeRender(app, c); afterRender(app, c);
+    }
+  } finally { delete globalThis.document; }
+  assert.deepEqual(vus.slice(-2), ['résultat', 'titre']);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.equal((html.match(/<div data-rb-suite tabindex="-1">\s*<sc-if value="\{\{ (?:modAtt|attest)\.idle \}\}"/g) || []).length, 6, 'module, quiz et attestation finale, FR et EN');
+});
+
 /* Le navigateur annonce un lien interne comme un « Retour » : « Aller au contenu » fermait le module ouvert. */
 test('« Aller au contenu » déplace le foyer sans toucher à l\'historique', () => {
   const vm = require('node:vm'), ecoutes = {}, gestes = [];
@@ -342,4 +359,16 @@ test('les deux boutons de confirmation de lecture partagent le même format', ()
     assert.match(b, /border:2px solid rgba\(255,255,255,\.9\)/, 'une case vide, comme au bas de la leçon');
     assert.ok(b.includes('M9 5.5l7 6.5-7 6.5'), 'le chevron reste : ce bouton mène ailleurs');
   }
+});
+
+test('texte agrandi au téléphone : rien ne pousse le texte hors de l’écran, ni sous un voisin', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'interface.css'), 'utf8'), html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const telephone = css.slice(css.indexOf('@media (max-width: 720px)'));
+  // En-tête du module : « TÉLÉCOMMANDE » élargissait sa colonne, et l’introduction partait à droite.
+  assert.equal(html.split('class="rb-mod-tete"').length - 1, 2, 'un en-tête par langue');
+  assert.match(telephone, /\.rb-mod-tete \{ flex-wrap: wrap; \}/, 'le numéro passe au-dessus du titre');
+  assert.match(telephone, /\.rb-mod-tete > div \{ min-width: min-content; \}/);
+  assert.match(telephone, /\.rb-mod-tete > div > \* \{ max-width: calc\(100vw - 56px\) !important; overflow-wrap: break-word; \}/, 'jamais plus large que l’écran');
+  assert.match(telephone, /\.rb-brand-title \{[^}]*white-space: normal !important/, '« RODBOT LP » va à la ligne au lieu de passer sous « FR »');
+  assert.doesNotMatch(html, /white-space:nowrap[^>]*>\{\{ (mod\.dureeLabel|s\.progLabel)/, '« Durée estimée » et « Progression de la leçon » vont à la ligne');
 });

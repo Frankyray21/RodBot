@@ -36,9 +36,9 @@ var APK_PAGE_URL = "https://github.com/Frankyray21/RodBot/releases/tag/apk-lates
 // Fiche publique de la même Release : son titre porte la version de l'APK (.github/workflows/android-apk.yml)
 var APK_API_URL = "https://api.github.com/repos/Frankyray21/RodBot/releases/tags/apk-latest";
 var APK_QR = "qr-apk-android.svg";
-/* Signer avec son nom, pour qui ne peut pas tracer (clavier, main blessée). Éteint : accepter cette signature
-   au registre est le choix du propriétaire, demandé le 2026-12-22. true = le bouton paraît sous le cadre. */
-var SIGNATURE_CLAVIER = false;
+/* Signer avec son nom, pour qui ne peut pas tracer (clavier, main blessée). Le propriétaire a accepté cette
+   signature au registre le 2026-12-22. true = le bouton paraît sous le cadre. */
+var SIGNATURE_CLAVIER = true;
 var APK_TAILLE = "111 Mo";
 /* Poids de tout le contenu gardé par sw.js pour le hors-ligne ; tests/sw.test.cjs le compare aux fichiers. */
 var DL_TAILLE = "120 Mo";
@@ -1390,6 +1390,7 @@ class Component extends DCLogic {
         this.state.view = rzView;
         this.state.activeId = rz.activeId;
         this.state.openKey = (rz.openKey!=null) ? rz.openKey : null;
+        if (rz.home==="formation" || rz.home==="savoir") this.state.home = rz.home;   // « Retour » : la page d'où le module a été ouvert
         // Quiz mélangé (nouvel essai) : ses réponses ne se lisent qu'avec son ordre.
         if (rzView==="quiz" && (!rz.qOrdre || this.ordreValide(rz.qOrdre, rz.activeId))) {
           this.state.qOrdre = rz.qOrdre || null;
@@ -1434,7 +1435,7 @@ class Component extends DCLogic {
       // L'instantané d'une autre fenêtre, encore dans son quiz, reste en place.
       if (S.view!=="module" && S.view!=="quiz") { if (localStorage.getItem("rodbot_reprise_v1")===this._rz) localStorage.removeItem("rodbot_reprise_v1"); return; }
       localStorage.setItem("rodbot_reprise_v1", this._rz = JSON.stringify({
-        ts:Date.now(), v:APP_VERSION, view:S.view, activeId:S.activeId, openKey:S.openKey,
+        ts:Date.now(), v:APP_VERSION, view:S.view, home:S.home, activeId:S.activeId, openKey:S.openKey,
         qIdx:S.qIdx, qSel:S.qSel, qChecked:S.qChecked, qResults:S.qResults, qOrdre:S.qOrdre,
         graded:S.graded, lastScore:S.lastScore, lastPassed:S.lastPassed,
         // Attestation déjà remise : ne pas la redemander après un rechargement.
@@ -1444,7 +1445,7 @@ class Component extends DCLogic {
     } catch(e){}
   }
 
-  openSim = (tab)=>{ ptEnter(null,null); this.setState({ view:"sim", simTab:tab }); window.scrollTo(0,0); };
+  openSim = (tab)=>{ ptEnter(null,null); this.setState({ view:"sim", simTab:tab }); this.defiler(); };
   pickSpot = (i)=>{
     const sp=this.spots()[i];
     // Toucher une commande ouvre la fiche : carte mise en évidence à côté de la
@@ -1756,6 +1757,7 @@ class Component extends DCLogic {
   // fermer le manuel ou de revenir à l'écran précédent. On synchronise l'historique.
   appDepth(){
     var S=this.state, d=0;
+    if(this.sousAccueil()) d += 1;               // parcours ou base de connaissances : « Retour » revient à l'accueil
     if(S.view!=='home') d += (S.view==='quiz' ? 2 : 1);
     if(S.showInstallHelp) d += 1;
     if(S.apkQr) d += 1;
@@ -1764,6 +1766,7 @@ class Component extends DCLogic {
     if(S.rrcInfoOpen) d += 1;
     return d;
   }
+  sousAccueil(){ return this.state.home==='formation' || this.state.home==='savoir'; }
   /* Chaque entrée de l'historique porte son niveau. Un appui long sur « Retour », ou un second « Retour » avant la fin
      du premier, saute deux écrans avec un seul avis : on en ferme autant, sinon le « Retour » suivant quitterait la
      page avec un écran encore ouvert. */
@@ -1772,7 +1775,7 @@ class Component extends DCLogic {
     this._defile=null;
     if(this._suppressPop){                      // repli demandé par un bouton d'ici
       this._suppressPop--;
-      if(pas<=0){ if(defile) requestAnimationFrame(defile); return; }
+      if(pas<=0){ if(defile) requestAnimationFrame(()=>{ defile(); requestAnimationFrame(defile); }); return; }
     }
     if(this.appDepth()<=0) return;              // déjà à l'accueil : on laisse quitter la page
     pas=Math.max(1, pas);
@@ -1805,6 +1808,7 @@ class Component extends DCLogic {
       ptEnter(S.activeId,'module'); this.setState({ view:'module', graded:false }); return;
     }
     if(S.view!=='home'){ ptEnter(null,null); this.setState({ view:'home', graded:false, answers:{} }); return; }
+    if(this.sousAccueil()) this.setState({ home:'choix' });
   }
 
   /* ---------- Tour guidé (première utilisation) ----------
@@ -1836,6 +1840,7 @@ class Component extends DCLogic {
       this._tourRepos = ()=>{ if(this._tourStep!=null) this.tourPlace(); };
       window.addEventListener('resize', this._tourRepos);
       window.addEventListener('scroll', this._tourRepos, true);
+      window.addEventListener('animationend', this._tourRepos);   // les cartes arrivent en montant : le cadre les suit
     }
     host.setAttribute('aria-label', L.t);
     var last = (i===TOUR_STEPS.length-1);
@@ -1860,10 +1865,13 @@ class Component extends DCLogic {
     var nx = document.getElementById('rb-tour-next'); if(nx) nx.onclick = this.tourNext;
     var sk = document.getElementById('rb-tour-skip'); if(sk) sk.onclick = this.tourSkip;
     // Amène l'élément visé au centre de l'écran avant de placer la surbrillance
-    var target = step.sel ? document.querySelector(step.sel) : null;
-    if(target){ try{ target.scrollIntoView({ block:'center' }); }catch(e){ target.scrollIntoView(); } }
-    else window.scrollTo(0,0);
-    this.tourPlace();
+    this.defiler(()=>{
+      if(this._tourStep!==i) return;
+      var target = step.sel ? document.querySelector(step.sel) : null;
+      if(target){ try{ target.scrollIntoView({ block:'center' }); }catch(e){ target.scrollIntoView(); } }
+      else window.scrollTo(0,0);
+      this.tourPlace();
+    });
     if(nx) try{ nx.focus(); }catch(e){}
   }
   /* Place la surbrillance et la carte selon l'étape courante. */
@@ -1918,6 +1926,7 @@ class Component extends DCLogic {
     if(this._tourRepos){
       window.removeEventListener('resize', this._tourRepos);
       window.removeEventListener('scroll', this._tourRepos, true);
+      window.removeEventListener('animationend', this._tourRepos);
       this._tourRepos = null;
     }
     if(markDone){ try{ localStorage.setItem('rodbot_tour_done','1'); }catch(e){} }
@@ -1925,7 +1934,7 @@ class Component extends DCLogic {
   syncHistory(){
     try{
       if(this._enRetour || !window.history || !history.pushState) return;
-      if(this._appDepth===undefined) this._appDepth=0;
+      if(this._appDepth===undefined) this._appDepth=(history.state && history.state.rbDepth)||0;   // page rechargée : ses entrées sont encore là
       var d=this.appDepth();
       if(d>this._appDepth){
         for(var i=this._appDepth;i<d;i++) history.pushState({rbDepth:i+1},'');
@@ -1939,8 +1948,9 @@ class Component extends DCLogic {
       }
     }catch(e){}
   }
-  /* Fermer un écran recule dans l'historique : un instant plus tard, le navigateur remet l'ancien défilement de l'accueil.
-     La place voulue (haut de page, section) est donc reprise une fois le recul fini (retourRecu). */
+  /* Passer d'un écran à un écran moins profond recule dans l'historique : un instant plus tard, le navigateur remet le
+     défilement laissé à cette entrée. La place voulue (haut de page, section, leçon) est donc reprise une fois le recul
+     fini (retourRecu), et encore à l'image suivante : le navigateur passe parfois après la première. */
   defiler(f=()=>window.scrollTo(0,0)){ f(); if(this._suppressPop) this._defile=f; }
   manualPagesFor(idx){
     var seq=(a,b)=>{ var r=[]; for(var i=a;i<=b;i++) r.push(i); return r; };
@@ -2106,7 +2116,7 @@ class Component extends DCLogic {
   gotoLesson = (si)=>{
     const mi=this.state.activeId;
     if(mi==null || si<0) return;
-    this.setState({ openKey: mi+"-"+si, manualDetailKey:null }, ()=>this.ancrerLecon(si, true));
+    this.setState({ openKey: mi+"-"+si, manualDetailKey:null }, ()=>this.defiler(()=>this.ancrerLecon(si, true)));
   };
   /* Bouton « Lire les leçons » de la carte du quiz verrouillée. */
   goFirstUnread = ()=>{ const nx=this.firstUnread(this.state.activeId); if(nx>=0) this.gotoLesson(nx); };
@@ -2143,7 +2153,7 @@ class Component extends DCLogic {
   goSavoir = ()=> { ptEnter(null,null); this.setState({ view:"home", home:"savoir", graded:false, answers:{} },()=>this.defiler()); };
   /* Quelle page d'accueil contient telle section ? Sert aux ancres du menu. */
   homePageOf(key){ return (key==="path") ? "formation" : (key==="overview" ? "choix" : "savoir"); }
-  openModule = (i)=> { if(!this.M()[i]) return; ptEnter(i,'module'); this.sigStrokes=[]; this.setState({ preQuiz:false, view:"module", activeId:i, openKey:i+'-0', manualDetailKey:null, graded:false, attSending:false, attDone:false, attQueued:false, attError:"" },()=>window.scrollTo(0,0)); };
+  openModule = (i)=> { if(!this.M()[i]) return; ptEnter(i,'module'); this.sigStrokes=[]; this.setState({ preQuiz:false, view:"module", activeId:i, openKey:i+'-0', manualDetailKey:null, graded:false, attSending:false, attDone:false, attQueued:false, attError:"" },()=>this.defiler()); };
   openLesson = (mi,si)=>{
     if(!this.M()[mi] || !this.M()[mi].sections[si]) return;
     ptEnter(mi,'module');
@@ -2151,7 +2161,7 @@ class Component extends DCLogic {
     const neuf=this.state.activeId!==mi ? { attSending:false, attDone:false, attQueued:false, attError:"" } : {};
     if(this.state.activeId!==mi) this.sigStrokes=[];
     this.setState({view:'module',activeId:mi,openKey:mi+'-'+si,manualDetailKey:null,graded:false,...neuf},()=>{
-      this.ancrerLecon(si, false);
+      this.defiler(()=>this.ancrerLecon(si, false));
       const item=ROOT.querySelector('[data-rb-lesson-index="'+si+'"]');
       const button=item && item.querySelector('button');
       if(button) button.focus({preventScroll:true});
@@ -2352,6 +2362,7 @@ class Component extends DCLogic {
     if(PT.quiz) PT.quiz.pause();
     PT.pid=null; PT.page=null; PT.quiz=null;
     this.sigStrokes=[]; this._sigSent=null;   // sinon le PDF du suivant porterait la signature du précédent
+    annoncer("");                             // ni son nom dans la zone lue à voix haute
     this._attRemindAction=null;
     this._attRemindShown=false; this._quizVu=null;
     this.clearSuggestionsUI();
@@ -2524,7 +2535,7 @@ class Component extends DCLogic {
      (relues du serveur pour le nom actif, comme le site Procédures). ---------- */
   openSuivi = ()=>{
     ptEnter(null,null);
-    this.setState({ view:"suivi" }, ()=>{ window.scrollTo(0,0); this.fetchSuiviHist(); });
+    this.setState({ view:"suivi" }, ()=>{ this.defiler(); this.fetchSuiviHist(); });
   };
   /* frappe : le nom est en train d'être écrit. Un rendu complet recrée le champ et les noms proposés, sous le doigt :
      l'écran ne change alors que pour montrer des attestations, ou pour dire qu'un nom sans suggestion n'en a pas. */
@@ -2549,7 +2560,7 @@ class Component extends DCLogic {
   /* Envoi commun (module OU formation complète) au Worker → Airtable.
      Le champ « Module » du registre reste en FRANÇAIS quel que soit l'affichage,
      pour que le registre Airtable garde des options uniformes. */
-  /* ---------- Signature obligatoire : tracée au doigt, au stylet ou à la souris ----------
+  /* ---------- Signature obligatoire : tracée au doigt, au stylet ou à la souris, ou tapée (sigTaper) ----------
      Le canevas est recréé à chaque rendu complet : les traits vivent dans
      sigStrokes (coordonnées internes 600 x 200) et sont redessinés par
      sigRefresh(), appelé après chaque fullRender. touch-action:none sur le
@@ -2560,10 +2571,10 @@ class Component extends DCLogic {
     if(c.__rbSig){ this.sigPaint(c); return; }
     c.__rbSig = true;
     const self=this;
-    let cur=null;
-    c.addEventListener('pointerdown', function(e){ e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} if(self.sigStrokes.texte) self.sigStrokes=[]; cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
+    let cur=null, tape=null;   // tape : nom tapé qu'un vrai tracé remplace, mais pas un doigt qui frôle le cadre
+    c.addEventListener('pointerdown', function(e){ e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} if(self.sigStrokes.texte){ tape=self.sigStrokes; self.sigStrokes=[]; } cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
     c.addEventListener('pointermove', function(e){ if(!cur) return; e.preventDefault(); cur.push(self.sigPt(c,e)); self.sigPaint(c); });
-    const end=function(){ cur=null; };
+    const end=function(){ if(cur && tape && self.sigEmpty()){ self.sigStrokes=tape; self.sigPaint(c); } cur=tape=null; };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
     this.sigPaint(c);
@@ -2572,18 +2583,22 @@ class Component extends DCLogic {
     const g=c.getContext('2d');
     g.fillStyle='#FFFFFF'; g.fillRect(0,0,c.width,c.height);
     g.strokeStyle='#1D1E1B'; g.lineWidth=3; g.lineCap='round'; g.lineJoin='round';
-    const tape=this.sigStrokes.texte;
+    const sig=this.state.attDone ? this.sigForPdf() : this.sigStrokes, tape=sig.texte;   // enregistrée : le cadre montre la signature envoyée
     c.setAttribute('role','img');
-    c.setAttribute('aria-label', tape ? this.sigMention()+' : '+tape
-      : this.sigEmpty() ? this.tr("Cadre de signature, vide","Signature box, empty") : this.tr("Cadre de signature, signé","Signature box, signed"));
+    c.setAttribute('aria-label', tape ? this.sigTapee(tape)
+      : this.sigVide(sig) ? this.tr("Cadre de signature, vide","Signature box, empty") : this.tr("Cadre de signature, signé","Signature box, signed"));
     if(tape){
-      g.fillStyle='#1D1E1B'; g.textAlign='center';
-      let px=64; do { g.font='italic '+px+'px Georgia, "Times New Roman", serif'; px-=4; } while(px>14 && g.measureText(tape).width>c.width-40);
-      g.fillText(tape, c.width/2, 110);
-      g.fillStyle='#666560'; g.font='20px Heebo, sans-serif'; g.fillText(this.sigMention(), c.width/2, 170);
+      const large=c.width-40, police=(px)=>{ g.font='italic '+px+'px Georgia, "Times New Roman", serif'; return g.measureText(tape).width; };
+      // Au téléphone, le cadre est plus étroit que l'image : les lettres sont élargies d'autant, tant que le nom reste lisible.
+      const k=c.clientWidth ? Math.max(1, Math.min(c.clientHeight*c.width/(c.clientWidth*c.height), large/police(28))) : 1;
+      let px=64; while(police(px)*k>large && px>14) px-=2;
+      g.save(); g.translate(c.width/2, 0); g.scale(k, 1); g.textAlign='center';
+      g.fillStyle='#1D1E1B'; g.fillText(tape, 0, 110);
+      g.fillStyle='#666560'; g.font='20px Heebo, sans-serif'; g.fillText(this.sigMention(), 0, 170);
+      g.restore();
       return;
     }
-    for(const s of this.sigStrokes){
+    for(const s of sig){
       if(!s.length) continue;
       g.beginPath(); g.moveTo(s[0].x, s[0].y);
       if(s.length===1) g.lineTo(s[0].x+0.6, s[0].y+0.6);
@@ -2598,15 +2613,21 @@ class Component extends DCLogic {
   /* Au clavier, on ne peut pas tracer : le nom tapé tient lieu de signature. L'image et
      le PDF disent « Signé au clavier », pour que le registre fasse la différence. */
   sigMention(){ return this.tr("Signé au clavier","Signed by keyboard"); }
+  sigTapee(nom){ return this.sigMention()+this.tr(" : ",": ")+nom; }
+  sigTaperLabel(){ return this.tr("Je signe en tapant mon nom","I sign by typing my name"); }
+  sigManque(){ return this.tr("Signature obligatoire : signez dans le cadre","Signature required: sign in the box")
+    +(SIGNATURE_CLAVIER ? this.tr(", ou choisissez « ",", or choose « ")+this.sigTaperLabel()+" »." : "."); }
   sigTaper = ()=>{
     const name=(this.state.name||"").trim();
-    if(name.length<2){ this.setState({ attError:this.tr("Écrivez d'abord votre nom.","Write your name first.") }); return; }
+    if(name.length<2){ this.refuser(this.tr("Écrivez d'abord votre nom.","Write your name first.")); return; }
     this.sigStrokes=Object.assign([],{ texte:name });
-    this.setState({ attError:"" });
+    this.setState({ attError:"", pdfError:"" });
     this.sigRefresh();
-    annoncer(this.sigMention()+" : "+name);
+    annoncer(this.sigTapee(name));
   };
-  sigClear = ()=>{ this.sigStrokes=[]; this.sigRefresh(); };
+  /* Refus d'une attestation : écrit sous le bouton, et dit au lecteur d'écran (le rendu recrée le message, qui ne serait pas lu). */
+  refuser(attError, autres){ this.setState({ ...autres, attError }); annoncer(attError); }
+  sigClear = ()=>{ this.sigStrokes=[]; this._sigSent=null; this.sigRefresh(); };
   sigDataUrl(){ const c=document.createElement('canvas'); c.width=600; c.height=200; this.sigPaint(c); return c.toDataURL('image/png'); }
 
   /* ---------- Attestation en PDF ----------
@@ -2618,12 +2639,12 @@ class Component extends DCLogic {
     return (this._sigSent && !this.sigVide(this._sigSent)) ? this._sigSent : [];
   }
   sigPdfEmpty(){ return this.sigVide(this.sigForPdf()); }
-  /* Une mise à jour qui recharge la page effacerait la signature tracée ou le texte en cours : elle attend que
+  /* Une mise à jour qui recharge la page effacerait la signature (tracée ou tapée) ou le texte en cours : elle attend que
      l'attestation soit enregistrée, ou que la personne quitte l'écran. L'attestation finale garde sa signature
      pour le PDF, même une fois enregistrée : là, la recharge attend la sortie de l'écran. */
   saisieEnCours(){
     const S=this.state, champ=document.activeElement;
-    if(document.querySelector("canvas.rb-sig") && (S.attSending || this.sigStrokes.length)) return true;
+    if(document.querySelector("canvas.rb-sig") && (S.attSending || this.sigStrokes.length || !this.sigEmpty())) return true;
     if(S.view==="cert" && !this.sigPdfEmpty()) return true;
     if(S.view==="quiz" && S.qbCommentKey) return true;   // avis sur une question : gardé nulle part avant l'envoi
     return !!champ && /^(INPUT|TEXTAREA)$/.test(champ.tagName);
@@ -2726,26 +2747,26 @@ class Component extends DCLogic {
     document.body.appendChild(a); a.click();
     setTimeout(()=>{ try{ document.body.removeChild(a); URL.revokeObjectURL(url); }catch(e){} }, 5000);
   }
+  pdfOkMsg(){
+    return IS_NATIVE ? this.tr("PDF ouvert dans le lecteur du téléphone.","PDF opened in the phone's reader.")
+                     : this.tr("PDF créé. Cherchez-le dans vos téléchargements.","PDF created. Look for it in your downloads.");
+  }
   downloadCertPdf = ()=>{
-    const S=this.state, name=(S.name||"").trim();
-    if(name.length<2){ this.setState({ pdfOk:false, pdfError:this.tr("Écrivez d'abord votre nom sur l'attestation.","Write your name on the certificate first.") }); return; }
-    if(this.sigPdfEmpty()){ this.setState({ pdfOk:false, pdfError:this.tr("Signature obligatoire : signez dans le cadre.","Signature required: sign in the box.") }); return; }
-    if(!this.allDone()){ this.setState({ pdfOk:false, pdfError:this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first.") }); return; }
-    if(typeof RodbotPdf==="undefined" || !RodbotPdf.attestation){
-      this.setState({ pdfOk:false, pdfError:this.tr("Générateur PDF absent. Rechargez la page.","PDF generator missing. Reload the page.") }); return;
-    }
+    const name=(this.state.name||"").trim();
+    const dire=(pdfError="")=>{ this.setState({ pdfOk:!pdfError, pdfError }); annoncer(pdfError || this.pdfOkMsg()); };
+    if(name.length<2) return dire(this.tr("Écrivez d'abord votre nom sur l'attestation.","Write your name on the certificate first."));
+    if(this.sigPdfEmpty()) return dire(this.sigManque());
+    if(!this.allDone()) return dire(this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first."));
+    if(typeof RodbotPdf==="undefined" || !RodbotPdf.attestation) return dire(this.tr("Générateur PDF absent. Rechargez la page.","PDF generator missing. Reload the page."));
     try{
       const p=this.certPdfPayload();
       const r=this.pdfSave(RodbotPdf.attestation(p), p.fileName);
       if(r && typeof r.then==="function"){
         // APK : l'écriture et l'ouverture sont asynchrones ; le message attend le succès.
         this.setState({ pdfError:"", pdfOk:false });
-        r.then(()=>this.setState({ pdfError:"", pdfOk:true }))
-         .catch(()=>this.setState({ pdfOk:false, pdfError:this.tr("Aucun lecteur PDF sur l'appareil.","No PDF reader on the device.") }));
-      } else this.setState({ pdfError:"", pdfOk:true });
-    }catch(e){
-      this.setState({ pdfOk:false, pdfError:this.tr("Le PDF n'a pas pu être créé.","The PDF could not be created.") });
-    }
+        r.then(()=>dire()).catch(()=>dire(this.tr("Aucun lecteur PDF sur l'appareil.","No PDF reader on the device.")));
+      } else dire();
+    }catch(e){ dire(this.tr("Le PDF n'a pas pu être créé.","The PDF could not be created.")); }
   };
 
   postAttestation(extra){
@@ -2768,10 +2789,10 @@ class Component extends DCLogic {
     const garder=()=>{
       obLiberer(id);
       if(!current()){ fin(); return; }
-      if(!id){ this.setState({ attSending:false, attError:this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network.") }); return; }
+      if(!id){ this.refuser(this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network."), { attSending:false }); return; }
       this._sigSent=this.sigStrokes; this.sigStrokes=[];
       if(finale) this.noterCertRemise();
-      this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attDeja:"", attError:"", nomUtilise:true }, ()=>this.persist());
+      this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attDeja:"", attError:"", pdfError:"", nomUtilise:true }, ()=>this.persist());
     };
     // Réponse arrivée sur un autre écran : ne rien afficher, mais ne pas rester sur « Envoi en cours ».
     const fin=()=>{ if(request===this._attRequest) this.state.attSending=false; };
@@ -2781,8 +2802,8 @@ class Component extends DCLogic {
       if(!d){ garder(); return; }
       obRetirer(id);
       if(!current()){ fin(); return; }
-      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; if(finale) this.noterCertRemise(); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, nomUtilise:true }, ()=>this.persist()); obVider(); }
-      else this.setState({ attSending:false, attError:d.error||this.tr("Envoi refusé.","Submission refused.") });
+      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; if(finale) this.noterCertRemise(); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, pdfError:"", nomUtilise:true }, ()=>this.persist()); obVider(); }
+      else this.refuser(d.error||this.tr("Envoi refusé.","Submission refused."), { attSending:false });
     }, garder);
   }
   /* Attestation finale déjà remise par cette personne : la rouvrir le dit, sans l'offrir une deuxième
@@ -2824,16 +2845,16 @@ class Component extends DCLogic {
     return { attSending:false, attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
       attQueued:!!c && obLire().some(e=>e.p && e.p.module===CERT_MODULE) };
   }
-  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); window.scrollTo(0,0); this.demanderCertAuRegistre(); };
+  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); this.defiler(); this.demanderCertAuRegistre(); };
   /* Attestation FINALE (vue « cert ») : exige les 8 modules validés. */
   submitAttestation = ()=>{
     const S=this.state;
     if(S.attSending || S.attDone) return;
     if(this.certRemise()){ this.setState(this.etatCert()); return; }
     const name=(S.name||"").trim();
-    if(name.length<2){ this.setState({ attError:this.tr("Écrivez d'abord votre nom sur l'attestation.","Write your name on the certificate first.") }); return; }
-    if(this.sigEmpty()){ this.setState({ attError:this.tr("Signature obligatoire : signez dans le cadre.","Signature required: sign in the box.") }); return; }
-    if(!this.allDone()){ this.setState({ attError:this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first.") }); return; }
+    if(name.length<2){ this.refuser(this.tr("Écrivez d'abord votre nom sur l'attestation.","Write your name on the certificate first.")); return; }
+    if(this.sigEmpty()){ this.refuser(this.sigManque()); return; }
+    if(!this.allDone()){ this.refuser(this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first.")); return; }
     const M=this.M();
     const detail=M.map((m,i)=>m.num+" : "+this.moduleScore(i)+" % · "+this.lectureAuRegistre(i)).join("\n");
     const scores=M.map((m,i)=>this.moduleScore(i));
@@ -2853,10 +2874,10 @@ class Component extends DCLogic {
     const S=this.state;
     if(S.attSending || S.attDone) return;
     const name=(S.name||"").trim();
-    if(name.length<2){ this.setState({ attError:this.tr("Écrivez d'abord votre nom.","Write your name first.") }); return; }
-    if(this.sigEmpty()){ this.setState({ attError:this.tr("Signature obligatoire : signez dans le cadre.","Signature required: sign in the box.") }); return; }
+    if(name.length<2){ this.refuser(this.tr("Écrivez d'abord votre nom.","Write your name first.")); return; }
+    if(this.sigEmpty()){ this.refuser(this.sigManque()); return; }
     const hasTry=(S.attempts&&S.attempts[S.activeId]!=null)||this.moduleDone(S.activeId)||(S.view==="quiz"&&S.graded);
-    if(!hasTry){ this.setState({ attError:this.tr("Faites d'abord le quiz du module.","Take the module quiz first.") }); return; }
+    if(!hasTry){ this.refuser(this.tr("Faites d'abord le quiz du module.","Take the module quiz first.")); return; }
     const mFr=this.MODULES[S.activeId];
     const pct=Math.max(this.bestAttempt(S.activeId), (S.view==="quiz"&&S.graded)?(S.lastScore||0):0);
     const t=ptSnapshot(S.activeId), ailleurs=this.luAilleurs(S.activeId);
@@ -2955,7 +2976,7 @@ class Component extends DCLogic {
   apresEnvoiDiffere(res){
     if(!res || !this.state.attQueued) return;
     if(res.attestations>0) this.setState({ attQueued:false, attLinked:res.relie }, ()=>this.persist());
-    else if(res.refuses>0) this.setState({ attQueued:false, attDone:false, attError:this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again.") });
+    else if(res.refuses>0) this.refuser(this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again."), { attQueued:false, attDone:false });
   }
   /* Fin d'un module, et après son quiz : les scénarios du simulateur, ou l'exercice de l'atelier 3D, qui font pratiquer ses gestes.
      Chaque titre ouvre son exercice (RA-C09) : le numéro du titre est celui du scénario, « 6. Personne dans la zone » = s6. */
@@ -3132,7 +3153,7 @@ class Component extends DCLogic {
   };
   goToNextModule = ()=>{
     const next=this.state.activeId+1;
-    if(next<this.M().length){ ptEnter(next,'module'); this.sigStrokes=[]; this.setState({ view:"module", activeId:next, openKey:next+'-0', graded:false, qIdx:0, qSel:null, qChecked:false, qResults:[], attSending:false, attDone:false, attQueued:false, attError:"" }); }
+    if(next<this.M().length){ ptEnter(next,'module'); this.sigStrokes=[]; this.setState({ view:"module", activeId:next, openKey:next+'-0', graded:false, qIdx:0, qSel:null, qChecked:false, qResults:[], attSending:false, attDone:false, attQueued:false, attError:"" }, ()=>this.defiler()); }
     else if(this.allDone()) this.ouvrirCert();
     else this.goHome();
   };
@@ -3568,7 +3589,7 @@ class Component extends DCLogic {
     // Cadre de signature (obligatoire pour toute attestation)
     base.sig={ label:this.tr("SIGNATURE (OBLIGATOIRE)","SIGNATURE (REQUIRED)"),
                clearLabel:this.tr("Effacer","Clear"), clear:this.sigClear,
-               clavier:SIGNATURE_CLAVIER, taper:this.sigTaper, taperLabel:this.tr("⌨️ Impossible de tracer ? Signer avec mon nom","⌨️ Can't draw? Sign with my name") };
+               clavier:SIGNATURE_CLAVIER, taper:this.sigTaper, taperLabel:"⌨️ "+this.sigTaperLabel() };
     base.traineeName=S.name; base.setName=this.setName;
     // Badge discret dans l'en-tête : distingue un NOM CONFIRMÉ (correspond à un
     // employé du registre, liaison sûre) d'un nom simplement tapé mais pas
@@ -3676,8 +3697,7 @@ class Component extends DCLogic {
       btnLabel:this.tr("Télécharger l'attestation (PDF)","Download the certificate (PDF)"),
       download:this.downloadCertPdf,
       ok:!!S.pdfOk, hasError:!!S.pdfError, error:S.pdfError||"",
-      okMsg:IS_NATIVE ? this.tr("PDF ouvert dans le lecteur du téléphone.","PDF opened in the phone's reader.")
-                      : this.tr("PDF créé. Cherchez-le dans vos téléchargements.","PDF created. Look for it in your downloads.")
+      okMsg:this.pdfOkMsg()
     };
     base.attest={
       sending:S.attSending, done:S.attDone, error:S.attError, hasError:!!S.attError,

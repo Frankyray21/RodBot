@@ -21,6 +21,8 @@ html, body { overflow-x: clip; }
 #app :focus-visible, .rb-search-dialog :focus-visible {
   outline: 3px solid #d92624; outline-offset: 3px;
 }
+/* Texte où le programme pose le foyer (page, résultat d'une attestation) : rien à actionner, pas de cadre rouge. */
+#app main:focus-visible, #app [data-rb-suite]:focus-visible { outline: none; }
 #app .rb-topbar { background: #141413 !important; }
 #app [style*="position:sticky;top:84px"] { top: calc(var(--rb-sticky-height) + 16px) !important; }
 #app .rb-topbar-inner {
@@ -434,7 +436,7 @@ html, body { overflow-x: clip; }
     padding: 6px 12px !important; gap: 0 8px !important; min-height: 60px;
   }
   #app .rb-brand { min-width: 0 !important; max-width: none !important; width: auto; }
-  #app .rb-brand-title { font-size: 13px !important; letter-spacing: 0 !important; }
+  #app .rb-brand-title { font-size: 13px !important; letter-spacing: 0 !important; white-space: normal !important; }
   /* À 7 px, le sous-titre ne se lisait pas : il laisse la place à des mots lisibles. */
   #app .rb-brand-subtitle { display: none !important; }
   #app .rb-beta-tag { font-size: 12px !important; letter-spacing: 0 !important; line-height: 1.15; padding: 0 4px !important; }
@@ -457,10 +459,15 @@ html, body { overflow-x: clip; }
   #app .rb-lang-switch button { min-width: 44px !important; padding: 7px 8px !important; font-size: 13px !important; }
   #app .rb-manual-link { grid-column: 3; grid-row: 1; gap: 0 !important; padding: 7px 8px !important; font-size: 13px !important; letter-spacing: 0 !important; }
   #app .rb-manual-link span { display: none !important; }
-  .rb-quick-nav { max-width: none; padding: 0 4px; }
-  .rb-quick-nav button { min-height: 46px; padding: 8px 3px; gap: 4px; }
+  /* Texte agrandi dans le téléphone : chaque mot garde sa largeur au lieu d'écrire sur son voisin ; sans place, la rangée glisse. */
+  .rb-quick-nav { max-width: none; padding: 0 4px; overflow-x: auto; }
+  .rb-quick-nav button { min-width: max-content; min-height: 46px; padding: 8px 3px; gap: 4px; }
+  /* Texte agrandi : le numéro du module passe au-dessus du titre, au lieu de pousser le texte hors de l'écran. */
+  .rb-mod-tete { flex-wrap: wrap; }
+  .rb-mod-tete > div { min-width: min-content; }
+  .rb-mod-tete > div > * { max-width: calc(100vw - 56px) !important; overflow-wrap: break-word; }
   /* Cinq entrées sur un téléphone : on serre le texte plutôt que de le couper, sans descendre sous 13 px. */
-  .rb-quick-nav:has(.rb-nav-apk) button { padding: 8px 1px; letter-spacing: -.01em; }
+  .rb-quick-nav:has(.rb-nav-apk) button { padding: 8px 4px; letter-spacing: -.01em; }
   .rb-nav-loupe { display: none; }
   .rb-home-grid { grid-template-columns: 1fr; gap: 24px; padding: 28px 20px; }
   .rb-home-kicker { margin-bottom: 16px; font-size: 12px; gap: 8px; }
@@ -510,4 +517,4 @@ html, body { overflow-x: clip; }
 @media (max-width: 340px) { .rb-quick-nav:has(.rb-nav-apk) button { font-size: 12px; letter-spacing: -.02em; } }
 
 /* Signature sans tracé, au clavier. */
-.rb-sig-clavier { display: block; width: 100%; min-height: 44px; padding: 8px 0; background: none; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px; line-height: 1.35; text-align: left; color: #3a3b38; text-decoration: underline; text-underline-offset: 3px; }
+.rb-sig-clavier { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 0; background: none; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px; line-height: 1.35; text-align: left; color: #3a3b38; text-decoration: underline; text-underline-offset: 3px; }

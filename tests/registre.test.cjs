@@ -72,6 +72,19 @@ test('une panne du registre (502) garde l\'attestation et elle repart toute seul
   assert.equal(h.file().length, 0);
 });
 
+test('signature tapée : son image part avec l\'attestation, reste dans la file et repart avec la reprise', async () => {
+  const h = site(); h.resultat(); h.app.sigClear(); h.app.sigTaper();
+  const image = h.app.sigDataUrl();
+  h.app.submitModuleAttestation();
+  assert.equal(h.requests[0].body.signature, image);
+  h.requests[0].repondre({ ok: false }, 503); await flush();
+  assert.deepEqual([h.app.state.attQueued, h.file()[0].p.signature, h.app.sigForPdf().texte], [true, image, 'Alice']);
+  const p = h.vider(); await flush();
+  assert.deepEqual([h.requests[1].body.reprise, h.requests[1].body.signature], [true, image]);
+  h.requests[1].repondre({ ok: true }); await p;
+  assert.equal(h.file().length, 0);
+});
+
 test('app fermée pendant l\'envoi : l\'attestation est encore sur l\'appareil', async () => {
   const h = site(); h.resultat();
   h.app.postAttestation({ module: '03', score: '80 %' });

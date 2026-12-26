@@ -93,6 +93,11 @@ test('mise à jour pendant une signature ou un texte : la recharge attend, puis 
   e = essai((h) => { h.app.sigStrokes = trait(); });
   e.cadre = false; e.h.app.state.view = 'home';
   assert.equal(secondes(e, 2), 1, 'écran quitté');
+  // Signature tapée : aucun trait, mais la recharge l'effacerait autant.
+  e = essai((h) => { h.app.state.name = 'Alice Tremblay'; h.app.sigTaper(); });
+  assert.equal(secondes(e, 90), 0, 'signature tapée effacée par la mise à jour');
+  e.h.app.sigClear();
+  assert.equal(secondes(e, 2), 1, 'signature effacée par la personne');
   // Attestation finale enregistrée : son PDF a encore besoin de la signature.
   e = essai((h) => { Object.assign(h.app.state, { view: 'cert', attDone: true }); h.app._sigSent = trait(); });
   assert.equal(secondes(e, 60), 0, 'le PDF perdrait sa signature');
@@ -321,33 +326,56 @@ test('la recherche trouve les mots du terrain dans les vraies leçons, jamais da
 });
 
 test('signature au clavier : le nom tapé signe, et le PDF le dit', () => {
-  for (const [lang, mention] of [['fr', 'Signé au clavier'], ['en', 'Signed by keyboard']]) {
+  for (const [lang, mention, bouton, manque] of [
+    ['fr', 'Signé au clavier : ', '⌨️ Je signe en tapant mon nom', 'Signature obligatoire : signez dans le cadre, ou choisissez « Je signe en tapant mon nom ».'],
+    ['en', 'Signed by keyboard: ', '⌨️ I sign by typing my name', 'Signature required: sign in the box, or choose « I sign by typing my name ».']]) {
     const h = harness({ lang });
-    const { app } = h;
+    const { app } = h, dit = () => { h.passer(80); return h.elements['rb-annonce'].textContent; };
     const window = {};
     new Function('window', lire('pdf.js'))(window);
     h.lireModule(2);
     Object.assign(app.state, { view: 'module', attempts: { 2: 80 } });
-    app.sigTaper();                                      // sans nom : refusé
+    assert.deepEqual([app.renderVals().sig.clavier, app.renderVals().sig.taperLabel], [true, bouton]);
+    app.sigTaper();                                      // sans nom : refusé, et dit à voix haute
     assert.equal(app.sigEmpty(), true);
     assert.notEqual(app.state.attError, '');
+    assert.equal(dit(), app.state.attError);
     app.state.name = 'Alice Tremblay';
+    // Sans signature, le module, l'attestation finale et le PDF nomment tous le bouton, à l'écran et à voix haute.
+    for (const [envoi, champ] of [[app.submitModuleAttestation, 'attError'], [app.submitAttestation, 'attError'], [app.downloadCertPdf, 'pdfError']]) {
+      app.state[champ] = ''; envoi();
+      assert.deepEqual([app.state[champ], dit()], [manque, manque]);
+    }
     app.renderVals().sig.taper();
     assert.equal(app.sigEmpty(), false);
     assert.equal(app.state.attError, '');
-    h.passer(80);
-    assert.equal(h.elements['rb-annonce'].textContent, mention + ' : Alice Tremblay');
+    assert.equal(dit(), mention + 'Alice Tremblay');
+    // Un doigt qui frôle le cadre n'efface pas le nom ; un vrai tracé le remplace.
+    const ecoutes = {}, cadre = { width: 600, height: 200, setPointerCapture() {}, setAttribute(k, v) { this[k] = v; }, addEventListener: (t, f) => { ecoutes[t] = f; },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 100 }), getContext: () => new Proxy({ measureText: () => ({ width: 0 }) }, { get: (c, k) => c[k] || (() => {}), set: () => true }) };
+    app.sigWire(cadre);
+    assert.equal(cadre['aria-label'], mention + 'Alice Tremblay');
+    const tracer = (n) => { ecoutes.pointerdown({ preventDefault() {}, clientX: 1, clientY: 1 }); for (let i = 1; i < n; i++) ecoutes.pointermove({ preventDefault() {}, clientX: i, clientY: i }); ecoutes.pointerup(); };
+    tracer(3);
+    assert.equal(cadre['aria-label'], mention + 'Alice Tremblay');
     const pdf = Buffer.from(window.RodbotPdf.attestation(app.certPdfPayload())).toString('latin1');
-    assert.ok(pdf.includes(mention.replace('é', '\\351')), 'mention sur le PDF');
+    assert.ok(pdf.includes(app.sigMention().replace('é', '\\351')), 'mention sur le PDF');
+    tracer(12);
+    assert.deepEqual([app.sigStrokes.texte, app.sigEmpty()], [undefined, false]);
     app.sigClear();
     assert.equal(app.sigEmpty(), true);
     app.sigStrokes = [[{ x: 1, y: 1 }]];                 // un simple tapotement ne signe toujours pas
     assert.equal(app.sigEmpty(), true);
+    // Enregistrée : le cadre garde la signature envoyée, celle du PDF, jusqu'à « Effacer ».
+    app.sigTaper(); app._sigSent = app.sigStrokes; app.sigStrokes = []; app.state.attDone = true;
+    app.sigPaint(cadre); assert.equal(cadre['aria-label'], mention + 'Alice Tremblay');
+    app.sigClear(); app.sigPaint(cadre); assert.match(cadre['aria-label'], /vide|empty/); assert.equal(app.sigPdfEmpty(), true);
+    // La personne suivante ne trouve ni signature ni nom, même dans la zone lue à voix haute.
+    app.sigTaper(); dit();
+    app._sigSent = app.sigStrokes; app.oublierPersonne();
+    assert.deepEqual([app.sigPdfEmpty(), dit()], [true, '']);
   }
-  assert.equal(lire('index.html').split('class="rb-sig-clavier" onClick="{{ sig.taper }}"').length - 1, 6);
-  // bouton éteint tant que le propriétaire n'a pas accepté cette signature au registre
-  assert.equal(lire('index.html').split('<sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier"').length - 1, 6);
-  assert.match(source, /var SIGNATURE_CLAVIER = false;/);
+  assert.equal(lire('index.html').split('<sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier" onClick="{{ sig.taper }}"').length - 1, 6);
 });
 
 test('l’attestation cite le manuel de sa langue : OM 10667 en français, OM 10631 en anglais, à l’écran comme dans le PDF (RA-D19)', () => {
@@ -780,9 +808,9 @@ test('téléphone debout : la rangée du nom part au défilement, et les leçons
 
 /* Historique du navigateur. Des sauts rapprochés (deux « Retour », ou « Fermer » puis « Retour ») n'en font souvent
    qu'un, avec un seul avis ; séparés, chacun a le sien. */
-function avecHistorique(h, { separes = false } = {}) {
-  const pile = [null], sauts = [], images = [], app = h.app, H = { ici: 0, sorti: false, defilement: [] };
-  const hist = { pushState(s) { pile.length = H.ici + 1; pile.push(s); H.ici++; }, go(n) { sauts.push(n); } };
+function avecHistorique(h, { separes = false, avant = { pile: [null], ici: 0 } } = {}) {
+  const pile = avant.pile, sauts = [], images = [], app = h.app, H = { pile, ici: avant.ici, sorti: false, defilement: [] };
+  const hist = { get state() { return pile[H.ici]; }, pushState(s) { pile.length = H.ici + 1; pile.push(s); H.ici++; }, go(n) { sauts.push(n); } };
   Object.assign(h.context, { history: hist, requestAnimationFrame: (f) => images.push(f) }); h.context.window.history = hist;
   h.context.window.scrollTo = (x, y) => H.defilement.push(y);
   vm.runInContext('fullRender=function(){ COMP.syncHistory(); };', h.context);
@@ -792,17 +820,28 @@ function avecHistorique(h, { separes = false } = {}) {
       H.ici += separes ? sauts.shift() : sauts.splice(0).reduce((a, b) => a + b, 0);
       if (H.ici < 0) { H.sorti = true; return; }
       app.retourRecu({ state: pile[H.ici] });
-      H.defilement.push('ancienne place');   // le navigateur la remet à la fin de chaque recul
+      // Le navigateur remet l'ancienne place à la fin de chaque recul : avant l'image suivante, ou juste après.
+      if (H.tard) images.splice(0).forEach((f) => f());
+      H.defilement.push('ancienne place');
       while (images.length) images.shift()();
     }
+    while (images.length) images.shift()();   // même niveau : aucun recul, les images passent quand même
   };
   return H;
 }
 
-test('« Accueil » depuis un module : le haut de la page, même après le recul de l\'historique ; un écran fermé garde sa place', () => {
-  const h = harness(), H = avecHistorique(h), app = h.app;
+test('d\'un écran à un autre : le haut de la page ou la leçon voulue, même après le recul de l\'historique ; un écran fermé garde sa place', () => {
+  for (const tard of [false, true]) {
+  const h = harness(), H = avecHistorique(h), app = h.app; H.tard = tard;
   const fin = (geste) => { H.defilement.length = 0; geste(); H.arrive(); return H.defilement.at(-1); };
   for (const aller of [app.goHome, app.goFormation, app.goSavoir, app.goHomeChoix]) { app.openModule(1); assert.equal(fin(aller), 0); assert.equal(app.state.view, 'home'); }
+  // Après un quiz : le module suivant, l'attestation finale, « Mon suivi » et un autre module s'ouvrent en haut ; « À relire », sur sa leçon.
+  app.ancrerLecon = (si) => H.defilement.push('leçon ' + si);
+  for (const [aller, place, vue] of [[app.goToNextModule, 0, 'module'], [app.ouvrirCert, 0, 'cert'], [app.openSuivi, 0, 'suivi'], [() => app.openModule(4), 0, 'module'], [() => app.openLesson(1, 2), 'leçon 2', 'module'],
+    [app.backToModule, 'ancienne place', 'module']]) {
+    app.openModule(1); app.setState({ view: 'quiz', graded: true }); H.arrive();
+    assert.deepEqual([fin(aller), app.state.view], [place, vue]);
+  }
   // Le manuel fermé, la leçon reste où on la lisait : c'est le navigateur qui la remet en place.
   app.openModule(1); app.openManual(21); assert.equal(fin(app.closeManual), 'ancienne place');
   app.openManual(21); assert.equal(fin(() => { app.goHome(); app.openModule(1); app.openManual(21); app.closeManual(); }), 'ancienne place', 'une place voulue plus tôt ne revient pas');
@@ -810,6 +849,7 @@ test('« Accueil » depuis un module : le haut de la page, même après le recul
   const section = { getBoundingClientRect: () => ({ top: 4000 }) }; h.context.ROOT.querySelector = (s) => (s.includes('practice') ? section : null);
   Object.assign(h.context.window, { scrollY: 0, scrollTo: (o) => H.defilement.push(o.top) }); h.context.getComputedStyle = () => ({});
   assert.equal(fin(() => app.scrollHomeSection('practice')), 4000 - 16);
+  }
 });
 
 test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est quittée que depuis l\'accueil', () => {
@@ -828,6 +868,30 @@ test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est qu
   assert.equal(H.ici, 2); H.arrive(2);
   assert.equal(h.app.state.attRemind, true); assert.equal(h.app.state.view, 'quiz'); assert.equal(H.ici, 2);
 
+  // Parcours et base de connaissances : « Retour » revient à l'accueil, il ne quitte ni le site ni l'application.
+  h = harness(); H = avecHistorique(h);
+  for (const page of [h.app.goFormation, h.app.goSavoir]) {
+    page(); const nom = h.app.state.home; assert.equal(H.ici, 1);
+    ouvrir(h); assert.equal(H.ici, 3); H.arrive(2);
+    assert.deepEqual([h.app.state.view, h.app.state.home, H.ici], ['home', nom, 1], 'du module à la page qui l\'a ouvert');
+    H.arrive(1); assert.deepEqual([h.app.state.view, h.app.state.home, H.ici, H.sorti], ['home', 'choix', 0, false]);
+  }
+  h.app.goFormation(); H.arrive(); h.app.goSavoir(); H.arrive(); assert.equal(H.ici, 1, 'd\'une page à l\'autre par le menu : un seul « Retour » jusqu\'à l\'accueil');
+  h.app.openModule(1); h.app.goHome(); H.arrive(); assert.equal(H.ici, 0);
+  H.arrive(1); assert.ok(H.sorti);
+
+  // Page rechargée dans un module (mise à jour, retour du simulateur) : ses entrées sont encore là. Aucun recul, qui ferait
+  // perdre la place dans la page ; « Retour » repasse par le parcours, sans coup dans le vide. Le manuel, lui, ne se rouvre pas.
+  for (const manuel of [false, true]) {
+    h = harness(); H = avecHistorique(h); h.app.goFormation(); h.app.openModule(1); if (manuel) h.app.openManual(21); h.app.resumeFlush();
+    assert.equal(H.ici, manuel ? 3 : 2);
+    h = harness({ donnees: Object.fromEntries(h.storage) }); H = avecHistorique(h, { avant: H }); h.app.setState({}); H.arrive();
+    assert.deepEqual([h.app.state.view, h.app.state.home, H.ici, H.defilement.length], ['module', 'formation', 2, manuel ? 1 : 0]);
+    H.arrive(1); assert.deepEqual([h.app.state.view, h.app.state.home, H.ici], ['home', 'formation', 1]);
+    H.arrive(1); assert.deepEqual([h.app.state.view, h.app.state.home, H.ici], ['home', 'choix', 0]);
+    H.arrive(1); assert.ok(H.sorti);
+  }
+
   // Deux fenêtres fermées coup sur coup : le second avis n'est pas un « Retour » de la personne.
   h = harness(); H = avecHistorique(h, { separes: true });
   ouvrir(h); h.app.openImg('x.jpg'); h.app.closeImg(); h.app.closeManual(); H.arrive();
@@ -836,14 +900,14 @@ test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est qu
   // Toutes les suites de quatre gestes : tant qu'un écran est ouvert, l'historique a de quoi le fermer.
   const gestes = {
     module: (a) => a.openModule(1), manuel: (a) => a.openManual(21), image: (a) => a.openImg('x.jpg'), fermer: (a) => a.closeManual(),
-    accueil: (a) => a.goHome(), quiz: (a) => a.setState({ view: 'quiz', activeId: 1, graded: true, attDone: false }),
+    accueil: (a) => a.goHome(), parcours: (a) => a.goFormation(), quiz: (a) => a.setState({ view: 'quiz', activeId: 1, graded: true, attDone: false }),
     retour: (a, H) => H.arrive(1), saut: (a, H) => H.arrive(2), attendre: (a, H) => H.arrive()
   };
   const noms = Object.keys(gestes);
   h = harness();
   for (let k = 0; k < 2 * noms.length ** 4; k++) {
     const suite = Array.from({ length: 4 }, (_, i) => noms[Math.floor(k / 2 / noms.length ** i) % noms.length]);
-    Object.assign(h.app.state, { view: 'home', activeId: null, graded: false, mpage: null, imgView: null, attRemind: false });
+    Object.assign(h.app.state, { view: 'home', home: 'choix', activeId: null, graded: false, mpage: null, imgView: null, attRemind: false });
     Object.assign(h.app, { _appDepth: 0, _suppressPop: 0, _attRemindShown: false });
     H = avecHistorique(h, { separes: k % 2 === 1 });
     for (const g of suite) {
