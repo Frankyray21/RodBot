@@ -293,6 +293,28 @@ test('la recherche trouve les étiquettes de la vraie télécommande : MAG, PTS 
   }
 });
 
+test('la recherche comprend les mots de tous les jours : batterie morte, joystick, mot de passe, tige échappée, « ne répond plus »', () => {
+  const fr = chercher('fr'), en = chercher('en');
+  for (const [q, lecon] of [['batterie morte', '4.9'], ['recharger la batterie', '4.9'], ['joystick', '4.7'], ['la télécommande ne répond plus', '8.1'], ['mouvement non commandé', '6.1'],
+    ['lever le mât', '3.1'], ['lever la machine', '8.8'], ['tige échappée', '7.1'], ['appairer', '4.2'], ['jumeler', '4.1']]) assert.equal(fr(q)[0], lecon, q);
+  for (const [q, lecon] of [['dead battery', '4.9'], ['recharge', '4.9'], ['remote not responding', '8.1'], ['uncommanded movement', '6.1'], ['lift the arm', '3.1'], ['raise the mast', '3.1'],
+    ['lifting the machine', '8.8'], ['dropped rod', '7.1'], ['rod stuck', '7.1'], ['status column', '5.2'], ['wait point', '7.3']]) assert.equal(en(q)[0], lecon, q);
+  // Le mot de passe : les leçons qui disent à qui revient la connexion administrateur, et rien d'autre.
+  assert.deepEqual(fr('mot de passe'), ['5.1', '5.6', '8.9']); assert.deepEqual(en('password'), ['5.1', '5.6', '8.9']);
+  // Sans fausse piste : « enlever » n'est plus la première réponse à « lever », ni « corresponding » à « responding ».
+  assert.notEqual(fr('lever')[0], '5.6'); assert.notEqual(en('the remote does not respond')[0], '5.4');
+});
+
+test('un mot mal écrit trouve quand même sa leçon ; un mot hors sujet ne trouve rien', () => {
+  const fr = chercher('fr'), en = chercher('en');
+  for (const [faute, mot] of [['télécomande', 'télécommande'], ['telecomende', 'télécommande'], ['grapin', 'grappin'], ['baterie', 'batterie'], ['hydrolique', 'hydraulique'], ['stabilizateur', 'stabilisateur'],
+    ['pante', 'pente'], ['gyrofare', 'gyrophare'], ['boyeaux', 'boyau'], ['arret durgence', "arrêt d'urgence"], ['urjence', 'urgence']]) { assert.ok(fr(mot).length, mot); assert.deepEqual(fr(faute), fr(mot), faute); }
+  for (const [faute, mot] of [['batery', 'battery'], ['hydrolic', 'hydraulic'], ['griper', 'gripper'], ['joystik', 'joystick'], ['emergancy stop', 'emergency stop']]) { assert.ok(en(mot).length, mot); assert.deepEqual(en(faute), en(mot), faute); }
+  // « papier » n'est pas « panier », « superviseur » n'est pas « supérieur », « shirt » n'est pas « shift ».
+  for (const mot of ['papier', 'superviseur', 'vapeur', 'électricien', 'caméra', 'casque', 'salaire', 'absence']) assert.deepEqual(fr(mot), [], mot);
+  for (const mot of ['shirt', 'market', 'mountain', 'electrician', 'camera', 'helmet', 'supervisor']) assert.deepEqual(en(mot), [], mot);
+});
+
 test('les phrases de sécurité de la formation et du simulateur ouvrent la bonne leçon : mât qui bouge seul (6.1), personne dans la zone (7.5)', () => {
   const fr = chercher('fr'), en = chercher('en');
   for (const q of ['Le mât bouge tout seul ?', 'le bras bouge tout seul', 'la machine bouge toute seule']) assert.equal(fr(q)[0], '6.1', q);
