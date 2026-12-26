@@ -2820,24 +2820,34 @@ class Component extends DCLogic {
     // Sans réseau (sous terre) ou service injoignable : l'attestation est gardée
     // sur l'appareil et part toute seule au retour du réseau. Rien n'est perdu :
     // elle est écrite dans la file AVANT l'envoi, puis retirée à la réponse.
-    const id=obAjouter(payload, navigator.onLine);
+    const id=obAjouter(payload, navigator.onLine), refait=this.certNote().refait;
+    // Attestation finale reçue ou gardée : c'est noté même si la personne a déjà quitté l'écran. L'accueil le dit.
+    const noter=(faite)=>{
+      if(this._certEnvoi===request) this._certEnvoi=0;
+      if(!finale || !this.identityCurrent(token)) return;
+      if(faite && this.certNote().refait===refait) this.noterCertRemise();
+      if(this.state.view==="home") this.setState({});
+      else if(this.state.view==="cert" && !current()) this.setState(this.etatCert());
+    };
     const garder=()=>{
       obLiberer(id);
+      noter(!!id);
       if(!current()){ fin(); return; }
       if(!id){ this.refuser(this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network."), { attSending:false }); return; }
       this.sigEnvoyee(finale);
-      if(finale) this.noterCertRemise();
       this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attDeja:"", attError:"", pdfError:"", nomUtilise:true }, ()=>this.persist());
     };
     // Réponse arrivée sur un autre écran : ne rien afficher, mais ne pas rester sur « Envoi en cours ».
     const fin=()=>{ if(request===this._attRequest) this.state.attSending=false; };
     if(!navigator.onLine){ garder(); return; }
+    if(finale) this._certEnvoi=request;
     this.setState({ attSending:true, attError:"" });
     envoyerRegistre(payload).then(d=>{
       if(!d){ garder(); return; }
       obRetirer(id);
+      noter(!!d.ok);
       if(!current()){ fin(); return; }
-      if(d.ok){ this.sigEnvoyee(finale); if(finale) this.noterCertRemise(); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, pdfError:"", nomUtilise:true }, ()=>this.persist()); obVider(); }
+      if(d.ok){ this.sigEnvoyee(finale); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, pdfError:"", nomUtilise:true }, ()=>this.persist()); obVider(); }
       else this.refuser(d.error||this.tr("Envoi refusé.","Submission refused."), { attSending:false });
     }, garder);
   }
@@ -2864,8 +2874,9 @@ class Component extends DCLogic {
     if(!this.idRegistre() || this.certRemise() || !navigator.onLine || !this.allDone()) return;
     fetch(ATTEST_ENDPOINT+"?hist="+encodeURIComponent(name)+this.idAdresse()).then(r=>r.json()).then(d=>{
       if(!d || !d.ok || !this.identityCurrent(token)) return;
+      const note=()=>JSON.stringify(this.certNote()), avant=note();
       this.noterCertDuRegistre(d.results);
-      if(this.state.view==="home") this.setState({});
+      if(this.state.view==="home"){ if(note()!==avant) this.setState({}); }   // rien de neuf : l'écran ne se refait pas sous le doigt
       else if(this.state.view==="cert" && !this.state.attSending && !this.state.attDone && this.certRemise()) this.setState(this.etatCert());
     }).catch(()=>{});
   }
@@ -2881,9 +2892,11 @@ class Component extends DCLogic {
     const c=this.certRemise(), quand=c ? new Date(c.date+"T"+(c.heure||"12:00")) : new Date();
     return isNaN(quand) ? { quand:new Date(), heureConnue:true } : { quand, heureConnue:!c || !!c.heure };
   }
+  /* Attestation finale partie, réponse pas encore reçue (réseau lent) : ni à refaire, ni encore enregistrée. */
+  certPart(){ return !!this._certEnvoi && this._certEnvoi===this._attRequest; }
   etatCert(){
     const c=this.certRemise();
-    return { attSending:false, attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
+    return { attSending:!c && this.certPart(), attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
       attQueued:!!c && this.certEnFile() };
   }
   certEnFile(){
@@ -2896,6 +2909,8 @@ class Component extends DCLogic {
     if(this.state.view!=="home" || !this.allDone()) return { montrer:false };
     const c=this.certRemise(), avant=this.certAvant(), tr=(fr,en)=>this.tr(fr,en);
     const dire=(etat,titre,texte,bouton)=>({ montrer:true, etat, titre, texte, bouton, ouvrir:this.ouvrirCert });
+    if(!c && this.certPart()) return dire("est-faite", tr("⏳ Attestation finale : envoi en cours","⏳ Final certificate: sending"),
+      tr("Attendez la réponse du registre.","Wait for the registry to answer."), tr("Voir mon attestation","View my certificate"));
     if((c || avant) && this.certEnFile()) return dire("est-faite", tr("📥 Attestation finale gardée sur l'appareil","📥 Final certificate kept on the device"),
       tr("Signée le ","Signed on ")+this.jourDit((c || avant).date)+tr(". Envoi automatique au retour du réseau.",". Sent automatically when the network returns."), tr("Voir mon attestation","View my certificate"));
     if(c) return dire("est-faite", tr("✅ Attestation finale enregistrée","✅ Final certificate saved"),
@@ -2907,7 +2922,7 @@ class Component extends DCLogic {
   }
   /* Le PDF porte la signature donnée dans ce cadre, jamais celle d'un module. Celle de l'attestation finale déjà envoyée reste. */
   ouvrirCert = ()=>{
-    this.sigStrokes=[];
+    if(!this.certPart()) this.sigStrokes=[];
     if(!(this._sigSent && this._sigSent.finale && this.certRemise())) this._sigSent=null;
     ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); this.defiler(); this.demanderCertAuRegistre();
   };
@@ -3042,7 +3057,11 @@ class Component extends DCLogic {
     if(!res) return;
     if(!this.state.attQueued){ if(this.state.view==="home" && (res.attestations>0 || res.refuses>0)) this.setState({}); return; }
     if(res.attestations>0) this.setState({ attQueued:false, attLinked:res.relie }, ()=>this.persist());
-    else if(res.refuses>0) this.refuser(this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again."), { attQueued:false, attDone:false });
+    else if(res.refuses>0){
+      if(this._sigSent && this.sigEmpty()) this.sigStrokes=this._sigSent;   // à renvoyer : la signature revient dans le cadre
+      this._sigSent=null;
+      this.refuser(this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again."), { attQueued:false, attDone:false });
+    }
   }
   /* Fin d'un module, et après son quiz : les scénarios du simulateur, ou l'exercice de l'atelier 3D, qui font pratiquer ses gestes.
      Chaque titre ouvre son exercice (RA-C09) : le numéro du titre est celui du scénario, « 6. Personne dans la zone » = s6. */

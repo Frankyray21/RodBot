@@ -326,6 +326,27 @@ test('8 modules réussis : l\'accueil et le parcours disent que l\'attestation f
   for (const b of ['{{ finale.montrer }}', '{{ finale.titre }}', '{{ finale.texte }}', 'onClick="{{ finale.ouvrir }}">{{ finale.bouton }}']) assert.equal(html.split(b).length - 1, 4, b);
 });
 
+test('attestation finale, réseau lent : quitter l\'écran pendant l\'envoi ne la perd pas, et ne la redemande pas', async () => {
+  for (const [reponse, accueil] of [['reçue', /enregistrée \| Le /], ['coupée', /gardée sur l'appareil/], ['refusée', /reste à enregistrer/]]) for (const revenir of [false, true]) {
+    const h = site(), ou = reponse + (revenir ? ', revenu' : ', parti'); h.resultat();
+    h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+    const dit = () => { h.app.goHome(); const f = h.app.renderVals().finale; return f.titre + ' | ' + f.texte; };
+    h.app.ouvrirCert(); h.signer(); h.app.submitAttestation(); await flush();
+    const envoi = h.requests.at(-1);
+    assert.match(dit(), /envoi en cours/, ou);
+    if (revenir) {
+      h.app.ouvrirCert(); const v = h.app.renderVals();
+      assert.deepEqual([v.attest.sending, v.sig.etat], [true, 'rb-sig-figee'], ou);
+      h.app.submitAttestation(); await flush();
+    }
+    if (reponse === 'coupée') envoi.couper(); else envoi.repondre(reponse === 'reçue' ? { ok: true, linked: true } : { ok: false, error: 'Nom manquant.' }, reponse === 'reçue' ? 200 : 400);
+    await flush();
+    if (revenir) assert.deepEqual([h.app.renderVals().attest.done, h.app.sigPdfEmpty()], [reponse !== 'refusée', false], ou + ' : la signature reste pour le PDF, ou pour réessayer');
+    assert.match(dit(), accueil, ou);
+    assert.equal(h.requests.filter((r) => r.body && r.body.module === 'Formation complète (8/8)').length, 1, ou);
+  }
+});
+
 test('attestation finale gardée hors ligne puis refusée : elle n\'est plus dite « déjà enregistrée »', async () => {
   const h = site({ onLine: false }); h.resultat();
   h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
@@ -337,6 +358,12 @@ test('attestation finale gardée hors ligne puis refusée : elle n\'est plus dit
   apres.app.ouvrirCert();
   assert.equal(apres.app.renderVals().attest.idle, true, 'le bouton est de nouveau offert');
   assert.equal(apres.app.certRemise(), null);
+  // Écran resté ouvert : la signature revient dans le cadre, il suffit de renvoyer.
+  const ici = site({ onLine: false }); ici.resultat(); ici.app.state.completed = h.app.state.completed;
+  ici.app.ouvrirCert(); ici.signer(); ici.app.submitAttestation(); await flush();
+  ici.context.navigator.onLine = true; const refus = ici.vider(); await flush();
+  ici.requests.at(-1).repondre({ ok: false, error: 'Nom manquant.' }, 400); ici.app.apresEnvoiDiffere(await refus);
+  assert.deepEqual([ici.app.renderVals().attest.idle, ici.app.sigEmpty()], [true, false]);
 });
 
 test('attestation d\'un module revenu du registre : « lues sur un autre appareil », jamais « 0 leçon, 0 s »', async () => {
