@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RodBot 3D : exploration et simulations | Machines Roger International</title>
-  <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/","./js/galerie.js":"./js/galerie.js?v=1.174.0","./js/motion.js":"./js/motion.js?v=1.174.0","./eclate/rig.js":"./eclate/rig.js?v=1.174.0","./js/simulation-state.js":"./js/simulation-state.js?v=1.174.0","./eclate/model.js":"./eclate/model.js?v=1.174.0","./eclate/kit.js":"./eclate/kit.js?v=1.174.0","./eclate/layout.js":"./eclate/layout.js?v=1.174.0","./eclate/salete.js":"./eclate/salete.js?v=1.174.0","./eclate/asm/index.js":"./eclate/asm/index.js?v=1.174.0","./eclate/asm/frame.js":"./eclate/asm/frame.js?v=1.174.0","./eclate/asm/pedestal.js":"./eclate/asm/pedestal.js?v=1.174.0","./eclate/asm/crane.js":"./eclate/asm/crane.js?v=1.174.0","./eclate/asm/gripper.js":"./eclate/asm/gripper.js?v=1.174.0","./eclate/asm/hoses.js":"./eclate/asm/hoses.js?v=1.174.0","./eclate/asm/electrical.js":"./eclate/asm/electrical.js?v=1.174.0","./eclate/asm/accessories.js":"./eclate/asm/accessories.js?v=1.174.0"}}</script>
+  <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/","./js/galerie.js":"./js/galerie.js?v=1.175.0","./js/motion.js":"./js/motion.js?v=1.175.0","./eclate/rig.js":"./eclate/rig.js?v=1.175.0","./js/simulation-state.js":"./js/simulation-state.js?v=1.175.0","./eclate/model.js":"./eclate/model.js?v=1.175.0","./eclate/kit.js":"./eclate/kit.js?v=1.175.0","./eclate/layout.js":"./eclate/layout.js?v=1.175.0","./eclate/salete.js":"./eclate/salete.js?v=1.175.0","./eclate/asm/index.js":"./eclate/asm/index.js?v=1.175.0","./eclate/asm/frame.js":"./eclate/asm/frame.js?v=1.175.0","./eclate/asm/pedestal.js":"./eclate/asm/pedestal.js?v=1.175.0","./eclate/asm/crane.js":"./eclate/asm/crane.js?v=1.175.0","./eclate/asm/gripper.js":"./eclate/asm/gripper.js?v=1.175.0","./eclate/asm/hoses.js":"./eclate/asm/hoses.js?v=1.175.0","./eclate/asm/electrical.js":"./eclate/asm/electrical.js?v=1.175.0","./eclate/asm/accessories.js":"./eclate/asm/accessories.js?v=1.175.0"}}</script>
   <meta name="description" content="Explorez la réplique du RodBot. Repérez les commandes et pratiquez les gestes dans les simulations.">
   <meta name="theme-color" content="#0a0e17">
   <meta name="color-scheme" content="dark">
@@ -18,11 +18,11 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="./assets/rodbot-galerie-poster.jpg">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0e17'/%3E%3Ccircle cx='32' cy='32' r='17' fill='%23d22325' stroke='%23ffffff' stroke-width='4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../fonts/fonts.css?v=1.174.0">
-  <link rel="stylesheet" href="./css/styles.css?v=1.174.0">
-  <link rel="stylesheet" href="./css/viewer.css?v=1.174.0">
-  <link rel="stylesheet" href="./css/training.css?v=1.174.0">
-  <link rel="stylesheet" href="./css/component-popup.css?v=1.174.0">
+  <link rel="stylesheet" href="../fonts/fonts.css?v=1.175.0">
+  <link rel="stylesheet" href="./css/styles.css?v=1.175.0">
+  <link rel="stylesheet" href="./css/viewer.css?v=1.175.0">
+  <link rel="stylesheet" href="./css/training.css?v=1.175.0">
+  <link rel="stylesheet" href="./css/component-popup.css?v=1.175.0">
 </head>
 <body>
   <a class="skip" href="#contenu">Aller au contenu</a>
@@ -189,7 +189,7 @@
       </div>
       <div class="foot-bar">
         <span>Machines Roger International : RodBot · Val-d'Or, Québec</span>
-        <span id="rbSiteVer">Version 1.174.0</span>
+        <span id="rbSiteVer">Version 1.175.0</span>
         <span>Réplique de formation. © 2026 Machines Roger International.</span>
       </div>
     </div>
@@ -212,7 +212,7 @@
   </style>
 
   <!-- Traduit la page en anglais si c'est la langue choisie, avant le module qui suit. -->
-  <script src="./js/i18n.js?v=1.174.0"></script>
+  <script src="./js/i18n.js?v=1.175.0"></script>
   <script type="module">
     /* ============================================================
        Page RodBot : viewer 3D + fiches composants
@@ -734,7 +734,7 @@
 
     try {
       /* version des modules : force le rafraîchissement du cache navigateur à chaque déploiement */
-      const VER = '1.174.0';
+      const VER = '1.175.0';
       try { var _sv=document.getElementById('rbSiteVer'); if(_sv) _sv.textContent='Version '+VER; } catch(e){}
       const [{ default: RodbotViewer }, { HOTSPOTS, URGENCES, CONTROLS, VUES, hotspotById }, { createTour }] = await Promise.all([
         import('./js/viewer-v6.js?v=' + VER),

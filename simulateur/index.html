@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0f1114">
 <title>Simulateur opérateur RodBot LP</title>
 <link rel="icon" href="../icon-192.png">
-<link rel="stylesheet" href="sim.css?v=1.174.0">
+<link rel="stylesheet" href="sim.css?v=1.175.0">
 <!-- Les modules attendent dans deux gabarits (#carte ici, #lanceur en bas de page) : la garde du démarrage les lance
      quand tous les fichiers viennent de la même version. -->
 <template id="carte"><script type="importmap">
@@ -14,34 +14,34 @@
   "three": "./vendor/three.module.min.js?v=187",
   "three-addons": "./vendor/three-addons.min.js?v=187",
   "three/addons/": "../3d/vendor/three/addons/",
-  "./js/i18n.js": "./js/i18n.js?v=1.174.0",
-  "./js/env.js": "./js/env.js?v=1.174.0",
-  "./js/machine.js": "./js/machine.js?v=1.174.0",
-  "./js/remote.js": "./js/remote.js?v=1.174.0",
-  "./js/controle.js": "./js/controle.js?v=1.174.0",
-  "./js/sons.js": "./js/sons.js?v=1.174.0",
-  "./js/scenarios.js": "./js/scenarios.js?v=1.174.0",
-  "./js/travailleur.js": "./js/travailleur.js?v=1.174.0",
-  "./js/allege.js": "./js/allege.js?v=1.174.0",
-  "./js/qualite.js": "./js/qualite.js?v=1.174.0",
-  "./js/progres.js": "./js/progres.js?v=1.174.0",
-  "./js/vuetraj.js": "./js/vuetraj.js?v=1.174.0",
-  "./js/telecommande3d.js": "./js/telecommande3d.js?v=1.174.0",
-  "./js/tactile3d.js": "./js/tactile3d.js?v=1.174.0",
-  "./js/repere.js": "./js/repere.js?v=1.174.0",
-  "./js/operateur.js": "./js/operateur.js?v=1.174.0",
-  "../3d/eclate/model.js": "../3d/eclate/model.js?v=1.174.0",
-  "../3d/eclate/kit.js": "../3d/eclate/kit.js?v=1.174.0",
-  "../3d/eclate/rig.js": "../3d/eclate/rig.js?v=1.174.0",
-  "../3d/eclate/layout.js": "../3d/eclate/layout.js?v=1.174.0",
-  "../3d/eclate/asm/index.js": "../3d/eclate/asm/index.js?v=1.174.0",
-  "../3d/eclate/asm/frame.js": "../3d/eclate/asm/frame.js?v=1.174.0",
-  "../3d/eclate/asm/pedestal.js": "../3d/eclate/asm/pedestal.js?v=1.174.0",
-  "../3d/eclate/asm/crane.js": "../3d/eclate/asm/crane.js?v=1.174.0",
-  "../3d/eclate/asm/gripper.js": "../3d/eclate/asm/gripper.js?v=1.174.0",
-  "../3d/eclate/asm/hoses.js": "../3d/eclate/asm/hoses.js?v=1.174.0",
-  "../3d/eclate/asm/electrical.js": "../3d/eclate/asm/electrical.js?v=1.174.0",
-  "../3d/eclate/asm/accessories.js": "../3d/eclate/asm/accessories.js?v=1.174.0"
+  "./js/i18n.js": "./js/i18n.js?v=1.175.0",
+  "./js/env.js": "./js/env.js?v=1.175.0",
+  "./js/machine.js": "./js/machine.js?v=1.175.0",
+  "./js/remote.js": "./js/remote.js?v=1.175.0",
+  "./js/controle.js": "./js/controle.js?v=1.175.0",
+  "./js/sons.js": "./js/sons.js?v=1.175.0",
+  "./js/scenarios.js": "./js/scenarios.js?v=1.175.0",
+  "./js/travailleur.js": "./js/travailleur.js?v=1.175.0",
+  "./js/allege.js": "./js/allege.js?v=1.175.0",
+  "./js/qualite.js": "./js/qualite.js?v=1.175.0",
+  "./js/progres.js": "./js/progres.js?v=1.175.0",
+  "./js/vuetraj.js": "./js/vuetraj.js?v=1.175.0",
+  "./js/telecommande3d.js": "./js/telecommande3d.js?v=1.175.0",
+  "./js/tactile3d.js": "./js/tactile3d.js?v=1.175.0",
+  "./js/repere.js": "./js/repere.js?v=1.175.0",
+  "./js/operateur.js": "./js/operateur.js?v=1.175.0",
+  "../3d/eclate/model.js": "../3d/eclate/model.js?v=1.175.0",
+  "../3d/eclate/kit.js": "../3d/eclate/kit.js?v=1.175.0",
+  "../3d/eclate/rig.js": "../3d/eclate/rig.js?v=1.175.0",
+  "../3d/eclate/layout.js": "../3d/eclate/layout.js?v=1.175.0",
+  "../3d/eclate/asm/index.js": "../3d/eclate/asm/index.js?v=1.175.0",
+  "../3d/eclate/asm/frame.js": "../3d/eclate/asm/frame.js?v=1.175.0",
+  "../3d/eclate/asm/pedestal.js": "../3d/eclate/asm/pedestal.js?v=1.175.0",
+  "../3d/eclate/asm/crane.js": "../3d/eclate/asm/crane.js?v=1.175.0",
+  "../3d/eclate/asm/gripper.js": "../3d/eclate/asm/gripper.js?v=1.175.0",
+  "../3d/eclate/asm/hoses.js": "../3d/eclate/asm/hoses.js?v=1.175.0",
+  "../3d/eclate/asm/electrical.js": "../3d/eclate/asm/electrical.js?v=1.175.0",
+  "../3d/eclate/asm/accessories.js": "../3d/eclate/asm/accessories.js?v=1.175.0"
 } }
 </script></template>
 </head>
@@ -465,6 +465,6 @@
     ['pointerdown', 'keydown', 'wheel'].forEach(function (n) { window.addEventListener(n, noter, { passive: true, capture: true }); });
   })();
 </script>
-<template id="lanceur"><script type="module" src="js/main.js?v=1.174.0"></script></template>
+<template id="lanceur"><script type="module" src="js/main.js?v=1.175.0"></script></template>
 </body>
 </html>
