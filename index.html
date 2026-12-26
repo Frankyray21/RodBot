@@ -174,6 +174,12 @@
           <p class="rb-home-kicker">FORMATION OPÉRATEUR · BORTERRA</p>
           <h1 class="rb-choix-titre-page"><span>RodBot LP.</span></h1>
           <p class="rb-choix-intro">Deux chemins. Vous apprenez, ou vous cherchez une réponse.</p>
+          <sc-if value="{{ finale.montrer }}" hint-placeholder-val="{{ false }}">
+          <div class="rb-finale {{ finale.etat }}">
+            <div class="rb-finale-mots"><strong>{{ finale.titre }}</strong><span>{{ finale.texte }}</span></div>
+            <button type="button" onClick="{{ finale.ouvrir }}">{{ finale.bouton }}</button>
+          </div>
+          </sc-if>
 
           <!-- La scene 3D vit hors du gabarit (scene3d.js) : elle est redeposee
                ici apres chaque rendu, sinon le modele se rechargerait a chaque clic. -->
@@ -231,6 +237,12 @@
           </div>
         </div>
 
+        <sc-if value="{{ finale.montrer }}" hint-placeholder-val="{{ false }}">
+        <div class="rb-finale {{ finale.etat }}">
+          <div class="rb-finale-mots"><strong>{{ finale.titre }}</strong><span>{{ finale.texte }}</span></div>
+          <button type="button" onClick="{{ finale.ouvrir }}">{{ finale.bouton }}</button>
+        </div>
+        </sc-if>
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.14);padding:15px 17px;margin-bottom:22px">
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:9px">
             <span style="font-weight:800;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#666560">{{ progressLabel }}</span>
@@ -1706,6 +1718,12 @@
           <p class="rb-home-kicker">OPERATOR TRAINING · BORTERRA</p>
           <h1 class="rb-choix-titre-page"><span>RodBot LP.</span></h1>
           <p class="rb-choix-intro">Two paths. You learn, or you look something up.</p>
+          <sc-if value="{{ finale.montrer }}" hint-placeholder-val="{{ false }}">
+          <div class="rb-finale {{ finale.etat }}">
+            <div class="rb-finale-mots"><strong>{{ finale.titre }}</strong><span>{{ finale.texte }}</span></div>
+            <button type="button" onClick="{{ finale.ouvrir }}">{{ finale.bouton }}</button>
+          </div>
+          </sc-if>
 
           <!-- La scene 3D vit hors du gabarit (scene3d.js) : elle est redeposee
                ici apres chaque rendu, sinon le modele se rechargerait a chaque clic. -->
@@ -1763,6 +1781,12 @@
           </div>
         </div>
 
+        <sc-if value="{{ finale.montrer }}" hint-placeholder-val="{{ false }}">
+        <div class="rb-finale {{ finale.etat }}">
+          <div class="rb-finale-mots"><strong>{{ finale.titre }}</strong><span>{{ finale.texte }}</span></div>
+          <button type="button" onClick="{{ finale.ouvrir }}">{{ finale.bouton }}</button>
+        </div>
+        </sc-if>
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.14);padding:15px 17px;margin-bottom:22px">
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:9px">
             <span style="font-weight:800;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#666560">{{ progressLabel }}</span>
