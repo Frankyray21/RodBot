@@ -206,3 +206,19 @@ test('« Retour » d’Android recule d’un écran dans l’app, et ne la quitt
   assert.ok(+lire('apk/android/variables.gradle').match(/targetSdkVersion = (\d+)/)[1] >= 36);
   assert.doesNotMatch(code, /void onBackPressed\(/);
 });
+
+test('texte du téléphone à 200 % : rien ne sort de l’écran dans les leçons, ni « Installer maintenant » (RA-E07)', () => {
+  // L'app Android suit la taille du texte du téléphone. Mesuré au navigateur, 360 et 800 px, lettres doublées : ces blocs dépassaient.
+  // Aucun ne doit donc interdire le retour à la ligne, ni refuser de rétrécir (flex:none, ou min-width par défaut).
+  const styles = (motif) => [...HTML.matchAll(motif)].map((m) => m[1]);
+  const deux = (nom, motif, permis, interdit) => {
+    const l = styles(motif); assert.equal(l.length, 2, nom + ' : en français et en anglais');
+    for (const s of l) { if (permis) assert.match(s, permis, nom); if (interdit) assert.doesNotMatch(s, interdit, nom); }
+  };
+  deux('« Installer maintenant »', /<button onClick="\{\{ pwa\.installer \}\}" style="([^"]*)"/g, /min-width:0/, /flex:none|nowrap/);
+  deux('étape d’une leçon', /<span sc-html="\{\{ st\.text \}\}" style="([^"]*)"/g, /min-width:0;overflow-wrap:anywhere/);
+  deux('avertissement', /<div style="([^"]*)">\s*<span aria-hidden="true" style="[^"]*">\{\{ b\.wIcon \}\}/g, /flex-wrap:wrap/);
+  deux('« Leçon lue »', /<button class="rb-lesson-mark"[^>]*? style="([^"]*)"/g, /max-width:112px;min-width:min-content/);
+  assert.doesNotMatch(HTML, /<span style="[^"]*nowrap[^"]*">(?:&#8776; <strong data-rb-lesson-rest|\{\{ s\.estLabel \}\})/, 'temps de lecture');
+  assert.match(lire('interface.css'), /\.rb-choix-nom \{[^}]*overflow-wrap: anywhere/, 'titres des deux cartes de l’accueil');
+});

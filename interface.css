@@ -267,6 +267,7 @@ html, body { overflow-x: clip; }
 .rb-choix-nom {
   display: block; font-weight: 900; font-size: clamp(21px, 2.4vw, 26px); line-height: 1.1;
   letter-spacing: .01em; text-transform: uppercase; margin-bottom: 8px; color: #1d1e1b;
+  overflow-wrap: anywhere;   /* texte du téléphone à 200 % : « connaissances » ne tient plus sur une ligne */
 }
 .rb-choix-txt { display: block; font-size: 14.5px; line-height: 1.55; color: #535252; margin-bottom: 14px; }
 .rb-choix-meta {
