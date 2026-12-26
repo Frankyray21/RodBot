@@ -1174,13 +1174,13 @@
 
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px">
         <sc-for list="{{ suivi.rows }}" as="r" hint-placeholder-count="8">
-          <button onClick="{{ r.open }}" style="text-align:left;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:14px;transition:border-color .15s" style-hover="border-color:#1D1E1B">
+          <button onClick="{{ r.open }}" style="text-align:left;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);padding:14px 16px;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;transition:border-color .15s" style-hover="border-color:#1D1E1B">
             <span style="font-weight:900;font-size:18px;color:#666560;min-width:34px">{{ r.num }}</span>
-            <span style="flex:1;min-width:0">
+            <span style="flex:1 1 min-content">
               <span style="display:block;font-weight:800;font-size:14px;color:#1D1E1B">{{ r.title }}</span>
               <span style="display:block;height:5px;background:rgba(29,30,27,.08);margin-top:7px"><span style="display:block;height:100%;width: {{ r.barPct }}%;background: {{ r.barBg }}"></span></span>
             </span>
-            <span style="flex:none;font-weight:700;font-size:12px;color: {{ r.statusFg }}">{{ r.statusLabel }}</span>
+            <span style="flex:none;margin-left:auto;font-weight:700;font-size:12px;color: {{ r.statusFg }}">{{ r.statusLabel }}</span>
           </button>
         </sc-for>
       </div>
@@ -2719,13 +2719,13 @@
 
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:18px">
         <sc-for list="{{ suivi.rows }}" as="r" hint-placeholder-count="8">
-          <button onClick="{{ r.open }}" style="text-align:left;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);padding:14px 16px;cursor:pointer;display:flex;align-items:center;gap:14px;transition:border-color .15s" style-hover="border-color:#1D1E1B">
+          <button onClick="{{ r.open }}" style="text-align:left;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);padding:14px 16px;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;transition:border-color .15s" style-hover="border-color:#1D1E1B">
             <span style="font-weight:900;font-size:18px;color:#666560;min-width:34px">{{ r.num }}</span>
-            <span style="flex:1;min-width:0">
+            <span style="flex:1 1 min-content">
               <span style="display:block;font-weight:800;font-size:14px;color:#1D1E1B">{{ r.title }}</span>
               <span style="display:block;height:5px;background:rgba(29,30,27,.08);margin-top:7px"><span style="display:block;height:100%;width: {{ r.barPct }}%;background: {{ r.barBg }}"></span></span>
             </span>
-            <span style="flex:none;font-weight:700;font-size:12px;color: {{ r.statusFg }}">{{ r.statusLabel }}</span>
+            <span style="flex:none;margin-left:auto;font-weight:700;font-size:12px;color: {{ r.statusFg }}">{{ r.statusLabel }}</span>
           </button>
         </sc-for>
       </div>

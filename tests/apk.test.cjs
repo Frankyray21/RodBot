@@ -207,7 +207,7 @@ test('« Retour » d’Android recule d’un écran dans l’app, et ne la quitt
   assert.doesNotMatch(code, /void onBackPressed\(/);
 });
 
-test('texte du téléphone à 200 % : rien ne sort de l’écran dans les leçons, ni « Installer maintenant » (RA-E07)', () => {
+test('texte du téléphone à 200 % : rien ne sort de l’écran dans les leçons, ni « Installer maintenant », ni « Mon suivi » (RA-E07)', () => {
   // L'app Android suit la taille du texte du téléphone. Mesuré au navigateur, 360 et 800 px, lettres doublées : ces blocs dépassaient.
   // Aucun ne doit donc interdire le retour à la ligne, ni refuser de rétrécir (flex:none, ou min-width par défaut).
   const styles = (motif) => [...HTML.matchAll(motif)].map((m) => m[1]);
@@ -219,6 +219,9 @@ test('texte du téléphone à 200 % : rien ne sort de l’écran dans les leçon
   deux('étape d’une leçon', /<span sc-html="\{\{ st\.text \}\}" style="([^"]*)"/g, /min-width:0;overflow-wrap:anywhere/);
   deux('avertissement', /<div style="([^"]*)">\s*<span aria-hidden="true" style="[^"]*">\{\{ b\.wIcon \}\}/g, /flex-wrap:wrap/);
   deux('« Leçon lue »', /<button class="rb-lesson-mark"[^>]*? style="([^"]*)"/g, /max-width:112px;min-width:min-content/);
+  // « Mon suivi » : l'état du module (« Non commencé ») passe sous le titre au lieu de l'écraser.
+  deux('ligne de « Mon suivi »', /<button onClick="\{\{ r\.open \}\}" style="([^"]*)"/g, /flex-wrap:wrap/);
+  deux('titre dans « Mon suivi »', /<span style="([^"]*)">\s*<span style="[^"]*">\{\{ r\.title \}\}/g, /flex:1 1 min-content/, /min-width:0/);
   assert.doesNotMatch(HTML, /<span style="[^"]*nowrap[^"]*">(?:&#8776; <strong data-rb-lesson-rest|\{\{ s\.estLabel \}\})/, 'temps de lecture');
   assert.match(lire('interface.css'), /\.rb-choix-nom \{[^}]*overflow-wrap: anywhere/, 'titres des deux cartes de l’accueil');
 });
