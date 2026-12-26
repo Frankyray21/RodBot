@@ -360,3 +360,15 @@ test('les deux boutons de confirmation de lecture partagent le même format', ()
     assert.ok(b.includes('M9 5.5l7 6.5-7 6.5'), 'le chevron reste : ce bouton mène ailleurs');
   }
 });
+
+test('texte agrandi au téléphone : rien ne pousse le texte hors de l’écran, ni sous un voisin', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'interface.css'), 'utf8'), html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const telephone = css.slice(css.indexOf('@media (max-width: 720px)'));
+  // En-tête du module : « TÉLÉCOMMANDE » élargissait sa colonne, et l’introduction partait à droite.
+  assert.equal(html.split('class="rb-mod-tete"').length - 1, 2, 'un en-tête par langue');
+  assert.match(telephone, /\.rb-mod-tete \{ flex-wrap: wrap; \}/, 'le numéro passe au-dessus du titre');
+  assert.match(telephone, /\.rb-mod-tete > div \{ min-width: min-content; \}/);
+  assert.match(telephone, /\.rb-mod-tete > div > \* \{ max-width: calc\(100vw - 56px\) !important; overflow-wrap: break-word; \}/, 'jamais plus large que l’écran');
+  assert.match(telephone, /\.rb-brand-title \{[^}]*white-space: normal !important/, '« RODBOT LP » va à la ligne au lieu de passer sous « FR »');
+  assert.doesNotMatch(html, /white-space:nowrap[^>]*>\{\{ (mod\.dureeLabel|s\.progLabel)/, '« Durée estimée » et « Progression de la leçon » vont à la ligne');
+});

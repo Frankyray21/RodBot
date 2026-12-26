@@ -709,7 +709,7 @@
             <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:12px;letter-spacing:.04em;cursor:pointer;min-height:44px;padding:0 14px 0 0" style-hover="color:#FAF9F5">← TOUS LES MODULES</button>
             <button onClick="{{ mod.openManual }}" style="display:inline-flex;align-items:center;gap:7px;background:none;border:none;font-weight:700;font-size:12px;letter-spacing:.02em;color:#FAF9F5;cursor:pointer;min-height:44px;padding:0 0 0 14px" style-hover="color:#E8534F">📖 MANUEL p. {{ mod.pages }}</button>
           </div>
-          <div style="display:flex;align-items:flex-start;gap:20px">
+          <div class="rb-mod-tete" style="display:flex;align-items:flex-start;gap:20px">
             <span style="font-weight:900;font-size:64px;line-height:.8;color:rgba(250,249,245,.4)">{{ mod.num }}</span>
             <div style="flex:1">
               <div style="display:inline-block;background:#D92624;color:#FFFFFF;font-weight:800;font-size:12px;letter-spacing:.03em;text-transform:uppercase;padding:4px 10px;margin-bottom:10px">MODULE {{ mod.num }} / {{ totalModules }} · {{ mod.chapters }}</div>
@@ -736,7 +736,7 @@
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#777671" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="13" r="8"/><path d="M12 9.2V13l2.6 1.7M9.4 2.8h5.2"/></svg>
             <span style="white-space:nowrap">{{ mod.parcouruLabel }} <strong data-rb-module-timer style="color:#1D1E1B;font-variant-numeric:tabular-nums">{{ mod.readMs }}</strong></span>
             <span style="flex:1;min-width:0"></span>
-            <span style="white-space:nowrap">{{ mod.dureeLabel }} <strong style="color:#1D1E1B">{{ mod.estMs }}</strong></span>
+            <span>{{ mod.dureeLabel }} <strong style="color:#1D1E1B">{{ mod.estMs }}</strong></span>
           </div>
         </div>
 
@@ -767,7 +767,7 @@
                     <div style="display:flex;align-items:center;gap:11px;margin-bottom:9px">
                       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1D1E1B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="13" r="8"/><path d="M12 9.2V13l2.6 1.7M9.4 2.8h5.2"/></svg>
                       <span style="flex:1;min-width:0">
-                        <span style="display:block;font-weight:800;font-size:12px;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;color:#5F5E59">{{ s.progLabel }}</span>
+                        <span style="display:block;font-weight:800;font-size:12px;letter-spacing:.02em;text-transform:uppercase;color:#5F5E59">{{ s.progLabel }}</span>
                         <span style="display:block;white-space:nowrap;margin-top:1px"><strong data-rb-lesson-timer="{{ s.key }}" style="font-weight:900;font-size:20px;color:#1D1E1B;font-variant-numeric:tabular-nums">{{ s.readTime }}</strong> <span style="font-weight:700;font-size:12.5px;color:#5F5E59">{{ s.ecouleLabel }}</span></span>
                       </span>
                       <span data-rb-lesson-pct="{{ s.key }}" style="flex:none;white-space:nowrap;font-weight:900;font-size:18px;color:#1D1E1B;font-variant-numeric:tabular-nums">{{ s.readPctTxt }}</span>
@@ -2226,7 +2226,7 @@
             <button onClick="{{ goHome }}" style="display:inline-flex;align-items:center;gap:8px;background:none;border:none;color:#989898;font-weight:700;font-size:12px;letter-spacing:.04em;cursor:pointer;min-height:44px;padding:0 14px 0 0" style-hover="color:#FAF9F5">← ALL MODULES</button>
             <button onClick="{{ mod.openManual }}" style="display:inline-flex;align-items:center;gap:7px;background:none;border:none;font-weight:700;font-size:12px;letter-spacing:.02em;color:#FAF9F5;cursor:pointer;min-height:44px;padding:0 0 0 14px" style-hover="color:#E8534F">📖 MANUAL p. {{ mod.pages }}</button>
           </div>
-          <div style="display:flex;align-items:flex-start;gap:20px">
+          <div class="rb-mod-tete" style="display:flex;align-items:flex-start;gap:20px">
             <span style="font-weight:900;font-size:64px;line-height:.8;color:rgba(250,249,245,.4)">{{ mod.num }}</span>
             <div style="flex:1">
               <div style="display:inline-block;background:#D92624;color:#FFFFFF;font-weight:800;font-size:12px;letter-spacing:.03em;text-transform:uppercase;padding:4px 10px;margin-bottom:10px">MODULE {{ mod.num }} / {{ totalModules }} · {{ mod.chapters }}</div>
@@ -2253,7 +2253,7 @@
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#777671" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="13" r="8"/><path d="M12 9.2V13l2.6 1.7M9.4 2.8h5.2"/></svg>
             <span style="white-space:nowrap">{{ mod.parcouruLabel }} <strong data-rb-module-timer style="color:#1D1E1B;font-variant-numeric:tabular-nums">{{ mod.readMs }}</strong></span>
             <span style="flex:1;min-width:0"></span>
-            <span style="white-space:nowrap">{{ mod.dureeLabel }} <strong style="color:#1D1E1B">{{ mod.estMs }}</strong></span>
+            <span>{{ mod.dureeLabel }} <strong style="color:#1D1E1B">{{ mod.estMs }}</strong></span>
           </div>
         </div>
 
@@ -2284,7 +2284,7 @@
                     <div style="display:flex;align-items:center;gap:11px;margin-bottom:9px">
                       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1D1E1B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="13" r="8"/><path d="M12 9.2V13l2.6 1.7M9.4 2.8h5.2"/></svg>
                       <span style="flex:1;min-width:0">
-                        <span style="display:block;font-weight:800;font-size:12px;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;color:#5F5E59">{{ s.progLabel }}</span>
+                        <span style="display:block;font-weight:800;font-size:12px;letter-spacing:.02em;text-transform:uppercase;color:#5F5E59">{{ s.progLabel }}</span>
                         <span style="display:block;white-space:nowrap;margin-top:1px"><strong data-rb-lesson-timer="{{ s.key }}" style="font-weight:900;font-size:20px;color:#1D1E1B;font-variant-numeric:tabular-nums">{{ s.readTime }}</strong> <span style="font-weight:700;font-size:12.5px;color:#5F5E59">{{ s.ecouleLabel }}</span></span>
                       </span>
                       <span data-rb-lesson-pct="{{ s.key }}" style="flex:none;white-space:nowrap;font-weight:900;font-size:18px;color:#1D1E1B;font-variant-numeric:tabular-nums">{{ s.readPctTxt }}</span>

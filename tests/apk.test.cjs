@@ -117,6 +117,10 @@ test("la barre de navigation garde des colonnes égales avec 4 ou 5 entrées", (
   assert.ok(!/repeat\(4/.test(bloc), 'plus de grille figée à quatre colonnes');
   // Sur téléphone, cinq entrées tiennent grâce à un texte plus serré.
   assert.ok(css.includes('.rb-quick-nav:has(.rb-nav-apk) button'), 'règle téléphone pour cinq entrées');
+  // Texte agrandi dans le téléphone : « Rechercher » s'écrivait sur ses voisins.
+  const telephone = css.slice(css.indexOf('@media (max-width: 720px)'));
+  assert.match(telephone, /\.rb-quick-nav button \{[^}]*min-width: max-content/, 'aucun mot plus large que son bouton');
+  assert.match(telephone, /\.rb-quick-nav \{[^}]*overflow-x: auto/, 'sans place, la rangée glisse : l’en-tête garde sa hauteur');
 });
 
 test("la fenêtre dit quoi faire quand Android refuse l'installation", () => {
