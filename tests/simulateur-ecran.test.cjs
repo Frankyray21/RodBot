@@ -717,6 +717,24 @@ test('repère jaune : l’étiquette ne se pose jamais sur une fenêtre ouverte,
   assert.match(lire('simulateur/sim.css'), /#repere-txt \{[^}]*width: max-content;/);
 });
 
+test('repère jaune : jamais sur le Menu ☰ ouvert d’un petit téléphone, sauf si la commande y est ; il revient à la fermeture', async () => {
+  const { Reperes } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
+  // écran, Menu ouvert, bouton DIRECT, haut de la télécommande : l'étiquette tombe sur le Menu (sauf au dernier, plus haut)
+  for (const [l, h, m, b, tele, dessus] of [[320, 568, [8, 54, 312, 273], [100, 300, 180, 344], 290, true], [360, 560, [8, 54, 352, 286], [100, 310, 190, 354], 300, true], [640, 360, [300, 54, 632, 230], [500, 130, 580, 174], 120, true], [390, 844, [8, 54, 382, 286], [100, 500, 190, 544], 480, false]]) {
+    const classes = new Set(['ouvert']), pulse = new Set(), outils = { getBoundingClientRect: () => rect(...m), classList: { contains: c => classes.has(c) } };
+    const direct = { getBoundingClientRect: () => rect(...b), closest: q => (q === '#tele' ? { getBoundingClientRect: () => rect(0, tele, l, h) } : null), classList: { add: c => pulse.add(c), remove: c => pulse.delete(c) } };
+    const etiquette = { hidden: true, textContent: '', style: {}, get offsetWidth() { return this.hidden ? 0 : 150; }, get offsetHeight() { return this.hidden ? 0 : 34; } };
+    const r = new Reperes({ t: k => k, sys: () => ({ temps: 0, blocage: () => ({ k: 'q_veille' }) }), evalu: () => null, R: {}, anneau: { hidden: true, style: {} }, etiquette });
+    r.actif = { source: 'blocage', cle: 'q_veille', t0: 0 };
+    Object.assign(globalThis, { document: { getElementById: id => (id === 'outils' ? outils : null), querySelector: () => direct }, innerWidth: l, innerHeight: h });
+    try {
+      r.afficher(); r.afficher(); assert.deepEqual([etiquette.hidden, pulse.size], [dessus, 1], l + ' × ' + h + ' : Menu ouvert, la commande pulse toujours');
+      classes.clear(); r.afficher(); assert.equal(etiquette.hidden, false, l + ' × ' + h + ' : Menu fermé, elle revient');
+    } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
+  }
+});
+
 test('carte « Pratiquer » : ?scenario=s1 à s10 lance ce scénario une seule fois, consigne dépliée ; autre valeur, la pratique libre', () => {
   const liste = [...lire('simulateur/js/scenarios.js').matchAll(/ id: '(libre|s\d+)', titre:/g)].map(m => ({ id: m[1], libre: m[1] === 'libre' })); assert.equal(liste.length, 11);
   const corps = main.match(/\nlet demande = [\s\S]*?\nfunction debut\(\) \{[\s\S]*?\n\}\n/)[0];
