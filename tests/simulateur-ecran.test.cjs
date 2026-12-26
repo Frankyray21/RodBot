@@ -30,7 +30,7 @@ async function garde(o = {}) {
   const css = el({ href: 'sim.css?v=' + version, getAttribute: () => 'sim.css?v=' + version, cloneNode: () => el() });
   const document = {
     getElementById: id => elements[id] || (elements[id] = el()),
-    createElement: () => el({ noModule: false, getContext: () => ({}) }),
+    createElement: () => el({ noModule: false, getContext: () => (o.sans3D ? null : {}) }),
     querySelector: () => css,
     body: { appendChild: n => lances.push({ type: n.type, src: n.src, texte: n.textContent }) },
     open() {}, close() {}, write: t => ecrits.push(t),
@@ -55,7 +55,7 @@ async function garde(o = {}) {
     (n, cb) => { ecouteurs.page[n] = cb; }, () => 1, () => {},
     (cb, ms) => { minuteries.set(++numero, { quand: maintenant + ms, cb }); return numero; }, id => minuteries.delete(id));
   ecouteurs.page.DOMContentLoaded(); await vider();
-  return { lances, ecrits, recharges, gardes, libelle, window, taille: elements['ch-taille'],
+  return { lances, ecrits, recharges, gardes, libelle, window, taille: elements['ch-taille'], ecran: elements, erreur: message => ecouteurs.page.error({ target: window, message }),
     change: async () => { ecouteurs.sw.controllerchange(); await vider(); },
     // le temps passe : chaque minuterie échue est lancée dans l'ordre
     passer: async ms => {
@@ -566,6 +566,14 @@ async function copieReelle(o = {}) {
   r.enAttente = () => minuteries.size;
   return r;
 }
+test('appareil sans 3D : le message clair seul, sans ligne technique en anglais dessous ; une autre panne la garde', async () => {
+  const technique = 'Uncaught Error: THREE.WebGLRenderer: Error creating WebGL context.';
+  for (const langue of ['fr', 'en']) for (const sans3D of [true, false]) {
+    const g = await garde({ sans3D, storage: { rodbot_lang: langue } }); g.erreur(technique);
+    assert.equal(g.ecran['ch-panne'].hidden, false); assert.equal(/WebGL/.test(g.ecran['ch-message'].textContent), sans3D);
+    assert.equal(g.ecran['ch-detail'].textContent, sans3D ? '' : technique);
+  }
+});
 test('copie sans réseau arrêtée : la place manque, on dit quoi faire ; un fichier manque, elle reprend seule', async () => {
   for (const i of [0, 1]) {
     // appareil plein
