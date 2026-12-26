@@ -11,10 +11,10 @@ const src = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 const lignes = src.split('\n');
 const contexte = vm.createContext({});
 const ligne = debut => lignes.find(l => l.startsWith(debut));
-vm.runInContext(ligne('var PAGE_MAP_EN = ') + '\n' + ligne('var ENRICH = ') + '\n' + ligne('var ENRICH_EN = '), contexte);
+vm.runInContext(['var PAGE_MAP_EN = ', 'var ENRICH = ', 'var ENRICH_EN = ', 'var FIGURES_REFAITES = ', 'function figureFichier(', 'function imageFrancaise('].map(ligne).join('\n'), contexte);
 const i = lignes.indexOf(ligne('var ENRICH_EN = ')) + 1, f = lignes.findIndex(l => l.startsWith('var QUIZ2_EN'));
 vm.runInContext(lignes.slice(i, f).join('\n'), contexte);
-const { ENRICH, ENRICH_EN, PAGE_MAP_EN } = contexte;
+const { ENRICH, ENRICH_EN, PAGE_MAP_EN, FIGURES_REFAITES, figureFichier, imageFrancaise } = contexte;
 
 const textes = (v, suivre = []) => {
   if (typeof v === 'string') suivre.push(v);
@@ -82,6 +82,9 @@ test('télécommande interactive : chaque repère est posé sur la commande qu�
     assert.ok(Math.abs(x - r.x) <= w / 2 && Math.abs(y - r.y) <= h / 2, `repère ${n} « ${r.name} » à côté de sa commande`);
   }
   assert.match(fr[20].desc, /Toute la bascule est \*\*libre/); assert.match(en[20].desc, /whole toggle is \*\*free/);
+  // LINÉAIRE : la manette gauche poussée fait descendre la tige (tableau FR p.22, EN p.22). La fiche le dit comme la leçon 7.2.
+  assert.match(fr[1].desc, /\*\*LINÉAIRE\*\* : ##la pousser fait descendre la tige##\. La tirer vers soi la fait monter/);
+  assert.match(en[1].desc, /\*\*LINEAR\*\*: ##push it and the rod goes down##\. Pull it toward you and it goes up/);
   // La bascule DÉP. LENTE / MÂT allume des feux : elle ne choisit pas le mode.
   assert.match(fr[11].desc, /feux/); assert.match(en[11].desc, /lights/i);
   assert.doesNotMatch(fr[11].desc + en[11].desc, /grand mode|major mode/);
@@ -129,13 +132,31 @@ test('l’interrupteur AIMANT de la machine : la leçon 4.7 dit ce que les photo
 test('chaque figure demandée par une leçon existe, en français et en anglais, et part dans la liste hors ligne', () => {
   const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
   let vues = 0;
-  for (const [table, dossier] of [[ENRICH, 'fig'], [ENRICH_EN, 'fig-en']]) for (const [cle, l] of Object.entries(table)) for (const f of l.figures || []) {
-    const nom = `img/${dossier}/p${f.page < 10 ? '0' + f.page : f.page}.jpg`;   // comme app.js
+  const la = (nom, cle) => {
     assert.ok(fs.existsSync(path.join(__dirname, '..', nom)), `leçon ${cle} : ${nom} absent`);
     assert.ok(sw.includes(`'./${nom}'`), `leçon ${cle} : ${nom} hors de la liste de sw.js`);
+  };
+  for (const [table, dossier] of [[ENRICH, 'img/fig/'], [ENRICH_EN, 'img/fig-en/']]) for (const [cle, l] of Object.entries(table)) for (const f of l.figures || []) {
+    const nom = figureFichier(dossier, f.page);
+    la(nom, cle); la(imageFrancaise(nom), cle);   // la française prend la place d'une anglaise absente
     vues++;
   }
   assert.ok(vues > 100, 'figures vues : ' + vues);
+});
+
+test('une figure refaite porte un nouveau nom : les tablettes gardent l’ancienne image sous l’ancien nom', () => {
+  // Texte coupé à droite (p. 54), titre rogné (p. 22), étiquette « SLEW » absente (p. 31 en anglais).
+  const tout = ['app.js', 'index.html', 'sw.js'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+  let vues = 0;
+  for (const dossier of Object.keys(FIGURES_REFAITES)) for (const page of FIGURES_REFAITES[dossier]) {
+    const nom = figureFichier(dossier, page), ancien = nom.replace('-2.jpg', '.jpg');
+    assert.match(nom, /-2\.jpg$/); assert.ok(!fs.existsSync(path.join(__dirname, '..', ancien)) && !tout.includes(ancien), ancien);
+    vues++;
+  }
+  assert.ok(vues >= 13, 'figures refaites : ' + vues);
+  assert.equal(imageFrancaise('img/fig-en/p54.5.jpg'), 'img/fig/p54-2.jpg');
+  assert.equal(imageFrancaise('img/manual-en/p42.jpg'), 'img/manual/p42.jpg');
+  assert.equal(tout.split('img/directions-manettes-2.webp').length - 1, 4); assert.doesNotMatch(tout, /directions-manettes\.webp/);
 });
 
 test('leçon 4.8 : les mots anglais de l’écran et les étiquettes françaises de la télécommande sont traduits', () => {
@@ -208,6 +229,21 @@ test('les règles gardent la condition que le manuel leur donne', () => {
     ['6-3', /obligatoires/i, /mandatory|required/i, 'limites obligatoires en TRAJECTOIRE (FR p.61)'],
     ['6-3', /ne voit ni les conduites ni le toit.*plus bas que les conduites, les câbles et le toit/, /sees neither the pipes nor the back.*lower than the pipes, the cables and the back/, 'le logiciel ne respecte que les deux plans réglés (FR p.29, 62 et 64)'],
     ['6-3', /LIMITE INFÉRIEURE.*ENR.*LIMITE SUPÉRIEURE.*enregistrer/, /LOWER LIMIT.*ENR.*UPPER LIMIT.*save/, 'choisir la limite à l’écran avant d’enregistrer (FR p.59 et 63)'],
+    ['7-0', /imprévisible Appuyer d'abord sur l'arrêt d'urgence\.\s+Ensuite, chercher un codeur/, /unexpected ways Press the emergency stop first\.\s+Then look for/, 'le mât bouge seul : arrêter la machine avant de chercher la cause (FR p.45, EN p.42)'],
+    ['6-1', /En LINÉAIRE, pousser la manette gauche : la tige descend\. La tirer vers soi : elle monte/, /In LINEAR, push the left joystick: the rod goes down\. Pull it toward you: it goes up/, 'LINÉAIRE : pousser la manette gauche = BAS (FR p.22 et 57, EN p.22)'],
+    ['2-1', /LOCAL Les ordres[^|]*\sLes leviers manuels font encore bouger la machine\./, /LOCAL Commands[^|]*\sThe manual levers still move the machine\./, 'LOCAL n’est pas une machine arrêtée (FR p.50, EN p.47)'],
+    ['3-5', /Éteint Panneau sur LOCAL\.\sLes leviers manuels font encore bouger la machine\./, /Off Panel on LOCAL\.\sThe manual levers still move the machine\./, 'voyant éteint : les leviers marchent encore (FR p.20 et 50, EN p.20 et 47)'],
+    ['3-1', /bouton vert COMMENCER \(« ON » au manuel\)/, /green COMMENCER button \("ON" in the manual\)/, 'le bouton « ON » du manuel est marqué COMMENCER sur la télécommande (FR p.18 et 21)'],
+    ['3-8', /Rallumer la télécommande : bouton vert COMMENCER \(« ON » au manuel\)/, /back on: green COMMENCER button \("ON" in the manual\)/, 'même bouton après la batterie (FR p.21 et 44)'],
+    ['3-8', /Éteindre.*Remplacer la batterie.*Déverrouiller l'arrêt d'urgence en le tournant\. Rallumer/, /Turn the remote off.*Replace the battery.*Release the emergency stop by twisting it\. Turn the remote back on/, 'un champignon resté enfoncé empêche de rallumer (FR p.18, 49 et 67)'],
+    ['6-5', /étiquette jaune MAG = PLATEAU/, /yellow labels say MAG = RACK and FOREUSE = DRILL/, 'étiquettes jaunes de la manette droite (photo FR p.21)'],
+    ['5-5', /Le klaxon sonne au passage entre le mât et le déplacement, pour prévenir le personnel/, /The horn sounds when you switch between the mast and tramming, to warn nearby personnel/, 'sens du klaxon : dit nulle part dans le manuel, demandé par l’évaluation des risques 4.10'],
+    ['5-0', /Le mât bouge tout seul, sans commande \? Appuyer aussitôt sur l'arrêt d'urgence, puis chercher la cause/, /The mast moves by itself, with no command given\? Press the emergency stop at once, then look for the cause/, 'mouvement inattendu (FR p.45, EN p.42)'],
+    ['6-4', /Personne ne doit être dans la zone de travail du mât/, /Nobody may be in the mast's work area/, 'empêcher le personnel d’entrer dans la zone (FR p.63, EN p.59)'],
+    ['6-5', /^D'abord, faire sortir tout le monde de la zone du mât\..*jaune TRAJECTOIRE/s, /^First, clear everyone out of the mast's work area\..*yellow TRAJECTORY/s, 'la zone est vide avant de lancer le trajet (FR p.58 et 63, EN p.59)'],
+    ['2-4', /forcer l'ouverture d'une valve à la main.*ne peut plus fermer une valve forcée/, /forced open by hand.*can no longer close a forced valve/, 'une valve forcée échappe au système de sécurité, qui la fermait (FR et EN p.16)'],
+    ['7-6', /aucun entretien sur une machine sous tension\..*Accéder à la valve/, /no maintenance on a powered machine\..*Access the track adjustment valve/, 'hors tension avant tout entretien, chenilles comprises (FR p.71, EN p.66)'],
+    ['5-1', /pompe qui fournit l'huile n'est pas incluse.*montée sur la foreuse mère/, /pump that supplies the oil is not included.*mounted on the parent drill/, '« opérateur » veut dire ici l’exploitant, pas la personne aux commandes : pompe non incluse (FR p.8 et 47)'],
     ['7-4', /Consulter MEDATech avant/, /before/i, 'produit de substitution : consulter d’abord (FR p.72)']
   ]) { assert.match(dit(ENRICH, cle), fr, `${cle} : ${source}`); assert.match(dit(ENRICH_EN, cle), en, `${cle} EN : ${source}`); }
 });
@@ -221,10 +257,62 @@ test('aucun texte ne promet que le logiciel évite les collisions : il ne conna�
 test('en français, la deuxième articulation du mât n’a qu’un nom : épaule', () => {
   // « Levage » désigne une charge soulevée. Il ne reste que là où la leçon traduit le mot du manuel ou de l'écran.
   const app = lignes.filter((l) => !/^var (QUIZ2|ENRICH|FIELD_GUIDES|MODULES)_?EN/.test(l) && !l.startsWith('var QUIZ2')).join('\n');
-  assert.doesNotMatch(app, /pivotement et levage|Levage abaissé|J2 · (?!ÉPAULE|ARTICULATION \(shoulder\))/);
+  assert.doesNotMatch(app, /pivotement et levage|Levage abaissé|J2 · (?!ÉPAULE|HOIST)/);
   assert.match(app, /J2 · ÉPAULE/);
   const atelier = fs.readFileSync(path.join(__dirname, '../3d/js/training-ui.js'), 'utf8');
   assert.doesNotMatch(atelier, /levage haut|Levage et pivotement/i);
+});
+
+test('en anglais, chaque articulation du mât porte le nom du dessin et des écrans (EN p.13, 30 et 35)', () => {
+  const noms = ['Slew', 'Hoist', 'Telescope', 'Wrist', 'Rotate', 'Tilt'];
+  const base = lignes.find((l) => l.includes('["J1 · SLEW"'));
+  for (const [k, n] of noms.entries()) assert.ok(base.includes(`"J${k + 1} · ${n.toUpperCase()}"`), '3.1 : ' + n);
+  for (const cle of ['4-3', '4-7']) {
+    const t = ENRICH_EN[cle].blocks.find((b) => b.t === 'specs').rows.map((r) => r[0]);
+    assert.deepEqual([...t], noms.map((n, k) => `J${k + 1}: ${n}`), 'leçon ' + cle);
+  }
+  assert.doesNotMatch(textes(Object.values(ENRICH_EN)).join('\n'), /slew joint \(wrist\)|rotary joint|articulation \(shoulder\)/i);
+});
+
+test('les petits mots justes : deux ajouts font deux puces (2.1), la colonne STATE (5.2), la télécommande penchée (fiche 13)', () => {
+  for (const [T, dit] of [[ENRICH, /deux ajouts/], [ENRICH_EN, /two additions/]]) {
+    const [p, ul] = T['1-0'].blocks; assert.match(p.text, dit); assert.equal(ul.items.length, 2);
+  }
+  assert.match(textes(ENRICH_EN['4-1'].figures).join(' '), /the STATE column/);
+  assert.match(src, /name:"Interrupteur d'inclinaison[^}]*Télécommande penchée ou tombée/);
+  assert.match(src, /name:"Tilt switch[^}]*Remote tilted or dropped/);
+});
+
+test('leçon 8.4 : la liste quotidienne compte l’interrupteur d’inclinaison, à vérifier au début de chaque quart (FR p.20, EN p.19)', () => {
+  assert.match(src, /\["Test sans tige, mouvements normaux","Quotidienne"\],\["Interrupteur d'inclinaison de la télécommande \(leçon 4\.5\)","Quotidienne, au début de chaque quart"\]/);
+  assert.match(src, /\["Test without rod, normal movements","Daily"\],\["Remote tilt switch \(lesson 4\.5\)","Daily, at the start of every shift"\]/);
+  assert.match(textes(ENRICH['3-4'].blocks).join(' '), /À chaque début de quart/); assert.match(textes(ENRICH_EN['3-4'].blocks).join(' '), /At the start of every shift/);
+});
+
+test('leçon 2.3 : son titre annonce un tour avant de démarrer, son texte le décrit (FR p.11, 12 et 72)', () => {
+  assert.match(src, /title:"Faire le tour avant de démarrer"/); assert.match(src, /title:"Walk around before starting"/);
+  for (const [T, tour, arrets] of [[ENRICH, /^👉 Le tour/, [/personnel.*savoir qui est dans la zone/i, /flexibles.*fuites/i, /protections/i, /étiquettes/i, /alarmes.*Ne pas utiliser/i]],
+    [ENRICH_EN, /^👉 The walk-around/, [/people/i, /hoses.*leaks/i, /guards/i, /labels/i, /alarms.*Do not operate/i]]]) {
+    const b = T['1-2'].blocks, i = b.findIndex((x) => x.t === 'sub' && tour.test(x.text));
+    assert.ok(i > 0 && b[i + 1].t === 'steps'); assert.equal(b[i + 1].items.length, arrets.length);
+    arrets.forEach((r, k) => assert.match(b[i + 1].items[k].replace(/[*#]/g, ''), r, 'arrêt ' + (k + 1)));
+    assert.equal(b[i - 1].w, 'danger', 'le danger des fuites se lit avant d’en chercher');
+  }
+});
+
+test('chaque leçon qui dit d’appuyer sur le bouton bleu dit d’abord de vérifier que la zone est libre (évaluation des risques 4.11)', () => {
+  const dit = (T, cle) => textes(T[cle].blocks).join(' ').replace(/[*#]/g, '');
+  for (const [cle, fr, en] of [
+    ['2-2', /Vérifier que la zone est libre avant d'appuyer sur le bouton bleu/, /Make sure the area is clear before you press the blue button/],                                    // 3.3 : la règle
+    ['5-2', /vérifier que la zone est libre\. Puis appuyer sur le bouton bleu/, /make sure the area is clear\. Then press the blue button on the panel: safety reset/],                 // 6.3 : mise en marche
+    ['5-4', /Vérifier que la zone est libre\. Appuyer sur le bouton de réarmement de sécurité/, /Make sure the area is clear\. Press the SAFETY RESET button/],                       // 6.5 : arrêt de protection
+    ['7-0', /Avant d'appuyer sur le bouton bleu : trouver la cause et vérifier que la zone est libre/, /Before you press the blue button: find the cause and make sure the area is clear/] // 8.1 : dépannage
+  ]) { assert.match(dit(ENRICH, cle), fr, 'leçon ' + cle); assert.match(dit(ENRICH_EN, cle), en, 'lesson ' + cle); }
+  // Même règle à l'écran « Tout mouvement est interrompu » de la télécommande (Base de connaissances et Simulateurs).
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  for (const [bleu, regle] of [[/[^<>]*appuyez sur le bouton bleu[^<>]*/g, /Vérifiez que la zone est libre\. Puis appuyez/], [/[^<>]*press the blue SAFETY RESET[^<>]*/g, /Make sure the area is clear\. Then press/]]) {
+    const vus = html.match(bleu) || []; assert.equal(vus.length, 2); for (const t of vus) assert.match(t, regle);
+  }
 });
 
 test('en français, le bouton bleu du panneau n’a qu’un nom, celui de son étiquette : réarmement de sécurité (photo OM p.14)', () => {
@@ -287,4 +375,15 @@ test('les leçons se lisent sans effort : phrases courtes, aucun tiret long, mê
   assert.deepEqual(longues, []);
   const forme = lecon => lecon.blocks.map(b => b.t + (b.w || '') + (b.items || b.rows || []).length).join(' ');
   for (const cle of Object.keys(ENRICH)) assert.equal(forme(ENRICH_EN[cle]), forme(ENRICH[cle]), 'leçon ' + cle);
+});
+
+test('la manette droite garde son nom et son sens : INTÉRIEUR à gauche, EXTÉRIEUR à droite, FOREUSE à gauche, PLATEAU à droite', () => {
+  // Tableaux des manettes, p. 22 ; mode TRAJECTOIRE, p. 58. Un « levier » est un levier hydraulique, interdit en mode À DISTANCE.
+  const dit = (T, cle) => textes([T[cle].blocks.filter(b => b.t !== 'links'), T[cle].figures]).join('\n');
+  for (const cle of ['0-1', '6-5']) { assert.match(dit(ENRICH, cle), /bouton jaune[^.]*manette droite/i); assert.match(dit(ENRICH_EN, cle), /yellow button[^.]*right joystick/i); }
+  assert.doesNotMatch(dit(ENRICH, '6-5').replace('(« levier droit » au quiz)', ''), /levier/); assert.doesNotMatch(dit(ENRICH_EN, '6-5').replace('("right lever" in the quiz)', ''), /lever/);
+  assert.match(dit(ENRICH, '6-1'), /À gauche \(INTÉRIEUR\), la tige vient vers la base[^]*À droite \(EXTÉRIEUR\), elle s'éloigne/);
+  assert.match(dit(ENRICH_EN, '6-1'), /Left \(IN\), the rod comes toward the base[^]*Right \(OUT\), it moves away/);
+  assert.match(src, /name:"Manette droite \(JS3\)"[^\n]*à gauche, la tige vient vers la base\. À droite, elle s'éloigne\./);
+  assert.match(src, /name:"Right joystick \(JS3\)"[^\n]*left, the rod comes toward the base\. Right, it moves away\./);
 });

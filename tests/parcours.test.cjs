@@ -161,11 +161,12 @@ test('les chapitres du manuel se lisent en mots : « Chapitre 1 », « Chapitres
   assert.ok(!/CHAPITRES|CHAPTERS/.test(lire('index.html')), 'le mot vient du module, au singulier ou au pluriel');
 });
 
+/* La vraie recherche, dans les vraies leçons : rend les numéros de leçon, le meilleur résultat d'abord. */
+const chercher = (lang) => { const { searchLessons, phrases } = require('../interface.js'), { app } = harness({ lang }), memo = {};
+  const contenu = (mi, si) => (memo[mi + '-' + si] ||= phrases([...app.lessonPhrases(mi, si)]));
+  return (mot) => searchLessons(app.M(), mot, (p) => p, contenu).map((r) => `${r.module + 1}.${r.lesson + 1}`); };
+
 test('la recherche comprend « panne », « réarmer », « coincée », « JS 1 » et une phrase entière', () => {
-  const { searchLessons, phrases } = require('../interface.js');
-  const chercher = (lang) => { const { app } = harness({ lang }), memo = {};
-    const contenu = (mi, si) => (memo[mi + '-' + si] ||= phrases([...app.lessonPhrases(mi, si)]));
-    return (mot) => searchLessons(app.M(), mot, (p) => p, contenu).map((r) => `${r.module + 1}.${r.lesson + 1}`); };
   const fr = chercher('fr'), en = chercher('en');
   // Le premier résultat est la bonne leçon ; « panneau » ne passe pas avant le dépannage.
   for (const [mot, lecon] of [['panne', '8.1'], ['pannes', '8.1'], ['réarmer', '3.3'], ['remorquer', '8.8'], ['estop', '2.4'], ['e-stop', '2.4'], ['panneau', '3.4']]) assert.equal(fr(mot)[0], lecon, mot);
@@ -176,6 +177,30 @@ test('la recherche comprend « panne », « réarmer », « coincée », « JS 1
   assert.ok(!fr('eau').includes('3.4'), '« eau » n\'est pas « panneau », même dans un titre');
   for (const [mot, lecon] of [['breakdown', '8.1'], ['stuck', '8.6'], ['tow', '8.8'], ['reset', '3.3'], ['e-stop', '2.4']]) assert.equal(en(mot)[0], lecon, mot);
   assert.ok(en('my robot does not move').length > 0);
+});
+
+test('la recherche trouve les étiquettes de la vraie télécommande : MAG, PTS AUTO, COMMENCER (photo OM p.21)', () => {
+  for (const lang of ['fr', 'en']) {
+    const trouve = chercher(lang);
+    assert.equal(trouve('MAG')[0], '7.6', lang); assert.equal(trouve('PTS AUTO')[0], '7.3', lang);
+    for (const lecon of ['4.2', '4.9', '6.3']) assert.ok(trouve('COMMENCER').includes(lecon), lang + ' ' + lecon);
+  }
+});
+
+test('les phrases de sécurité de la formation et du simulateur ouvrent la bonne leçon : mât qui bouge seul (6.1), personne dans la zone (7.5)', () => {
+  const fr = chercher('fr'), en = chercher('en');
+  for (const q of ['Le mât bouge tout seul ?', 'le bras bouge tout seul', 'la machine bouge toute seule']) assert.equal(fr(q)[0], '6.1', q);
+  for (const q of ['The arm moves by itself?', 'the mast moves by itself']) assert.equal(en(q)[0], '6.1', q);
+  for (const q of ['personne dans la zone', "quelqu'un dans la zone", 'travailleur dans la zone', 'gens dans la zone']) assert.equal(fr(q)[0], '7.5', q);
+  for (const q of ['nobody in the zone', 'someone in the work area']) assert.equal(en(q)[0], '7.5', q);
+  assert.ok(en('person in the zone').slice(0, 2).includes('7.5'));
+  assert.ok(fr('quoi faire si le robot ne bouge plus').slice(0, 2).includes('8.1'), 'une machine qui ne bouge plus : le dépannage reste en tête');
+});
+
+test('« injection », « laver », « imprévisible » et « outrigger » trouvent leur leçon, même si elle emploie un mot voisin', () => {
+  const fr = chercher('fr'), en = chercher('en');
+  for (const [q, lecon] of [['injection', '2.3'], ['laver la machine', '8.2'], ['mouvement inattendu', '7.5'], ['mouvement inattendu', '8.1'], ['mouvement imprévisible', '8.1']]) assert.ok(fr(q).includes(lecon), q + ' → ' + fr(q));
+  for (const [q, lecon] of [['oil injection', '2.3'], ['wash', '8.3'], ['unexpected movement', '8.1'], ['unpredictable', '8.1'], ['outriggers', '6.4']]) assert.ok(en(q).includes(lecon), q + ' → ' + en(q));
 });
 
 test('la recherche trouve les mots du terrain dans les vraies leçons, jamais dans les quiz', () => {
@@ -595,4 +620,16 @@ test('en anglais, les grands mots en arrière-plan sont en anglais', () => {
   const mots = [...en.matchAll(/data-ghost="([^"]+)"/g)].map(m => m[1]);
   assert.ok(mots.length >= 9, 'mots lus : ' + mots.length);
   for (const mot of mots) assert.doesNotMatch(mot, /[À-ÿ]|^(Parcours|Pratique|Simulateurs|Attestation)$/, mot);
+});
+
+test('leçons, fiches et modes n’emploient que des mots écrits sur la machine : « grappin », jamais « effecteur »', () => {
+  for (const [lang, interdit] of [['fr', /effecteur/i], ['en', /end effector|\bBASKET \d/i]]) {
+    const { app } = harness({ lang });
+    const lecons = app.M().flatMap((m, mi) => m.sections.flatMap((_, si) => [...app.lessonPhrases(mi, si)])).join('\n');
+    const reste = [...app.spots(), ...app.simModesData()].map((x) => x.desc).join('\n');
+    assert.ok(lecons.length > 20000 && reste.length > 3000, lang + ' : textes lus');
+    assert.doesNotMatch(lecons, interdit); assert.doesNotMatch(reste, interdit);
+  }
+  // L'écran est en anglais : la leçon 1.2 donne son mot dans les deux langues.
+  for (const lang of ['fr', 'en']) { const l = [...harness({ lang }).app.lessonPhrases(0, 1)].join('\n'); for (const mot of ['Direct Mode', 'Linear', 'Path']) assert.match(l, new RegExp('(l.écran :|on the screen:) ' + mot)); }
 });

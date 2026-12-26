@@ -16,14 +16,15 @@ Les leçons et les quiz citent la page du manuel français (87 pages). À l'affi
 `3d/js/i18n.js`. Une page écrite dans le texte d'une leçon anglaise n'est pas convertie : il faut
 écrire la page anglaise (`tests/lecons.test.cjs` le vérifie).
 
-Image anglaise absente : le site montre l'image française du même nom.
+Image anglaise absente : le site montre l'image française du même numéro.
 
 ## Remplacer le manuel anglais (nouvelle révision)
 
 1. Refaire les pages en JPG (1275 x 1650 pixels), puis les figures des leçons.
 2. Mettre à jour `PAGE_MAP_EN`, `PAGES_EN` et les pages écrites dans les leçons anglaises.
 3. ⚠️ Les tablettes gardent les images et les PDF (cache de contenu, nom stable). Un fichier qui
-   change doit donc changer de nom, ici et dans la liste `PRECACHE` de `sw.js`.
+   change doit donc changer de nom, ici et dans la liste `PRECACHE` de `sw.js`. Pour une figure de
+   leçon : ajouter `-2` au nom et le numéro à `FIGURES_REFAITES` (`app.js`).
 4. Lancer `node --test tests/*.test.cjs`.
 
 ## In short
