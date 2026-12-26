@@ -104,7 +104,7 @@ test('les dangers que l’évaluation des risques confie à la formation sont en
   dit('5-2', /ne sait pas si une tige est dans le grappin/, /does not know if a rod is in the gripper/);
   dit('5-5', /surveiller le jeu des flexibles pendant le déplacement/, /watch the slack in the hoses while tramming/);
   dit('6-0', /Si un bout frappe le toit/, /If one end hits the back/);
-  dit('5-5', /Bras levé, le RodBot peut accrocher les conduites et les câbles du plafond/, /With the arm raised, the RodBot can catch the pipes and cables overhead/);
+  dit('5-5', /Mât levé, le RodBot peut accrocher les conduites et les câbles du plafond/, /With the arm raised, the RodBot can catch the pipes and cables overhead/);
   dit('7-7', /Remettre les deux bouchons de frein AVANT de détacher la machine/, /Put both brake plugs back BEFORE you unhitch the machine/);
   dit('6-4', /Nouvelle installation\*\* : supprimer les anciens points.*refaire les essais/, /New setup\*\*: delete the old points.*repeat the tests/);
   dit('5-4', /Personne sous la charge[\s\S]*grappin \*\*en vue\*\*[\s\S]*Une seule personne aux commandes/, /Nobody under the load[\s\S]*gripper \*\*in sight\*\*[\s\S]*Only one person at the controls/);

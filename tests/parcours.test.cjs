@@ -1017,6 +1017,16 @@ test('les repères se taisent sur ce que personne n’a confirmé sur la machine
   }
 });
 
+test('en français, le mât et le bac du RodBot gardent un seul nom, dans les leçons, les repères et l’accueil', () => {
+  const { app } = harness(), dits = [];
+  app.M().forEach((m, mi) => m.sections.forEach((s, si) => { const g = app.lessonGuide(mi, si); dits.push(s.title, ...app.lessonPhrases(mi, si), g.title, ...g.items, g.stop); }));
+  app.renderVals().equip.forEach((p) => dits.push(p.tag, p.desc));
+  const html = lire('index.html'); dits.push(...[...html.slice(html.indexOf('id="rb-template"'), html.indexOf('id="rb-template-en"')).matchAll(/<small>([^<{]+)</g)].map((x) => x[1]));
+  assert.ok(dits.length > 900 && dits.includes('Le mât, le grappin, le bac à tiges, les stabilisateurs.'), 'textes lus : ' + dits.length);
+  // « bras robotisé » reste une seule explication, entre parenthèses, à côté de « mât ».
+  for (const t of dits) { assert.doesNotMatch(t.replace(/\*\*/g, '').replace(/\(bras robotisé\)/g, ''), /\bbras\b/i, t); assert.doesNotMatch(t, /\bpaniers?\b/i, t); }
+});
+
 test('en anglais, un seul mot par pièce, par mode et par point : ceux de la machine et du manuel (arm, tub, PATH, STAGING, RACK POINT, JACKS, CRAWL), hors quiz', () => {
   const h = harness({ lang: 'en' }), { app } = h, textes = [];
   const prendre = (v) => { if (typeof v === 'string') textes.push(v); else if (Array.isArray(v)) v.forEach(prendre); else if (v && typeof v === 'object') Object.keys(v).forEach((k) => k !== 'correct' && prendre(v[k])); };
