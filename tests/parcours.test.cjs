@@ -303,10 +303,13 @@ test('la recherche trouve les étiquettes de la vraie télécommande : MAG, PTS 
 
 test('la recherche comprend les mots de tous les jours : batterie morte, joystick, mot de passe, tige échappée, « ne répond plus »', () => {
   const fr = chercher('fr'), en = chercher('en');
-  for (const [q, lecon] of [['batterie morte', '4.9'], ['recharger la batterie', '4.9'], ['joystick', '4.7'], ['la télécommande ne répond plus', '8.1'], ['mouvement non commandé', '6.1'],
+  for (const [q, lecon] of [['batterie morte', '4.9'], ['la batterie est vide', '4.9'], ['batterie déchargée', '4.9'], ['recharger la batterie', '4.9'], ['joystick', '4.7'], ['la télécommande ne répond plus', '8.1'], ['mouvement non commandé', '6.1'],
     ['lever le mât', '3.1'], ['lever la machine', '8.8'], ['tige échappée', '7.1'], ['appairer', '4.2'], ['jumeler', '4.1']]) assert.equal(fr(q)[0], lecon, q);
   for (const [q, lecon] of [['dead battery', '4.9'], ['recharge', '4.9'], ['remote not responding', '8.1'], ['uncommanded movement', '6.1'], ['lift the arm', '3.1'], ['raise the mast', '3.1'],
     ['lifting the machine', '8.8'], ['dropped rod', '7.1'], ['rod stuck', '7.1'], ['status column', '5.2'], ['wait point', '7.3']]) assert.equal(en(q)[0], lecon, q);
+  // La limite de pente (1.5) sort avec les mots du quiz et du terrain, pas seulement avec « grade ».
+  for (const q of ['slope', 'ramp', 'grade', 'slope with full bin']) assert.ok(en(q).includes('1.5'), q); for (const q of ['pente', 'rampe', 'pente bac plein']) assert.ok(fr(q).slice(0, 2).includes('1.5'), q);
+  assert.equal(en('ramp')[0], '1.5'); assert.equal(fr('rampe').at(-1), '6.2');   // « rampe » est aussi un réglage de technicien (6.2) : en dernier
   // Le mot de passe : les leçons qui disent à qui revient la connexion administrateur, et rien d'autre.
   assert.deepEqual(fr('mot de passe'), ['5.1', '5.6', '8.9']); assert.deepEqual(en('password'), ['5.1', '5.6', '8.9']);
   // Sans fausse piste : « enlever » n'est plus la première réponse à « lever », ni « corresponding » à « responding ».

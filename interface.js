@@ -20,10 +20,11 @@
     ['noncommande', 'tout seul sans commande', 'by itself with no command', 'sans commande', 'uncommanded', 'involontaire', 'unintended'],
     ['lever', 'monte', 'monter', 'leve', 'soulever'], ['raise', 'lift'], ['la tige peut tomber', 'tomber', 'tombe', 'chute', 'echapper', 'echappe'], ['the rod can fall', 'drop', 'dropped', 'fall', 'falling'],
     ['motdepasse', 'password', 'connexion administrateur', 'administrator login'], ['status', 'state', 'etat', 'statut'], ['staging', 'attente', 'wait', 'waiting'],
-    ['associe', 'associer', 'appairer', 'appairage', 'jumeler', 'jumelage', 'pair', 'pairing']
+    ['associe', 'associer', 'appairer', 'appairage', 'jumeler', 'jumelage', 'pair', 'pairing'], ['pente', 'max grade', 'slope', 'grade', 'rampe', 'ramp']
   ];
   /* Expressions qui valent un seul mot. */
   var EXPRESSIONS = [[/\b(js|j|u) (\d)\b/g, '$1$2'], [/\be stop\b/g, 'estop'], [/\bdurgence\b/g, 'urgence'], [/\bmots? de passe\b/g, 'motdepasse'], [/\bnon commandee?s?\b/g, 'noncommande'], [/\bpipe tub/g, 'tub'],
+    [/\b(batterie|pile)( est)? (vide|dechargee|finie)\b/g, 'batterie morte'], [/\bbattery( is)? (empty|drained)\b/g, 'dead battery'], [/\brampe?s?\b/g, 'pente'],
     [/\b(sou)?lever (la machine|le rodbot|le robot)\b/g, 'levage machine'], [/\blift(ing)? the (machine|rodbot|robot)\b/g, 'lifting machine']];
   /* Petits mots d'une phrase, laissés de côté : « quoi faire si le robot ne bouge plus » cherche « robot » et « bouge ». */
   var PETITS = ' a ai au aux ce ces comment d dans de des du elle en est et faire il ils j je l la le les ma me mes mon n ne on ou pas plus pour quand que qu quoi s sa se ses si sur tout toute un une votre vous and are do does for how i if in is it my not of or that the this to what when why with you your ';
