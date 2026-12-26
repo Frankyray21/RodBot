@@ -518,3 +518,6 @@ html, body { overflow-x: clip; }
 
 /* Signature sans tracé, au clavier. */
 .rb-sig-clavier { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 0; background: none; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px; line-height: 1.35; text-align: left; color: #3a3b38; text-decoration: underline; text-underline-offset: 3px; }
+/* Signature envoyée : le cadre la montre, sans « Effacer ». Les boutons gardent leur place, pour que rien ne bouge sous le doigt. */
+.rb-sig-figee button { visibility: hidden; }
+.rb-sig-figee canvas { touch-action: auto !important; cursor: default !important; }

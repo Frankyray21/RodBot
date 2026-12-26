@@ -2172,9 +2172,10 @@ class Component extends DCLogic {
   openLesson = (mi,si)=>{
     if(!this.M()[mi] || !this.M()[mi].sections[si]) return;
     ptEnter(mi,'module');
-    // Autre module : l'attestation affichée repart à zéro, comme dans openModule.
-    const neuf=this.state.activeId!==mi ? { attSending:false, attDone:false, attQueued:false, attError:"" } : {};
-    if(this.state.activeId!==mi) this.sigStrokes=[];
+    // Autre module, ou retour de l'attestation finale : l'attestation affichée repart à zéro, comme dans openModule.
+    const autre=this.state.activeId!==mi || this.state.view==="cert";
+    const neuf=autre ? { attSending:false, attDone:false, attQueued:false, attError:"" } : {};
+    if(autre) this.sigStrokes=[];
     this.setState({view:'module',activeId:mi,openKey:mi+'-'+si,manualDetailKey:null,graded:false,...neuf},()=>{
       this.defiler(()=>this.ancrerLecon(si, false));
       const item=ROOT.querySelector('[data-rb-lesson-index="'+si+'"]');
@@ -2587,7 +2588,7 @@ class Component extends DCLogic {
     c.__rbSig = true;
     const self=this;
     let cur=null, tape=null;   // tape : nom tapé qu'un vrai tracé remplace, mais pas un doigt qui frôle le cadre
-    c.addEventListener('pointerdown', function(e){ e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} if(self.sigStrokes.texte){ tape=self.sigStrokes; self.sigStrokes=[]; } cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
+    c.addEventListener('pointerdown', function(e){ if(self.sigFigee()) return; e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} if(self.sigStrokes.texte){ tape=self.sigStrokes; self.sigStrokes=[]; } cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
     c.addEventListener('pointermove', function(e){ if(!cur) return; e.preventDefault(); cur.push(self.sigPt(c,e)); self.sigPaint(c); });
     const end=function(){ if(cur && tape && self.sigEmpty()){ self.sigStrokes=tape; self.sigPaint(c); } cur=tape=null; };
     c.addEventListener('pointerup', end);
@@ -2654,6 +2655,9 @@ class Component extends DCLogic {
     return (this._sigSent && !this.sigVide(this._sigSent)) ? this._sigSent : [];
   }
   sigPdfEmpty(){ return this.sigVide(this.sigForPdf()); }
+  sigEnvoyee(finale){ this._sigSent=Object.assign(this.sigStrokes,{ finale }); this.sigStrokes=[]; }
+  /* Envoyée, ou en train de partir : le cadre la montre, sans « Effacer ». La personne n'a plus rien à y faire. */
+  sigFigee(){ const S=this.state; return !!S.attSending || (!!S.attDone && this.sigEmpty() && !this.sigPdfEmpty()); }
   /* Une mise à jour qui recharge la page effacerait la signature (tracée ou tapée) ou le texte en cours : elle attend que
      l'attestation soit enregistrée, ou que la personne quitte l'écran. L'attestation finale garde sa signature
      pour le PDF, même une fois enregistrée : là, la recharge attend la sortie de l'écran. */
@@ -2805,7 +2809,7 @@ class Component extends DCLogic {
       obLiberer(id);
       if(!current()){ fin(); return; }
       if(!id){ this.refuser(this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network."), { attSending:false }); return; }
-      this._sigSent=this.sigStrokes; this.sigStrokes=[];
+      this.sigEnvoyee(finale);
       if(finale) this.noterCertRemise();
       this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attDeja:"", attError:"", pdfError:"", nomUtilise:true }, ()=>this.persist());
     };
@@ -2817,7 +2821,7 @@ class Component extends DCLogic {
       if(!d){ garder(); return; }
       obRetirer(id);
       if(!current()){ fin(); return; }
-      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; if(finale) this.noterCertRemise(); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, pdfError:"", nomUtilise:true }, ()=>this.persist()); obVider(); }
+      if(d.ok){ this.sigEnvoyee(finale); if(finale) this.noterCertRemise(); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, pdfError:"", nomUtilise:true }, ()=>this.persist()); obVider(); }
       else this.refuser(d.error||this.tr("Envoi refusé.","Submission refused."), { attSending:false });
     }, garder);
   }
@@ -2860,7 +2864,12 @@ class Component extends DCLogic {
     return { attSending:false, attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
       attQueued:!!c && obLire().some(e=>e.p && e.p.module===CERT_MODULE) };
   }
-  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); this.defiler(); this.demanderCertAuRegistre(); };
+  /* Le PDF porte la signature donnée dans ce cadre, jamais celle d'un module. Celle de l'attestation finale déjà envoyée reste. */
+  ouvrirCert = ()=>{
+    this.sigStrokes=[];
+    if(!(this._sigSent && this._sigSent.finale && this.certRemise())) this._sigSent=null;
+    ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); this.defiler(); this.demanderCertAuRegistre();
+  };
   /* Attestation FINALE (vue « cert ») : exige les 8 modules validés. */
   submitAttestation = ()=>{
     const S=this.state;
@@ -3154,6 +3163,7 @@ class Component extends DCLogic {
     const passed=pct>=70;
     this._attRequest=(this._attRequest||0)+1;   // la réponse d'une ancienne attestation ne vaut pas pour ce résultat
     this.noterQuizRefait();   // une nouvelle attestation finale est permise
+    this.sigStrokes=[]; this._sigSent=null;   // nouvel essai, nouvelle signature
     this.setState(s=>{
       const completed={...s.completed};
       if(passed) completed[s.activeId]={ score: Math.max(pct,(completed[s.activeId]&&completed[s.activeId].score)||0) };
@@ -3602,7 +3612,10 @@ class Component extends DCLogic {
       save:this.attRemindSave, go:this.attRemindGo
     };
     // Cadre de signature (obligatoire pour toute attestation)
-    base.sig={ label:this.tr("SIGNATURE (OBLIGATOIRE)","SIGNATURE (REQUIRED)"),
+    const figee=this.sigFigee();
+    base.sig={ label:figee ? "SIGNATURE" : S.view==="cert" && S.attDone ? this.tr("SIGNATURE (SEULEMENT POUR LE PDF)","SIGNATURE (ONLY FOR THE PDF)")
+                 : this.tr("SIGNATURE (OBLIGATOIRE)","SIGNATURE (REQUIRED)"),
+               etat:figee ? "rb-sig-figee" : "",
                clearLabel:this.tr("Effacer","Clear"), clear:this.sigClear,
                clavier:SIGNATURE_CLAVIER, taper:this.sigTaper, taperLabel:"⌨️ "+this.sigTaperLabel() };
     base.traineeName=S.name; base.setName=this.setName;
