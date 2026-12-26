@@ -22,6 +22,8 @@ const textes = (v, suivre = []) => {
   else if (v && typeof v === 'object') for (const k of Object.keys(v)) if (!['t', 'w', 'src'].includes(k)) textes(v[k], suivre);
   return suivre;
 };
+/* Les repères courts, affichés en tête des leçons : une leçon par « module-leçon ». */
+const reperes = (nom) => { const d = src.indexOf('var ' + nom + ' = ['), c = vm.createContext({}); vm.runInContext(src.slice(d, src.indexOf('\n];', d) + 3), c); return (cle) => { const [m, s] = cle.split('-'), g = c[nom][m][s]; return [...g.items, g.stop]; }; };
 const pages = v => textes(v).flatMap(t => [...t.matchAll(/\b(?:p\.|page) ?(\d{1,2})(?:-(\d{1,2}))?/g)].flatMap(m => m[2] ? [+m[1], +m[2]] : [+m[1]]));
 
 test('une page citée dans le texte anglais est celle du manuel anglais', () => {
@@ -287,10 +289,10 @@ test('leçon 8.4 : la liste quotidienne compte l’interrupteur d’inclinaison,
   assert.match(src, /\["Test sans tige, mouvements normaux","Quotidienne"\],\["Interrupteur d'inclinaison de la télécommande \(leçon 4\.5\)","Quotidienne, au début de chaque quart"\]/);
   assert.match(src, /\["Test without rod, normal movements","Daily"\],\["Remote tilt switch \(lesson 4\.5\)","Daily, at the start of every shift"\]/);
   assert.match(textes(ENRICH['3-4'].blocks).join(' '), /À chaque début de quart/); assert.match(textes(ENRICH_EN['3-4'].blocks).join(' '), /At the start of every shift/);
+  // Le repère, pour ceux qui ne lisent pas le tableau : il nomme aussi l'interrupteur (RA-C21).
+  assert.match(reperes('FIELD_GUIDES_FR')('7-3')[0], /Chaque jour : flexibles, câbles, essai sans tige\. Chaque quart : interrupteur d'inclinaison/);
+  assert.match(reperes('FIELD_GUIDES_EN')('7-3')[0], /Every day: hoses, cables, test without a rod\. Every shift: the tilt switch/);
 });
-
-/* Les repères courts, affichés en tête des leçons : une leçon par « module-leçon ». */
-const reperes = (nom) => { const d = src.indexOf('var ' + nom + ' = ['), c = vm.createContext({}); vm.runInContext(src.slice(d, src.indexOf('\n];', d) + 3), c); return (cle) => { const [m, s] = cle.split('-'), g = c[nom][m][s]; return [...g.items, g.stop]; }; };
 
 test('associer sa télécommande, geste de chaque jour (4.2, 4.9, 6.3), n’est pas jumeler une télécommande de rechange (8.9 ; OM FR p.49 et 82, EN p.46 et 77)', () => {
   const dit = (T, cle) => textes(T[cle].blocks).join(' ').replace(/[*#]/g, '');
