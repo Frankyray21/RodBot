@@ -122,6 +122,20 @@ test('scénario 7 : grappin un peu de côté, on le ferme sans bouger le mât : 
   assert.ok(dits.includes(t('t_r_centrer')) && !dits.includes(t('t_mach_bloquee')), dits.join(' | '));
 });
 
+test('scénario 7, aimant allumé : la tige présentée arrête le grappin ; l’aimant la colle manettes lâchées, elle ne suit pas le mât', async () => {
+  const { rb, foreuse, sys, R, evts, poser } = await monde(1), { THREE } = base, dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute: c => evts.push(c) }; const { t } = await module_('simulateur/js/i18n.js');
+  const pas = (s, fin = () => false) => { for (let i = 0; i < s * 30; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); const e = rb.majTiges(1 / 30, foreuse, true); sys.evenementsMachine(); if (e) evts.push(e); if (fin()) return true; } return false; };
+  sys.pretDirect(); poser({ ...ATTENTE, epaule: 35, tele: 0 }); foreuse.remonter(true); assert.ok(pas(120, () => foreuse.etat === 'r_offre'));
+  poser(ATTENTE); rb.mach = rb.machCible = 1; R.aimant = 'haut'; R.evts.push({ t: 'mode', mode: 'LINEAIRE' }); pas(0.3);
+  const o = foreuse.tige, c0 = rb.centreTige(o.obj, new THREE.Vector3()); evts.length = 0;
+  // tout droit vers la tige ; l'opérateur lâche la manette 0,4 s après le message
+  R.js3 = { x: 0.5, y: 0, tw: 0 }; assert.ok(pas(20, () => dits.some(m => m === t('t_contact_offerte') || m === t('t_saisie_aimant'))), 'le grappin arrive'); pas(0.4); R.js3 = { x: 0, y: 0, tw: 0 }; pas(1.2);
+  assert.ok(rb.centreTige(o.obj, new THREE.Vector3()).distanceTo(c0) < 0.002, 'la tige n’a pas bougé'); assert.ok(!evts.includes('arrachee'), evts.join());
+  assert.equal(rb.tenuePar, 'aimant', 'mât arrêté : l’aimant la colle');
+  R.pince = true; R.js2 = -1; pas(1.4); R.pince = false; R.js2 = 0; assert.ok(pas(5, () => evts.includes('liberee')), evts.join()); R.aimant = 'bas';
+});
+
 test('télécommande inclinée pendant l’appairage : 🆘 dit de la remettre à plat, pas de peser sur COMMENCER', async () => {
   const { sys, R } = await monde();
   sys.appaire = false; sys.teleOn = true; R.cle = true; R.au = false;

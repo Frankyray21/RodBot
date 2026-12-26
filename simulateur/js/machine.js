@@ -459,7 +459,7 @@ export class RodBot {
     if (this.tigeTenue && this.tigeTenue.repos) this.quitterRepos(this.tigeTenue);
     // mâchoires, aimant, saisie et relâche
     if (hyd && this.mouvoirMachoires(dt)) bouge = true;
-    this.majPrise(dt);
+    this.majPrise(dt, demande <= 0.02 && vRel <= 0.02);
     this.balancement(dt, vAvant);
     this.enMouvement = bouge;
     this.machPrec = this.mach;
@@ -517,12 +517,14 @@ export class RodBot {
     return true;
   }
 
-  /** Aimant et mâchoires : qui tient la tige ? */
-  majPrise(dt) {
+  /** Aimant et mâchoires : qui tient la tige ? arrete : manettes lâchées et mât arrêté. */
+  majPrise(dt, arrete = true) {
     if (!this.tigeTenue) {
       if (this.aimantOn) {
         const c = this.chercherTige(TOL_AIMANT, ANG_AIMANT, true);
-        if (c) {
+        // la tige que la tête de la foreuse présente arrête le grappin qui arrive : l'aimant la colle ensuite, manettes lâchées.
+        // Collée en route, elle suivait le mât jusqu'à son arrêt : c'était une faute à chaque approche, même lente
+        if (c && (arrete || !c.tige.offerte)) {
           // l'aimant attire la tige : la pince tourne d'elle-même dans son axe (souplesse du rotateur), puis la tige colle
           const psi = this.lacetVers(c.tige), [r0, r1] = LIMITES.rot;
           if (Math.abs(psi) > 0.4) {
