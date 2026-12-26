@@ -94,6 +94,14 @@ export class Travailleur {
     if (Math.abs(e) < 0.6) { const pas = Math.min(l, this.vitesse * this.k * dt); p.x += dx / l * pas; p.z += dz / l * pas; }
     return false;
   }
+  // Retour à sa place en marchant, puis demi-tour vers la machine ; vrai quand c'est fini
+  rentrer(place, cap, dt) {
+    if (!this.allerVers(place, dt)) return false;
+    let e = cap - this.cap; e = Math.atan2(Math.sin(e), Math.cos(e));
+    const d = Math.sign(e) * Math.min(Math.abs(e), 3.2 * dt);
+    this.cap += d; this.racine.rotation.y = this.cap; this.veutMarcher = Math.abs(e) > 0.3;
+    return Math.abs(e - d) < 1e-6;
+  }
   arreter() { this.veutMarcher = false; }
 
   maj(dt) {

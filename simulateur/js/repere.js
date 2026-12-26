@@ -241,7 +241,10 @@ export class Reperes {
     // jamais sur une fenêtre ouverte : elle en cachait une ligne. La commande pulse toujours ; l'étiquette revient quand la fenêtre se ferme.
     // Ni sur l'arrêt d'urgence : sous le Menu ouvert d'un petit téléphone (320 px), il n'y a pas de place pour elle.
     const sur = f => { const r = f.getBoundingClientRect(); return gx < r.right + 1 && gx + w > r.left - 1 && y < r.bottom + 1 && y + h > r.top - 1; };
-    const dessus = AUTRES.some(id => { const f = document.getElementById(id); return !!f && !f.hidden && f !== chez && sur(f); }) || (!!menu && sur(document.getElementById('b-au')));
+    // Ni sur le Menu ☰ ouvert quand la commande est ailleurs : elle en cachait des boutons (« Scénarios »).
+    const outils = document.getElementById('outils');
+    const dessus = AUTRES.some(id => { const f = document.getElementById(id); return !!f && !f.hidden && f !== chez && sur(f); })
+      || (menu ? sur(document.getElementById('b-au')) : !!outils && outils.classList.contains('ouvert') && sur(outils));
     if (et.hidden !== dessus) et.hidden = dessus;
   }
   pulser(el) {

@@ -722,6 +722,11 @@ export class Systeme {
     if (R.pince && R.js2 > 0.5) { this.tOuvre += dt; if (this.tOuvre >= 1) rb.machCible = 1; }
     else { if (this.tOuvre > 0.05 && this.tOuvre < 1 && rb.machCible === 0) this.toast('t_ouvrir_1s'); this.tOuvre = 0; }
   }
+  // Tige que la tête de la foreuse présente (scénario 7), si le grappin vide est à moins de d (m) de son centre ; sinon null
+  offertePres(d = 1) {
+    const rb = this.rb, o = rb.tigeTenue ? null : rb.tiges.find(x => x.etat === 'foreuse' && x.offerte);
+    return o && rb.centreTige(o.obj).distanceTo(rb.pointSerrage(new THREE.Vector3())) < d ? o : null;
+  }
   // Ce que la machine a fait pendant le pas : saisie, serrage, relâche, chute, mâchoires bloquées, appui, collision du châssis
   evenementsMachine() {
     for (const e of this.rb.evts.splice(0)) {
@@ -756,15 +761,21 @@ export class Systeme {
           if (e.ou === 'bac') this.bus.evt('rangee', e.tige);
           break;
         }
-        case 'bloque': this.toast(e.ouvre ? 't_mach_bloquee_ouv' : 't_mach_bloquee'); this.bus.evt('bloque', e); break;   // le son joue le choc
+        case 'bloque': {
+          // devant la tige que la tête présente (scénario 7), il n'y a pas de tiges voisines
+          const o = this.offertePres();
+          this.toast(e.ouvre ? (o ? 't_r_ouvrir' : 't_mach_bloquee_ouv') : o ? 't_r_centrer' : 't_mach_bloquee');
+          this.bus.evt('bloque', e); break;   // le son joue le choc
+        }
+        case 'vide': { const o = this.offertePres(0.4); if (o) this.toast('t_r_centrer'); break; }   // grappin fermé à côté d'elle
         case 'contact':
           this.bus.evt('contact', e);
           if (this.temps - this.tContact > 4) {
             this.tContact = this.temps;
             // tige offerte par la tête de la foreuse (scénario 7) : les mâchoires la prennent, l'aimant n'y sert pas
-            const rb = this.rb, offre = e.quoi === 'c_tiges' && !rb.tigeTenue && rb.tiges.find(x => x.etat === 'foreuse' && x.offerte);
-            const tete = !!offre && rb.centreTige(offre.obj).distanceTo(rb.pointSerrage(new THREE.Vector3())) < 1;
-            if (tete && rb.mach > 0.5) { this.toast('t_contact_offerte'); break; }
+            const rb = this.rb, offre = this.offertePres(), tete = !!offre;
+            // trop de côté, les mâchoires ne la prendraient pas : on fait centrer le grappin avant de le fermer
+            if (tete) { this.toast(rb.mach <= 0.5 ? 't_r_centrer' : rb.priseSure(offre) ? 't_contact_offerte' : 't_contact_decentre'); break; }
             if ((e.quoi === 'c_griffes' || e.quoi === 'c_tiges') && this.autourLivree) { this.toast('t_contact_degage'); break; }
             // vérification du début de quart (scénario 10), sans tige : rien à centrer ni à prendre, on lève le mât
             if (this.sansTige && !rb.tigeTenue && (e.quoi === 'c_griffes' || e.quoi === 'c_tiges')) { this.toast('t_contact_lever'); break; }

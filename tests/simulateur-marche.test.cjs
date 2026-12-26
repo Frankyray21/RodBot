@@ -91,6 +91,51 @@ test('scénario 7 : la tête ne reprend pas la dernière tige qu’elle vient de
   assert.ok(!evts.includes('arrachee') && !evts.includes('approche'), evts.join());
 });
 
+test('scénario 7 : grappin un peu de côté, on le ferme sans bouger le mât : la tige ne bouge pas et la tête la lâche ; trop de côté, on dit de centrer', async () => {
+  const { rb, foreuse, sys, R, evts, poser } = await monde(2), { THREE } = base, dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute: c => evts.push(c) };
+  const { t } = await module_('simulateur/js/i18n.js'), centre = o => rb.centreTige(o.obj, new THREE.Vector3());
+  const pas = (s, fin = () => false) => { for (let i = 0; i < s * 30; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); const e = rb.majTiges(1 / 30, foreuse, true); sys.evenementsMachine(); if (e) evts.push(e); if (fin()) return true; } return false; };
+  sys.pretDirect(); R.evts.push({ t: 'mode', mode: 'DIRECT' }); poser({ ...ATTENTE, epaule: 35, tele: 0 }); foreuse.remonter(true);
+  // degrés de pivot à côté de l'axe : 0,8° et 1° font 3,5 et 4,4 cm ; à 1,4° (6,2 cm) les mâchoires butent. arrive : mât posé là, grappin ouvert
+  const arriver = ds => {
+    poser({ ...ATTENTE, epaule: 35, tele: 0 }); rb.mach = rb.machCible = 1; rb.appliquer(); assert.ok(pas(120, () => foreuse.etat === 'r_offre'), 'la tête présente une tige'); pas(1);
+    // il avance jusqu'à toucher la tige, puis s'arrête juste avant
+    const a = k => poser(Object.fromEntries(Object.keys(FOREUSE).map(j => [j, ATTENTE[j] + (FOREUSE[j] + (j === 'slew' ? ds : 0) - ATTENTE[j]) * k / 300])));
+    let k = 0; while (k < 300 && !rb.collision()) a(++k); a(k - 1); assert.equal(rb.collision(), null);
+    evts.length = dits.length = 0; return foreuse.tige;
+  };
+  const fermer = () => { R.pince = true; R.js2 = -1; pas(1.4); R.pince = false; R.js2 = 0; };
+  const finir = o => { rb.tigeTenue = null; rb.tenuePar = null; o.cale = null; rb.ranger(o, { i: rb.cases.findIndex(c => !c.occupee), x: rb.cases[0].x, sens: 1 }); };
+  for (const [ds, aimant] of [[0.8, 'bas'], [-1, 'haut']]) {
+    const o = arriver(ds), c0 = centre(o); R.aimant = aimant;
+    fermer(); assert.equal(rb.tenuePar, 'pince', ds + '°'); assert.ok(Math.abs(rb.flex) > 0.2, 'la pince a cédé pour se centrer');
+    pas(1); assert.ok(centre(o).distanceTo(c0) < 0.002, ds + '° : la tige a bougé de ' + (centre(o).distanceTo(c0) * 100).toFixed(1) + ' cm');
+    assert.ok(pas(5, () => evts.includes('liberee')), 'la tête lâche la tige : ' + evts); assert.ok(!evts.includes('arrachee'), evts.join());
+    assert.ok(!dits.includes(t('t_r_centrer')), dits.join(' | ')); pas(2); assert.ok(Math.abs(rb.flex) < 1e-9, 'lâchée, la pince revient à sa place'); finir(o); R.aimant = 'bas'; for (const x of rb.nouvellesTiges(1)) foreuse.enfoncer(x);
+  }
+  // le mât bouge pendant que la tête tient la tige : toujours la faute
+  let o = arriver(1); assert.ok(rb.priseSure(o), 'l’écran dit de fermer'); fermer(); assert.equal(rb.tigeTenue, o); R.js1 = { x: -0.6, y: 0, tw: 0 }; pas(1.5); R.js1 = { x: 0, y: 0, tw: 0 };
+  assert.ok(evts.includes('arrachee'), evts.join()); pas(1); finir(o);
+  // trop de côté : centrer d'abord ; fermé quand même, on dit d'ouvrir, de centrer, puis de fermer. Il n'y a pas de tiges voisines
+  o = arriver(1.4); assert.equal(rb.priseSure(o), false); fermer(); assert.equal(rb.tigeTenue, null);
+  assert.ok(dits.includes(t('t_r_centrer')) && !dits.includes(t('t_mach_bloquee')), dits.join(' | '));
+});
+
+test('scénario 7, aimant allumé : la tige présentée arrête le grappin ; l’aimant la colle manettes lâchées, elle ne suit pas le mât', async () => {
+  const { rb, foreuse, sys, R, evts, poser } = await monde(1), { THREE } = base, dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute: c => evts.push(c) }; const { t } = await module_('simulateur/js/i18n.js');
+  const pas = (s, fin = () => false) => { for (let i = 0; i < s * 30; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); const e = rb.majTiges(1 / 30, foreuse, true); sys.evenementsMachine(); if (e) evts.push(e); if (fin()) return true; } return false; };
+  sys.pretDirect(); poser({ ...ATTENTE, epaule: 35, tele: 0 }); foreuse.remonter(true); assert.ok(pas(120, () => foreuse.etat === 'r_offre'));
+  poser(ATTENTE); rb.mach = rb.machCible = 1; R.aimant = 'haut'; R.evts.push({ t: 'mode', mode: 'LINEAIRE' }); pas(0.3);
+  const o = foreuse.tige, c0 = rb.centreTige(o.obj, new THREE.Vector3()); evts.length = 0;
+  // tout droit vers la tige ; l'opérateur lâche la manette 0,4 s après le message
+  R.js3 = { x: 0.5, y: 0, tw: 0 }; assert.ok(pas(20, () => dits.some(m => m === t('t_contact_offerte') || m === t('t_saisie_aimant'))), 'le grappin arrive'); pas(0.4); R.js3 = { x: 0, y: 0, tw: 0 }; pas(1.2);
+  assert.ok(rb.centreTige(o.obj, new THREE.Vector3()).distanceTo(c0) < 0.002, 'la tige n’a pas bougé'); assert.ok(!evts.includes('arrachee'), evts.join());
+  assert.equal(rb.tenuePar, 'aimant', 'mât arrêté : l’aimant la colle');
+  R.pince = true; R.js2 = -1; pas(1.4); R.pince = false; R.js2 = 0; assert.ok(pas(5, () => evts.includes('liberee')), evts.join()); R.aimant = 'bas';
+});
+
 test('télécommande inclinée pendant l’appairage : 🆘 dit de la remettre à plat, pas de peser sur COMMENCER', async () => {
   const { sys, R } = await monde();
   sys.appaire = false; sys.teleOn = true; R.cle = true; R.au = false;
@@ -214,6 +259,41 @@ test('tiges échappées l’une après l’autre, câbles et flexibles au sol : 
     }
     assert.equal(t.etat, 'sol', nom + ' : au repos en moins de 6 s'); assert.ok(rb.aPortee(t), nom + ' : à portée'); sol.push(t);
   }
+});
+
+test('tiges échappées en série : chacune posée en moins de 4 s, au sol ou dans le creux de deux autres, jamais empilées en l’air ni parties dans la galerie', async () => {
+  const R2 = 2 * 0.0635;
+  for (const [nom, p] of [['au point ATTENTE', ATTENTE], ['dans le mât', FOREUSE]]) {
+    const { rb, poser } = await monde(2), { THREE } = base; rb.liaison = (await module_('simulateur/js/env.js')).construireLiaisons(new THREE.Scene());
+    poser(p); const noms = rb.tiges.filter(t => t.etat === 'bac').map(t => t.obj.name).slice(0, 13), sol = []; assert.equal(noms.length, 13);
+    for (const n of noms) {
+      const t = tenir(rb, n), ici = `${nom}, tige ${sol.length + 1} : `; let k = 0;
+      rb.mach = rb.machCible = 1; rb.relacher(); while (t.etat === 'chute' && k < 300) { rb.majTiges(1 / 30, null, true); k++; }
+      const c = t.obj.position; assert.equal(t.etat, 'sol'); assert.ok(k < 120, ici + (k / 30).toFixed(1) + ' s');
+      assert.ok(c.x > -2.6 && c.x < 0.3 && c.z > -1.5 && c.z < -0.8, ici + `partie à x ${c.x.toFixed(2)}, z ${c.z.toFixed(2)}`);
+      const e = sol.map(u => Math.hypot(u.obj.position.y - c.y, u.obj.position.z - c.z)), dessous = sol.filter((u, i) => u.obj.position.y < c.y - 0.05 && e[i] < R2 + 0.007);
+      assert.ok(Math.min(R2, ...e) > R2 - 0.003, ici + 'dans une autre'); assert.ok(c.y < 0.07 || (dessous.some(u => u.obj.position.z < c.z) && dessous.some(u => u.obj.position.z > c.z)), ici + `en l’air, à ${c.y.toFixed(2)} m`);
+      assert.ok(sol.length > 9 || rb.aPortee(t), ici + 'hors de portée'); sol.push(t);
+    }
+  }
+  // une tige du dessous s'en va : celle qu'elle portait retombe à sa place, sans saut, sans message ni faute de plus
+  const { rb, poser } = await monde(2), sol = []; rb.liaison = (await module_('simulateur/js/env.js')).construireLiaisons(new base.THREE.Scene()); poser(ATTENTE);
+  for (const n of rb.tiges.filter(t => t.etat === 'bac').map(t => t.obj.name).slice(0, 5)) { const t = tenir(rb, n); rb.mach = rb.machCible = 1; rb.relacher(); for (let k = 0; k < 120; k++) rb.majTiges(1 / 30, null, true); sol.push(t); }
+  const haut = sol[4], bas = haut.portee[0].s, av = haut.obj.position.clone(); let saut = 0; assert.ok(av.y > 0.15); rb.evts.length = 0; bas.etat = 'main'; bas.obj.position.y = 9;
+  for (let k = 0; k < 120; k++) { rb.majTiges(1 / 30, null, true); saut = Math.max(saut, av.distanceTo(haut.obj.position)); av.copy(haut.obj.position); }
+  assert.equal(haut.etat, 'sol'); assert.ok(av.y < 0.07 && saut < 0.12, `hauteur ${av.y.toFixed(2)}, saut ${saut.toFixed(2)}`); assert.deepEqual(rb.evts.filter(e => e.t === 'pose'), [], 'personne ne l’a échappée');
+});
+
+test('scénario 9 lancé avec une tige tenue par l’aimant seul : les pannes d’arrêt d’urgence coupent l’aimant, elle tombe sans faute', async () => {
+  const { PANNES } = await module_('simulateur/js/scenarios.js');
+  for (const k of ['au_tele', 'au_chassis', 'au_leviers', 'batterie', 'cle', 'radio']) for (const par of ['aimant', 'pince']) {
+    const { rb, sys, foreuse } = await monde(1), tige = tenir(rb, 'TIGE_10'); rb.tenuePar = par; rb.aimantOn = true;
+    PANNES[k].poser({ sys, rb, foreuse, f: {} }); assert.equal(rb.aimantOn, false, k + ' : l’aimant est coupé');
+    if (par === 'pince') { assert.ok(!tige.panne, k + ' : serrée, elle reste'); continue; }
+    rb.evts.length = 0; rb.relacher(); for (let i = 0; i < 300 && tige.etat === 'chute'; i++) rb.majTiges(1 / 30, null, true);
+    assert.notEqual(tige.etat, 'chute'); assert.ok(!rb.evts.some(e => e.t === 'pose'), k + ' : c’est la panne, pas une faute');
+  }
+  Object.assign(base.R, { au: false, cle: true });   // l'état de la télécommande est commun aux essais
 });
 
 test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à portée, il faut la ranger', async () => {
@@ -358,6 +438,55 @@ test('scénario 6 : la personne entre pendant que le mât bouge ; rester sans ri
   assert.deepEqual(essai(10, () => true).fautes, ['f_reaction'], 'on continue : réaction trop lente');
   const pause = essai(30, s => s < 2);
   assert.equal(pause.f.arretPersonne, true); assert.deepEqual(pause.dits, ['t_personne_arrete'], 'déjà arrêté : on le dit');
+});
+
+// La personne du scénario 6 et la vraie logique de main.js : son entrée, le délai de réaction et la faute « commandé avec une personne ».
+async function intrusReel() {
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  const corps = [/\nfunction graceIntrus\(\) \{[\s\S]*?\n\}/, /\nfunction majIntrus\(dt\) \{[\s\S]*?\n\}/].map(r => (main.match(r) || [''])[0]).join('\n');
+  const faute = main.match(/\n( {4}const grace = [^\n]*\n)?    if \(\(exp\.mat && commandeMat\(\)[^\n]*/)[0];
+  const { Travailleur } = await module_('simulateur/js/travailleur.js');
+  const w = Object.create(Travailleur.prototype);   // sa marche seule : le personnage 3D ne se charge pas sous node
+  Object.assign(w, { racine: { position: { x: 6, y: 0, z: 0 }, rotation: { y: 0 } }, vitesse: 1.2, k: 1, cap: 0, veutMarcher: false });
+  const o = { t: 0, commande: false, pas: 0, fautes: [], dits: [], intrus: { etat: 'attend', t: 0 }, ctx: { f: {} }, w };
+  const pas = new Function('o', 'travailleur', 'evalu', 'rb', 'ctx', 'bus', 'ui', 't', 'exposition', 'commandeDonnee', 'commandeBras', 'commandeMat', 'chenillesTournent', 'destinationIntrus', 'REPOS', 'DELAI_REACTION',
+    'let intrus = o.intrus;' + corps + '\nreturn dt => { intrus = o.intrus; majIntrus(dt); const exp = exposition(travailleur.position);' + faute + ' };')(
+    o, w, { etapes: [{ k: 'st_lever' }], etat: [true] }, { tigeTenue: {} }, o.ctx, { faute: c => { if (!o.fautes.includes(c)) o.fautes.push(c); } }, { toast: m => o.dits.push(m) }, k => k,
+    p => ({ mat: p.x < 3.4, chassis: false }), () => o.commande, () => o.commande, () => o.commande, () => false, () => ({ x: 2, z: 0 }), { x: 6, z: 0, cap: -Math.PI / 2 }, 2);
+  o.avancer = (secondes, commande) => {
+    for (let i = 0; i < Math.round(secondes * 30); i++) {
+      o.t += 1 / 30; o.commande = commande(o); const x = w.position.x; pas(1 / 30); o.pas = Math.max(o.pas, Math.abs(w.position.x - x));
+    }
+    return o;
+  };
+  o.depuis = () => o.intrus.tEntree ? o.intrus.t - o.intrus.tEntree : 0;   // temps depuis son entrée dans la zone
+  return o;
+}
+test('scénario 6 : s’arrêter un peu trop tard ne compte qu’une faute ; continuer ou recommander en compte une autre', async () => {
+  const essai = async commande => (await intrusReel()).avancer(20, commande).fautes;
+  assert.deepEqual(await essai(o => o.depuis() < 1.8), [], 'arrêté à temps');
+  assert.deepEqual(await essai(o => o.depuis() < 2.2), ['f_reaction'], 'manettes lâchées 2,2 s après son entrée : une faute, pas deux');
+  assert.deepEqual(await essai(o => o.depuis() < 3.5), ['f_reaction'], 'un peu plus tard : toujours une');
+  assert.deepEqual(await essai(o => o.depuis() < 4.5), ['f_reaction', 'f_personne'], 'il a continué : une deuxième');
+  assert.deepEqual(await essai(o => o.depuis() < 2.2 || (o.depuis() > 2.6 && o.depuis() < 2.8)), ['f_reaction', 'f_personne'], 'il recommande le mât pendant qu’elle est là : une deuxième');
+  assert.deepEqual(await essai(o => o.depuis() < 1 || (o.depuis() > 3 && o.depuis() < 3.2)), ['f_personne'], 'arrêté à temps, puis mât recommandé');
+});
+test('scénario 6 recommencé pendant que la personne est dans la zone : elle en sort en marchant avant de pouvoir entrer de nouveau', async () => {
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  const lancer = main.match(/\nfunction lancerScenario\(sc\) \{[\s\S]*?\n\}/)[0];
+  assert.ok(!/travailleur\.placer\(/.test(lancer), 'relancer ne la déplace pas d’un coup');
+  assert.match(lancer, /travailleur\.rentre = \{ t: 0 \}/);
+  const relance = o => { o.fautes.length = 0; o.dits.length = 0; o.pas = 0; o.intrus = { etat: 'attend', t: 0 }; for (const k in o.ctx.f) delete o.ctx.f[k]; o.w.rentre = { t: 0 }; };
+  const o = (await intrusReel()).avancer(6, o => !o.intrus.dansZone);
+  assert.ok(o.intrus.dansZone && o.w.position.x < 3.4, 'elle est dans la zone');
+  relance(o); let entree = null, maison = false;
+  o.avancer(12, () => { if (!o.w.rentre) maison = true; if (o.intrus.etat !== 'attend' && entree === null) entree = maison; return !!o.t && maison && !o.intrus.dansZone; });
+  assert.ok(o.pas < 0.05, `elle marche, sans saut : ${(o.pas * 100).toFixed(1)} cm par image au plus`);
+  assert.equal(entree, true, 'elle est rentrée chez elle avant d’entrer de nouveau');
+  assert.deepEqual(o.fautes, [], 'aucune faute à qui attend');
+  // commander le mât pendant qu'elle sort : 2 s pour s'arrêter, puis c'est une faute
+  const p = (await intrusReel()).avancer(6, o => !o.intrus.dansZone); relance(p); p.avancer(1.2, () => true); assert.deepEqual(p.fautes, [], 'il lâche tout de suite');
+  p.w.position.x = 2; relance(p); p.w.vitesse = 0.2; p.avancer(3, () => true); assert.deepEqual(p.fautes, ['f_personne'], 'il commande encore après 2 s');
 });
 
 test('scénario 6, mouvement inattendu (pages 45 et 58) : le mât bouge sans commande, seul l’arrêt d’urgence l’arrête, le temps est jugé', async () => {

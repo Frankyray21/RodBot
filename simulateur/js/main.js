@@ -152,7 +152,7 @@ async function demarrer() {
   sys.tactile = geste;         // consignes au doigt (sans les touches du clavier)
   Object.assign(ctx, { rb, sys });
   sys.defautPoints();
-  if (w) { travailleur = new Travailleur(w, scene); travailleur.placer(REPOS.x, REPOS.z, -Math.PI / 2); }
+  if (w) { travailleur = new Travailleur(w, scene); travailleur.placer(REPOS.x, REPOS.z, REPOS.cap); }
   evalu = new Evaluation(ctx, ui);
   ctx.intrus = null;
   const els = initTelecommande();
@@ -211,33 +211,64 @@ function horsLigne() {
   const precache = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'PRECACHE' }); }).catch(() => {});
   // nouveau service worker : cette page accompagne son téléchargement jusqu'au bout
   sw.addEventListener('controllerchange', () => { precache(); if (!controleAuDepart) amorcer(); });
-  // sans réseau, la vérification de mise à jour échoue : c'est normal sous terre, on ne le signale pas
-  sw.register('../sw.js').then(reg => { try { const u = reg.update(); if (u && u.catch) u.catch(() => {}); } catch (e) {} return sw.ready; })
-    .then(() => { if (!controleAuDepart && sw.controller) amorcer(); }).catch(() => {});
-  precache();
-  window.addEventListener('online', precache);
   // ce que l'appareil garde déjà du simulateur, redemandé tant que sa copie n'est pas complète. Première visite : rien encore, on le dit.
   const etat = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'SIMULATEUR' }); }).catch(() => {});
-  sw.addEventListener('message', e => { if (majCopie(e.data || {})) etat(); });
+  // Installation refusée (place, réseau coupé) : le navigateur retire le service worker, et `ready` ne viendrait jamais.
+  const refusee = () => { if (!copie.plein && !sw.controller) suivre({ type: 'PRECACHE_ETAT', prets: 0, total: 1, enCours: false }); };
+  // sans réseau, la vérification de mise à jour échoue : c'est normal sous terre, on ne le signale pas
+  const installer = () => sw.register('../sw.js').then(reg => {
+    const w = !reg.active && reg.installing;
+    if (w) w.addEventListener('statechange', () => { if (w.state === 'redundant' && !reg.active) refusee(); });
+    try { const u = reg.update(); if (u && u.catch) u.catch(() => {}); } catch (e) {}
+    return sw.ready;
+  }).then(() => { if (!controleAuDepart && sw.controller) amorcer(); }).catch(refusee);
+  // La copie s'arrête parfois avant la fin (fichier manqué, service worker endormi par le navigateur) : elle reprend seule, de
+  // 15 s à 5 min plus tard. Une minute sans nouvelles : on redemande où elle en est. Place manquante : au retour sur la page.
+  let minuterie = 0, attente = 15;
+  const finie = () => copie.sim === 1 && copie.tout === 1;
+  const reprendre = () => { Promise.resolve(sw.getRegistration && sw.getRegistration()).then(r => r ? precache().then(etat) : installer()).catch(() => {}); };
+  const veiller = () => {
+    clearTimeout(minuterie);
+    if (finie() || copie.plein) return;
+    minuterie = setTimeout(() => {
+      if (copie.cours) etat(); else if (navigator.onLine !== false) { attente = Math.min(2 * attente, 300); reprendre(); }
+      veiller();
+    }, 1000 * (copie.cours ? 60 : attente));
+  };
+  const suivre = d => {
+    const { sim, tout } = copie;
+    if (majCopie(d)) etat();
+    if (copie.sim > sim || copie.tout > tout) attente = 15;   // elle avance
+    veiller();
+  };
+  installer();
+  precache();
+  window.addEventListener('online', reprendre);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !copie.cours && !finie()) reprendre(); });
+  sw.addEventListener('message', e => suivre(e.data || {}));
   if (!controleAuDepart) majCopie({ type: 'SIMULATEUR_ETAT', prets: 0, total: 1 });
-  etat();
+  etat(); veiller();
 }
 // Parts gardées sur l'appareil, de 0 à 1, dites par le service worker (sw.js) : le simulateur, puis toute la formation.
 // null : pas de réponse (application Android : tout y est déjà ; navigation privée).
-const copie = { sim: null, tout: null };
+// cours : des fichiers descendent ; plein : la copie s'est arrêtée parce que la place manque.
+const copie = { sim: null, tout: null, cours: true, plein: false };
 // Rend vrai s'il faut redemander l'état du simulateur.
 function majCopie(d) {
   if (!d.total || (d.type !== 'SIMULATEUR_ETAT' && d.type !== 'PRECACHE_ETAT')) return false;
-  const avant = copie.sim;
-  copie[d.type === 'PRECACHE_ETAT' ? 'tout' : 'sim'] = d.prets / d.total;
+  const avant = copie.sim, tout = d.type === 'PRECACHE_ETAT';
+  copie[tout ? 'tout' : 'sim'] = d.prets / d.total;
+  copie.cours = d.enCours !== false;
+  if (tout || copie.cours) copie.plein = !!d.plein;
   if (avant !== null && avant < 1 && copie.sim === 1) ui.toast(t('hr_pret'));   // la copie vient de finir
   remplirCopie();
-  return d.type === 'PRECACHE_ETAT' && copie.sim !== 1;
+  return tout && copie.sim !== 1;
 }
 // Fenêtre Scénarios : une ligne dit si on peut descendre sous terre avec le simulateur
 function remplirCopie() {
-  const { sim, tout } = copie, p = x => Math.floor(100 * x) + (lang() === 'en' ? '%' : ' %');
-  $('menu-reseau').textContent = sim === null ? '' : sim < 1 ? t('hr_encours').replace('{p}', p(sim)) : t('hr_pret') + (tout !== null && tout < 1 ? ' ' + t('hr_reste').replace('{p}', p(tout)) : '');
+  const { sim, tout, cours, plein } = copie, dire = (k, x) => t(k).replace('{p}', Math.floor(100 * x) + (lang() === 'en' ? '%' : ' %'));
+  $('menu-reseau').textContent = sim === null ? '' : sim < 1 ? dire(plein ? 'hr_plein' : cours ? 'hr_encours' : 'hr_arret', sim)
+    : t('hr_pret') + (tout !== null && tout < 1 ? ' ' + dire(plein ? 'hr_reste_plein' : 'hr_reste', tout) : '');
 }
 
 // ---------- pannes et interruptions ----------
@@ -306,9 +337,22 @@ function destinationIntrus() {
   const p = rb.racine.localToWorld(new THREE.Vector3(piv.x + 1.21, 0, cote * 2.0));   // entre la machine et la barrière de l'opérateur
   return { x: p.x, z: p.z };
 }
+// La personne dans la zone : l'opérateur a 2 s pour s'arrêter, à son entrée ou au début d'un essai relancé pendant qu'elle en sort.
+// Trop tard, c'est une faute (f_reaction) et il a encore 2 s : une erreur, une faute. S'il continue, ou s'il recommande le mât
+// après s'être arrêté, c'est une autre faute (f_personne).
+function graceIntrus() {
+  const w = travailleur, i = intrus;
+  if (w && w.rentre) return w.rentre.t <= DELAI_REACTION;
+  return !!i && !!i.tEntree && (i.t - i.tEntree <= DELAI_REACTION || (!!i.tard && i.t - i.tard <= DELAI_REACTION));
+}
 function majIntrus(dt) {
-  if (!intrus || !travailleur) return;
+  if (!travailleur) return;
   const w = travailleur;
+  // essai relancé : elle rentre d'abord à sa place en marchant (rien ne saute), puis elle peut entrer de nouveau
+  if (w.rentre) { w.rentre.t += dt; if (w.rentrer(REPOS, REPOS.cap, dt)) w.rentre = null; }
+  if (!intrus) return;
+  intrus.rentre = !!w.rentre && exposition(w.position).mat;   // 🆘 : attendre qu'elle soit sortie
+  if (w.rentre) return;
   intrus.t += dt;
   // la personne arrive après l'étape « lever la tige », machine à son poste : pas pendant la saisie dans le bac. Elle entre
   // pendant que le mât bouge (1,5 s de commande) : un apprenant qui lit, manettes lâchées, n'a encore rien arrêté.
@@ -332,8 +376,9 @@ function majIntrus(dt) {
   // réaction : plus aucune commande en moins de 2 s (manettes au neutre ou arrêt déclenché)
   if (intrus.tEntree && !ctx.f.arretPersonne) {
     if (!commandeDonnee()) ctx.f.arretPersonne = true;
-    else if (intrus.t - intrus.tEntree > DELAI_REACTION) { bus.faute('f_reaction'); ctx.f.arretPersonne = true; }
+    else if (intrus.t - intrus.tEntree > DELAI_REACTION) { bus.faute('f_reaction'); ctx.f.arretPersonne = true; intrus.tard = intrus.t; }
   }
+  if (intrus.tard && !commandeDonnee()) intrus.tard = 0;   // manettes lâchées : le prochain geste est une nouvelle commande
   // la personne est ressortie : l'opérateur peut reprendre
   if (intrus.tEntree && !zone) ctx.f.personneSortie = true;
 }
@@ -381,11 +426,9 @@ function logique(dt) {
   majIntrus(dt);
   majMarche(dt);
   // personne exposée : aucune commande du mât si elle est dans sa zone, aucun roulage si elle est près du châssis.
-  // Scénario 6 : l'opérateur a 2 s pour réagir à son entrée.
   if (travailleur) {
     const exp = exposition(travailleur.position);
-    const grace = !!(intrus && intrus.tEntree && intrus.t - intrus.tEntree < DELAI_REACTION);
-    if ((exp.mat && commandeMat() && !grace) || (exp.chassis && chenillesTournent())) bus.faute('f_personne');
+    if ((exp.mat && commandeMat() && !graceIntrus()) || (exp.chassis && chenillesTournent())) bus.faute('f_personne');
   }
   // l'opérateur lui-même : jamais dans l'enveloppe du mât commandé (son corps, operateur.js), ni près du châssis qui roule (11.6.4.4)
   const eo = exposition(OP.pos, ENV.rayon + ENV.corps);
@@ -457,7 +500,7 @@ const OP = { pos: new THREE.Vector3(-3.41, 1.66, 3.70), dir: new THREE.Vector3()
 OP.dir.set(-0.45 - OP.pos.x, 0, -0.9 - OP.pos.z).normalize();
 const POSTE = OP.pos.clone().addScaledVector(OP.dir, ENV.avPoste).setY(0);   // mis à jour par placerPoste() : l'opérateur peut se déplacer
 const FACE_POSTE = new THREE.Vector3(0.87, 0, -0.494);   // sens du regard de l'opérateur derrière la télécommande, dans le modèle au repos
-const REPOS = { x: 4.6, z: 2.3 };   // place du travailleur hors de la zone
+const REPOS = { x: 4.6, z: 2.3, cap: -Math.PI / 2 };   // place du travailleur hors de la zone, tourné vers la machine
 // Vue télécommande : la télécommande à l'écran (#tele) se replie, la 3D sert d'interface. Un bouton la rouvre.
 let teleRouverte = false;
 function majRepli() {
@@ -1025,7 +1068,7 @@ ETAT_GARDE.q_local_tele = ETAT_GARDE.q_local;
 function messageQuoi() {
   if (sys.opDansZone) return t('q_op_zone');   // d'abord, même en dépannage (surveillerPlace)
   if (sys.aideCachee) return t('q_guide');
-  if (intrus && (intrus.dansZone || intrus.etat === 'entre')) return t('q_personne');
+  if (intrus && (intrus.dansZone || intrus.rentre || intrus.etat === 'entre')) return t('q_personne');
   const sc = evalu.sc, note = !!sc && !sc.libre && !evalu.fini;
   // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
@@ -1709,7 +1752,7 @@ function remplirAideCorps() {
         <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>`],
     ['🪝 Pick a rod', `<p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p><p>⚠️ The e-stop cuts the magnet: a rod that is not clamped falls.</p>`],
     ['⛏️ Hand the rod to the drill', `<p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>`],
-    ['⬆️ Pull a rod out (scenario 7)', `<p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot of the rack.</p>`],
+    ['⬆️ Pull a rod out (scenario 7)', `<p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot in the tub.</p>`],
     ['↔️ DIRECT and LINÉAIRE (Linear) modes', `<p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
         <p>👉 LINÉAIRE mode (Linear, orange labels): the gripper moves in a straight line. Left joystick: UP, DOWN, LEFT, RIGHT. Right joystick: IN brings the gripper closer to the RodBot, OUT moves it away.</p>`],
     ['🟡 Path (TRAJ)', `<p>👉 Path: hold TRAJ and push the right joystick. Left: to the DRILL. Right: to the RACK. Once the arm moves, you can release TRAJ: keep holding the joystick.</p>
@@ -1727,7 +1770,7 @@ function remplirAideCorps() {
         <li>On the panel, the Radio light must be green.</li>
         <li>Switch back to REMOTE, then press the safety reset.</li></ol>
         <p>🛑 Battery removed with the remote on, in REMOTE: e-stop. The RodBot AND the drill stop.</p>`],
-    ['✅ Start-of-shift checks (scenario 10)', `<p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset.</p>
+    ['✅ Start-of-shift checks (scenario 10)', `<p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset. E-stops: at least every week (manual p. 67).</p>
         <ul><li>Remote: test in REMOTE only. Then release its e-stop, COMMENCER (Start) twice, safety reset.</li>
         <li>Panel and chassis: in the 24 V panel window. Lever e-stop: in the Manual levers window.</li>
         <li>After each test: release the e-stop (hold 1 s), then safety reset.</li>
@@ -1779,7 +1822,7 @@ function remplirAideCorps() {
         <li>Au panneau, le voyant Radio doit être vert.</li>
         <li>Remettez le sélecteur sur À DISTANCE, puis faites le réarmement de sécurité.</li></ol>
         <p>🛑 Batterie retirée télécommande allumée, en À DISTANCE : arrêt d’urgence. Le RodBot ET la foreuse s’arrêtent.</p>`],
-    ['✅ Vérifications du début de quart (scénario 10)', `<p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé.</p>
+    ['✅ Vérifications du début de quart (scénario 10)', `<p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé. Arrêts d’urgence : au moins chaque semaine (manuel p. 72).</p>
         <ul><li>Télécommande : essai en À DISTANCE seulement. Ensuite, déverrouillez son arrêt d’urgence, COMMENCER 2 fois, réarmement.</li>
         <li>Panneau et châssis : fenêtre Panneau 24 V. Leviers : fenêtre Leviers manuels.</li>
         <li>Après chaque essai : déverrouillez l’arrêt d’urgence (tenir 1 s), puis réarmement de sécurité.</li>
@@ -1812,13 +1855,14 @@ function quitterScenario(suite) {
 function lancerScenario(sc) {
   // simulation continue : on garde la machine et les tiges telles quelles, sauf pour les démarrages qui exigent un état précis
   ctx.f = {}; intrus = null;
-  if (travailleur) travailleur.placer(REPOS.x, REPOS.z, -Math.PI / 2);
+  if (travailleur) travailleur.rentre = { t: 0 };   // la personne de l'essai d'avant rentre à sa place en marchant (majIntrus)
   // scénario 6 sans le personnage (fichier non chargé) : il ne peut pas être noté, on le dit clairement
   if (sc.intrus && !travailleur) sc = { ...sc, libre: true, desc: 's6_sans_personne' };
   if (sc.intrus && travailleur) intrus = { etat: 'attend', t: 0 };
   ctx.intrus = intrus;
   evalu.demarrer(sc);
   if (reperes) reperes.raz();   // repère « quoi faire » : allumé avant, il donnait la réponse du dépannage
+  if (travailleur && exposition(travailleur.position).mat) ui.toast(t('q_personne'));   // elle en sort : on attend
   // repères au sol : la zone jaune du déplacement, ou le poste de travail quand le scénario y ramène la machine
   // (retour devant la foreuse, ou scénario 5 relancé alors que la machine est déjà dans la zone jaune)
   env.zoneJaune.visible = !!sc.zone && !ctx.f.versPoste;

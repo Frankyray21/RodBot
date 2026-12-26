@@ -30,7 +30,7 @@ async function garde(o = {}) {
   const css = el({ href: 'sim.css?v=' + version, getAttribute: () => 'sim.css?v=' + version, cloneNode: () => el() });
   const document = {
     getElementById: id => elements[id] || (elements[id] = el()),
-    createElement: () => el({ noModule: false, getContext: () => ({}) }),
+    createElement: () => el({ noModule: false, getContext: () => (o.sans3D ? null : {}) }),
     querySelector: () => css,
     body: { appendChild: n => lances.push({ type: n.type, src: n.src, texte: n.textContent }) },
     open() {}, close() {}, write: t => ecrits.push(t),
@@ -55,7 +55,7 @@ async function garde(o = {}) {
     (n, cb) => { ecouteurs.page[n] = cb; }, () => 1, () => {},
     (cb, ms) => { minuteries.set(++numero, { quand: maintenant + ms, cb }); return numero; }, id => minuteries.delete(id));
   ecouteurs.page.DOMContentLoaded(); await vider();
-  return { lances, ecrits, recharges, gardes, libelle, window, taille: elements['ch-taille'],
+  return { lances, ecrits, recharges, gardes, libelle, window, taille: elements['ch-taille'], ecran: elements, erreur: message => ecouteurs.page.error({ target: window, message }),
     change: async () => { ecouteurs.sw.controllerchange(); await vider(); },
     // le temps passe : chaque minuterie échue est lancée dans l'ordre
     passer: async ms => {
@@ -289,17 +289,22 @@ test('scénario 7 : grappin vide laissé dans le mât, 🆘 dit de l’éloigner
 });
 
 test('grappin sur la tige offerte par la tête : « fermez le grappin », jamais « aimant » ; sur les tiges du bac, l’aimant', () => {
-  const corps = lire('simulateur/js/controle.js').match(/case 'contact':\n([\s\S]*?)\n        case 'faute'/)[1];
-  const jouer = ({ offerte = true, d = 0.1, mach = 1, tenue = null, aimant = false, quoi = 'c_tiges', sansTige = false }) => {
-    const dit = [], vec = x => ({ distanceTo: () => x });
-    const sys = { sansTige, bus: { evt() {} }, temps: 10, tContact: 0, toast: (k, s = '') => dit.push(k + s), rb: { tigeTenue: tenue, aimantOn: aimant, mach, tiges: [{ etat: 'bac' }, { etat: 'foreuse', offerte, obj: {} }], centreTige: () => vec(d), pointSerrage: v => v } };
-    new Function('e', 't', 'THREE', 'switch (1) { case 1: {' + corps.replace(/\n\s*break;\s*$/, '') + '} }').call(sys, { quoi }, k => k, { Vector3: class {} });
+  const source = lire('simulateur/js/controle.js'), corps = source.match(/case 'contact':\n([\s\S]*?)\n        case 'faute'/)[1], pres = source.match(/\n  offertePres\(d = 1\) \{([\s\S]*?)\n  \}\n/)[1];
+  const jouer = ({ offerte = true, d = 0.1, mach = 1, tenue = null, aimant = false, quoi = 'c_tiges', sansTige = false, sure = true }) => {
+    const dit = [], vec = x => ({ distanceTo: () => x }), T3 = { Vector3: class {} };
+    const sys = { sansTige, bus: { evt() {} }, temps: 10, tContact: 0, toast: (k, s = '') => dit.push(k + s), offertePres(m = 1) { return new Function('d', 'THREE', pres).call(this, m, T3); },
+      rb: { tigeTenue: tenue, aimantOn: aimant, mach, tiges: [{ etat: 'bac' }, { etat: 'foreuse', offerte, obj: {} }], centreTige: () => vec(d), pointSerrage: v => v, priseSure: () => sure } };
+    new Function('e', 't', 'THREE', 'switch (1) { case 1: {' + corps.replace(/\n\s*break;\s*$/, '') + '} }').call(sys, { quoi }, k => k, T3);
     return dit.join('|');
   };
   assert.equal(jouer({}), 't_contact_offerte');
-  assert.equal(jouer({ mach: 0 }), 't_contact_tiges', 'grappin fermé : ni « fermez-le », ni l’aimant');
+  // trop de côté pour que les mâchoires la prennent : centrer d'abord. Jamais « une tige voisine » : la foreuse n'en présente qu'une
+  for (const quoi of ['c_tiges', 'c_griffes']) assert.equal(jouer({ quoi, sure: false }), 't_contact_decentre', quoi);
+  assert.ok(/centrez-le, puis fermez-le/.test(T.t_contact_decentre[0]) && /center it, then close it/.test(T.t_contact_decentre[1]));
+  assert.equal(jouer({ mach: 0 }), 't_r_centrer', 'grappin fermé : ouvrir, centrer, fermer ; jamais l’aimant');
+  assert.ok(/Ouvrez.*centrez.*fermez/.test(T.t_r_centrer[0]) && /Open.*center.*close/.test(T.t_r_centrer[1]));
   assert.equal(jouer({ d: 3 }), 't_contact_tiges t_aimant_conseil', 'dans le bac'); assert.equal(jouer({ offerte: false }), 't_contact_tiges t_aimant_conseil');
-  assert.equal(jouer({ d: 3, aimant: true }), 't_contact_tiges'); assert.equal(jouer({ quoi: 'c_griffes' }), 't_contact_griffes');
+  assert.equal(jouer({ d: 3, aimant: true }), 't_contact_tiges'); assert.equal(jouer({ quoi: 'c_griffes', d: 3 }), 't_contact_griffes', 'dans le bac');
   assert.match(T.t_contact_offerte[0], /PINCE \+ levier vers le bas/); assert.match(T.t_contact_offerte[1], /PINCE \+ lever down/);
   // scénario 10, essai sans tige : ni aimant ni « centrez », seulement lever le mât ; ailleurs, monter d'abord, puis l'axe et le centre
   for (const quoi of ['c_tiges', 'c_griffes']) assert.equal(jouer({ d: 3, sansTige: true, quoi }), 't_contact_lever', quoi);
@@ -350,7 +355,8 @@ test('barre du haut : aucun titre coupé ; au téléphone debout, le numéro de 
 
 test('service worker refusé par le navigateur : le simulateur démarre quand même, sans copie hors ligne', () => {
   const corps = main.match(/\nfunction horsLigne\(\) \{([\s\S]*?)\n\}\n/)[1];
-  const jouer = navigateur => new Function('window', 'navigator', 'location', 'performance', 'fetch', corps)({ addEventListener() {} }, navigateur, { protocol: 'https:', origin: 'https://x' }, { getEntriesByType: () => [] }, async () => {});
+  const jouer = navigateur => new Function('window', 'navigator', 'location', 'performance', 'fetch', 'document', 'copie', 'majCopie', 'setTimeout', 'clearTimeout', corps)({ addEventListener() {} }, navigateur, { protocol: 'https:', origin: 'https://x' }, { getEntriesByType: () => [] }, async () => {},
+    { addEventListener() {} }, {}, () => false, () => 0, () => {});
   assert.doesNotThrow(() => jouer({ get serviceWorker() { throw new Error('refusé'); } })); assert.doesNotThrow(() => jouer({}));
   const dits = [], pret = Promise.resolve({ active: { postMessage: m => dits.push(m.type) } });
   let change; jouer({ serviceWorker: { controller: {}, ready: pret, addEventListener(nom, f) { if (nom === 'controllerchange') change = f; }, register: async u => { dits.push(u); return { update: async () => {} }; } } });
@@ -533,6 +539,72 @@ test('première visite : le poids à télécharger est annoncé avant, et c’es
   for (const x of [fr, en]) { const dit = Number(x.match(/(\d+) M[oB]/)[1]); assert.ok(Math.abs(dit - mo) < 0.05 * mo, dit + ' annoncés, ' + mo.toFixed(1) + ' Mo en vrai'); }
 });
 
+// La vraie fonction horsLigne() de main.js, devant un service worker simulé et une horloge simulée.
+async function copieReelle(o = {}) {
+  const corps = main.match(/\nfunction horsLigne\(\) \{([\s\S]*?)\n\}\n/)[1], suite = main.match(/\nconst copie = \{[\s\S]*?\nfunction remplirCopie\(\) \{[\s\S]*?\n\}\n/)[0];
+  const ligne = { textContent: '' }, dits = [], envois = [], ecoute = {}, minuteries = new Map(); let maintenant = 0, numero = 0;
+  const r = { ligne, dits, envois, i: o.i || 0, reseau: true, inscriptions: 0 };
+  const travail = { addEventListener: (n, f) => { travail.dit = f; } }, reg = o.refus ? { active: null, installing: travail } : { active: { postMessage: m => envois.push(m.type) } };
+  r.refuser = async () => { r.enregistre = null; travail.state = 'redundant'; travail.dit(); await vider(); };
+  r.enregistre = reg;
+  const sw = { controller: o.controle ? {} : null, ready: o.refus ? new Promise(() => {}) : Promise.resolve(reg), addEventListener: (n, f) => { ecoute[n] = f; }, getRegistration: async () => r.enregistre, register: async () => { r.inscriptions++; r.enregistre = reg; return reg; } };
+  const document = { hidden: false, addEventListener: (n, f) => { ecoute[n] = f; } };
+  new Function('window', 'navigator', 'location', 'performance', 'fetch', 'document', '$', 'ui', 't', 'lang', 'setTimeout', 'clearTimeout', 'PAGES_GUIDE', suite + '(() => {' + corps + '\n})();')(
+    { addEventListener: (n, f) => { ecoute[n] = f; } }, { serviceWorker: sw, get onLine() { return r.reseau; } }, { protocol: 'https:', origin: 'https://x' }, { getEntriesByType: () => [] }, async () => {}, document,
+    () => ligne, { toast: m => dits.push(m) }, k => T[k][r.i], () => ['fr', 'en'][r.i], (cb, ms) => { minuteries.set(++numero, { quand: maintenant + ms, cb }); return numero; }, id => minuteries.delete(id), { fr: [], en: [] });
+  await vider();
+  r.recevoir = async (type, prets, total, enCours, plein) => { ecoute.message({ data: { type, prets, total, enCours, plein } }); await vider(); return ligne.textContent; };
+  r.passer = async ms => {
+    for (const fin = maintenant + ms; ;) {
+      const suivante = [...minuteries].filter(([, m]) => m.quand <= fin).sort((a, b) => a[1].quand - b[1].quand)[0];
+      if (!suivante) { maintenant = fin; return; }
+      minuteries.delete(suivante[0]); maintenant = suivante[1].quand; suivante[1].cb(); await vider();
+    }
+  };
+  r.revenir = async () => { ecoute.visibilitychange(); await vider(); };
+  r.demandes = () => envois.splice(0).filter(x => x === 'PRECACHE').length;
+  r.enAttente = () => minuteries.size;
+  return r;
+}
+test('appareil sans 3D : le message clair seul, sans ligne technique en anglais dessous ; une autre panne la garde', async () => {
+  const technique = 'Uncaught Error: THREE.WebGLRenderer: Error creating WebGL context.';
+  for (const langue of ['fr', 'en']) for (const sans3D of [true, false]) {
+    const g = await garde({ sans3D, storage: { rodbot_lang: langue } }); g.erreur(technique);
+    assert.equal(g.ecran['ch-panne'].hidden, false); assert.equal(/WebGL/.test(g.ecran['ch-message'].textContent), sans3D);
+    assert.equal(g.ecran['ch-detail'].textContent, sans3D ? '' : technique);
+  }
+});
+test('copie sans réseau arrêtée : la place manque, on dit quoi faire ; un fichier manque, elle reprend seule', async () => {
+  for (const i of [0, 1]) {
+    // appareil plein
+    let r = await copieReelle({ i }); r.demandes();
+    assert.match(r.ligne.textContent, i ? /^📥 .* 0%\. Keep the page open\.$/ : /^📥 .* 0 %\. Gardez la page ouverte\.$/);
+    await r.recevoir('PRECACHE_ETAT', 40, 400, true); await r.recevoir('SIMULATEUR_ETAT', 16, 18, true);
+    assert.match(r.ligne.textContent, i ? /88%\. Keep the page open/ : /88 %\. Gardez la page ouverte/, 'des fichiers descendent');
+    await r.recevoir('PRECACHE_ETAT', 330, 400, false, true); await r.recevoir('SIMULATEUR_ETAT', 16, 18, false);
+    assert.equal(r.ligne.textContent, T.hr_plein[i].replace('{p}', i ? '88%' : '88 %'));
+    assert.match(r.ligne.textContent, i ? /not enough space on the device.*Delete photos.*open this page again/ : /pas assez de place sur l’appareil.*Effacez des photos.*Rouvrez ensuite cette page/); assert.doesNotMatch(r.ligne.textContent, /Gardez|Keep the page/);
+    r.demandes(); await r.passer(20 * 60000); assert.equal(r.demandes(), 0, 'plein : elle ne redescend pas en vain'); assert.equal(r.enAttente(), 0);
+    await r.revenir(); assert.equal(r.demandes(), 1, 'retour sur la page, place faite : elle reprend');
+    await r.recevoir('PRECACHE_ETAT', 330, 400, true); await r.recevoir('SIMULATEUR_ETAT', 16, 18, true); assert.match(r.ligne.textContent, /📥 .*88/, 'elle descend de nouveau');
+    // simulateur complet, le reste ne tient pas
+    await r.recevoir('SIMULATEUR_ETAT', 18, 18, true); assert.equal(await r.recevoir('PRECACHE_ETAT', 360, 400, false, true), T.hr_pret[i] + ' ' + T.hr_reste_plein[i].replace('{p}', i ? '90%' : '90 %'));
+    // un fichier manqué : la ligne le dit, la copie reprend seule, de moins en moins souvent, jamais sans réseau
+    r = await copieReelle({ i }); await r.recevoir('PRECACHE_ETAT', 399, 400, false); await r.recevoir('SIMULATEUR_ETAT', 17, 18, false); r.demandes();
+    assert.equal(r.ligne.textContent, T.hr_arret[i].replace('{p}', i ? '94%' : '94 %'));
+    await r.passer(16000); assert.equal(r.demandes(), 1, 'reprise après 15 s');
+    r.reseau = false; await r.passer(20 * 60000); assert.equal(r.demandes(), 0, 'sans réseau : rien'); r.reseau = true;
+    await r.passer(30 * 60000); const n = r.demandes(); assert.ok(n >= 5 && n <= 12, n + ' essais en 30 min');
+    await r.recevoir('PRECACHE_ETAT', 400, 400, false); await r.recevoir('SIMULATEUR_ETAT', 18, 18, false);
+    assert.equal(r.ligne.textContent, T.hr_pret[i]); assert.deepEqual(r.dits, [T.hr_pret[i]]); r.demandes(); await r.passer(20 * 60000); assert.equal(r.demandes() + r.enAttente(), 0, 'finie : plus rien à demander');
+  }
+  // service worker endormi en plein travail : après une minute de silence, on redemande où elle en est, puis elle reprend
+  let r = await copieReelle({ controle: true }); await r.recevoir('PRECACHE_ETAT', 100, 400, true); await r.recevoir('SIMULATEUR_ETAT', 6, 18, true); r.envois.length = 0;
+  await r.passer(61000); assert.deepEqual(r.envois, ['SIMULATEUR']); assert.match(await r.recevoir('SIMULATEUR_ETAT', 6, 18, false), /arrêtée à 33 %/); r.demandes(); await r.passer(16000); assert.equal(r.demandes(), 1);
+  // première visite, réseau coupé pendant l'installation : le navigateur retire le service worker ; la page l'installe de nouveau
+  r = await copieReelle({ refus: true }); assert.equal(r.inscriptions, 1); await r.refuser(); assert.match(r.ligne.textContent, /arrêtée à 0 %/); await r.passer(16000); assert.equal(r.inscriptions, 2);
+});
+
 test('copie sans réseau : la fenêtre Scénarios dit où elle en est, et un message dit quand elle est finie', () => {
   const corps = main.match(/\nconst copie = \{[\s\S]*?\nfunction remplirCopie\(\) \{[\s\S]*?\n\}\n/)[0];
   const jouer = (messages, i = 0) => {
@@ -551,7 +623,7 @@ test('copie sans réseau : la fenêtre Scénarios dit où elle en est, et un mes
   r = jouer([S(18), P(400)], 1); assert.deepEqual([r.dits, r.lus[1]], [[], T.hr_pret[1]], 'visites suivantes : la ligne seule');
   assert.deepEqual(jouer([[undefined, 1, 2], ['ETAT'], ['SIMULATEUR_ETAT', 0, 0]]).lus, [undefined, undefined, undefined], 'message étranger ignoré');
   // la ligne ne parle que de l'appareil : « prêt » pourrait se lire comme « vous êtes prêt »
-  for (const k of ['hr_encours', 'hr_pret', 'hr_reste']) { assert.doesNotMatch(T[k][0], /prêt/i); assert.doesNotMatch(T[k][1], /ready/i); }
+  for (const k of ['hr_encours', 'hr_pret', 'hr_reste', 'hr_arret', 'hr_plein', 'hr_reste_plein']) { assert.doesNotMatch(T[k][0], /prêt/i); assert.doesNotMatch(T[k][1], /ready/i); }
   assert.match(html, /<p class="note" id="menu-reseau"><\/p>/); assert.match(main, /remplirCopie\(\); remplirQualite\(\);\n\}/, 'aussi au changement de langue');
   // les pages du guide (scénario 9) sont gardées dès la première visite, avec les modèles et les textures
   assert.match(main.match(/const amorcer = \(\) => \{([\s\S]*?)\n  \};/)[1], /for \(const n of PAGES_GUIDE\[l\]\) fetch\(/);
@@ -651,6 +723,40 @@ test('repère jaune : l’étiquette ne se pose jamais sur une fenêtre ouverte,
   } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
   // sa largeur ne dépend plus de sa place : collée au bord droit, elle se pliait sur trois lignes
   assert.match(lire('simulateur/sim.css'), /#repere-txt \{[^}]*width: max-content;/);
+});
+
+test('anglais : le bac à tiges du RodBot est le « tub » du manuel, LINÉAIRE est traduit dans chaque message', () => {
+  const aide = main.slice(main.indexOf("['🎮 The remote on screen'"), main.indexOf('Press 📋 Report a problem.'));   // les fenêtres d'aide anglaises de main.js
+  for (const [k, v] of [...Object.entries(T), ['aide', ['', aide]]]) {
+    if (typeof v[1] !== 'string') continue;
+    // RACK, RACK 1 et RACK 2 : les points de trajectoire de l'écran, tels que le manuel les écrit
+    assert.doesNotMatch(v[1], /\bracks?\b|\bRack\b(?! side: RACK 1)|[Pp]ipe tub/, k);
+    for (const x of v[1].matchAll(/LINÉAIRE(.{0,24})/g)) assert.match(x[1], /^(?: \([Ll]inear\)|, linear,|: arm linear mode| mode \(Linear)/, k);
+  }
+  assert.equal(T.t_rangee[1], 'Rod stored in the tub.');
+});
+test('scénario 10 : les quatre arrêts d’urgence restent, et la consigne dit « au moins chaque semaine », avec la page du manuel', () => {
+  const PAGES_VERIF = new Function('return ' + lire('simulateur/js/scenarios.js').match(/PAGES_VERIF = (\{[^}]*\})/)[1])();   // [manuel FR, manuel EN]
+  assert.match(T.s10_d[0], new RegExp('4 arrêts d’urgence.*au moins chaque semaine \\(manuel p\\. ' + PAGES_VERIF.ok[0] + '\\)')); assert.match(T.s10_d[1], new RegExp('4 e-stops.*at least every week \\(manual p\\. ' + PAGES_VERIF.ok[1] + '\\)'));
+  assert.equal((main.match(/Arrêts d’urgence : au moins chaque semaine \(manuel p\. 72\)|E-stops: at least every week \(manual p\. 67\)/g) || []).length, 2, 'l’aide aussi, FR et EN');
+});
+
+test('repère jaune : jamais sur le Menu ☰ ouvert d’un petit téléphone, sauf si la commande y est ; il revient à la fermeture', async () => {
+  const { Reperes } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
+  // écran, Menu ouvert, bouton DIRECT, haut de la télécommande : l'étiquette tombe sur le Menu (sauf au dernier, plus haut)
+  for (const [l, h, m, b, tele, dessus] of [[320, 568, [8, 54, 312, 273], [100, 300, 180, 344], 290, true], [360, 560, [8, 54, 352, 286], [100, 310, 190, 354], 300, true], [640, 360, [300, 54, 632, 230], [500, 130, 580, 174], 120, true], [390, 844, [8, 54, 382, 286], [100, 500, 190, 544], 480, false]]) {
+    const classes = new Set(['ouvert']), pulse = new Set(), outils = { getBoundingClientRect: () => rect(...m), classList: { contains: c => classes.has(c) } };
+    const direct = { getBoundingClientRect: () => rect(...b), closest: q => (q === '#tele' ? { getBoundingClientRect: () => rect(0, tele, l, h) } : null), classList: { add: c => pulse.add(c), remove: c => pulse.delete(c) } };
+    const etiquette = { hidden: true, textContent: '', style: {}, get offsetWidth() { return this.hidden ? 0 : 150; }, get offsetHeight() { return this.hidden ? 0 : 34; } };
+    const r = new Reperes({ t: k => k, sys: () => ({ temps: 0, blocage: () => ({ k: 'q_veille' }) }), evalu: () => null, R: {}, anneau: { hidden: true, style: {} }, etiquette });
+    r.actif = { source: 'blocage', cle: 'q_veille', t0: 0 };
+    Object.assign(globalThis, { document: { getElementById: id => (id === 'outils' ? outils : null), querySelector: () => direct }, innerWidth: l, innerHeight: h });
+    try {
+      r.afficher(); r.afficher(); assert.deepEqual([etiquette.hidden, pulse.size], [dessus, 1], l + ' × ' + h + ' : Menu ouvert, la commande pulse toujours');
+      classes.clear(); r.afficher(); assert.equal(etiquette.hidden, false, l + ' × ' + h + ' : Menu fermé, elle revient');
+    } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
+  }
 });
 
 test('carte « Pratiquer » : ?scenario=s1 à s10 lance ce scénario une seule fois, consigne dépliée ; autre valeur, la pratique libre', () => {
