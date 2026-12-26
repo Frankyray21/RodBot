@@ -808,9 +808,9 @@ test('téléphone debout : la rangée du nom part au défilement, et les leçons
 
 /* Historique du navigateur. Des sauts rapprochés (deux « Retour », ou « Fermer » puis « Retour ») n'en font souvent
    qu'un, avec un seul avis ; séparés, chacun a le sien. */
-function avecHistorique(h, { separes = false } = {}) {
-  const pile = [null], sauts = [], images = [], app = h.app, H = { ici: 0, sorti: false, defilement: [] };
-  const hist = { pushState(s) { pile.length = H.ici + 1; pile.push(s); H.ici++; }, go(n) { sauts.push(n); } };
+function avecHistorique(h, { separes = false, avant = { pile: [null], ici: 0 } } = {}) {
+  const pile = avant.pile, sauts = [], images = [], app = h.app, H = { pile, ici: avant.ici, sorti: false, defilement: [] };
+  const hist = { get state() { return pile[H.ici]; }, pushState(s) { pile.length = H.ici + 1; pile.push(s); H.ici++; }, go(n) { sauts.push(n); } };
   Object.assign(h.context, { history: hist, requestAnimationFrame: (f) => images.push(f) }); h.context.window.history = hist;
   h.context.window.scrollTo = (x, y) => H.defilement.push(y);
   vm.runInContext('fullRender=function(){ COMP.syncHistory(); };', h.context);
@@ -825,6 +825,7 @@ function avecHistorique(h, { separes = false } = {}) {
       H.defilement.push('ancienne place');
       while (images.length) images.shift()();
     }
+    while (images.length) images.shift()();   // même niveau : aucun recul, les images passent quand même
   };
   return H;
 }
@@ -867,6 +868,30 @@ test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est qu
   assert.equal(H.ici, 2); H.arrive(2);
   assert.equal(h.app.state.attRemind, true); assert.equal(h.app.state.view, 'quiz'); assert.equal(H.ici, 2);
 
+  // Parcours et base de connaissances : « Retour » revient à l'accueil, il ne quitte ni le site ni l'application.
+  h = harness(); H = avecHistorique(h);
+  for (const page of [h.app.goFormation, h.app.goSavoir]) {
+    page(); const nom = h.app.state.home; assert.equal(H.ici, 1);
+    ouvrir(h); assert.equal(H.ici, 3); H.arrive(2);
+    assert.deepEqual([h.app.state.view, h.app.state.home, H.ici], ['home', nom, 1], 'du module à la page qui l\'a ouvert');
+    H.arrive(1); assert.deepEqual([h.app.state.view, h.app.state.home, H.ici, H.sorti], ['home', 'choix', 0, false]);
+  }
+  h.app.goFormation(); H.arrive(); h.app.goSavoir(); H.arrive(); assert.equal(H.ici, 1, 'd\'une page à l\'autre par le menu : un seul « Retour » jusqu\'à l\'accueil');
+  h.app.openModule(1); h.app.goHome(); H.arrive(); assert.equal(H.ici, 0);
+  H.arrive(1); assert.ok(H.sorti);
+
+  // Page rechargée dans un module (mise à jour, retour du simulateur) : ses entrées sont encore là. Aucun recul, qui ferait
+  // perdre la place dans la page ; « Retour » repasse par le parcours, sans coup dans le vide. Le manuel, lui, ne se rouvre pas.
+  for (const manuel of [false, true]) {
+    h = harness(); H = avecHistorique(h); h.app.goFormation(); h.app.openModule(1); if (manuel) h.app.openManual(21); h.app.resumeFlush();
+    assert.equal(H.ici, manuel ? 3 : 2);
+    h = harness({ donnees: Object.fromEntries(h.storage) }); H = avecHistorique(h, { avant: H }); h.app.setState({}); H.arrive();
+    assert.deepEqual([h.app.state.view, h.app.state.home, H.ici, H.defilement.length], ['module', 'formation', 2, manuel ? 1 : 0]);
+    H.arrive(1); assert.deepEqual([h.app.state.view, h.app.state.home, H.ici], ['home', 'formation', 1]);
+    H.arrive(1); assert.deepEqual([h.app.state.view, h.app.state.home, H.ici], ['home', 'choix', 0]);
+    H.arrive(1); assert.ok(H.sorti);
+  }
+
   // Deux fenêtres fermées coup sur coup : le second avis n'est pas un « Retour » de la personne.
   h = harness(); H = avecHistorique(h, { separes: true });
   ouvrir(h); h.app.openImg('x.jpg'); h.app.closeImg(); h.app.closeManual(); H.arrive();
@@ -875,14 +900,14 @@ test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est qu
   // Toutes les suites de quatre gestes : tant qu'un écran est ouvert, l'historique a de quoi le fermer.
   const gestes = {
     module: (a) => a.openModule(1), manuel: (a) => a.openManual(21), image: (a) => a.openImg('x.jpg'), fermer: (a) => a.closeManual(),
-    accueil: (a) => a.goHome(), quiz: (a) => a.setState({ view: 'quiz', activeId: 1, graded: true, attDone: false }),
+    accueil: (a) => a.goHome(), parcours: (a) => a.goFormation(), quiz: (a) => a.setState({ view: 'quiz', activeId: 1, graded: true, attDone: false }),
     retour: (a, H) => H.arrive(1), saut: (a, H) => H.arrive(2), attendre: (a, H) => H.arrive()
   };
   const noms = Object.keys(gestes);
   h = harness();
   for (let k = 0; k < 2 * noms.length ** 4; k++) {
     const suite = Array.from({ length: 4 }, (_, i) => noms[Math.floor(k / 2 / noms.length ** i) % noms.length]);
-    Object.assign(h.app.state, { view: 'home', activeId: null, graded: false, mpage: null, imgView: null, attRemind: false });
+    Object.assign(h.app.state, { view: 'home', home: 'choix', activeId: null, graded: false, mpage: null, imgView: null, attRemind: false });
     Object.assign(h.app, { _appDepth: 0, _suppressPop: 0, _attRemindShown: false });
     H = avecHistorique(h, { separes: k % 2 === 1 });
     for (const g of suite) {

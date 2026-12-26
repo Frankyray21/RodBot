@@ -1387,6 +1387,7 @@ class Component extends DCLogic {
         this.state.view = rzView;
         this.state.activeId = rz.activeId;
         this.state.openKey = (rz.openKey!=null) ? rz.openKey : null;
+        if (rz.home==="formation" || rz.home==="savoir") this.state.home = rz.home;   // « Retour » : la page d'où le module a été ouvert
         // Quiz mélangé (nouvel essai) : ses réponses ne se lisent qu'avec son ordre.
         if (rzView==="quiz" && (!rz.qOrdre || this.ordreValide(rz.qOrdre, rz.activeId))) {
           this.state.qOrdre = rz.qOrdre || null;
@@ -1431,7 +1432,7 @@ class Component extends DCLogic {
       // L'instantané d'une autre fenêtre, encore dans son quiz, reste en place.
       if (S.view!=="module" && S.view!=="quiz") { if (localStorage.getItem("rodbot_reprise_v1")===this._rz) localStorage.removeItem("rodbot_reprise_v1"); return; }
       localStorage.setItem("rodbot_reprise_v1", this._rz = JSON.stringify({
-        ts:Date.now(), v:APP_VERSION, view:S.view, activeId:S.activeId, openKey:S.openKey,
+        ts:Date.now(), v:APP_VERSION, view:S.view, home:S.home, activeId:S.activeId, openKey:S.openKey,
         qIdx:S.qIdx, qSel:S.qSel, qChecked:S.qChecked, qResults:S.qResults, qOrdre:S.qOrdre,
         graded:S.graded, lastScore:S.lastScore, lastPassed:S.lastPassed,
         // Attestation déjà remise : ne pas la redemander après un rechargement.
@@ -1753,6 +1754,7 @@ class Component extends DCLogic {
   // fermer le manuel ou de revenir à l'écran précédent. On synchronise l'historique.
   appDepth(){
     var S=this.state, d=0;
+    if(this.sousAccueil()) d += 1;               // parcours ou base de connaissances : « Retour » revient à l'accueil
     if(S.view!=='home') d += (S.view==='quiz' ? 2 : 1);
     if(S.showInstallHelp) d += 1;
     if(S.apkQr) d += 1;
@@ -1761,6 +1763,7 @@ class Component extends DCLogic {
     if(S.rrcInfoOpen) d += 1;
     return d;
   }
+  sousAccueil(){ return this.state.home==='formation' || this.state.home==='savoir'; }
   /* Chaque entrée de l'historique porte son niveau. Un appui long sur « Retour », ou un second « Retour » avant la fin
      du premier, saute deux écrans avec un seul avis : on en ferme autant, sinon le « Retour » suivant quitterait la
      page avec un écran encore ouvert. */
@@ -1802,6 +1805,7 @@ class Component extends DCLogic {
       ptEnter(S.activeId,'module'); this.setState({ view:'module', graded:false }); return;
     }
     if(S.view!=='home'){ ptEnter(null,null); this.setState({ view:'home', graded:false, answers:{} }); return; }
+    if(this.sousAccueil()) this.setState({ home:'choix' });
   }
 
   /* ---------- Tour guidé (première utilisation) ----------
@@ -1857,10 +1861,13 @@ class Component extends DCLogic {
     var nx = document.getElementById('rb-tour-next'); if(nx) nx.onclick = this.tourNext;
     var sk = document.getElementById('rb-tour-skip'); if(sk) sk.onclick = this.tourSkip;
     // Amène l'élément visé au centre de l'écran avant de placer la surbrillance
-    var target = step.sel ? document.querySelector(step.sel) : null;
-    if(target){ try{ target.scrollIntoView({ block:'center' }); }catch(e){ target.scrollIntoView(); } }
-    else window.scrollTo(0,0);
-    this.tourPlace();
+    this.defiler(()=>{
+      if(this._tourStep!==i) return;
+      var target = step.sel ? document.querySelector(step.sel) : null;
+      if(target){ try{ target.scrollIntoView({ block:'center' }); }catch(e){ target.scrollIntoView(); } }
+      else window.scrollTo(0,0);
+      this.tourPlace();
+    });
     if(nx) try{ nx.focus(); }catch(e){}
   }
   /* Place la surbrillance et la carte selon l'étape courante. */
@@ -1922,7 +1929,7 @@ class Component extends DCLogic {
   syncHistory(){
     try{
       if(this._enRetour || !window.history || !history.pushState) return;
-      if(this._appDepth===undefined) this._appDepth=0;
+      if(this._appDepth===undefined) this._appDepth=(history.state && history.state.rbDepth)||0;   // page rechargée : ses entrées sont encore là
       var d=this.appDepth();
       if(d>this._appDepth){
         for(var i=this._appDepth;i<d;i++) history.pushState({rbDepth:i+1},'');
