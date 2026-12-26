@@ -717,6 +717,22 @@ test('repère jaune : l’étiquette ne se pose jamais sur une fenêtre ouverte,
   assert.match(lire('simulateur/sim.css'), /#repere-txt \{[^}]*width: max-content;/);
 });
 
+test('anglais : le bac à tiges du RodBot est le « tub » du manuel, LINÉAIRE est traduit dans chaque message', () => {
+  const aide = main.slice(main.indexOf("['🎮 The remote on screen'"), main.indexOf('Press 📋 Report a problem.'));   // les fenêtres d'aide anglaises de main.js
+  for (const [k, v] of [...Object.entries(T), ['aide', ['', aide]]]) {
+    if (typeof v[1] !== 'string') continue;
+    // RACK, RACK 1 et RACK 2 : les points de trajectoire de l'écran, tels que le manuel les écrit
+    assert.doesNotMatch(v[1], /\bracks?\b|\bRack\b(?! side: RACK 1)|[Pp]ipe tub/, k);
+    for (const x of v[1].matchAll(/LINÉAIRE(.{0,24})/g)) assert.match(x[1], /^(?: \([Ll]inear\)|, linear,|: arm linear mode| mode \(Linear)/, k);
+  }
+  assert.equal(T.t_rangee[1], 'Rod stored in the tub.');
+});
+test('scénario 10 : les quatre arrêts d’urgence restent, et la consigne dit « au moins chaque semaine », avec la page du manuel', () => {
+  const PAGES_VERIF = new Function('return ' + lire('simulateur/js/scenarios.js').match(/PAGES_VERIF = (\{[^}]*\})/)[1])();   // [manuel FR, manuel EN]
+  assert.match(T.s10_d[0], new RegExp('4 arrêts d’urgence.*au moins chaque semaine \\(manuel p\\. ' + PAGES_VERIF.ok[0] + '\\)')); assert.match(T.s10_d[1], new RegExp('4 e-stops.*at least every week \\(manual p\\. ' + PAGES_VERIF.ok[1] + '\\)'));
+  assert.equal((main.match(/Arrêts d’urgence : au moins chaque semaine \(manuel p\. 72\)|E-stops: at least every week \(manual p\. 67\)/g) || []).length, 2, 'l’aide aussi, FR et EN');
+});
+
 test('repère jaune : jamais sur le Menu ☰ ouvert d’un petit téléphone, sauf si la commande y est ; il revient à la fermeture', async () => {
   const { Reperes } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
   const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });

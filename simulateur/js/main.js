@@ -1752,7 +1752,7 @@ function remplirAideCorps() {
         <p>ℹ️ The joysticks follow the real remote and the manual tables (pages 21 and 22).</p>`],
     ['🪝 Pick a rod', `<p>👉 To pick a rod: magnet ON, gripper open. Rotate the gripper in line with the rod and set it on the rod. Lift it 10 cm, then close the gripper.</p><p>⚠️ The e-stop cuts the magnet: a rod that is not clamped falls.</p>`],
     ['⛏️ Hand the rod to the drill', `<p>👉 To hand the rod to the drill: present it in the drill mast, box end up. Wait until the rotation head holds it. Then open the gripper and turn the magnet off.</p>`],
-    ['⬆️ Pull a rod out (scenario 7)', `<p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot of the rack.</p>`],
+    ['⬆️ Pull a rod out (scenario 7)', `<p>👉 To pull a rod out (scenario 7): wait until the head presents it. Bring the open gripper around the rod, at its center, then close it. Hold still: the head lets the rod go. Store it in a free spot in the tub.</p>`],
     ['↔️ DIRECT and LINÉAIRE (Linear) modes', `<p>⚠️ DIRECT mode: left joystick forward, the arm goes DOWN. Back, the arm goes UP. In the French manual, the page 22 table is reversed for the hoist in DIRECT mode. The simulator follows the real remote.</p>
         <p>👉 LINÉAIRE mode (Linear, orange labels): the gripper moves in a straight line. Left joystick: UP, DOWN, LEFT, RIGHT. Right joystick: IN brings the gripper closer to the RodBot, OUT moves it away.</p>`],
     ['🟡 Path (TRAJ)', `<p>👉 Path: hold TRAJ and push the right joystick. Left: to the DRILL. Right: to the RACK. Once the arm moves, you can release TRAJ: keep holding the joystick.</p>
@@ -1770,7 +1770,7 @@ function remplirAideCorps() {
         <li>On the panel, the Radio light must be green.</li>
         <li>Switch back to REMOTE, then press the safety reset.</li></ol>
         <p>🛑 Battery removed with the remote on, in REMOTE: e-stop. The RodBot AND the drill stop.</p>`],
-    ['✅ Start-of-shift checks (scenario 10)', `<p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset.</p>
+    ['✅ Start-of-shift checks (scenario 10)', `<p>👉 Start-of-shift checks (scenario 10, manual 13.2): test each e-stop with the RodBot reset. E-stops: at least every week (manual p. 67).</p>
         <ul><li>Remote: test in REMOTE only. Then release its e-stop, COMMENCER (Start) twice, safety reset.</li>
         <li>Panel and chassis: in the 24 V panel window. Lever e-stop: in the Manual levers window.</li>
         <li>After each test: release the e-stop (hold 1 s), then safety reset.</li>
@@ -1822,7 +1822,7 @@ function remplirAideCorps() {
         <li>Au panneau, le voyant Radio doit être vert.</li>
         <li>Remettez le sélecteur sur À DISTANCE, puis faites le réarmement de sécurité.</li></ol>
         <p>🛑 Batterie retirée télécommande allumée, en À DISTANCE : arrêt d’urgence. Le RodBot ET la foreuse s’arrêtent.</p>`],
-    ['✅ Vérifications du début de quart (scénario 10)', `<p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé.</p>
+    ['✅ Vérifications du début de quart (scénario 10)', `<p>👉 Vérifications du début de quart (scénario 10, manuel 13.2) : testez chaque arrêt d’urgence, RodBot réarmé. Arrêts d’urgence : au moins chaque semaine (manuel p. 72).</p>
         <ul><li>Télécommande : essai en À DISTANCE seulement. Ensuite, déverrouillez son arrêt d’urgence, COMMENCER 2 fois, réarmement.</li>
         <li>Panneau et châssis : fenêtre Panneau 24 V. Leviers : fenêtre Leviers manuels.</li>
         <li>Après chaque essai : déverrouillez l’arrêt d’urgence (tenir 1 s), puis réarmement de sécurité.</li>
