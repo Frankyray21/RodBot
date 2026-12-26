@@ -177,9 +177,9 @@ test('tige échappée : elle finit au sol, hors de la foreuse et à portée du g
     while (t.etat === 'chute' && n++ < 180) {
       rb.majTiges(1 / 30, null, true);
       const c = centre(); assert.ok(Math.hypot(c.x - avant.x, c.z - avant.z) < 0.08, nom + ' : saut'); avant = c;
-      // à aucun pas elle ne traverse la foreuse ni la pince : 2 cm au plus
-      const a = rb.axeTige(t.obj, new THREE.Vector3()), long = Array.from({ length: 41 }, (_, i) => c.clone().addScaledVector(a, (i / 40 - 0.5) * 1.829));
-      const touche = long.some(q => foreuse.touche(q, 0.0435, 'tige')); if (!touche) sortie = true;   // une pose de l'essai commence contre le porteur
+      // à aucun pas elle ne traverse la foreuse ni la pince : 2 cm au plus. Ses bouts sont plats : la dernière sphère s'arrête au bout, dont le centre reste dehors
+      const a = rb.axeTige(t.obj, new THREE.Vector3()), long = Array.from({ length: 41 }, (_, i) => c.clone().addScaledVector(a, (i / 40 - 0.5) * 1.742));
+      const touche = long.some(q => foreuse.touche(q, 0.0435, 'tige')) || [-0.9144, 0.9144].some(s => foreuse.touche(c.clone().addScaledVector(a, s), 0, 'tige')); if (!touche) sortie = true;   // une pose de l'essai commence contre le porteur
       assert.ok(!touche || !sortie && n < 15, nom + ' : elle traverse la foreuse, pas ' + n);
       for (const x of pince) { const d = x.p.clone().sub(c), k = Math.max(-0.9145, Math.min(0.9145, d.dot(a))); assert.ok(d.addScaledVector(a, -k).length() > x.r + 0.0435, nom + ' : elle traverse la pince, pas ' + n); }
     }
@@ -196,6 +196,24 @@ test('tige échappée : elle finit au sol, hors de la foreuse et à portée du g
   let n = 0, remontees = 0;
   while (t.etat === 'chute' && n++ < 300) { const y = o.position.y; rb.majTiges(1 / 30, null, true); if (o.position.y > y + 0.05) remontees++; }
   assert.equal(t.etat, 'sol'); assert.ok(n < 75 && remontees <= 2, `va-et-vient : ${remontees} remontées en ${(n / 30).toFixed(1)} s`);
+});
+
+test('tiges échappées l’une après l’autre, câbles et flexibles au sol : aucune ne traverse la foreuse, la pince ni une tige au sol', async () => {
+  const { rb, foreuse, poser } = await monde(2), { THREE } = base, V = THREE.Vector3, sol = [];
+  rb.liaison = (await module_('simulateur/js/env.js')).construireLiaisons(new THREE.Scene());
+  const long = u => { const c = rb.centreTige(u.obj, new V()), a = rb.axeTige(u.obj, new V()); return Array.from({ length: 37 }, (_, i) => c.clone().addScaledVector(a, (i / 36 - 0.5) * 1.74)); };   // bouts plats : la dernière sphère s'arrête au bout
+  const ecart = (p, q) => Math.min(...p.map(x => Math.min(...q.map(y => x.distanceTo(y)))));
+  for (const [nom, p] of [['au point ATTENTE', ATTENTE], ['dans le mât', FOREUSE], ['devant la pince de la foreuse', { slew: 90, epaule: 7.1, tele: 0.49, poignet: 35.5, rot: 90, incl: -19.4 }], ['encore au point ATTENTE', ATTENTE]]) {
+    poser(p); const t = tenir(rb, 'TIGE_' + (10 + sol.length)), pince = rb.pointsControle().filter(x => x.quoi !== 'tige'); let n = 0;
+    rb.mach = rb.machCible = 1; assert.equal(rb.relacher(), 'chute', nom);
+    while (t.etat === 'chute' && n++ < 180) {
+      rb.majTiges(1 / 30, null, true); const l = long(t), ici = `${nom}, pas ${n} : `;
+      assert.ok(!l.some(q => foreuse.touche(q, 0.0435, 'tige')), ici + 'elle traverse la foreuse');
+      for (const x of pince) assert.ok(ecart(l, [x.p]) > x.r + 0.0435, ici + 'elle traverse la pince');
+      for (const u of sol) assert.ok(ecart(l, long(u)) > 2 * 0.0635 - 0.02, ici + 'elle traverse une tige au sol');
+    }
+    assert.equal(t.etat, 'sol', nom + ' : au repos en moins de 6 s'); assert.ok(rb.aPortee(t), nom + ' : à portée'); sol.push(t);
+  }
 });
 
 test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à portée, il faut la ranger', async () => {
