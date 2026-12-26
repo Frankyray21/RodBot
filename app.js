@@ -17,7 +17,7 @@
 
 /* Version de l'application, affichée dans le pied de page et utilisée pour
    nommer le cache du service worker. À incrémenter à CHAQUE changement. */
-var APP_VERSION = '1.173.0';
+var APP_VERSION = '1.174.0';
 /* Attestations -> Airtable via le Worker Cloudflare « attestations-rodbot »
    (même mécanique que les sites Prévention TMS et Procédures de forage).
    Tant que le Worker n'est pas déployé, le site fonctionne : l'envoi
@@ -289,7 +289,7 @@ function pdfNatifPurger(){
 // 54.5 : dessin de portée et mode VEILLE, page 54 du manuel français, qui sont à la page 51 du manuel anglais.
 // 63.5 : bas de la page 63 du manuel français (points supprimés en RALENTI), à la page 60 du manuel anglais.
 var PAGE_MAP_EN = {1:1,2:2,3:3,4:4,5:4,6:6,7:7,8:8,9:9,10:10,11:11,12:11,13:13,14:14,15:15,16:16,17:17,18:18,19:19,20:20,21:21,22:21,23:22,24:23,25:24,26:25,27:26,28:27,29:28,30:29,31:30,32:31,33:32,34:33,35:34,36:35,37:36,38:36,39:37,40:38,41:39,42:40,43:40,44:41,45:42,46:43,47:44,48:45,49:46,50:47,51:47,52:48,53:49,54:50,54.5:51,55:52,56:53,57:53,58:54,59:55,60:57,61:58,62:59,63:59,63.5:60,64:60,65:61,66:62,67:63,68:64,69:65,70:65,71:66,72:67,73:68,74:69,75:70,76:71,77:72,78:73,79:74,80:75,81:76,82:77,83:78,84:79,85:80,86:81,87:82};
-var APP_VERSION_DATE = '22 DÉC. 2026';
+var APP_VERSION_DATE = '25 DÉC. 2026';
 
 /* ---------- Tour guidé à la demande ----------
    Depuis l'accueil ou le pied de page, le travailleur peut ouvrir un tour
@@ -3918,7 +3918,7 @@ class Component extends DCLogic {
     base.langFrStyle = (S.lang==="en") ? _inS : _actS;
     base.langEnStyle = (S.lang==="en") ? _actS : _inS;
     base.appVersion = APP_VERSION;
-    base.appVersionDate = this.tr(APP_VERSION_DATE, "DEC 22, 2026");
+    base.appVersionDate = this.tr(APP_VERSION_DATE, "DEC 25, 2026");
     base.tourReplay = this.tourReplay;
 
     base.certModules=M.map((m,i)=>({ num:m.num, short:m.short, score:this.moduleScore(i) }));
