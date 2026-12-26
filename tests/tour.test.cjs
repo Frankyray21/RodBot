@@ -288,3 +288,16 @@ test('à l’accueil, « Retour » ferme « Pas vous ? » ; la question de veill
   assert.deepEqual([b.ecran()[0], b.N.ici], ['suivi', 1]);
   b.N.arrive(1); assert.deepEqual([b.ecran(), b.N.sorti], [['home', 'choix'], false]);
 });
+
+test('visite guidée, étape 5 : toucher son nom, signer, puis enregistrer', () => {
+  for (const [lang, ordre, bouton] of [
+    ['fr', /Touchez votre nom<\/strong> dans la liste\..*Signez<\/strong> dans le cadre\..*« Enregistrer mon attestation »/, 'Enregistrer mon attestation'],
+    ['en', /Tap your name<\/strong> in the list\..*Sign<\/strong> in the box\..*“Save my certificate”/, 'Save my certificate']]) {
+    const { a, carte } = app({ lang });
+    a.tourReplay(); for (let i = 0; i < 4; i++) a.tourNext();
+    assert.match(carte(), ordre);
+    assert.doesNotMatch(carte(), /est enregistré|is saved/, 'le nom touché n’enregistre rien');
+    a.tourSkip(); a.openModule(1); a.state.attempts = { 1: 80 };
+    assert.equal(a.renderVals().modAtt.btnLabel.replace(/\W+$/, ''), bouton, 'le bouton porte ces mots');
+  }
+});
