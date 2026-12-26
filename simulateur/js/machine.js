@@ -80,6 +80,9 @@ const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui
 const CHENILLE = { x: 71 * 0.0254 / 2, z: COTES.track.gaugeHalf, demi: 12 * 0.0254 / 2 };
 const PAS_SOL = 2 * ROD_DIM.R + 0.004;   // deux tiges couchées côte à côte au sol
 const ALLEE = { z: [-1.3, -1.15, -1.45, -1.0], x0: -2.6, x1: 0.2, flex: -1.25, v: 1.2, tour: 2.6, frein: 1.1 };
+// Tige échappée contre la foreuse (contourner) : jeu (m) toléré avec ce qu'elle longe, points contrôlés le long d'elle,
+// recul (m) pour sortir des mâchoires, vitesses les plus grandes : de chute et de côté (m/s), et pour se coucher (rad/s)
+const LONGE = { jeu: 0.015, pts: Array.from({ length: 25 }, (_, i) => i / 24 - 0.5), recul: 0.16, chute: 2.5, cote: 2.3, tour: 2.2 };
 
 const VX = new THREE.Vector3(1, 0, 0), VY = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
@@ -971,11 +974,68 @@ export class RodBot {
   }
 
   /** Place libre dans l'allée devant la foreuse, pour la tige t : pas sur une tige déjà au sol. */
-  placeAllee(t) {
-    const x = Math.max(ALLEE.x0, Math.min(ALLEE.x1, t.obj.position.x));
+  placeAllee(t, vers = t.obj.position.x) {
+    const x = Math.max(ALLEE.x0, Math.min(ALLEE.x1, vers));
     // rangées pleines à cette hauteur de l'allée, ou flexibles de liaison au sol : juste à côté d'eux, sinon l'autre bout
     for (const q of [x, ALLEE.flex, ALLEE.x0, ALLEE.x1]) for (const z of ALLEE.z) if (!this.solPris(t, q, z, 0)) return { x: q, z, cap: 0 };
     return { x, z: ALLEE.z[0], cap: 0 };
+  }
+  /** La tige t, lâchée là où elle est, tomberait-elle sur la foreuse en se couchant ? */
+  surForeuse(t) {
+    const p = t.obj.position, ax = this.axeTige(t.obj, new THREE.Vector3()), plat = new THREE.Vector3(ax.x, 0, ax.z), a = new THREE.Vector3(), q = new THREE.Vector3();
+    if (plat.lengthSq() < 1e-4) plat.set(1, 0, 0); plat.normalize();
+    for (let k = 0; k <= 12; k++) {
+      a.copy(ax).lerp(plat, Math.min(1, k / 4)).normalize();
+      if (LONGE.pts.some(s => this.foreuse.touche(q.set(p.x, p.y + (R_TIGE - p.y) * k / 12, p.z).addScaledVector(a, s * L_TIGE), 2 * R_TIGE, 'tige'))) return true;
+    }
+    return false;
+  }
+  /** Tige échappée contre la foreuse : elle sort des mâchoires, son haut tombe du côté libre du mât, puis elle roule dans l'allée.
+   *  À chaque pas, le premier mouvement qui n'entre ni dans la foreuse, ni dans la pince, ni dans une tige au sol. Vrai : elle est à sa place (ou rien ne passe). */
+  contourner(t, dt) {
+    const V = THREE.Vector3, o = t.obj, ch = t.chute, k = ch.tour, F = FOREUSE;
+    if (!k.but) {
+      const p = o.position, cote = p.x > F.x + 0.6 ? 1 : -1;   // la poutre du mât et le porteur sont du côté + de l'axe
+      k.but = new V(cote, 0, 0); k.x0 = p.x; k.sortie = 0; k.t = 0; k.bloque = 0;
+      k.recul = new V(0, -1, 0).transformDirection(this.n.incl.matrixWorld);   // à l'opposé de l'aimant
+      ch.allee = this.placeAllee(t, p.x + cote * (cote > 0 ? L_TIGE / 2 : L_TIGE));
+    }
+    k.t += dt; ch.t = (ch.t || 0) + dt; ch.v = Math.min(ch.v + 9.81 * dt, LONGE.chute);
+    const A = ch.allee, p = o.position, haut = this.axeTige(o, new V()); if (haut.y < -1e-6 || (k.envers && haut.y < 1e-6)) { haut.negate(); k.envers = true; }
+    const ang = haut.angleTo(k.but), w = Math.min(ang, LONGE.tour * dt), pas = ALLEE.v * dt, borne = d => Math.max(-pas, Math.min(pas, d));
+    const q = new THREE.Quaternion().setFromAxisAngle(ang > 1e-6 ? new V().crossVectors(haut, k.but).normalize() : VY, w), tourne = haut.clone().applyQuaternion(q);
+    // sa place est de l'autre côté du mât : d'abord l'allée, par le côté libre, puis elle y glisse
+    const loin = Math.abs(A.z - p.z) > 0.2 && (A.x - k.x0) * k.but.x < -0.5, X = !loin ? A.x : k.but.x < 0 ? ALLEE.x0 : ALLEE.x1;
+    const dx = borne(X - p.x), dz = borne(A.z - p.z), dy = -ch.v * dt, bas = p.clone().addScaledVector(haut, -L_TIGE / 2);
+    const autres = this.tiges.filter(u => u !== t && u.etat === 'sol').map(u => { const c = u.obj.position, a = this.axeTige(u.obj, new V()); return { c, a: c.clone().addScaledVector(a, -L_TIGE / 2), b: c.clone().addScaledVector(a, L_TIGE / 2) }; });
+    // d'autres tiges au sol entre elle et sa place : elle passe par-dessus
+    const saute = autres.some(u => Math.min(p.z, A.z) - 2 * R_TIGE < u.c.z && u.c.z < Math.max(p.z, A.z) + 2 * R_TIGE && Math.abs(u.c.x - p.x) < L_TIGE + 0.1) && Math.abs(A.z - p.z) > 1e-3;
+    const pince = this.pointsControle().filter(x => x.quoi !== 'tige'), r = R_TIGE - LONGE.jeu, a = new V(), b = new V(), m = new V();
+    const libre = (c, h) => {
+      a.copy(c).addScaledVector(h, -L_TIGE / 2); b.copy(c).addScaledVector(h, L_TIGE / 2);
+      return !LONGE.pts.some(s => this.foreuse.touche(m.copy(c).addScaledVector(h, s * L_TIGE), r, 'tige'))
+        && !pince.some(x => distSegSeg(x.p, x.p, a, b) < x.r + r) && !autres.some(u => distSegSeg(u.a, u.b, a, b) < 2 * R_TIGE - LONGE.jeu);
+    };
+    // un mouvement : elle se couche (1 : sur son bout du bas, 2 : sur son milieu) ; avance dans l'allée ; tombe ; recule hors des mâchoires
+    const essai = (couche, x, y, z, recul = 0) => {
+      const h = couche ? tourne : haut, c = couche === 1 ? bas.clone().addScaledVector(h, L_TIGE / 2) : p.clone();
+      c.x += x; c.y += y; c.z += z; c.addScaledVector(k.recul, recul);
+      const sol = Math.abs(h.y) * L_TIGE / 2 + R_TIGE * Math.hypot(h.x, h.z), dessus = sol + (saute ? 2 * R_TIGE + 0.005 : 0);
+      if (c.y < dessus) c.y = Math.max(sol, Math.min(dessus, Math.max(c.y, p.y) + (saute ? pas : 0)));
+      if (c.distanceToSquared(p) < 1e-10 && (!couche || w < 1e-6)) return false;
+      if (Math.hypot(c.x - p.x, c.z - p.z) > LONGE.cote * dt || !libre(c, h)) return false;
+      if (couche) o.quaternion.premultiply(q);
+      if (!y) ch.v = Math.min(ch.v, 0.4);
+      if (recul) k.sortie += recul;
+      o.position.copy(c); return true;
+    };
+    const fait = k.sortie < LONGE.recul
+      ? essai(1, 0, dy, 0, pas) || essai(1, 0, 0, 0, pas) || essai(0, 0, dy, 0, pas) || essai(0, 0, 0, 0, pas) || essai(1, 0, dy, 0) || essai(1, 0, 0, 0) || essai(0, 0, dy, 0)
+      : essai(1, 0, dy, dz) || essai(2, dx, dy, dz) || essai(1, 0, dy, 0) || essai(2, 0, dy, 0) || essai(1, 0, 0, dz) || essai(1, 0, 0, 0) || essai(2, dx, 0, 0)
+        || essai(0, dx, dy, dz) || essai(0, dx, dy, 0) || essai(0, 0, dy, dz) || essai(0, 0, dy, 0) || essai(0, dx, 0, dz) || essai(0, dx, 0, 0) || essai(0, 0, 0, dz) || essai(2, 0, 0, 0);
+    if (!fait) k.bloque += dt; else k.bloque = 0;
+    if (!fait && k.sortie < LONGE.recul && k.bloque > 0.1) { k.sortie = LONGE.recul; k.bloque = 0; return false; }
+    return k.bloque > 0.6 || k.t > 6 || (ang < 1e-3 && Math.abs(A.x - o.position.x) + Math.abs(A.z - o.position.z) < 1e-3 && o.position.y < R_TIGE + 1e-3);
   }
   /** Une tige couchée au sol, centre (x, z), cap (rad) : en toucherait-elle une autre, déjà au sol ou qui va s'y coucher ? */
   solPris(t, x, z, cap) {
@@ -1043,6 +1103,8 @@ export class RodBot {
     for (const t of this.tiges) {
       if (t.etat !== 'chute') continue;
       const o = t.obj, ch = t.chute;
+      if (ch.tour === undefined) ch.tour = this.foreuse && this.surForeuse(t) ? {} : null;
+      if (ch.tour) { if (!this.contourner(t, dt)) continue; ch.tour = null; }
       // elle se couche en tombant
       const ax = this.axeTige(o, _a), plat = _b.set(ax.x, 0, ax.z);
       if (plat.lengthSq() < 1e-4) plat.set(1, 0, 0); plat.normalize();
