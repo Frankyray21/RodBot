@@ -289,6 +289,27 @@ test('leçon 8.4 : la liste quotidienne compte l’interrupteur d’inclinaison,
   assert.match(textes(ENRICH['3-4'].blocks).join(' '), /À chaque début de quart/); assert.match(textes(ENRICH_EN['3-4'].blocks).join(' '), /At the start of every shift/);
 });
 
+/* Les repères courts, affichés en tête des leçons : une leçon par « module-leçon ». */
+const reperes = (nom) => { const d = src.indexOf('var ' + nom + ' = ['), c = vm.createContext({}); vm.runInContext(src.slice(d, src.indexOf('\n];', d) + 3), c); return (cle) => { const [m, s] = cle.split('-'), g = c[nom][m][s]; return [...g.items, g.stop]; }; };
+
+test('associer sa télécommande, geste de chaque jour (4.2, 4.9, 6.3), n’est pas jumeler une télécommande de rechange (8.9 ; OM FR p.49 et 82, EN p.46 et 77)', () => {
+  const dit = (T, cle) => textes(T[cle].blocks).join(' ').replace(/[*#]/g, '');
+  for (const [T, geste, avant] of [
+    [ENRICH, /un nouvel appui sur (?:COMMENCER|ce bouton) l'associe/, { '3-1': /passe au vert\..*l'associe au RodBot\..*sur À DISTANCE/, '3-8': /Rallumer la télécommande.*l'associe au RodBot\..*icône de liaison radio est revenue.*sur À DISTANCE/ }],
+    [ENRICH_EN, /pressing (?:COMMENCER|that button) again pairs it/, { '3-1': /turns green\..*pairs it with the RodBot\..*to REMOTE/, '3-8': /Turn the remote back on.*pairs it with the RodBot\..*radio link icon is back.*to REMOTE/ }]
+  ]) {
+    for (const cle of ['3-1', '3-8', '5-2']) assert.match(dit(T, cle), geste, 'leçon ' + cle);
+    for (const cle of Object.keys(avant)) assert.match(dit(T, cle), avant[cle], 'ordre des gestes, leçon ' + cle);
+  }
+  // 8.9 : le texte, le repère et la règle 🛑 parlent de la télécommande de rechange, et rappellent le geste de l'opérateur.
+  const fr = reperes('FIELD_GUIDES_FR')('7-8'), en = reperes('FIELD_GUIDES_EN')('7-8');
+  for (const t of [dit(ENRICH, '7-8'), fr[2], fr[3]]) assert.match(t, /jumeler une télécommande de rechange/i);
+  for (const t of [dit(ENRICH_EN, '7-8'), en[2], en[3]]) assert.match(t, /pair(?:ing)? a replacement remote/i);
+  assert.doesNotMatch([dit(ENRICH, '7-8'), ...fr].join(' '), /appairage/i); assert.match(fr[3], /appeler MEDATech/); assert.match(en[3], /call MEDATech/);
+  assert.match(dit(ENRICH, '7-8'), /c'est vous qui associez la télécommande : un nouvel appui sur COMMENCER \(leçon 6\.3\)/);
+  assert.match(dit(ENRICH_EN, '7-8'), /you pair the remote yourself: one more press on COMMENCER \(lesson 6\.3\)/);
+});
+
 test('leçon 2.3 : son titre annonce un tour avant de démarrer, son texte le décrit (FR p.11, 12 et 72)', () => {
   assert.match(src, /title:"Faire le tour avant de démarrer"/); assert.match(src, /title:"Walk around before starting"/);
   for (const [T, tour, arrets] of [[ENRICH, /^👉 Le tour/, [/personnel.*savoir qui est dans la zone/i, /flexibles.*fuites/i, /protections/i, /étiquettes/i, /alarmes.*Ne pas utiliser/i]],
