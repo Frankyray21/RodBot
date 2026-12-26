@@ -820,17 +820,27 @@ function avecHistorique(h, { separes = false } = {}) {
       H.ici += separes ? sauts.shift() : sauts.splice(0).reduce((a, b) => a + b, 0);
       if (H.ici < 0) { H.sorti = true; return; }
       app.retourRecu({ state: pile[H.ici] });
-      H.defilement.push('ancienne place');   // le navigateur la remet à la fin de chaque recul
+      // Le navigateur remet l'ancienne place à la fin de chaque recul : avant l'image suivante, ou juste après.
+      if (H.tard) images.splice(0).forEach((f) => f());
+      H.defilement.push('ancienne place');
       while (images.length) images.shift()();
     }
   };
   return H;
 }
 
-test('« Accueil » depuis un module : le haut de la page, même après le recul de l\'historique ; un écran fermé garde sa place', () => {
-  const h = harness(), H = avecHistorique(h), app = h.app;
+test('d\'un écran à un autre : le haut de la page ou la leçon voulue, même après le recul de l\'historique ; un écran fermé garde sa place', () => {
+  for (const tard of [false, true]) {
+  const h = harness(), H = avecHistorique(h), app = h.app; H.tard = tard;
   const fin = (geste) => { H.defilement.length = 0; geste(); H.arrive(); return H.defilement.at(-1); };
   for (const aller of [app.goHome, app.goFormation, app.goSavoir, app.goHomeChoix]) { app.openModule(1); assert.equal(fin(aller), 0); assert.equal(app.state.view, 'home'); }
+  // Après un quiz : le module suivant, l'attestation finale, « Mon suivi » et un autre module s'ouvrent en haut ; « À relire », sur sa leçon.
+  app.ancrerLecon = (si) => H.defilement.push('leçon ' + si);
+  for (const [aller, place, vue] of [[app.goToNextModule, 0, 'module'], [app.ouvrirCert, 0, 'cert'], [app.openSuivi, 0, 'suivi'], [() => app.openModule(4), 0, 'module'], [() => app.openLesson(1, 2), 'leçon 2', 'module'],
+    [app.backToModule, 'ancienne place', 'module']]) {
+    app.openModule(1); app.setState({ view: 'quiz', graded: true }); H.arrive();
+    assert.deepEqual([fin(aller), app.state.view], [place, vue]);
+  }
   // Le manuel fermé, la leçon reste où on la lisait : c'est le navigateur qui la remet en place.
   app.openModule(1); app.openManual(21); assert.equal(fin(app.closeManual), 'ancienne place');
   app.openManual(21); assert.equal(fin(() => { app.goHome(); app.openModule(1); app.openManual(21); app.closeManual(); }), 'ancienne place', 'une place voulue plus tôt ne revient pas');
@@ -838,6 +848,7 @@ test('« Accueil » depuis un module : le haut de la page, même après le recul
   const section = { getBoundingClientRect: () => ({ top: 4000 }) }; h.context.ROOT.querySelector = (s) => (s.includes('practice') ? section : null);
   Object.assign(h.context.window, { scrollY: 0, scrollTo: (o) => H.defilement.push(o.top) }); h.context.getComputedStyle = () => ({});
   assert.equal(fin(() => app.scrollHomeSection('practice')), 4000 - 16);
+  }
 });
 
 test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est quittée que depuis l\'accueil', () => {

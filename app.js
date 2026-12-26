@@ -1441,7 +1441,7 @@ class Component extends DCLogic {
     } catch(e){}
   }
 
-  openSim = (tab)=>{ ptEnter(null,null); this.setState({ view:"sim", simTab:tab }); window.scrollTo(0,0); };
+  openSim = (tab)=>{ ptEnter(null,null); this.setState({ view:"sim", simTab:tab }); this.defiler(); };
   pickSpot = (i)=>{
     const sp=this.spots()[i];
     // Toucher une commande ouvre la fiche : carte mise en évidence à côté de la
@@ -1769,7 +1769,7 @@ class Component extends DCLogic {
     this._defile=null;
     if(this._suppressPop){                      // repli demandé par un bouton d'ici
       this._suppressPop--;
-      if(pas<=0){ if(defile) requestAnimationFrame(defile); return; }
+      if(pas<=0){ if(defile) requestAnimationFrame(()=>{ defile(); requestAnimationFrame(defile); }); return; }
     }
     if(this.appDepth()<=0) return;              // déjà à l'accueil : on laisse quitter la page
     pas=Math.max(1, pas);
@@ -1936,8 +1936,9 @@ class Component extends DCLogic {
       }
     }catch(e){}
   }
-  /* Fermer un écran recule dans l'historique : un instant plus tard, le navigateur remet l'ancien défilement de l'accueil.
-     La place voulue (haut de page, section) est donc reprise une fois le recul fini (retourRecu). */
+  /* Passer d'un écran à un écran moins profond recule dans l'historique : un instant plus tard, le navigateur remet le
+     défilement laissé à cette entrée. La place voulue (haut de page, section, leçon) est donc reprise une fois le recul
+     fini (retourRecu), et encore à l'image suivante : le navigateur passe parfois après la première. */
   defiler(f=()=>window.scrollTo(0,0)){ f(); if(this._suppressPop) this._defile=f; }
   manualPagesFor(idx){
     var seq=(a,b)=>{ var r=[]; for(var i=a;i<=b;i++) r.push(i); return r; };
@@ -2097,7 +2098,7 @@ class Component extends DCLogic {
   gotoLesson = (si)=>{
     const mi=this.state.activeId;
     if(mi==null || si<0) return;
-    this.setState({ openKey: mi+"-"+si, manualDetailKey:null }, ()=>this.ancrerLecon(si, true));
+    this.setState({ openKey: mi+"-"+si, manualDetailKey:null }, ()=>this.defiler(()=>this.ancrerLecon(si, true)));
   };
   /* Bouton « Lire les leçons » de la carte du quiz verrouillée. */
   goFirstUnread = ()=>{ const nx=this.firstUnread(this.state.activeId); if(nx>=0) this.gotoLesson(nx); };
@@ -2134,7 +2135,7 @@ class Component extends DCLogic {
   goSavoir = ()=> { ptEnter(null,null); this.setState({ view:"home", home:"savoir", graded:false, answers:{} },()=>this.defiler()); };
   /* Quelle page d'accueil contient telle section ? Sert aux ancres du menu. */
   homePageOf(key){ return (key==="path") ? "formation" : (key==="overview" ? "choix" : "savoir"); }
-  openModule = (i)=> { if(!this.M()[i]) return; ptEnter(i,'module'); this.sigStrokes=[]; this.setState({ preQuiz:false, view:"module", activeId:i, openKey:i+'-0', manualDetailKey:null, graded:false, attSending:false, attDone:false, attQueued:false, attError:"" },()=>window.scrollTo(0,0)); };
+  openModule = (i)=> { if(!this.M()[i]) return; ptEnter(i,'module'); this.sigStrokes=[]; this.setState({ preQuiz:false, view:"module", activeId:i, openKey:i+'-0', manualDetailKey:null, graded:false, attSending:false, attDone:false, attQueued:false, attError:"" },()=>this.defiler()); };
   openLesson = (mi,si)=>{
     if(!this.M()[mi] || !this.M()[mi].sections[si]) return;
     ptEnter(mi,'module');
@@ -2142,7 +2143,7 @@ class Component extends DCLogic {
     const neuf=this.state.activeId!==mi ? { attSending:false, attDone:false, attQueued:false, attError:"" } : {};
     if(this.state.activeId!==mi) this.sigStrokes=[];
     this.setState({view:'module',activeId:mi,openKey:mi+'-'+si,manualDetailKey:null,graded:false,...neuf},()=>{
-      this.ancrerLecon(si, false);
+      this.defiler(()=>this.ancrerLecon(si, false));
       const item=ROOT.querySelector('[data-rb-lesson-index="'+si+'"]');
       const button=item && item.querySelector('button');
       if(button) button.focus({preventScroll:true});
@@ -2516,7 +2517,7 @@ class Component extends DCLogic {
      (relues du serveur pour le nom actif, comme le site Procédures). ---------- */
   openSuivi = ()=>{
     ptEnter(null,null);
-    this.setState({ view:"suivi" }, ()=>{ window.scrollTo(0,0); this.fetchSuiviHist(); });
+    this.setState({ view:"suivi" }, ()=>{ this.defiler(); this.fetchSuiviHist(); });
   };
   /* frappe : le nom est en train d'être écrit. Un rendu complet recrée le champ et les noms proposés, sous le doigt :
      l'écran ne change alors que pour montrer des attestations, ou pour dire qu'un nom sans suggestion n'en a pas. */
@@ -2826,7 +2827,7 @@ class Component extends DCLogic {
     return { attSending:false, attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
       attQueued:!!c && obLire().some(e=>e.p && e.p.module===CERT_MODULE) };
   }
-  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); window.scrollTo(0,0); this.demanderCertAuRegistre(); };
+  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); this.defiler(); this.demanderCertAuRegistre(); };
   /* Attestation FINALE (vue « cert ») : exige les 8 modules validés. */
   submitAttestation = ()=>{
     const S=this.state;
@@ -3134,7 +3135,7 @@ class Component extends DCLogic {
   };
   goToNextModule = ()=>{
     const next=this.state.activeId+1;
-    if(next<this.M().length){ ptEnter(next,'module'); this.sigStrokes=[]; this.setState({ view:"module", activeId:next, openKey:next+'-0', graded:false, qIdx:0, qSel:null, qChecked:false, qResults:[], attSending:false, attDone:false, attQueued:false, attError:"" }); }
+    if(next<this.M().length){ ptEnter(next,'module'); this.sigStrokes=[]; this.setState({ view:"module", activeId:next, openKey:next+'-0', graded:false, qIdx:0, qSel:null, qChecked:false, qResults:[], attSending:false, attDone:false, attQueued:false, attError:"" }, ()=>this.defiler()); }
     else if(this.allDone()) this.ouvrirCert();
     else this.goHome();
   };
