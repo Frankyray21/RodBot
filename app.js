@@ -1780,13 +1780,16 @@ class Component extends DCLogic {
       this._suppressPop--;
       if(pas<=0){ if(defile) requestAnimationFrame(()=>{ defile(); requestAnimationFrame(defile); }); return; }
     }
-    if(this.appDepth()<=0) return;              // déjà à l'accueil : on laisse quitter la page
+    var ouverts=this.appDepth(), y=window.scrollY, garder=()=>window.scrollTo(0,y);
+    if(ouverts<=0) return;                      // déjà à l'accueil : on laisse quitter la page
     pas=Math.max(1, pas);
     this._appDepth=Math.max(0, (this._appDepth||0)-pas);
     this._enRetour=true;                        // l'historique est remis d'accord une seule fois, à la fin
     try { do { this.navBackOne(); } while(--pas>0 && this.appDepth()>0 && !this.state.attRemind); }
     finally { this._enRetour=false; }
     this.syncHistory();
+    // L'écran n'a pas changé (visite fermée, question ou rappel affiché) : il garde sa place, pas celle de l'écran d'avant.
+    if(this.appDepth()>=ouverts) requestAnimationFrame(()=>{ garder(); requestAnimationFrame(garder); });
   }
   navBackOne(){
     var S=this.state;

@@ -978,6 +978,18 @@ test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est qu
   }
 });
 
+test('« Retour » qui laisse le même écran (visite fermée, question de veille, rappel) garde sa place dans la page', () => {
+  for (const tard of [false, true]) for (const [ouvrir, attendu] of [
+    [(a) => { a.goFormation(); a._tourStep = 1; }, 640],                                                    // visite, étape 2 : elle se ferme, le parcours reste
+    [(a) => { a.openModule(1); a.setState({ quiEst: 'retour' }); }, 640],                                   // « Toujours … ? » par-dessus une leçon
+    [(a) => a.setState({ view: 'quiz', activeId: 1, graded: true, attDone: false }), 640],                  // résultat pas enregistré : le rappel
+    [(a) => a.openModule(1), 'ancienne place']]) {                                                          // module fermé : la place de l'écran d'avant
+    const h = harness(), H = avecHistorique(h); H.tard = tard;
+    ouvrir(h.app); H.arrive(); h.context.window.scrollY = 640;
+    H.arrive(1); assert.equal(H.defilement.at(-1), attendu); assert.equal(H.sorti, false);
+  }
+});
+
 test('en anglais, les grands mots en arrière-plan sont en anglais', () => {
   const html = lire('index.html'), en = html.slice(html.indexOf('id="rb-template-en"'));
   const mots = [...en.matchAll(/data-ghost="([^"]+)"/g)].map(m => m[1]);
