@@ -987,7 +987,7 @@ test('les repères se taisent sur ce que personne n’a confirmé sur la machine
   }
 });
 
-test('en anglais, un seul mot par pièce, par mode et par point : ceux de la machine et du manuel (arm, PATH, STAGING, RACK POINT, JACKS, CRAWL), hors quiz', () => {
+test('en anglais, un seul mot par pièce, par mode et par point : ceux de la machine et du manuel (arm, tub, PATH, STAGING, RACK POINT, JACKS, CRAWL), hors quiz', () => {
   const h = harness({ lang: 'en' }), { app } = h, textes = [];
   const prendre = (v) => { if (typeof v === 'string') textes.push(v); else if (Array.isArray(v)) v.forEach(prendre); else if (v && typeof v === 'object') Object.keys(v).forEach((k) => k !== 'correct' && prendre(v[k])); };
   app.M().forEach((m, mi) => {
@@ -999,13 +999,16 @@ test('en anglais, un seul mot par pièce, par mode et par point : ceux de la mac
   });
   app.spots().forEach((s) => prendre([s.name, s.desc]));
   app.simModesData().forEach((m) => prendre([m.name, m.tag, m.desc]));
+  app.renderVals().equip.forEach((p) => prendre([p.tag, p.desc]));
   const html = lire('index.html'), gabarit = html.slice(html.indexOf('id="rb-template-en"'));
   textes.push(gabarit.replace(/<!--[\s\S]*?-->/g, ' ').replace(/{{[^}]*}}/g, ' ').replace(/<[^>]*?(?:alt="([^"]*)")?[^>]*>/g, ' $1 '));
   // Les seuls anciens mots permis : le mât de la foreuse, et le renvoi au mot des questions (« … in the quiz »), tant qu'elles n'ont pas changé.
-  const tout = textes.join('\n').replace(/drill mast/gi, 'drill').replace(/[^.\n(]*\b(in the quiz|The quiz says)\b[^.\n)]*/g, ' ');
+  // « Rack » : le point de la machine (RACK POINT), l'écran (Rack Positions) et les râteliers posés au sol, jamais le bac du RodBot (« rod tub » au manuel).
+  const tout = textes.join('\n').replace(/drill mast/gi, 'drill').replace(/[^.\n(]*\b(in the quiz|The quiz says)\b[^.\n)]*/g, ' ')
+    .replace(/RACK POINT|[Rr]ack [Pp]ositions|drills, rod racks and pallets|Second rack, on the ground|parallel to the rack\b/g, ' ');
   assert.ok(tout.length > 60000, 'textes lus : ' + tout.length);
   const compte = {};
-  for (const re of [/\bmasts?\b|\btrajector(?:y|ies)\b|\bbasket \d|\bstabilizers mode|\bgrapple\b|\bend effector\b|\b(?:left|right) lever\b/gi, /\b(?:WAIT|TRAM|TRAY|DECK)\b/g]) {
+  for (const re of [/\bmasts?\b|\btrajector(?:y|ies)\b|\bbasket \d|\bstabilizers mode|\bgrapple\b|\bend effector\b|\b(?:left|right) lever\b|\bbaskets?\b|\bbins?\b|\b(?:rod )?trays?\b|\bpipe tubs?\b|\bracks?\b/gi, /\b(?:WAIT|TRAM|TRAY|DECK)\b/g]) {
     for (const mot of tout.match(re) || []) compte[mot] = (compte[mot] || 0) + 1;
   }
   assert.deepEqual(compte, {});
@@ -1016,6 +1019,10 @@ test('en anglais, un seul mot par pièce, par mode et par point : ceux de la mac
   const { searchLessons, phrases } = require('../interface.js'), contenu = (mi, si) => phrases([...app.lessonPhrases(mi, si)]);
   for (const mot of ['trajectory', 'mast', 'jacks', 'stabilizers']) assert.ok(searchLessons(app.M(), mot, (p) => p, contenu).length >= 3, mot);
   // Le quiz anglais garde ses anciens mots tant que François ne l'a pas relu : la recherche les comprend.
+  assert.match(dit, /Tub capacity \("basket" in the quiz\)/); assert.match(dit, /Max grade, full tub \("bin" in the quiz\)/);
+  const trouve = (q) => searchLessons(app.M(), q, (p) => p, contenu).map((r) => `${r.module + 1}.${r.lesson + 1}`);
+  for (const mot of ['tub', 'rod tub', 'basket', 'bin', 'rack', 'tray', 'pipe tub']) assert.equal(trouve(mot)[0], '7.7', mot);
+  assert.equal(trouve('RACK POINT')[0], '7.3');
   for (const [mot, lecon] of [['grapple', '7.1'], ['rocker', '7.1'], ['bin', '7.7'], ['right lever', '7.6'], ['shoulder', '3.1']])
     assert.ok(searchLessons(app.M(), mot, (p) => p, contenu).slice(0, 3).some((r) => `${r.module + 1}.${r.lesson + 1}` === lecon), mot);
 });

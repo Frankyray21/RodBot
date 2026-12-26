@@ -55,6 +55,12 @@ test('les fiches, les photos, les vues et les messages ont leur anglais', () => 
   for (const m of module_.matchAll(/(?:textContent|\.alt|\.title)\s*=\s*'([^']*[a-zé]{3}[^']*)'/g)) if (m[1] !== 'Version ') assert.fail('texte sans traduction : ' + m[1]);
 });
 
+test('en anglais, le bac à tiges a un seul nom dans l’atelier : celui du manuel, « rod tub »', () => {
+  const dits = Object.values(langue.EN);
+  assert.ok(dits.filter(x => /\btub\b/i.test(x)).length >= 3);
+  for (const x of dits) assert.doesNotMatch(x, /\b(?:basket|bin|tray|rack)s?\b/i, x);
+});
+
 test('les repères et les exercices ont leur anglais', () => {
   const etiquettes = [...reperes.matchAll(/"label":"([^"]+)"/g)].map(m => m[1]);
   assert.ok(etiquettes.length > 35);

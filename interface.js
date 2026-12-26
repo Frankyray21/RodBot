@@ -5,7 +5,7 @@
   /* Mots de mine, en français et en anglais, pour une même pièce : « boyau » trouve « flexible ». */
   var PAREILS = [
     ['boyau', 'flexible', 'tuyau', 'hose', 'tether'], ['jack', 'stabilisateur', 'stabilizer', 'outrigger'],
-    ['pince', 'grappin', 'machoire', 'gripper', 'grapple', 'jaw'], ['panier', 'bac', 'basket', 'tub', 'bin'],
+    ['pince', 'grappin', 'machoire', 'gripper', 'grapple', 'jaw'], ['panier', 'bac', 'basket', 'tub', 'bin', 'rack', 'tray'],
     ['epaule', 'shoulder', 'hoist'], ['bascule', 'toggle', 'rocker'],
     ['bras', 'mat', 'fleche', 'boom', 'mast', 'arm'], ['path', 'trajectory', 'trajectoire'], ['klaxon', 'avertisseur', 'horn'],
     ['pile', 'batterie', 'battery'], ['chenille', 'track', 'tram', 'crawl'],
@@ -19,7 +19,7 @@
   /* Petits mots d'une phrase, laissés de côté : « quoi faire si le robot ne bouge plus » cherche « robot » et « bouge ». */
   var PETITS = ' a ai au aux ce ces comment d dans de des du elle en est et faire il ils j je l la le les ma me mes mon n ne on ou pas plus pour quand que qu quoi s sa se ses si sur tout toute un une votre vous and are do does for how i if in is it my not of or that the this to what when why with you your ';
   function motsCherches(query) {
-    var tous = normalize(query).replace(/\b(js|j|u) (\d)\b/g, '$1$2').replace(/\be stop\b/g, 'estop').split(' ').filter(Boolean);
+    var tous = normalize(query).replace(/\b(js|j|u) (\d)\b/g, '$1$2').replace(/\be stop\b/g, 'estop').replace(/\bpipe tub/g, 'tub').split(' ').filter(Boolean);
     var utiles = tous.filter(function (w) { return PETITS.indexOf(' ' + w + ' ') === -1; });
     return utiles.length ? utiles : tous;
   }

@@ -82,7 +82,7 @@
     "Grappin (pince)": "Gripper",
     "Saisit les tiges jusqu'à 6 pi. Commande à deux actions : bouton vert + bascule, une seconde maintenue pour ouvrir. Personne dessous, jamais.": "Grips rods up to 6 ft long. Two actions at once: green button + toggle, held one second to open. Nobody under it, ever.",
     "§11.6.1 : Commande du grappin": "§11.6.1: Gripper Control",
-    "Bac à tiges (plateau)": "Rod tub (basket)",
+    "Bac à tiges (plateau)": "Rod tub",
     "Bac amovible de 35 tiges, aligné par fourreaux de fourches et pattes de retenue, jamais boulonné au châssis.": "Removable tub for 35 rods. Fork pockets and retaining tabs hold it in place. It is never bolted to the frame.",
     "§11.7 : Chargement du bac à tiges": "§11.7: Loading the Tub",
     "Vérins de stabilisation": "Jacks (stabilizers)",
