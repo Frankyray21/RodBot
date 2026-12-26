@@ -5,7 +5,8 @@
   /* Mots de mine, en français et en anglais, pour une même pièce : « boyau » trouve « flexible ». */
   var PAREILS = [
     ['boyau', 'flexible', 'tuyau', 'hose', 'tether'], ['jack', 'stabilisateur', 'stabilizer', 'outrigger'],
-    ['pince', 'grappin', 'machoire', 'gripper', 'jaw'], ['panier', 'bac', 'basket', 'tub'],
+    ['pince', 'grappin', 'machoire', 'gripper', 'grapple', 'jaw'], ['panier', 'bac', 'basket', 'tub', 'bin'],
+    ['epaule', 'shoulder', 'hoist'], ['bascule', 'toggle', 'rocker'],
     ['bras', 'mat', 'fleche', 'boom', 'mast', 'arm'], ['path', 'trajectory', 'trajectoire'], ['klaxon', 'avertisseur', 'horn'],
     ['pile', 'batterie', 'battery'], ['chenille', 'track', 'tram', 'crawl'],
     ['panne', 'depannage', 'depanner', 'defaut', 'probleme', 'breakdown', 'troubleshooting', 'troubleshoot', 'fault', 'problem'],

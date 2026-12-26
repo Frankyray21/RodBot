@@ -951,4 +951,7 @@ test('en anglais, un seul mot par pièce, par mode et par point : ceux de la mac
   // Le mot des questions trouve encore la leçon.
   const { searchLessons, phrases } = require('../interface.js'), contenu = (mi, si) => phrases([...app.lessonPhrases(mi, si)]);
   for (const mot of ['trajectory', 'mast', 'jacks', 'stabilizers']) assert.ok(searchLessons(app.M(), mot, (p) => p, contenu).length >= 3, mot);
+  // Le quiz anglais garde ses anciens mots tant que François ne l'a pas relu : la recherche les comprend.
+  for (const [mot, lecon] of [['grapple', '7.1'], ['rocker', '7.1'], ['bin', '7.7'], ['right lever', '7.6'], ['shoulder', '3.1']])
+    assert.ok(searchLessons(app.M(), mot, (p) => p, contenu).slice(0, 3).some((r) => `${r.module + 1}.${r.lesson + 1}` === lecon), mot);
 });
