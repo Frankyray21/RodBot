@@ -593,6 +593,8 @@ test('chemin et fin de tâche : le scénario 5 commence par regarder le chemin (
   const { sys } = await monde(2), { SCENARIOS } = await module_('simulateur/js/scenarios.js'), { LISTE_POINTS } = await module_('simulateur/js/controle.js'), T = textesSim();
   assert.match(T.s5_d[0], /^Avant de rouler, regardez tout le chemin.*signaleur \(manuel, page 53\).*35°.*28°.*\(page 9\)/);
   assert.match(T.s5_d[1], /^Before you crawl, look at the whole path.*spotter \(manual, page 49\).*35°.*28°.*\(page 9\)/);
+  // même tableau, ligne suivante : 28° suffit pour rouler, pas pour travailler. Dit au moment de se remettre au poste.
+  assert.match(T.st_stabs_bas[0], /manipuler des tiges : pente de 15° au plus \(page 9\)$/); assert.match(T.st_stabs_bas[1], /handle rods: 15° slope at most \(page 9\)$/);
   assert.match(T.s4_d[0], /POINT 1.*contourner \(page 61\)/); assert.match(T.s4_d[1], /POINT 1.*\(page 57\)/);
   const s4 = SCENARIOS.find(x => x.id === 's4');
   assert.equal(s4.bilan({ f: {} }), null, 'aucun point enregistré : rien à supprimer');
@@ -685,4 +687,181 @@ test('déplacement : le RodBot s’arrête dès que son flanc touche la foreuse,
   }
   assert.ok(contacts > 0, 'la conduite au hasard touche la foreuse au moins une fois');
   assert.deepEqual(evts, []);
+});
+
+/** L'écran de résultat de main.js, sur une page simulée : son texte, balises retirées. */
+async function ecranResultat(langue, ...args) {
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8'), { conseilDe } = await module_('simulateur/js/scenarios.js'), T = textesSim();
+  const code = main.match(/\nui\.detail = [^\n]*\n/)[0] + main.match(/\nui\.resultat = \(sc, r, fautes\) => \{[\s\S]*?\n\};\n/)[0], page = {}, $ = id => page[id] || (page[id] = {}), ui = { viderToasts() {}, fenetre() {} };
+  new Function('ui', '$', 't', 'lang', 'conseilDe', 'fmt', 'decimale', code)(ui, $, k => T[k][langue === 'en' ? 1 : 0], () => langue, conseilDe, s => Math.round(s) + ' s', String);
+  ui.resultat(...args); return page.resultat.innerHTML.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+}
+
+test('tige portée par l’aimant seul (autocollant, page 14) : dit dès que le mât l’emporte, rappelé au bilan sans point en moins ; la lever pour fermer, rien', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(2), { SCENARIOS, Evaluation, conseilDe } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js'), T = textesSim();
+  const dits = [], ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+  sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  const MSG = t('t_aimant_seul'), dit = () => dits.filter(m => m === MSG).length;
+  /** Tige à l'aimant, mâchoires ouvertes, rien autour ; puis le geste. Rend le nombre de messages. */
+  const essai = (mode, geste) => {
+    ev.demarrer(SCENARIOS.find(s => s.id === 's2')); clearTimeout(ev.tFin); sys.mode = mode; sys.tAimantSeul = null; R.aimant = 'haut'; rb.aimantOn = true;
+    rb.tigeTenue = null; poser({ slew: 60, epaule: 24, tele: 0.3, poignet: -24, rot: 90, incl: 0 }); for (const k in rb.v) rb.v[k] = 0; sys.surveillerAimant();
+    tenir(rb, 'TIGE_10'); rb.mach = rb.machCible = 1; rb.tenuePar = 'aimant'; dits.length = 0; assert.equal(rb.collision(), null, 'départ libre'); manette(sys, R, 0.2); geste(); return dit();
+  };
+  for (const mode of ['DIRECT', 'LINEAIRE']) {
+    const y = () => rb.centreTige(rb.tigeTenue.obj).y; let y0 = 0;
+    assert.equal(essai(mode, () => { y0 = y(); while (y() < y0 + 0.45) manette(sys, R, 0.1, { y: -0.6 }); rb.machCible = 0; manette(sys, R, 2); manette(sys, R, 3, { x: 1 }); }), 0, mode + ' : levée pour dégager, fermée, puis pivotée');
+    assert.equal(rb.tenuePar, 'pince'); assert.deepEqual(ev.rappels, []);
+    assert.equal(essai(mode, () => manette(sys, R, 2, { x: 1 })), 1, mode + ' : pivotée à l’aimant seul');
+    assert.equal(rb.tenuePar, 'aimant'); assert.deepEqual(ev.fautes, [], 'aucune faute'); assert.deepEqual(ev.rappels.map(r => r.code), ['o_aimant']);
+    const n = ev.note(), sans = { ...ev.note(), rappels: [] }; assert.equal(n.score, Math.round(100 * n.faites / n.n), 'aucun point en moins'); assert.equal(n.critique, false);
+    assert.deepEqual(conseilDe(n.rappels[0]), ['cs_chute_au', 14, 14]);
+    for (const [i, l] of ['fr', 'en'].entries()) {
+      const e = await ecranResultat(l, ev.sc, n, ev.fautes); for (const k of ['retenir', 'o_aimant', 'cs_chute_au', 'aucune_faute']) assert.ok(e.includes(T[k][i]), l + ' : ' + k + ' : ' + e);
+      assert.ok(e.includes(l === 'fr' ? '(manuel, page 14)' : '(manual, page 14)')); assert.ok(!(await ecranResultat(l, ev.sc, sans, ev.fautes)).includes(T.retenir[i]), 'rien à retenir : pas de titre');
+    }
+  }
+  // on continue : le message revient toutes les 6 s, le bilan ne le dit qu'une fois
+  assert.equal(essai('DIRECT', () => manette(sys, R, 10, { x: 0.35 })), 2); assert.equal(ev.rappels.length, 1);
+  // aimant éteint, tige perdue : rien ; sur les chenilles, la tige est à ranger (un autre message), rien de plus ici
+  rb.tigeTenue = null; rb.tenuePar = null; sys.surveillerAimant(); assert.equal(sys.priseAimant, null);
+  essai('DIRECT', () => {}); dits.length = 0; sys.roule = true; rb.enMouvement = true; rb.racine.position.x -= 1; rb.appliquer(); sys.surveillerAimant(); assert.equal(dit(), 0); assert.equal(sys.priseAimant, null);
+  sys.roule = false; rb.racine.position.x += 1; rb.appliquer();
+  for (const [x, page] of [[T.t_aimant_seul[0], '(manuel, page 14)'], [T.t_aimant_seul[1], '(manual, page 14)']]) assert.ok(x.includes(page));
+});
+
+test('opérateur dans la zone du mât sans avoir marché (le RodBot est revenu vers lui) : averti avant tout geste du mât, 🆘 et le repère mènent à « Se déplacer »', async () => {
+  const { sys } = await monde(0), { SCENARIOS, CONSEILS } = await module_('simulateur/js/scenarios.js'), { cibleBlocage } = await module_('simulateur/js/repere.js');
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8'), T = textesSim(), dits = [];
+  const evalu = { debut: 0, sc: SCENARIOS.find(s => s.id === 's6'), etat: [], etapes: [] }, e = { intrus: null, marche: null, tSansRouler: 0, roule: true, place: 'dp_dans_zone', postes: [{ ici: false, cle: 'dp_r_mur' }, { ici: false, cle: null }] };
+  const code = main.match(/\nconst modeBras = [\s\S]*?\nfunction surveillerPlace\(\) \{[\s\S]*?\n\}/)[0].replace('function surveillerPlace() {', 'return () => { const { intrus, marche, tSansRouler } = e;');
+  const voir = new Function('e', 'sys', 'evalu', 'ui', 't', 'etatOp', 'chenillesTournent', 'postes', code)(e, sys, evalu, { toast: m => dits.push(m) }, k => k, () => e.place, () => e.roule, () => e.postes);
+  const quoi = () => new Function('sys', 't', 'intrus', 'evalu', 'ctx', 'foreuse', 'rb', 'valvesLimitees', 'ETAT_GARDE', main.match(/\nfunction messageQuoi\(\) \{([\s\S]*?)\n\}\n/)[1])(sys, k => k, e.intrus, evalu, { f: {} }, {}, sys.rb, () => false, {});
+  const pas = (o = {}) => { Object.assign(e, o); dits.length = 0; for (let i = 0; i < 5; i++) voir(); return dits.join(); };
+  sys.pretDirect(); sys.mode = 'DEPLENT';
+  assert.equal(pas(), '', 'il roule : rien'); assert.equal(pas({ roule: false, tSansRouler: 0.3 }), ''); assert.equal(sys.opDansZone, false);
+  assert.equal(pas({ tSansRouler: 0.6 }), 'dp_dans_zone', 'arrêté : une fois'); assert.equal(sys.opDansZone, true);
+  assert.equal(quoi(), 'q_op_zone'); assert.equal(sys.blocage().k, 'q_op_zone'); assert.deepEqual(cibleBlocage('q_op_zone', {}), { cible: '#btn-deplacer', et: 'r_eloigner' });
+  sys.mode = 'STABS'; assert.equal(pas(), '', 'les stabilisateurs ne bougent pas le mât');
+  sys.mode = 'DIRECT'; assert.equal(pas(), 'dp_dans_zone', 'le mât devient commandable : redit avant le premier geste'); sys.mode = 'LINEAIRE'; assert.equal(pas(), '');
+  evalu.debut = 50; assert.equal(pas(), 'dp_dans_zone', 'scénario lancé ainsi');
+  // en dépannage aussi ; ailleurs, plus rien
+  sys.aideCachee = true; assert.equal(quoi(), 'q_op_zone'); sys.aideCachee = false;
+  assert.equal(pas({ marche: {} }), ''); assert.equal(sys.opDansZone, false, 'il marche'); assert.equal(pas({ marche: null, place: null }), ''); assert.equal(sys.blocage(), null);
+  // plus urgent : le mât qui part seul, une autre personne qui entre
+  sys.derive = 1; assert.equal(pas({ place: 'dp_dans_zone' }), ''); assert.equal(quoi(), T.q_inattendu[0]); sys.derive = 0;
+  assert.equal(pas({ intrus: { etat: 'entre' } }), ''); assert.equal(quoi(), 'q_personne');
+  // aucune place joignable : il est averti, mais 🆘 garde l'étape au lieu d'envoyer vers des places toutes refusées
+  assert.equal(pas({ intrus: null, postes: [{ ici: false, cle: 'dp_r_chemin' }] }), 'dp_dans_zone'); assert.equal(sys.opDansZone, false);
+  // la page le lit à chaque pas ; le conseil de la faute dit de s'éloigner, avec le bouton
+  assert.match(main, /\n  surveillerRoulage\(dt\);\n  surveillerPlace\(\);\n/);
+  const [fr, en] = T[CONSEILS.f_op_zone[0]]; assert.match(fr, /éloignez-vous du mât.*🚶 Se déplacer/); assert.match(en, /clear of the arm.*🚶 Move/);
+  for (const [k, i, b] of [['q_op_zone', 0, '🚶 Se déplacer'], ['q_op_zone', 1, '🚶 Move']]) assert.ok(T[k][i].includes(b) && T.dp_titre[i] === b, 'le nom du bouton');
+});
+
+test('scénario 5 : pose de transport et place derrière la machine, avant de rouler ; prises seulement à l’arrivée, elles sont à refaire, mêmes points', async () => {
+  const { rb, foreuse, sys, poser } = await monde(0), { SCENARIOS, Evaluation, GRAVITE } = await module_('simulateur/js/scenarios.js'), T = textesSim();
+  const TRANSPORT = { slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 }, LEVE = { ...TRANSPORT, epaule: 45, tele: 0.8, poignet: -45 };
+  let derriere = false; const dits = [], ctx = { f: {}, rb, sys, foreuse, derriere: () => derriere }, ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+  const etapes = () => Object.fromEntries(ev.etapes.map((e, i) => [e.k, ev.etat[i]])), pas = () => { for (let i = 0; i < 6; i++) ev.pas(); };
+  const debut = (x, mat, place) => { rb.chenilles.g = rb.chenilles.d = 0; rb.racine.position.set(x, 0, 0); rb.racine.rotation.y = 0; rb.verins = [0, 0, 0, 0]; rb.mach = rb.machCible = 1; poser(mat); derriere = place; ev.demarrer(SCENARIOS.find(s => s.id === 's5')); clearTimeout(ev.tFin); dits.length = 0; pas(); };
+  // la machine part, puis s'arrête en x ; pendant ce temps, l'opérateur et le mât ne bougent pas
+  const rouler = x => { rb.chenilles.g = rb.chenilles.d = 0.4; pas(); rb.racine.position.x = x; pas(); rb.chenilles.g = rb.chenilles.d = 0; pas(); };
+  const fin = () => { rb.verins = [1, 1, 1, 1]; pas(); clearTimeout(ev.tFin); return ev.note(); };
+  // bien fait
+  debut(0, TRANSPORT, true); rouler(-5.3); assert.ok(fin().reussi); assert.deepEqual(dits, []);
+  // mât levé pendant tout le trajet, pose prise à l'arrivée : manquée, le reste compte et le scénario finit
+  debut(0, LEVE, true); rouler(-5.3); poser(TRANSPORT); pas();
+  assert.deepEqual(etapes(), { st_pose_transport: null, st_stabs_haut: true, st_derriere: true, st_deplacer: true, st_stabs_bas: false });
+  assert.deepEqual(dits, [T.t_trop_tard[0].replace('{n}', 1)]);
+  let n = fin(); assert.equal(n.score, 80); assert.equal(n.reussi, false); assert.deepEqual(n.manque.map(m => [m.k, m.passe]), [['st_pose_transport', 'trop_tard']]);
+  for (const [i, l] of ['fr', 'en'].entries()) { const e = await ecranResultat(l, ev.sc, n, ev.fautes); assert.ok(e.includes(T.refaire[i]) && e.includes(T.st_pose_transport[i] + ' (' + T.trop_tard[i] + ')'), e); }
+  // à côté de la machine, puis derrière à l'arrivée ; elle l'a dépassé en roulant : ce n'est pas lui qui est allé derrière
+  debut(0, TRANSPORT, false); rouler(-5.3); derriere = true; pas(); assert.equal(etapes().st_derriere, null); assert.equal(fin().reussi, false);
+  debut(0, TRANSPORT, false); rb.chenilles.g = rb.chenilles.d = 0.4; pas(); rb.racine.position.x = -5.3; derriere = true; pas(); assert.equal(etapes().st_derriere, false, 'en roulant : rien'); rb.chenilles.g = rb.chenilles.d = 0; pas(); assert.equal(etapes().st_derriere, null);
+  // il se corrige en route, machine arrêtée avant la zone : les étapes comptent
+  debut(0, LEVE, false); rouler(-2); poser(TRANSPORT); derriere = true; pas(); rouler(-5.3); assert.ok(fin().reussi); assert.deepEqual(dits, []);
+  // retour au poste : la pose, sans l'étape « derrière »
+  debut(-5.3, LEVE, false); assert.ok(!('st_derriere' in etapes())); rouler(0); assert.equal(etapes().st_pose_transport, null); assert.equal(etapes().st_deplacer_poste, true);
+  assert.deepEqual([GRAVITE.f_pose, GRAVITE.f_a_cote], [['majeure', 10], ['majeure', 10]], 'poids inchangés');
+});
+
+test('scénario 6 : « redémarrer » se coche seulement après un vrai arrêt d’urgence ; manettes lâchées, l’étape est sans objet', async () => {
+  const { rb, foreuse, sys } = await monde(2), { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), T = textesSim();
+  const dits = [], ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+  // la personne vient, l'opérateur arrête, elle ressort ; ensuite seule l'étape « redémarrer » est regardée
+  const debut = (arret, intrus) => {
+    ev.demarrer(SCENARIOS.find(s => s.id === 's6')); clearTimeout(ev.tFin); dits.length = 0; const i = ev.etapes.findIndex(e => e.k === 'st_redemarrer');
+    ctx.intrus = intrus; if (arret) { sys.arretUrgence('tele'); ev.evt('au', 'tele'); }
+    ctx.f.arretPersonne = ctx.f.personneSortie = true; ctx.intrus.dansZone = false; ev.etat = ev.etat.map((x, j) => j < i); ev.pas(); return i;
+  };
+  let i = debut(false, { dansZone: true, etat: 'dans' });
+  assert.equal(ev.etat[i], null, 'pas cochée'); assert.deepEqual(dits, [], 'aucun reproche');
+  ev.etat = ev.etat.map((x, j) => (j === i ? null : true)); const n = ev.note();
+  assert.deepEqual([n.score, n.reussi, n.manque.length, n.sans], [100, true, 0, ['sans_au']]);
+  for (const [k, l] of ['fr', 'en'].entries()) { const e = await ecranResultat(l, ev.sc, n, []); assert.ok(e.includes(`${n.n - 1} / ${n.n} · 1 ${T.sans_au[k]}`), e); assert.ok(!e.includes(T.refaire[k]) && !/hors service|out of service/.test(e), e); }
+  // arrêt d'urgence, la personne déjà dans la zone ou encore en marche vers elle : il faut réarmer
+  for (const intrus of [{ dansZone: true, etat: 'dans' }, { dansZone: false, etat: 'entre' }]) {
+    i = debut(true, intrus); assert.equal(ev.etat[i], false, 'pas encore réarmé'); assert.ok(!ev.passees.size);
+    assert.ok(!sys.actif); sys.pretDirect(); assert.ok(sys.actif); ev.evt('veille'); ev.pas(); assert.equal(ev.etat[i], true, 'réarmé');
+  }
+});
+
+test('grappin posé de travers sur les tiges du bac : chaque nouveau geste bloqué redonne le message ; au scénario 10, « levez d’abord le mât », et ce geste dégage', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(2), { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
+  const dits = [], ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
+  sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  for (const [id, msg] of [['s10', t('t_contact_lever')], ['s2', t('t_contact_griffes')]]) {
+    ev.ctx.defautVoulu = 'aucun'; ev.demarrer(SCENARIOS.find(s => s.id === id)); clearTimeout(ev.tFin); sys.mode = 'DIRECT'; rb.mach = rb.machCible = 1;
+    // le mât descend jusqu'aux tiges, grappin en travers, puis tout est lâché
+    poser({ slew: 0, epaule: 12, tele: 0, poignet: -12, rot: 0, incl: 0 }); manette(sys, R, 8, { y: 0.5 }); manette(sys, R, 5);
+    const essai = (tw, s) => { const n = dits.length, r = rb.j.rot; manette(sys, R, s, {}, { tw }); manette(sys, R, 5); return [Math.abs(rb.j.rot - r) > 0.5, dits.slice(n)]; };
+    for (const tw of [0.6, -0.6, 0.6]) assert.deepEqual(essai(tw, 2), [false, [msg]], id + ' ' + tw);
+    assert.deepEqual(essai(0.6, 12), [false, [msg]], id + ' : manette tenue 12 s, dit une fois');
+    manette(sys, R, 2, { y: -0.5 }); manette(sys, R, 5); assert.deepEqual(essai(0.6, 2), [true, []], id + ' : mât levé, la rotation est libre');
+    assert.deepEqual(ev.fautes, []);
+  }
+});
+
+test('livraison (scénarios 2, 3, 4 et 6), bac vide : la consigne et 🆘 disent « aucune tige à livrer » et mènent au scénario 7 ; dernière tige perdue en route, on le dit aussi', async () => {
+  const { rb, foreuse, sys } = await monde(2), dits = [], missions = [], T = textesSim();
+  const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
+  const ev = new Evaluation({ f: {}, rb, sys, foreuse }, { toast: m => dits.push(m), mission: sc => missions.push(sc), majEtapes() {}, majFautes() {}, resultat() { assert.fail('pas de note'); } });
+  const lancer = id => { dits.length = missions.length = 0; ev.demarrer(SCENARIOS.find(s => s.id === id)); clearTimeout(ev.tFin); ev.pas(); };
+  // 🆘 : la vraie fonction de main.js ; la machine, elle, n'a rien à dire
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8'), corps = main.match(/function messageQuoi\(\) \{([\s\S]*?)\n\}/)[1];
+  const quoi = () => new Function('sys', 't', 'intrus', 'evalu', 'ctx', 'foreuse', 'rb', 'valvesLimitees', 'ETAT_GARDE', corps)({ blocage: () => null, modeCourant: () => '' }, t, null, ev, ev.ctx, foreuse, rb, () => false, {});
+  const sortir = x => { rb.cases[x.cas].occupee = null; foreuse.enfoncer(x); }, [garde, ...autres] = rb.tiges.filter(x => x.etat === 'bac');
+  autres.forEach(sortir);
+  // une seule tige au bac : tout commence comme d'habitude
+  for (const id of ['s2', 's3', 's4', 's6']) { lancer(id); assert.ok(ev.etapes.length > 5 && !ev.sc.bloque, id); assert.deepEqual(dits, [], id); }
+  // elle tombe hors de portée : dit une fois, 🆘 le redit ; reprise ou remise au bac, on n'en parle plus
+  lancer('s2'); const cas = garde.cas, etat = (e, dehors) => { garde.etat = e; garde.dehors = dehors; for (let i = 0; i < 5; i++) ev.pas(); };
+  etat('chute'); assert.deepEqual(dits, [], 'elle tombe encore'); etat('sol', 'posee'); assert.deepEqual(dits, [], 'posée à portée : on la reprend');
+  etat('sol', 'loin'); assert.deepEqual(dits, [t('t_bac_fin')]); assert.equal(quoi(), t('t_bac_fin')); assert.ok(!ev.sc.bloque && ev.etapes.length, 'la note reste possible');
+  etat('bac'); assert.notEqual(quoi(), t('t_bac_fin'));
+  // bac vide : aucune étape qui ne viendrait jamais, une tige hors de portée n'y change rien
+  for (const dehors of [null, 'loin', 'echappee']) {
+    if (dehors) etat('sol', dehors); else { sortir(garde); }
+    for (const id of ['s2', 's3', 's4', 's6']) {
+      lancer(id); assert.deepEqual(ev.etapes, [], id); assert.equal(missions[0].desc, 't_bac_vide'); assert.equal(missions[0].vers, 's7'); assert.deepEqual(dits, [t('t_bac_vide')]); assert.equal(quoi(), t('t_bac_vide'));
+      assert.equal(SCENARIOS.find(s => s.id === id).libre, undefined, 'le scénario d’origine n’est pas modifié');
+    }
+  }
+  assert.match(T.t_bac_vide[0], /^ℹ️ Aucune tige à livrer.*👉.*scénario 7/); assert.match(T.t_bac_vide[1], /^ℹ️ No rod to deliver.*👉.*scenario 7/); assert.ok(cas >= 0);
+  // le scénario 7, lui, a de quoi faire
+  lancer('s7'); assert.ok(ev.etapes.length > 0 && !ev.sc.bloque); assert.equal(foreuse.mode, 'remontee');
+});
+
+test('deux contacts de même nom en moins de 4 s, causes différentes : une faute, mais le bilan donne aussi le deuxième conseil, sans point en moins', async () => {
+  await charger();
+  const { Evaluation, conseilDe, GRAVITE } = await module_('simulateur/js/scenarios.js'), T = textesSim(), sys = { temps: 0, cause: null };
+  const ev = new Evaluation({ f: {}, sys }, { toast() {}, mission() {}, majEtapes() {}, majFautes() {} }), sc = { id: 'x', titre: 's2', init() {}, etapes: [{ k: 'st_aimant', ok: () => false }] };
+  const contact = (temps, cause) => { sys.temps = temps; sys.cause = cause; ev.faute('f_machine'); }, dire = () => { const n = ev.note(); return [n.score, ev.fautes.map(f => f.cause), n.rappels.map(r => r.cause)]; };
+  const debut = () => { sys.temps = 0; ev.demarrer(sc); ev.etat = [true]; }, reste = 100 - GRAVITE.f_machine[1];
+  const [un, deux] = ['tourelle', 'chassis'].map(cause => T[conseilDe({ code: 'f_machine', cause })[0]]); assert.notEqual(un[0], deux[0]);
+  debut(); contact(1, 'tourelle'); contact(3, 'chassis'); contact(3.5, 'chassis'); assert.deepEqual(dire(), [reste, ['tourelle'], ['chassis']]);
+  for (const [i, l] of ['fr', 'en'].entries()) { const e = await ecranResultat(l, sc, ev.note(), ev.fautes); assert.ok(e.indexOf(un[i]) < e.indexOf(T.retenir[i]) && e.indexOf(T.retenir[i]) < e.indexOf(deux[i]), e); assert.equal(e.split(deux[i]).length, 2); }
+  debut(); contact(1, 'tourelle'); contact(3, 'tourelle'); assert.deepEqual(dire(), [reste, ['tourelle'], []], 'même cause : rien de plus');
+  debut(); contact(1, 'tourelle'); contact(3, 'chassis'); contact(9, 'chassis'); assert.deepEqual(dire(), [reste - GRAVITE.f_machine[1], ['tourelle', 'chassis'], []], 'comptée plus tard : le conseil n’est pas redit');
 });

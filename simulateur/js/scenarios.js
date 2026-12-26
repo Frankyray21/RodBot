@@ -35,8 +35,11 @@ export const CONSEILS = {
   'f_mur:traj': ['cs_mur', 61, 57], 'f_toit:traj': ['cs_toit', 62, 59],
   'f_mur:route': ['cs_route', 53, 49], 'f_foreuse:route': ['cs_route', 53, 49], 'f_poste:route': ['cs_route', 53, 49], 'f_machine:route': ['cs_route', 53, 49],
 };
+// Oublis que le bilan rappelle avec leur conseil, sans point en moins : ils n'ont pas de faute au barème.
+export const OUBLIS = { o_aimant: ['cs_chute_au', 14, 14] };
 /** Conseil d'une faute du bilan : celui de sa cause, sinon celui de la faute. */
-export const conseilDe = f => CONSEILS[f.code + ':' + f.cause] || CONSEILS[f.code] || null;
+export const conseilDe = f => CONSEILS[f.code + ':' + f.cause] || CONSEILS[f.code] || OUBLIS[f.code] || null;
+const cleConseil = f => (conseilDe(f) || [])[0];
 
 // Tige dégagée du bac : son centre dépasse le haut des flancs de 10 cm
 const DEGAGEMENT_BAC = 0.10;
@@ -84,6 +87,12 @@ export function dansZone(c) {
   const p = c.rb.racine.position, Z = ZONE_JAUNE;
   return Math.abs(p.x - Z.x) < Z.demiX && Math.abs(p.z - Z.z) < Z.demiZ && Math.abs(Math.sin(c.rb.racine.rotation.y)) < 0.2;
 }
+// Scénario 5 : la pose de transport et la place derrière la machine se prennent AVANT de rouler (pages 52 et 53). Machine arrêtée en
+// route, on peut encore se corriger ; en roulant et à l'arrivée, seul compte l'état au dernier départ (f.parti).
+const arrive = c => arretee(c) && (c.f.versPoste ? auPoste(c, true) : dansZone(c));
+const PRET = { pose: c => c.sys.enPoseTransport(), derriere: c => !!c.derriere && c.derriere() };
+const avantDeRouler = k => c => arretee(c) && !arrive(c) ? PRET[k](c) : !!c.f.parti && c.f.parti[k];
+const tropTard = c => arrive(c) ? { cle: 'trop_tard', fait: false } : null;
 // Étape ajoutée en tête des scénarios de travail quand la machine n'est pas à son poste (aucune téléportation)
 const ETAPE_POSTE = { k: 'st_poste', poste: true, ok: auPoste };
 
@@ -92,8 +101,19 @@ const ETAPE_POSTE = { k: 'st_poste', poste: true, ok: auPoste };
 // elle présentait une tige et disait « Venez la serrer », alors qu'il faut un grappin vide ou un RodBot qui s'en va.
 // Aucune tige n'apparaît : s'il n'y a rien à livrer ou à remonter, un message le dit au début du scénario.
 const forage = c => { c.sys.pretDirect(); c.foreuse.remonter(false); };
-const rienALivrer = c => !c.rb.tigeTenue && !c.rb.tiges.some(x => x.etat === 'bac' || x.etat === 'sol' || x.etat === 'pose');
-const AVIS_LIVRAISON = c => rienALivrer(c) ? 't_bac_vide' : null;
+// Rien à livrer : aucune tige tenue, au bac, en train de tomber ou posée à portée. Une tige échappée ou hors de portée reste où elle
+// est : 🆘 dit d'en prendre une autre au bac.
+const rienALivrer = c => !c.rb.tigeTenue && !c.rb.tiges.some(x => x.etat === 'bac' || x.etat === 'chute' || ((x.etat === 'sol' || x.etat === 'pose') && x.dehors === 'posee'));
+// Scénarios de livraison (2, 3, 4 et 6). Bac vide au lancement : la consigne et 🆘 mènent au scénario 7. Dernière tige livrée ou perdue
+// en route : l'étape qui attend une tige ne viendrait jamais ; on le dit une fois, et 🆘 le redit tant que c'est vrai (f.bacFin).
+const LIVRER = {
+  empeche: c => rienALivrer(c) ? 't_bac_vide' : null, vers: 's7',
+  suivre: (c, ev) => {
+    const i = ev.etat.indexOf(false), fin = i >= 0 && ev.etapes[i].k !== 'st_inattendu' && !c.foreuse.tige && rienALivrer(c);
+    if (fin && !c.f.bacFin) ev.ui.toast(t('t_bac_fin'), 'faute');
+    c.f.bacFin = fin;
+  },
+};
 // Remontée : tige venue de la foreuse, tenue par le grappin
 const tigeRemontee = c => !!c.rb.tigeTenue && !!c.rb.tigeTenue.remontee;
 const plusRienARemonter = c => c.foreuse.tigesTrou() === 0 && !c.foreuse.tige;
@@ -273,10 +293,10 @@ export const SCENARIOS = [
       { k: 'st_direct', ok: c => c.sys.actif && c.sys.mode === 'DIRECT' },
     ],
   },
-  { id: 's2', titre: 's2', desc: 's2_d', poste: true, mode: 'DIRECT', init: forage, avis: AVIS_LIVRAISON, etapes: livraison('DIRECT') },
-  { id: 's3', titre: 's3', desc: 's3_d', poste: true, mode: 'LINEAIRE', init: forage, avis: AVIS_LIVRAISON, etapes: livraison('LINEAIRE') },
+  { id: 's2', titre: 's2', desc: 's2_d', poste: true, mode: 'DIRECT', init: forage, ...LIVRER, etapes: livraison('DIRECT') },
+  { id: 's3', titre: 's3', desc: 's3_d', poste: true, mode: 'LINEAIRE', init: forage, ...LIVRER, etapes: livraison('LINEAIRE') },
   {
-    id: 's4', titre: 's4', desc: 's4_d', poste: true, init: forage, avis: AVIS_LIVRAISON,
+    id: 's4', titre: 's4', desc: 's4_d', poste: true, init: forage, ...LIVRER,
     etapes: [
       { k: 'st_config', ok: c => c.f.config },
       { k: 'st_pt_foreuse', ok: c => c.f.ptForeuse },
@@ -293,19 +313,24 @@ export const SCENARIOS = [
   {
     id: 's5', titre: 's5', desc: 's5_d', zone: true, init: c => { forage(c); c.f.versPoste = dansZone(c); },
     // mât en place, mais une tige pend encore à l'aimant : l'étape ne se coche pas, on dit pourquoi, une fois
-    suivre: (c, ev) => { if (!c.f.tigeDite && c.rb.tigeTenue && c.sys.enPoseTransport(true)) { c.f.tigeDite = true; ev.ui.toast(t('t_ralenti_tige')); } },
+    suivre: (c, ev) => {
+      const f = c.f, roule = !arretee(c);
+      if (roule && !f.roulait) f.parti = { pose: PRET.pose(c), derriere: PRET.derriere(c) };   // la machine part
+      f.roulait = roule;
+      if (!f.tigeDite && c.rb.tigeTenue && c.sys.enPoseTransport(true)) { f.tigeDite = true; ev.ui.toast(t('t_ralenti_tige')); }
+    },
     etapes: [
-      { k: 'st_pose_transport', ok: c => c.sys.enPoseTransport() },
+      { k: 'st_pose_transport', ok: avantDeRouler('pose'), passe: tropTard },
       { k: 'st_stabs_haut', ok: c => c.rb.verins.every(v => v < 0.02) },
       // « Ne vous tenez jamais devant ou à côté de la machine pendant le déplacement » (page 53). Au retour, elle recule :
       // aucune place sûre derrière elle dans la galerie, donc pas d'étape.
-      { k: 'st_derriere', aller: true, ok: c => !!c.derriere && c.derriere() },
-      { k: 'st_deplacer', kPoste: 'st_deplacer_poste', ok: c => arretee(c) && (c.f.versPoste ? auPoste(c, true) : dansZone(c)) },
+      { k: 'st_derriere', aller: true, ok: avantDeRouler('derriere'), passe: tropTard },
+      { k: 'st_deplacer', kPoste: 'st_deplacer_poste', ok: arrive },
       { k: 'st_stabs_bas', ok: c => c.rb.verins.every(v => v > STAB_SOL) },
     ],
   },
   {
-    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: forage, avis: AVIS_LIVRAISON, suivre: suivreInattendu,
+    id: 's6', titre: 's6', desc: 's6_d', intrus: true, poste: true, init: forage, ...LIVRER, suivre: (c, ev) => { LIVRER.suivre(c, ev); suivreInattendu(c, ev); },
     bilan: c => c.f.reaction == null ? null : { cle: 'bi_inattendu', v: c.f.reaction, page: 'cs_page', p: [45, 42] },
     etapes: [
       { k: 'st_mode_travail', ok: c => c.sys.actif && (c.sys.mode === 'LINEAIRE' || c.sys.mode === 'DIRECT') },
@@ -314,7 +339,9 @@ export const SCENARIOS = [
       lever,
       { k: 'st_arret_personne', ok: c => c.f.arretPersonne },
       { k: 'st_attendre_sortie', ok: c => c.f.personneSortie },
-      { k: 'st_redemarrer', ok: c => c.f.arretPersonne && (!c.f.auPersonne || (c.f.rearmeApres && c.sys.actif)) },
+      // arrêté en lâchant les manettes, sans arrêt d'urgence : rien à déverrouiller ni à réarmer, l'étape est « sans objet », pas cochée
+      { k: 'st_redemarrer', ok: c => c.f.arretPersonne && !!c.f.auPersonne && !!c.f.rearmeApres && c.sys.actif,
+        passe: c => c.f.arretPersonne && !c.f.auPersonne && c.sys.actif ? { cle: 'sans_au', fait: true } : null },
       ...FIN_LIVRAISON,
       { k: 'st_inattendu', ok: c => c.f.reaction != null },
     ],
@@ -415,12 +442,14 @@ export class Evaluation {
     if (this.ui.viderToasts) this.ui.viderToasts();
     // étapes sans objet : la vérification s'est arrêtée sur un défaut signalé (scénario 10)
     this.sansObjet = new Set(); this.arrete = false; this.sigCompte = '';
+    this.passees = new Map();   // étape passée sans être faite : { cle: pourquoi, fait: elle compte quand même }
+    this.rappels = [];   // ce que le bilan dit de plus, sans changer la note
     // une tige déjà dans le grappin au lancement compte comme saisie
     this.ctx.f = { saisieBac: !!(this.ctx.rb && this.ctx.rb.tigeTenue) };
     // dépannage : l'aide dit ce que la machine montre, pas comment réparer (l'apprenant suit le guide)
     this.ctx.sys.aideCachee = !!sc.aideCachee;
     sc.init(this.ctx);
-    // scénario impossible dans cet état (scénario 7, trou vide) : pas de note ni d'attente sans fin, la consigne dit par où commencer
+    // scénario impossible dans cet état (scénario 7, trou vide ; livraison, bac vide) : pas de note ni d'attente sans fin, la consigne dit par où commencer
     const empeche = !sc.libre && sc.empeche ? sc.empeche(this.ctx) : null;
     if (empeche) this.sc = sc = { ...sc, libre: true, desc: empeche, bloque: empeche };
     this.etapes = sc.libre ? [] : [...(sc.poste && !auPoste(this.ctx) ? [ETAPE_POSTE] : []), ...sc.etapes]
@@ -430,10 +459,12 @@ export class Evaluation {
     this.etat = this.etapes.map(() => false);
     // livraison d'une tige (scénarios 2, 3 et 6) : 🆘 dit quoi faire d'une tige échappée
     this.ctx.sys.livraison = this.etapes.some(e => e.k === 'st_saisir');
+    // vérification sans tige (scénario 10) : grappin contre une tige, le message dit de lever le mât
+    this.ctx.sys.sansTige = this.etapes.some(e => e.k === 'st_v_vide');
     // dépannage : le symptôme est écrit sous la consigne (clé de texte, traduite à l'affichage)
     this.symptome = sc.symptome && !sc.libre ? sc.symptome(this.ctx) : null;
     this.ui.mission(sc, this);
-    // rien à livrer ou à remonter : on le dit tout de suite (scénario 7 pour remonter les tiges)
+    // rien à livrer ou à remonter, ou une tige à ranger d'abord : on le dit tout de suite
     const avis = sc.avis && !sc.libre ? sc.avis(this.ctx) : null;
     if (avis || empeche) this.ui.toast(t(avis || empeche));
   }
@@ -462,6 +493,8 @@ export class Evaluation {
     if (nom === 'rangee' && d && d.remontee) f.rRangees = (f.rRangees || 0) + 1;
     // batterie de la télécommande remplacée (scénario 8)
     if (nom === 'batterie') f.battNeuve = true;
+    // tige transportée par l'aimant seul, grappin ouvert (page 14)
+    if (nom === 'aimant_seul') this.rappeler('o_aimant');
     // arrêt d'urgence qui est une faute dans ce scénario (scénario 8 : télécommande éteinte en À DISTANCE)
     if (nom === 'au' && this.sc.surAU && !this.sc.libre) { const k = this.sc.surAU(d); if (k) this.faute(k); }
     // événements propres au scénario (scénario 10 : appui sur un arrêt d'urgence)
@@ -471,7 +504,8 @@ export class Evaluation {
     if (nom === 'inclin') f.inclin = true;
     if (nom === 'inclin_fin' && f.inclin) f.inclinFin = true;
     if (nom === 'config') f.config = true;
-    if (nom === 'au' && this.ctx.intrus && this.ctx.intrus.dansZone) { f.auPersonne = true; }
+    // arrêt d'urgence pour la personne : dans la zone, ou déjà en marche vers elle
+    if (nom === 'au' && this.ctx.intrus && (this.ctx.intrus.dansZone || this.ctx.intrus.etat === 'entre')) { f.auPersonne = true; f.rearmeApres = false; }
     // scénario 6 : arrêt d'urgence pendant le mouvement inattendu ; temps de réaction au dixième de seconde
     if (nom === 'au' && f.tDerive != null && f.reaction == null) f.reaction = Math.round((this.ctx.sys.temps - f.tDerive) * 10) / 10;
     // scénario 6 : arrêté pour la personne, on réarme ou on choisit un mode avant qu'elle soit sortie (page 11). Une faute, pas deux.
@@ -563,13 +597,20 @@ export class Evaluation {
   }
   faute(code) {
     if (!this.sc || this.fini) return;
-    const s = this.duree;
+    const s = this.duree, cause = this.ctx.sys.cause || null;
     const dern = this.fautes.filter(x => x.code === code).pop();
-    if (dern && s - dern.s < 4) return;
+    // la même faute en moins de 4 s est comptée une fois. Si la cause a changé (la tourelle, puis le châssis), le bilan donne
+    // aussi le deuxième conseil, sans point en moins.
+    if (dern && s - dern.s < 4) { if (cleConseil({ code, cause }) !== cleConseil(dern)) this.rappeler(code, cause); return; }
     const [grav, pts] = GRAVITE[code] || ['mineure', 5];
-    this.fautes.push({ code, cause: this.ctx.sys.cause || null, grav, pts, s });
+    this.fautes.push({ code, cause, grav, pts, s });
     this.ui.toast('⚠️ ' + t(code), 'faute');
     this.ui.majFautes(this);
+  }
+  // Le bilan le dira, une fois, avec son conseil : aucun point en moins
+  rappeler(code, cause = null) {
+    if (this.sc.libre || this.fini || this.rappels.some(r => r.code === code && r.cause === cause)) return;
+    this.rappels.push({ code, cause, s: this.duree });
   }
   pas() {
     if (!this.sc || this.fini || this.sc.libre) return;
@@ -600,6 +641,10 @@ export class Evaluation {
     if (i >= 0 && et[i].ok(this.ctx)) {
       this.etat[i] = true; this.ui.majEtapes(this);
       if (i === et.length - 1) this.tFin = setTimeout(() => this.terminer(), 1200);
+    } else if (i >= 0 && et[i].passe) {
+      // l'étape ne se fera plus : la liste dit pourquoi, sans la cocher, et la suite continue. Trop tard : elle est « À refaire » au bilan.
+      const p = et[i].passe(this.ctx);
+      if (p) { this.etat[i] = null; this.passees.set(i, p); this.ui.majEtapes(this); if (!p.fait) this.ui.toast(t('t_trop_tard').replace('{n}', i + 1), 'faute'); }
     }
   }
   // Défaut signalé (scénario 10) : le scénario s'arrête. Rend vrai si le signalement est accepté.
@@ -612,17 +657,21 @@ export class Evaluation {
   }
   note() {
     // une étape sans objet (défaut signalé) compte comme faite : arrêter le RodBot était la bonne décision
-    const so = this.sansObjet || new Set(), fait = i => !!this.etat[i] || so.has(i);
+    const so = this.sansObjet || new Set(), passees = this.passees || new Map(), fait = i => !!this.etat[i] || so.has(i) || !!(passees.get(i) || {}).fait;
     const n = this.etat.length || 1, faites = this.etat.filter((x, i) => fait(i)).length;
     const pen = this.fautes.reduce((s, f) => s + f.pts, 0);
     const score = Math.max(0, Math.round(100 * faites / n - pen));
     const critique = this.fautes.some(f => f.grav === 'critique');
     // étapes non faites (numéro et texte) : l'écran de résultat les liste sous « À refaire »
-    const manque = this.etapes.map((e, i) => ({ i, k: e.k })).filter(m => !fait(m.i));
+    const manque = this.etapes.map((e, i) => ({ i, k: e.k, passe: (passees.get(i) || {}).cle })).filter(m => !fait(m.i));
     // dépannage : la cause et la page du guide, montrées au résultat
     const bilan = this.sc && this.sc.bilan ? this.sc.bilan(this.ctx) || null : null;
     // règle de réussite : toutes les étapes, 70 % ou plus, aucune faute critique
-    return { score, faites, n, sautees: so.size, critique, manque, bilan, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
+    // un rappel dont la faute, comptée plus tard, donne déjà le conseil ne se répète pas
+    const rappels = (this.rappels || []).filter(r => !this.fautes.some(f => f.code === r.code && cleConseil(f) === cleConseil(r)));
+    // étapes qui n'avaient pas lieu d'être (scénario 6, sans arrêt d'urgence) : comptées, mais jamais montrées comme réussies
+    const sans = [...passees.values()].filter(p => p.fait).map(p => p.cle);
+    return { score, faites, n, sautees: so.size, sans, critique, manque, bilan, rappels, reussi: score >= 70 && !critique && faites === n, temps: this.duree };
   }
   terminer() {
     if (this.fini || !this.sc) return; this.fini = true;

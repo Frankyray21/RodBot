@@ -391,6 +391,7 @@ function logique(dt) {
   const eo = exposition(OP.pos, ENV.rayon + ENV.corps);
   if ((eo.mat && commandeBras()) || (eo.chassis && chenillesTournent())) bus.faute('f_op_zone');
   surveillerRoulage(dt);
+  surveillerPlace();
   if (travailleur) travailleur.maj(dt);
   evalu.pas();
   if (reperes) reperes.pas();   // repère « quoi faire » : geste ignoré, 12 s sans progrès, cause changée
@@ -876,6 +877,20 @@ function surveillerRoulage(dt) {
   if (derriere(OP.pos, sens)) return;
   if (placeDerriere(sens)) bus.faute('f_a_cote'); else ui.toast(t('dp_roule_avert'));
 }
+// Le RodBot est revenu vers l'opérateur (retour de la zone jaune) : il se retrouve dans la zone du mât sans avoir marché.
+// On le dit avant tout geste du mât : machine arrêtée, scénario lancé ainsi, puis DIRECT ou LINÉAIRE choisi. 🆘 le dit d'abord et montre
+// le bouton 🚶 Se déplacer, s'il y a une place où aller. Plus urgent encore : le mât qui part seul, ou une autre personne qui entre.
+const modeBras = m => m === 'DIRECT' || m === 'LINEAIRE';
+let placeDite = null;   // { debut, mode } : dit pour ce scénario, dans ce mode
+function surveillerPlace() {
+  const urgent = sys.derive || (intrus && (intrus.dansZone || intrus.etat === 'entre')), avant = placeDite;
+  if (urgent || marche || chenillesTournent() || tSansRouler < 0.5 || etatOp() !== 'dp_dans_zone') { placeDite = null; sys.opDansZone = false; return; }
+  const meme = avant && avant.debut === evalu.debut;
+  if (meme && avant.mode === sys.mode) return;
+  placeDite = { debut: evalu.debut, mode: sys.mode };
+  sys.opDansZone = postes().some(P => !P.ici && !P.cle);
+  if (!meme || (modeBras(sys.mode) && !modeBras(avant.mode))) ui.toast(t('dp_dans_zone'));
+}
 // Anneaux au sol, un par place, avec son numéro (le même que sur la carte) : vert permis, gris refusé.
 // Un disque montre où l'on est : blanc, rouge dans la zone du mât, orange en DÉP. LENTE hors de l'arrière. Affichage seulement.
 const COUL_POSTE = { ok: 0x2bb24c, non: 0x6b7280, ici: 0xffffff, zone: 0xd42a1f, avert: 0xf08c00 };
@@ -1000,13 +1015,15 @@ const ETAT_GARDE = {
 };
 ETAT_GARDE.q_local_tele = ETAT_GARDE.q_local;
 function messageQuoi() {
+  if (sys.opDansZone) return t('q_op_zone');   // d'abord, même en dépannage (surveillerPlace)
   if (sys.aideCachee) return t('q_guide');
   if (intrus && (intrus.dansZone || intrus.etat === 'entre')) return t('q_personne');
   const sc = evalu.sc, note = !!sc && !sc.libre && !evalu.fini;
   // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
   if (note && ctx.f.rPlus) return t('t_r_plus');   // scénario 7 : plus aucune tige à ranger
-  if (sc && sc.bloque) return t(sc.bloque);        // scénario 7 lancé avec un trou vide : par où commencer
+  if (note && ctx.f.bacFin) return t('t_bac_fin'); // livraison : plus aucune tige à prendre
+  if (sc && sc.bloque) return t(sc.bloque);        // trou vide (scénario 7) ou bac vide (livraison) : par où commencer
   const b = sys.blocage(), i = note ? evalu.etat.indexOf(false) : -1;
   const lent = valvesLimitees() ? ' ' + t('limite_ihm') : '';
   // scénario 7, grappin vide laissé dans le mât : la tête attend qu'il en sorte, l'étape « Attendre » n'avancerait jamais
@@ -1034,8 +1051,8 @@ function zoneBalayage() {
 }
 
 // 🆘, dans tous les scénarios : la règle du mouvement inattendu suit la réponse (manuel, page 45 ; anglais, page 42).
-// Une réponse déjà urgente reste seule : mât qui bouge sans commande, personne dans la zone, arrêt d'urgence sans effet.
-const regleQuoi = m => (['q_inattendu', 'q_personne', 'q_v_defaut'].some(k => t(k) === m) ? '' : t('q_regle'));
+// Une réponse déjà urgente reste seule : mât qui bouge sans commande, quelqu'un dans la zone, arrêt d'urgence sans effet.
+const regleQuoi = m => (['q_inattendu', 'q_personne', 'q_op_zone', 'q_v_defaut'].some(k => t(k) === m) ? '' : t('q_regle'));
 // Messages courts : affichés le temps de les lire (2 s, plus 0,4 s par mot ; une faute reste plus longtemps).
 // Le dernier reste écrit en bas de la consigne.
 // Un même texte déjà à l'écran n'est pas répété : sa durée repart. Les réponses de 🆘 se remplacent entre elles.
@@ -1122,8 +1139,9 @@ ui.majEtapes = ev => {
       const [n, tot, reste] = e.compte(ev.ctx);
       li.textContent = `${t(e.k)} (${n}/${tot}${reste.length && reste.length <= 3 ? ' · ' + t('reste') + ' ' + reste.map(t).join(', ') : ''})`;
     }
-    li.classList.toggle('fait', ok); li.classList.toggle('saute', so.has(i));
-    if (so.has(i)) li.dataset.saute = t('sans_objet'); else delete li.dataset.saute;
+    const passe = so.has(i) ? 'sans_objet' : ((ev.passees && ev.passees.get(i)) || {}).cle;   // étape passée sans être faite : la liste dit pourquoi
+    li.classList.toggle('fait', !!ok); li.classList.toggle('saute', !!passe);
+    if (passe) li.dataset.saute = t(passe); else delete li.dataset.saute;
     li.classList.toggle('courant', i === i0 && !so.size);
   });
   // étape en cours hors de la vue (consigne longue, compte qui s'allonge) : la consigne défile pour la montrer
@@ -1148,18 +1166,20 @@ ui.resultat = (sc, r, fautes) => {
   ui.dernierResultat = [sc, r, fautes];
   ui.viderToasts();   // la note reste lisible
   const el = $('resultat'), en = lang() === 'en', dp = en ? ':' : ' :', pc = en ? '%' : ' %';
-  const manque = r.manque || [];
-  // le conseil du manuel vient avec la première faute de sa sorte
-  const conseil = (f, i) => { const c = conseilDe(f); return c && fautes.findIndex(x => conseilDe(x) === c) === i ? `<div class="conseil">👉 ${t(c[0])}${c[1] ? ` <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small>` : ''}</div>` : ''; };
+  const manque = r.manque || [], rappels = r.rappels || [], sans = r.sans || [];
+  // le conseil du manuel vient avec la première faute de sa sorte ; les rappels, sans point en moins, suivent les fautes
+  const cles = [...fautes, ...rappels].map(x => (conseilDe(x) || [])[0]);
+  const conseil = (f, i) => { const c = conseilDe(f); return c && cles.indexOf(c[0]) === i ? `<div class="conseil">👉 ${t(c[0])}${c[1] ? ` <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small>` : ''}</div>` : ''; };
   const raisons = r.reussi ? [] : [manque.length ? 'res_manque' : '', r.critique ? 'res_critique' : '', r.score < 70 ? 'res_note' : ''].filter(Boolean);
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
     ${raisons.length ? `<ul class="raisons">${raisons.map(k => `<li>👉 ${t(k)}</li>`).join('')}</ul>` : ''}
     ${r.bilan ? `<p class="res-bilan">ℹ️ ${t(r.bilan.cle).replace('{j}', r.bilan.j ? t(r.bilan.j) : '').replace('{v}', r.bilan.v != null ? decimale(r.bilan.v) : '')} ${t(r.bilan.page).replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
-    <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0)} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
-    ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}</li>`).join('')}</ol>` : ''}
+    <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0) - sans.length} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''}${sans.map(k => ' · 1 ' + t(k)).join('')} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
+    ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}${m.passe ? ` <small>(${t(m.passe)})</small>` : ''}</li>`).join('')}</ol>` : ''}
     <p class="note">ℹ️ ${t('seuil')}</p>
     <h4>${t('fautes')}</h4>${fautes.length ? fautes.map((f, i) => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small>${conseil(f, i)}</div>`).join('') : `<p>${t('aucune_faute')}</p>`}
+    ${rappels.length ? `<h4>${t('retenir')}</h4>${rappels.map((f, i) => `<div class="ft mineure">ℹ️ ${t(f.code)} <small>(${t('moment').replace('{t}', fmt(f.s))})</small>${conseil(f, fautes.length + i)}</div>`).join('')}` : ''}
     <div class="r-act"><button class="btn" id="r-again">${t('recommencer')}</button><button class="btn" id="r-menu">${t('scenarios')}</button></div>`;
   $('r-x').onclick = () => ui.fenetre('resultat', false);
   $('r-again').onclick = () => { ui.fenetre('resultat', false); lancerScenario(sc); };

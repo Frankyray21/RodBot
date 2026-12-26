@@ -290,9 +290,9 @@ test('scénario 7 : grappin vide laissé dans le mât, 🆘 dit de l’éloigner
 
 test('grappin sur la tige offerte par la tête : « fermez le grappin », jamais « aimant » ; sur les tiges du bac, l’aimant', () => {
   const corps = lire('simulateur/js/controle.js').match(/case 'contact':\n([\s\S]*?)\n        case 'faute'/)[1];
-  const jouer = ({ offerte = true, d = 0.1, mach = 1, tenue = null, aimant = false, quoi = 'c_tiges' }) => {
+  const jouer = ({ offerte = true, d = 0.1, mach = 1, tenue = null, aimant = false, quoi = 'c_tiges', sansTige = false }) => {
     const dit = [], vec = x => ({ distanceTo: () => x });
-    const sys = { bus: { evt() {} }, temps: 10, tContact: 0, toast: (k, s = '') => dit.push(k + s), rb: { tigeTenue: tenue, aimantOn: aimant, mach, tiges: [{ etat: 'bac' }, { etat: 'foreuse', offerte, obj: {} }], centreTige: () => vec(d), pointSerrage: v => v } };
+    const sys = { sansTige, bus: { evt() {} }, temps: 10, tContact: 0, toast: (k, s = '') => dit.push(k + s), rb: { tigeTenue: tenue, aimantOn: aimant, mach, tiges: [{ etat: 'bac' }, { etat: 'foreuse', offerte, obj: {} }], centreTige: () => vec(d), pointSerrage: v => v } };
     new Function('e', 't', 'THREE', 'switch (1) { case 1: {' + corps.replace(/\n\s*break;\s*$/, '') + '} }').call(sys, { quoi }, k => k, { Vector3: class {} });
     return dit.join('|');
   };
@@ -301,6 +301,11 @@ test('grappin sur la tige offerte par la tête : « fermez le grappin », jamais
   assert.equal(jouer({ d: 3 }), 't_contact_tiges t_aimant_conseil', 'dans le bac'); assert.equal(jouer({ offerte: false }), 't_contact_tiges t_aimant_conseil');
   assert.equal(jouer({ d: 3, aimant: true }), 't_contact_tiges'); assert.equal(jouer({ quoi: 'c_griffes' }), 't_contact_griffes');
   assert.match(T.t_contact_offerte[0], /PINCE \+ levier vers le bas/); assert.match(T.t_contact_offerte[1], /PINCE \+ lever down/);
+  // scénario 10, essai sans tige : ni aimant ni « centrez », seulement lever le mât ; ailleurs, monter d'abord, puis l'axe et le centre
+  for (const quoi of ['c_tiges', 'c_griffes']) assert.equal(jouer({ d: 3, sansTige: true, quoi }), 't_contact_lever', quoi);
+  assert.equal(jouer({ d: 3, sansTige: true, tenue: {} }), 't_contact_tiges', 'une tige est tenue');
+  assert.match(T.t_contact_lever[0], /👉 Levez d’abord le mât/); assert.match(T.t_contact_lever[1], /👉 Raise the arm first/);
+  assert.match(T.t_contact_griffes[0], /👉 Montez un peu\..*d’aplomb, dans l’axe.*centrez/); assert.match(T.t_contact_griffes[1], /👉 Go up a little\..*[Ll]evel.*line it up.*center/);
 });
 
 test('au doigt, aucun message ne cite une touche du clavier', () => {
