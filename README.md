@@ -22,6 +22,8 @@ l'application, l'atelier 3D, la vue éclatée et le simulateur.
   l'effet de chaque mode (voyant ambre, klaxon, valves d'isolement).
 - **Attestations** : une par module, offerte après chaque quiz fait, réussi ou non.
   Le score obtenu y est écrit. Une attestation de formation complète suit les 8 modules.
+  La signature se trace dans le cadre, ou se fait au clavier avec « Je signe en tapant mon nom ».
+  L'image envoyée au registre et le PDF disent alors « Signé au clavier ».
   Envoi au registre Airtable (voir [DEPLOIEMENT-ATTESTATIONS.md](DEPLOIEMENT-ATTESTATIONS.md))
   et copie PDF faite sur l'appareil.
 - **Mon suivi** : progression, temps de lecture et attestations déjà envoyées.

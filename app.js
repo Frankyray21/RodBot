@@ -36,9 +36,9 @@ var APK_PAGE_URL = "https://github.com/Frankyray21/RodBot/releases/tag/apk-lates
 // Fiche publique de la même Release : son titre porte la version de l'APK (.github/workflows/android-apk.yml)
 var APK_API_URL = "https://api.github.com/repos/Frankyray21/RodBot/releases/tags/apk-latest";
 var APK_QR = "qr-apk-android.svg";
-/* Signer avec son nom, pour qui ne peut pas tracer (clavier, main blessée). Éteint : accepter cette signature
-   au registre est le choix du propriétaire, demandé le 2026-12-22. true = le bouton paraît sous le cadre. */
-var SIGNATURE_CLAVIER = false;
+/* Signer avec son nom, pour qui ne peut pas tracer (clavier, main blessée). Le propriétaire a accepté cette
+   signature au registre le 2026-12-22. true = le bouton paraît sous le cadre. */
+var SIGNATURE_CLAVIER = true;
 var APK_TAILLE = "111 Mo";
 /* Poids de tout le contenu gardé par sw.js pour le hors-ligne ; tests/sw.test.cjs le compare aux fichiers. */
 var DL_TAILLE = "120 Mo";
@@ -2343,6 +2343,7 @@ class Component extends DCLogic {
     if(PT.quiz) PT.quiz.pause();
     PT.pid=null; PT.page=null; PT.quiz=null;
     this.sigStrokes=[]; this._sigSent=null;   // sinon le PDF du suivant porterait la signature du précédent
+    annoncer("");                             // ni son nom dans la zone lue à voix haute
     this._attRemindAction=null;
     this._attRemindShown=false; this._quizVu=null;
     this.clearSuggestionsUI();
@@ -2540,7 +2541,7 @@ class Component extends DCLogic {
   /* Envoi commun (module OU formation complète) au Worker → Airtable.
      Le champ « Module » du registre reste en FRANÇAIS quel que soit l'affichage,
      pour que le registre Airtable garde des options uniformes. */
-  /* ---------- Signature obligatoire : tracée au doigt, au stylet ou à la souris ----------
+  /* ---------- Signature obligatoire : tracée au doigt, au stylet ou à la souris, ou tapée (sigTaper) ----------
      Le canevas est recréé à chaque rendu complet : les traits vivent dans
      sigStrokes (coordonnées internes 600 x 200) et sont redessinés par
      sigRefresh(), appelé après chaque fullRender. touch-action:none sur le
@@ -2551,10 +2552,10 @@ class Component extends DCLogic {
     if(c.__rbSig){ this.sigPaint(c); return; }
     c.__rbSig = true;
     const self=this;
-    let cur=null;
-    c.addEventListener('pointerdown', function(e){ e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} if(self.sigStrokes.texte) self.sigStrokes=[]; cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
+    let cur=null, tape=null;   // tape : nom tapé qu'un vrai tracé remplace, mais pas un doigt qui frôle le cadre
+    c.addEventListener('pointerdown', function(e){ e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} if(self.sigStrokes.texte){ tape=self.sigStrokes; self.sigStrokes=[]; } cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
     c.addEventListener('pointermove', function(e){ if(!cur) return; e.preventDefault(); cur.push(self.sigPt(c,e)); self.sigPaint(c); });
-    const end=function(){ cur=null; };
+    const end=function(){ if(cur && tape && self.sigEmpty()){ self.sigStrokes=tape; self.sigPaint(c); } cur=tape=null; };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
     this.sigPaint(c);
@@ -2563,18 +2564,22 @@ class Component extends DCLogic {
     const g=c.getContext('2d');
     g.fillStyle='#FFFFFF'; g.fillRect(0,0,c.width,c.height);
     g.strokeStyle='#1D1E1B'; g.lineWidth=3; g.lineCap='round'; g.lineJoin='round';
-    const tape=this.sigStrokes.texte;
+    const sig=this.state.attDone ? this.sigForPdf() : this.sigStrokes, tape=sig.texte;   // enregistrée : le cadre montre la signature envoyée
     c.setAttribute('role','img');
-    c.setAttribute('aria-label', tape ? this.sigMention()+' : '+tape
-      : this.sigEmpty() ? this.tr("Cadre de signature, vide","Signature box, empty") : this.tr("Cadre de signature, signé","Signature box, signed"));
+    c.setAttribute('aria-label', tape ? this.sigTapee(tape)
+      : this.sigVide(sig) ? this.tr("Cadre de signature, vide","Signature box, empty") : this.tr("Cadre de signature, signé","Signature box, signed"));
     if(tape){
-      g.fillStyle='#1D1E1B'; g.textAlign='center';
-      let px=64; do { g.font='italic '+px+'px Georgia, "Times New Roman", serif'; px-=4; } while(px>14 && g.measureText(tape).width>c.width-40);
-      g.fillText(tape, c.width/2, 110);
-      g.fillStyle='#666560'; g.font='20px Heebo, sans-serif'; g.fillText(this.sigMention(), c.width/2, 170);
+      const large=c.width-40, police=(px)=>{ g.font='italic '+px+'px Georgia, "Times New Roman", serif'; return g.measureText(tape).width; };
+      // Au téléphone, le cadre est plus étroit que l'image : les lettres sont élargies d'autant, tant que le nom reste lisible.
+      const k=c.clientWidth ? Math.max(1, Math.min(c.clientHeight*c.width/(c.clientWidth*c.height), large/police(28))) : 1;
+      let px=64; while(police(px)*k>large && px>14) px-=2;
+      g.save(); g.translate(c.width/2, 0); g.scale(k, 1); g.textAlign='center';
+      g.fillStyle='#1D1E1B'; g.fillText(tape, 0, 110);
+      g.fillStyle='#666560'; g.font='20px Heebo, sans-serif'; g.fillText(this.sigMention(), 0, 170);
+      g.restore();
       return;
     }
-    for(const s of this.sigStrokes){
+    for(const s of sig){
       if(!s.length) continue;
       g.beginPath(); g.moveTo(s[0].x, s[0].y);
       if(s.length===1) g.lineTo(s[0].x+0.6, s[0].y+0.6);
@@ -2589,15 +2594,21 @@ class Component extends DCLogic {
   /* Au clavier, on ne peut pas tracer : le nom tapé tient lieu de signature. L'image et
      le PDF disent « Signé au clavier », pour que le registre fasse la différence. */
   sigMention(){ return this.tr("Signé au clavier","Signed by keyboard"); }
+  sigTapee(nom){ return this.sigMention()+this.tr(" : ",": ")+nom; }
+  sigTaperLabel(){ return this.tr("Je signe en tapant mon nom","I sign by typing my name"); }
+  sigManque(){ return this.tr("Signature obligatoire : signez dans le cadre","Signature required: sign in the box")
+    +(SIGNATURE_CLAVIER ? this.tr(", ou choisissez « ",", or choose « ")+this.sigTaperLabel()+" »." : "."); }
   sigTaper = ()=>{
     const name=(this.state.name||"").trim();
-    if(name.length<2){ this.setState({ attError:this.tr("Écrivez d'abord votre nom.","Write your name first.") }); return; }
+    if(name.length<2){ this.refuser(this.tr("Écrivez d'abord votre nom.","Write your name first.")); return; }
     this.sigStrokes=Object.assign([],{ texte:name });
-    this.setState({ attError:"" });
+    this.setState({ attError:"", pdfError:"" });
     this.sigRefresh();
-    annoncer(this.sigMention()+" : "+name);
+    annoncer(this.sigTapee(name));
   };
-  sigClear = ()=>{ this.sigStrokes=[]; this.sigRefresh(); };
+  /* Refus d'une attestation : écrit sous le bouton, et dit au lecteur d'écran (le rendu recrée le message, qui ne serait pas lu). */
+  refuser(attError, autres){ this.setState({ ...autres, attError }); annoncer(attError); }
+  sigClear = ()=>{ this.sigStrokes=[]; this._sigSent=null; this.sigRefresh(); };
   sigDataUrl(){ const c=document.createElement('canvas'); c.width=600; c.height=200; this.sigPaint(c); return c.toDataURL('image/png'); }
 
   /* ---------- Attestation en PDF ----------
@@ -2609,12 +2620,12 @@ class Component extends DCLogic {
     return (this._sigSent && !this.sigVide(this._sigSent)) ? this._sigSent : [];
   }
   sigPdfEmpty(){ return this.sigVide(this.sigForPdf()); }
-  /* Une mise à jour qui recharge la page effacerait la signature tracée ou le texte en cours : elle attend que
+  /* Une mise à jour qui recharge la page effacerait la signature (tracée ou tapée) ou le texte en cours : elle attend que
      l'attestation soit enregistrée, ou que la personne quitte l'écran. L'attestation finale garde sa signature
      pour le PDF, même une fois enregistrée : là, la recharge attend la sortie de l'écran. */
   saisieEnCours(){
     const S=this.state, champ=document.activeElement;
-    if(document.querySelector("canvas.rb-sig") && (S.attSending || this.sigStrokes.length)) return true;
+    if(document.querySelector("canvas.rb-sig") && (S.attSending || this.sigStrokes.length || !this.sigEmpty())) return true;
     if(S.view==="cert" && !this.sigPdfEmpty()) return true;
     if(S.view==="quiz" && S.qbCommentKey) return true;   // avis sur une question : gardé nulle part avant l'envoi
     return !!champ && /^(INPUT|TEXTAREA)$/.test(champ.tagName);
@@ -2717,26 +2728,26 @@ class Component extends DCLogic {
     document.body.appendChild(a); a.click();
     setTimeout(()=>{ try{ document.body.removeChild(a); URL.revokeObjectURL(url); }catch(e){} }, 5000);
   }
+  pdfOkMsg(){
+    return IS_NATIVE ? this.tr("PDF ouvert dans le lecteur du téléphone.","PDF opened in the phone's reader.")
+                     : this.tr("PDF créé. Cherchez-le dans vos téléchargements.","PDF created. Look for it in your downloads.");
+  }
   downloadCertPdf = ()=>{
-    const S=this.state, name=(S.name||"").trim();
-    if(name.length<2){ this.setState({ pdfOk:false, pdfError:this.tr("Écrivez d'abord votre nom sur l'attestation.","Write your name on the certificate first.") }); return; }
-    if(this.sigPdfEmpty()){ this.setState({ pdfOk:false, pdfError:this.tr("Signature obligatoire : signez dans le cadre.","Signature required: sign in the box.") }); return; }
-    if(!this.allDone()){ this.setState({ pdfOk:false, pdfError:this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first.") }); return; }
-    if(typeof RodbotPdf==="undefined" || !RodbotPdf.attestation){
-      this.setState({ pdfOk:false, pdfError:this.tr("Générateur PDF absent. Rechargez la page.","PDF generator missing. Reload the page.") }); return;
-    }
+    const name=(this.state.name||"").trim();
+    const dire=(pdfError="")=>{ this.setState({ pdfOk:!pdfError, pdfError }); annoncer(pdfError || this.pdfOkMsg()); };
+    if(name.length<2) return dire(this.tr("Écrivez d'abord votre nom sur l'attestation.","Write your name on the certificate first."));
+    if(this.sigPdfEmpty()) return dire(this.sigManque());
+    if(!this.allDone()) return dire(this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first."));
+    if(typeof RodbotPdf==="undefined" || !RodbotPdf.attestation) return dire(this.tr("Générateur PDF absent. Rechargez la page.","PDF generator missing. Reload the page."));
     try{
       const p=this.certPdfPayload();
       const r=this.pdfSave(RodbotPdf.attestation(p), p.fileName);
       if(r && typeof r.then==="function"){
         // APK : l'écriture et l'ouverture sont asynchrones ; le message attend le succès.
         this.setState({ pdfError:"", pdfOk:false });
-        r.then(()=>this.setState({ pdfError:"", pdfOk:true }))
-         .catch(()=>this.setState({ pdfOk:false, pdfError:this.tr("Aucun lecteur PDF sur l'appareil.","No PDF reader on the device.") }));
-      } else this.setState({ pdfError:"", pdfOk:true });
-    }catch(e){
-      this.setState({ pdfOk:false, pdfError:this.tr("Le PDF n'a pas pu être créé.","The PDF could not be created.") });
-    }
+        r.then(()=>dire()).catch(()=>dire(this.tr("Aucun lecteur PDF sur l'appareil.","No PDF reader on the device.")));
+      } else dire();
+    }catch(e){ dire(this.tr("Le PDF n'a pas pu être créé.","The PDF could not be created.")); }
   };
 
   postAttestation(extra){
@@ -2759,10 +2770,10 @@ class Component extends DCLogic {
     const garder=()=>{
       obLiberer(id);
       if(!current()){ fin(); return; }
-      if(!id){ this.setState({ attSending:false, attError:this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network.") }); return; }
+      if(!id){ this.refuser(this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network."), { attSending:false }); return; }
       this._sigSent=this.sigStrokes; this.sigStrokes=[];
       if(finale) this.noterCertRemise();
-      this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attDeja:"", attError:"", nomUtilise:true }, ()=>this.persist());
+      this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attDeja:"", attError:"", pdfError:"", nomUtilise:true }, ()=>this.persist());
     };
     // Réponse arrivée sur un autre écran : ne rien afficher, mais ne pas rester sur « Envoi en cours ».
     const fin=()=>{ if(request===this._attRequest) this.state.attSending=false; };
@@ -2772,8 +2783,8 @@ class Component extends DCLogic {
       if(!d){ garder(); return; }
       obRetirer(id);
       if(!current()){ fin(); return; }
-      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; if(finale) this.noterCertRemise(); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, nomUtilise:true }, ()=>this.persist()); obVider(); }
-      else this.setState({ attSending:false, attError:d.error||this.tr("Envoi refusé.","Submission refused.") });
+      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; if(finale) this.noterCertRemise(); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, pdfError:"", nomUtilise:true }, ()=>this.persist()); obVider(); }
+      else this.refuser(d.error||this.tr("Envoi refusé.","Submission refused."), { attSending:false });
     }, garder);
   }
   /* Attestation finale déjà remise par cette personne : la rouvrir le dit, sans l'offrir une deuxième
@@ -2822,9 +2833,9 @@ class Component extends DCLogic {
     if(S.attSending || S.attDone) return;
     if(this.certRemise()){ this.setState(this.etatCert()); return; }
     const name=(S.name||"").trim();
-    if(name.length<2){ this.setState({ attError:this.tr("Écrivez d'abord votre nom sur l'attestation.","Write your name on the certificate first.") }); return; }
-    if(this.sigEmpty()){ this.setState({ attError:this.tr("Signature obligatoire : signez dans le cadre.","Signature required: sign in the box.") }); return; }
-    if(!this.allDone()){ this.setState({ attError:this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first.") }); return; }
+    if(name.length<2){ this.refuser(this.tr("Écrivez d'abord votre nom sur l'attestation.","Write your name on the certificate first.")); return; }
+    if(this.sigEmpty()){ this.refuser(this.sigManque()); return; }
+    if(!this.allDone()){ this.refuser(this.tr("Terminez d'abord les 8 modules.","Finish all 8 modules first.")); return; }
     const M=this.M();
     const detail=M.map((m,i)=>m.num+" : "+this.moduleScore(i)+" % · "+this.lectureAuRegistre(i)).join("\n");
     const scores=M.map((m,i)=>this.moduleScore(i));
@@ -2844,10 +2855,10 @@ class Component extends DCLogic {
     const S=this.state;
     if(S.attSending || S.attDone) return;
     const name=(S.name||"").trim();
-    if(name.length<2){ this.setState({ attError:this.tr("Écrivez d'abord votre nom.","Write your name first.") }); return; }
-    if(this.sigEmpty()){ this.setState({ attError:this.tr("Signature obligatoire : signez dans le cadre.","Signature required: sign in the box.") }); return; }
+    if(name.length<2){ this.refuser(this.tr("Écrivez d'abord votre nom.","Write your name first.")); return; }
+    if(this.sigEmpty()){ this.refuser(this.sigManque()); return; }
     const hasTry=(S.attempts&&S.attempts[S.activeId]!=null)||this.moduleDone(S.activeId)||(S.view==="quiz"&&S.graded);
-    if(!hasTry){ this.setState({ attError:this.tr("Faites d'abord le quiz du module.","Take the module quiz first.") }); return; }
+    if(!hasTry){ this.refuser(this.tr("Faites d'abord le quiz du module.","Take the module quiz first.")); return; }
     const mFr=this.MODULES[S.activeId];
     const pct=Math.max(this.bestAttempt(S.activeId), (S.view==="quiz"&&S.graded)?(S.lastScore||0):0);
     const t=ptSnapshot(S.activeId), ailleurs=this.luAilleurs(S.activeId);
@@ -2946,7 +2957,7 @@ class Component extends DCLogic {
   apresEnvoiDiffere(res){
     if(!res || !this.state.attQueued) return;
     if(res.attestations>0) this.setState({ attQueued:false, attLinked:res.relie }, ()=>this.persist());
-    else if(res.refuses>0) this.setState({ attQueued:false, attDone:false, attError:this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again.") });
+    else if(res.refuses>0) this.refuser(this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again."), { attQueued:false, attDone:false });
   }
   /* Fin d'un module, et après son quiz : les scénarios du simulateur, ou l'exercice de l'atelier 3D, qui font pratiquer ses gestes.
      Chaque titre ouvre son exercice (RA-C09) : le numéro du titre est celui du scénario, « 6. Personne dans la zone » = s6. */
@@ -3561,7 +3572,7 @@ class Component extends DCLogic {
     // Cadre de signature (obligatoire pour toute attestation)
     base.sig={ label:this.tr("SIGNATURE (OBLIGATOIRE)","SIGNATURE (REQUIRED)"),
                clearLabel:this.tr("Effacer","Clear"), clear:this.sigClear,
-               clavier:SIGNATURE_CLAVIER, taper:this.sigTaper, taperLabel:this.tr("⌨️ Impossible de tracer ? Signer avec mon nom","⌨️ Can't draw? Sign with my name") };
+               clavier:SIGNATURE_CLAVIER, taper:this.sigTaper, taperLabel:"⌨️ "+this.sigTaperLabel() };
     base.traineeName=S.name; base.setName=this.setName;
     // Badge discret dans l'en-tête : distingue un NOM CONFIRMÉ (correspond à un
     // employé du registre, liaison sûre) d'un nom simplement tapé mais pas
@@ -3669,8 +3680,7 @@ class Component extends DCLogic {
       btnLabel:this.tr("Télécharger l'attestation (PDF)","Download the certificate (PDF)"),
       download:this.downloadCertPdf,
       ok:!!S.pdfOk, hasError:!!S.pdfError, error:S.pdfError||"",
-      okMsg:IS_NATIVE ? this.tr("PDF ouvert dans le lecteur du téléphone.","PDF opened in the phone's reader.")
-                      : this.tr("PDF créé. Cherchez-le dans vos téléchargements.","PDF created. Look for it in your downloads.")
+      okMsg:this.pdfOkMsg()
     };
     base.attest={
       sending:S.attSending, done:S.attDone, error:S.attError, hasError:!!S.attError,

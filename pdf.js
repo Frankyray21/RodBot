@@ -6,8 +6,9 @@
    barreau de signal. Le fichier est donc ecrit octet par octet ici.
 
    Choix techniques
-   - Polices Helvetica et Helvetica-Bold : les 14 polices de base d'un lecteur
-     PDF. Rien a incorporer, fichier de 20 ko au lieu de 400 ko.
+   - Polices Helvetica et Helvetica-Bold, Times-Italic pour une signature tapee :
+     les 14 polices de base d'un lecteur PDF. Rien a incorporer, fichier de 20 ko
+     au lieu de 400 ko.
    - Texte encode en WinAnsi (cp1252), les accents francais passent tels quels.
      Tout est echappe en octal, donc le fichier reste de l'ASCII pur et les
      decalages de la table xref se comptent en caracteres.
@@ -239,7 +240,7 @@
     else if (o.align === 'center') px = x - larg(str, taille, gras, tr) / 2;
     // Tc appartient a l'etat du texte et survit a ET : on le repose toujours,
     // sinon l'interlettrage d'un titre deteint sur tout le reste de la page.
-    this.flux.push('BT /' + (gras ? 'F2' : 'F1') + ' ' + n(taille) + ' Tf ' + coul(c) +
+    this.flux.push('BT /' + (o.italique ? 'F3' : gras ? 'F2' : 'F1') + ' ' + n(taille) + ' Tf ' + coul(c) +
                    ' rg ' + n(tr) + ' Tc 1 0 0 1 ' + n(px) + ' ' + n(PAGE_H - y) +
                    ' Tm (' + esc(str) + ') Tj ET');
   };
@@ -263,7 +264,7 @@
     };
     while (taille > 5 && trop()) { taille -= 0.5; lignes = couper(str, maxi, taille, !!o.bold); }
     for (i = 0; i < lignes.length; i++) {
-      this.texte(lignes[i], x, y + i * taille * 1.2, { size: taille, bold: o.bold, color: o.color });
+      this.texte(lignes[i], x, y + i * taille * 1.2, { size: taille, bold: o.bold, italique: o.italique, color: o.color });
     }
     return (lignes.length - 1) * taille * 1.2;
   };
@@ -295,8 +296,8 @@
     var objets = [], i;
     var nbPages = this.pages.length;
     var idPages = 2;                       // 1 = catalogue, 2 = arbre des pages
-    var idFont1 = 3, idFont2 = 4, idInfo = 5;
-    var idPage1 = 6;                       // puis une page et un flux par page
+    var idFont1 = 3, idFont2 = 4, idFont3 = 5, idInfo = 6;
+    var idPage1 = 7;                       // puis une page et un flux par page
 
     function ajoute(id, corps) { objets[id] = corps; }
 
@@ -307,12 +308,13 @@
     ajoute(idPages, '<< /Type /Pages /Count ' + nbPages + ' /Kids [' + kids.join(' ') + '] >>');
     ajoute(idFont1, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     ajoute(idFont2, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    ajoute(idFont3, '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>');
     ajoute(idInfo, '<< /Title (' + esc(titre) + ') /Author (' + esc(auteur) + ') /Creator (RodBot LP) /Producer (RodBot LP) >>');
 
     for (i = 0; i < nbPages; i++) {
       var idP = idPage1 + i * 2, idC = idP + 1;
       ajoute(idP, '<< /Type /Page /Parent ' + idPages + ' 0 R /MediaBox [0 0 ' + n(PAGE_W) + ' ' + n(PAGE_H) +
-                  '] /Resources << /Font << /F1 ' + idFont1 + ' 0 R /F2 ' + idFont2 +
+                  '] /Resources << /Font << /F1 ' + idFont1 + ' 0 R /F2 ' + idFont2 + ' 0 R /F3 ' + idFont3 +
                   ' 0 R >> >> /Contents ' + idC + ' 0 R >>');
       var flux = this.pages[i].join('\n');
       ajoute(idC, '<< /Length ' + flux.length + ' >>\nstream\n' + flux + '\nendstream');
@@ -431,8 +433,8 @@
     doc.texte(L.signature || 'SIGNATURE DE L\'OPERATEUR', MG, doc.y, { size: 7.5, bold: true, color: PALE, track: 1 });
     doc.texte(L.dateLabel || 'DATE DE DELIVRANCE', MG + colL, doc.y, { size: 7.5, bold: true, color: PALE, track: 1 });
     doc.y += 8;
-    if (d.strokes && d.strokes.texte) {              // signature tapee au clavier : le dire
-      doc.nom(d.strokes.texte, MG, doc.y + 24, colL - 30, { size: 14, color: NOIR });
+    if (d.strokes && d.strokes.texte) {              // signature tapee au clavier : en italique comme dans le cadre, et le dire
+      doc.nom(d.strokes.texte, MG, doc.y + 24, colL - 30, { size: 17, italique: true, color: NOIR });
       doc.texte(d.sigMention || 'Signe au clavier', MG, doc.y + 52, { size: 8, color: GRIS });
     } else doc.signature(d.strokes, MG, doc.y, colL - 30, 58, d.sigW || 600, d.sigH || 200);
     doc.texte(d.date || '', MG + colL, doc.y + 24, { size: 12, bold: true });

@@ -111,6 +111,23 @@ test('même écran redessiné après un toucher : pas de nouveau fondu ; un nouv
   assert.match(read('interface.js'), /if \(nextType === modalType\) dialog\.classList\.add\('rb-deja'\)/);
 });
 
+/* « Enregistrer mon attestation » disparaît une fois touché : au clavier, Tab repartait du haut de la page. */
+test('attestation enregistrée : le foyer va au résultat, à côté de la suite ; un autre bouton disparu rend le titre', () => {
+  const { beforeRender, afterRender } = require('../interface.js');
+  const vus = [], cible = (nom) => ({ focus: () => vus.push(nom) }), resultat = cible('résultat'), titre = cible('titre');
+  const app = { contains: () => true, classList: { toggle() {} }, querySelectorAll: () => [], querySelector: (s) => (s === '[data-rb-suite]' ? resultat : s === 'main h1, main' ? titre : null) };
+  const c = { state: { view: 'module', activeId: 1, lang: 'fr' } };
+  try {
+    for (const dansLeBloc of [true, true, false]) {
+      globalThis.document = { activeElement: { getAttribute: () => '7:', classList: { contains: () => false }, closest: (s) => (dansLeBloc && s === '[data-rb-suite]' ? {} : null) }, querySelector: () => null, querySelectorAll: () => [] };
+      beforeRender(app, c); afterRender(app, c);
+    }
+  } finally { delete globalThis.document; }
+  assert.deepEqual(vus.slice(-2), ['résultat', 'titre']);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.equal((html.match(/<div data-rb-suite tabindex="-1">\s*<sc-if value="\{\{ (?:modAtt|attest)\.idle \}\}"/g) || []).length, 6, 'module, quiz et attestation finale, FR et EN');
+});
+
 /* Le navigateur annonce un lien interne comme un « Retour » : « Aller au contenu » fermait le module ouvert. */
 test('« Aller au contenu » déplace le foyer sans toucher à l\'historique', () => {
   const vm = require('node:vm'), ecoutes = {}, gestes = [];

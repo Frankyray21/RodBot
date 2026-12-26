@@ -946,7 +946,7 @@
               <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
               <sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier" onClick="{{ sig.taper }}">{{ sig.taperLabel }}</button></sc-if>
             </div>
-            <div>
+            <div data-rb-suite tabindex="-1">
               <sc-if value="{{ modAtt.idle }}" hint-placeholder-val="{{ true }}">
                 <button onClick="{{ modAtt.send }}" style="min-height:44px;background:#1D1E1B;color:#FFFFFF;border:none;padding:12px 22px;font-weight:800;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#D92624">{{ modAtt.btnLabel }}</button>
                 <div style="margin-top:10px;font-size:12px;color:#666560">{{ modAtt.registryLine }}</div>
@@ -1023,7 +1023,7 @@
               <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
               <sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier" onClick="{{ sig.taper }}">{{ sig.taperLabel }}</button></sc-if>
             </div>
-              <div>
+              <div data-rb-suite tabindex="-1">
                 <sc-if value="{{ modAtt.idle }}" hint-placeholder-val="{{ true }}">
                   <button onClick="{{ modAtt.send }}" style="min-height:44px;background:#1D1E1B;color:#FFFFFF;border:none;padding:12px 22px;font-weight:800;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#D92624">{{ modAtt.btnLabel }}</button>
                   <div style="margin-top:10px;font-size:12px;color:#666560">{{ modAtt.registryLine }}</div>
@@ -1262,6 +1262,7 @@
       <div style="margin-top:22px;background:#141413;color:#FAF9F5;padding:22px 24px;border-left:5px solid #D92624">
         <div style="font-weight:900;font-size:14px;letter-spacing:.05em;text-transform:uppercase;margin-bottom:5px">📤 Enregistrer au registre de formation</div>
         <div style="font-size:13px;line-height:1.5;color:#B8B7B2;margin-bottom:14px">L'attestation est envoyée au registre MRI (Airtable) et reliée à votre dossier employé.</div>
+        <div data-rb-suite tabindex="-1">
         <sc-if value="{{ attest.idle }}" hint-placeholder-val="{{ true }}">
           <button onClick="{{ attest.send }}" style="background:#D92624;color:#FFFFFF;border:none;padding:13px 24px;font-weight:800;font-size:13px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#B71F1D">{{ attest.btnLabel }}</button>
         </sc-if>
@@ -1275,6 +1276,7 @@
         <sc-if value="{{ attest.hasError }}" hint-placeholder-val="{{ false }}">
           <div style="margin-top:10px;font-weight:700;font-size:12.5px;color:#E8534F">{{ attest.error }}</div>
         </sc-if>
+        </div>
       </div>
 
       <!-- ===== COPIE PDF DE L'ATTESTATION (fabriquee sur l'appareil, sans reseau) ===== -->
@@ -2461,7 +2463,7 @@
               <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
               <sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier" onClick="{{ sig.taper }}">{{ sig.taperLabel }}</button></sc-if>
             </div>
-            <div>
+            <div data-rb-suite tabindex="-1">
               <sc-if value="{{ modAtt.idle }}" hint-placeholder-val="{{ true }}">
                 <button onClick="{{ modAtt.send }}" style="min-height:44px;background:#1D1E1B;color:#FFFFFF;border:none;padding:12px 22px;font-weight:800;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#D92624">{{ modAtt.btnLabel }}</button>
                 <div style="margin-top:10px;font-size:12px;color:#666560">{{ modAtt.registryLine }}</div>
@@ -2538,7 +2540,7 @@
               <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
               <sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier" onClick="{{ sig.taper }}">{{ sig.taperLabel }}</button></sc-if>
             </div>
-              <div>
+              <div data-rb-suite tabindex="-1">
                 <sc-if value="{{ modAtt.idle }}" hint-placeholder-val="{{ true }}">
                   <button onClick="{{ modAtt.send }}" style="min-height:44px;background:#1D1E1B;color:#FFFFFF;border:none;padding:12px 22px;font-weight:800;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#D92624">{{ modAtt.btnLabel }}</button>
                   <div style="margin-top:10px;font-size:12px;color:#666560">{{ modAtt.registryLine }}</div>
@@ -2777,6 +2779,7 @@
       <div style="margin-top:22px;background:#141413;color:#FAF9F5;padding:22px 24px;border-left:5px solid #D92624">
         <div style="font-weight:900;font-size:14px;letter-spacing:.05em;text-transform:uppercase;margin-bottom:5px">📤 Save to the training registry</div>
         <div style="font-size:13px;line-height:1.5;color:#B8B7B2;margin-bottom:14px">The certificate is sent to the MRI registry (Airtable) and linked to your employee file.</div>
+        <div data-rb-suite tabindex="-1">
         <sc-if value="{{ attest.idle }}" hint-placeholder-val="{{ true }}">
           <button onClick="{{ attest.send }}" style="background:#D92624;color:#FFFFFF;border:none;padding:13px 24px;font-weight:800;font-size:13px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#B71F1D">{{ attest.btnLabel }}</button>
         </sc-if>
@@ -2790,6 +2793,7 @@
         <sc-if value="{{ attest.hasError }}" hint-placeholder-val="{{ false }}">
           <div style="margin-top:10px;font-weight:700;font-size:12.5px;color:#E8534F">{{ attest.error }}</div>
         </sc-if>
+        </div>
       </div>
 
       <!-- ===== COPIE PDF DE L'ATTESTATION (fabriquee sur l'appareil, sans reseau) ===== -->

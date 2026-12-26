@@ -87,7 +87,8 @@
     app.classList.toggle('rb-meme-ecran', ecranVu === ecran(c));
     ecranVu = ecran(c);
     var active = document.activeElement;
-    before = { inside: !!(active && app.contains(active)), key: active && active.getAttribute('data-rb-focus'), remoteSpot: !!(active && active.classList.contains('rb-spot')), view: view, curseur: curseur(active) };
+    before = { inside: !!(active && app.contains(active)), key: active && active.getAttribute('data-rb-focus'), remoteSpot: !!(active && active.classList.contains('rb-spot')), view: view, curseur: curseur(active),
+      suite: !!(active && active.closest('[data-rb-suite]')) };
   }
   function activeModal(app) {
     if (!app) return null;
@@ -130,7 +131,8 @@
         focus(target);
         if (before.curseur && key === before.key) try { target.setSelectionRange(before.curseur[0], before.curseur[1]); } catch (_) {}
       }
-      else if (before && before.inside) focus(app.querySelector('main h1, main'));
+      // Bouton parti (« Enregistrer » d'une attestation) : le foyer reste au bloc qui dit le résultat, à côté de la suite.
+      else if (before && before.inside) focus((before.suite && app.querySelector('[data-rb-suite]')) || app.querySelector('main h1, main'));
     } else if (changed && (!document.querySelector('dialog[open]'))) {
       var heading = app.querySelector('main h1, main');
       if (heading) { heading.tabIndex = -1; focus(heading); }

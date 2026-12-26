@@ -93,6 +93,11 @@ test('mise à jour pendant une signature ou un texte : la recharge attend, puis 
   e = essai((h) => { h.app.sigStrokes = trait(); });
   e.cadre = false; e.h.app.state.view = 'home';
   assert.equal(secondes(e, 2), 1, 'écran quitté');
+  // Signature tapée : aucun trait, mais la recharge l'effacerait autant.
+  e = essai((h) => { h.app.state.name = 'Alice Tremblay'; h.app.sigTaper(); });
+  assert.equal(secondes(e, 90), 0, 'signature tapée effacée par la mise à jour');
+  e.h.app.sigClear();
+  assert.equal(secondes(e, 2), 1, 'signature effacée par la personne');
   // Attestation finale enregistrée : son PDF a encore besoin de la signature.
   e = essai((h) => { Object.assign(h.app.state, { view: 'cert', attDone: true }); h.app._sigSent = trait(); });
   assert.equal(secondes(e, 60), 0, 'le PDF perdrait sa signature');
@@ -321,33 +326,56 @@ test('la recherche trouve les mots du terrain dans les vraies leçons, jamais da
 });
 
 test('signature au clavier : le nom tapé signe, et le PDF le dit', () => {
-  for (const [lang, mention] of [['fr', 'Signé au clavier'], ['en', 'Signed by keyboard']]) {
+  for (const [lang, mention, bouton, manque] of [
+    ['fr', 'Signé au clavier : ', '⌨️ Je signe en tapant mon nom', 'Signature obligatoire : signez dans le cadre, ou choisissez « Je signe en tapant mon nom ».'],
+    ['en', 'Signed by keyboard: ', '⌨️ I sign by typing my name', 'Signature required: sign in the box, or choose « I sign by typing my name ».']]) {
     const h = harness({ lang });
-    const { app } = h;
+    const { app } = h, dit = () => { h.passer(80); return h.elements['rb-annonce'].textContent; };
     const window = {};
     new Function('window', lire('pdf.js'))(window);
     h.lireModule(2);
     Object.assign(app.state, { view: 'module', attempts: { 2: 80 } });
-    app.sigTaper();                                      // sans nom : refusé
+    assert.deepEqual([app.renderVals().sig.clavier, app.renderVals().sig.taperLabel], [true, bouton]);
+    app.sigTaper();                                      // sans nom : refusé, et dit à voix haute
     assert.equal(app.sigEmpty(), true);
     assert.notEqual(app.state.attError, '');
+    assert.equal(dit(), app.state.attError);
     app.state.name = 'Alice Tremblay';
+    // Sans signature, le module, l'attestation finale et le PDF nomment tous le bouton, à l'écran et à voix haute.
+    for (const [envoi, champ] of [[app.submitModuleAttestation, 'attError'], [app.submitAttestation, 'attError'], [app.downloadCertPdf, 'pdfError']]) {
+      app.state[champ] = ''; envoi();
+      assert.deepEqual([app.state[champ], dit()], [manque, manque]);
+    }
     app.renderVals().sig.taper();
     assert.equal(app.sigEmpty(), false);
     assert.equal(app.state.attError, '');
-    h.passer(80);
-    assert.equal(h.elements['rb-annonce'].textContent, mention + ' : Alice Tremblay');
+    assert.equal(dit(), mention + 'Alice Tremblay');
+    // Un doigt qui frôle le cadre n'efface pas le nom ; un vrai tracé le remplace.
+    const ecoutes = {}, cadre = { width: 600, height: 200, setPointerCapture() {}, setAttribute(k, v) { this[k] = v; }, addEventListener: (t, f) => { ecoutes[t] = f; },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 100 }), getContext: () => new Proxy({ measureText: () => ({ width: 0 }) }, { get: (c, k) => c[k] || (() => {}), set: () => true }) };
+    app.sigWire(cadre);
+    assert.equal(cadre['aria-label'], mention + 'Alice Tremblay');
+    const tracer = (n) => { ecoutes.pointerdown({ preventDefault() {}, clientX: 1, clientY: 1 }); for (let i = 1; i < n; i++) ecoutes.pointermove({ preventDefault() {}, clientX: i, clientY: i }); ecoutes.pointerup(); };
+    tracer(3);
+    assert.equal(cadre['aria-label'], mention + 'Alice Tremblay');
     const pdf = Buffer.from(window.RodbotPdf.attestation(app.certPdfPayload())).toString('latin1');
-    assert.ok(pdf.includes(mention.replace('é', '\\351')), 'mention sur le PDF');
+    assert.ok(pdf.includes(app.sigMention().replace('é', '\\351')), 'mention sur le PDF');
+    tracer(12);
+    assert.deepEqual([app.sigStrokes.texte, app.sigEmpty()], [undefined, false]);
     app.sigClear();
     assert.equal(app.sigEmpty(), true);
     app.sigStrokes = [[{ x: 1, y: 1 }]];                 // un simple tapotement ne signe toujours pas
     assert.equal(app.sigEmpty(), true);
+    // Enregistrée : le cadre garde la signature envoyée, celle du PDF, jusqu'à « Effacer ».
+    app.sigTaper(); app._sigSent = app.sigStrokes; app.sigStrokes = []; app.state.attDone = true;
+    app.sigPaint(cadre); assert.equal(cadre['aria-label'], mention + 'Alice Tremblay');
+    app.sigClear(); app.sigPaint(cadre); assert.match(cadre['aria-label'], /vide|empty/); assert.equal(app.sigPdfEmpty(), true);
+    // La personne suivante ne trouve ni signature ni nom, même dans la zone lue à voix haute.
+    app.sigTaper(); dit();
+    app._sigSent = app.sigStrokes; app.oublierPersonne();
+    assert.deepEqual([app.sigPdfEmpty(), dit()], [true, '']);
   }
-  assert.equal(lire('index.html').split('class="rb-sig-clavier" onClick="{{ sig.taper }}"').length - 1, 6);
-  // bouton éteint tant que le propriétaire n'a pas accepté cette signature au registre
-  assert.equal(lire('index.html').split('<sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier"').length - 1, 6);
-  assert.match(source, /var SIGNATURE_CLAVIER = false;/);
+  assert.equal(lire('index.html').split('<sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier" onClick="{{ sig.taper }}"').length - 1, 6);
 });
 
 test('l’attestation cite le manuel de sa langue : OM 10667 en français, OM 10631 en anglais, à l’écran comme dans le PDF (RA-D19)', () => {

@@ -12,6 +12,9 @@ l'employé (« Liste employé (registre formation) »). Le navigateur n'appelle 
 - **Une attestation par module**, offerte après **chaque quiz fait, réussi ou non**. Le meilleur
   score obtenu est envoyé (champ « Module », exemple « 02 · Travailler en sécurité »).
 - Une attestation **« Formation complète (8/8) »** à la fin, quand les 8 modules sont réussis.
+- **Signature obligatoire**, tracée dans le cadre ou tapée (« Je signe en tapant mon nom », accepté le
+  2026-12-22 pour qui ne peut pas tracer). Les deux arrivent en image dans le champ « Signature ».
+  L'image d'une signature tapée porte la mention « Signé au clavier ».
 - **Sans réseau, ou si le service ne répond pas** : l'attestation est gardée sur l'appareil et part
   toute seule au retour du réseau. L'employé n'a rien à refaire.
 - Nom choisi dans la liste : statut « Reçu ». Nom écrit au clavier : « Reçu » s'il correspond à un seul

@@ -21,6 +21,8 @@ html, body { overflow-x: clip; }
 #app :focus-visible, .rb-search-dialog :focus-visible {
   outline: 3px solid #d92624; outline-offset: 3px;
 }
+/* Texte où le programme pose le foyer (page, résultat d'une attestation) : rien à actionner, pas de cadre rouge. */
+#app main:focus-visible, #app [data-rb-suite]:focus-visible { outline: none; }
 #app .rb-topbar { background: #141413 !important; }
 #app [style*="position:sticky;top:84px"] { top: calc(var(--rb-sticky-height) + 16px) !important; }
 #app .rb-topbar-inner {
@@ -510,4 +512,4 @@ html, body { overflow-x: clip; }
 @media (max-width: 340px) { .rb-quick-nav:has(.rb-nav-apk) button { font-size: 12px; letter-spacing: -.02em; } }
 
 /* Signature sans tracé, au clavier. */
-.rb-sig-clavier { display: block; width: 100%; min-height: 44px; padding: 8px 0; background: none; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px; line-height: 1.35; text-align: left; color: #3a3b38; text-decoration: underline; text-underline-offset: 3px; }
+.rb-sig-clavier { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 0; background: none; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px; line-height: 1.35; text-align: left; color: #3a3b38; text-decoration: underline; text-underline-offset: 3px; }
