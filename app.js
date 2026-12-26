@@ -835,7 +835,7 @@ var FIELD_GUIDES_FR = [
     {title:"Choisir le bon mode", items:["DIRECT : vous bougez chaque articulation.","LINÉAIRE : la tige va en ligne droite.","TRAJECTOIRE : le mât va seul d'un point à l'autre."], stop:"TRAJECTOIRE évite seulement les obstacles que le logiciel connaît.", pages:[6,55,57,58,63]},
     {title:"Repérer les pièces principales", items:["Montrer le mât et le grappin.","Montrer les chenilles et les stabilisateurs.","Montrer le bac, l'écran du panneau (IHM) et la télécommande."], stop:"Ne jamais se placer sous le mât ou le grappin.", pages:[7,55]},
     {title:"Respecter les capacités", items:["Levage général : 308 lb maximum.","Aimant : 120 lb maximum.","Bac : 35 tiges de 5 po sur 6 pi."], stop:"La charge dépasse la limite ? Ne pas la lever.", pages:[8]},
-    {title:"Vérifier l'alimentation et la pente", items:["Brancher l'électricité et l'hydraulique à la foreuse.","Pente maximale : 35° bac vide, 28° bac plein.","Pour manipuler des tiges : 15° au plus."], stop:"Bras hors de la pose de déplacement : la machine est moins stable.", pages:[9,49,53]}
+    {title:"Vérifier l'alimentation et la pente", items:["Brancher l'électricité et l'hydraulique à la foreuse.","Pente maximale : 35° bac vide, 28° bac plein.","Pour manipuler des tiges : 15° au plus."], stop:"Mât hors de la pose de transport : la machine est moins stable.", pages:[9,49,53]}
   ],
   [
     {title:"Opérer seulement si autorisé", items:["Être formé sur cette machine.","Avoir lu et compris le manuel.","Suivre les règles de la mine."], stop:"Pas formé ou pas autorisé : ne pas utiliser la machine.", pages:[10,11]},
@@ -909,7 +909,7 @@ var FIELD_GUIDES_EN = [
     {title:"Choose the right mode", items:["DIRECT: you move each joint.","LINEAR: the rod moves in a straight line.","PATH: the arm moves by itself from point to point."], stop:"PATH only avoids the obstacles the software knows."},
     {title:"Find the main parts", items:["Point to the arm and the gripper.","Point to the tracks and the stabilizers (jacks).","Point to the basket, the panel screen (HMI) and the remote."], stop:"Never stand under the arm or the gripper."},
     {title:"Stay within capacity", items:["General lifting: 308 lb maximum.","Magnet: 120 lb maximum.","Basket: 35 rods, 5 in by 6 ft."], stop:"Is the load over the limit? Do not lift it."},
-    {title:"Check power and slope", items:["Connect electrical and hydraulic power to the drill.","Maximum slope: 35° basket empty, 28° basket full.","To handle rods: 15° at most."], stop:"Arm out of the travel pose: the machine is less stable."}
+    {title:"Check power and slope", items:["Connect electrical and hydraulic power to the drill.","Maximum slope: 35° basket empty, 28° basket full.","To handle rods: 15° at most."], stop:"Arm out of the transport pose: the machine is less stable."}
   ],
   [
     {title:"Operate only when authorized", items:["Be trained on this machine.","Have read and understood the manual.","Follow the mine's rules."], stop:"Not trained or not authorized: do not use the machine."},
