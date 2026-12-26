@@ -532,4 +532,4 @@ html, body { overflow-x: clip; }
 .rb-finale button:hover { background: #b71f1d; }
 .rb-finale.est-faite { border-left-color: #2f7d48; }
 .rb-finale.est-faite button { background: transparent; border-color: rgba(29,30,27,.3); color: #1d1e1b; }
-@media (max-width: 560px) { .rb-finale button { width: 100%; } }
+@media (max-width: 560px) { .rb-finale button { width: 100%; padding: 12px 8px; } }

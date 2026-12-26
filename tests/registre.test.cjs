@@ -324,6 +324,9 @@ test('8 modules réussis : l\'accueil et le parcours disent que l\'attestation f
   // Les deux pages, en français et en anglais, montrent le bloc et son bouton.
   const html = lire('index.html');
   for (const b of ['{{ finale.montrer }}', '{{ finale.titre }}', '{{ finale.texte }}', 'onClick="{{ finale.ouvrir }}">{{ finale.bouton }}']) assert.equal(html.split(b).length - 1, 4, b);
+  // Au parcours, le bloc passe avant le titre et ses boutons : visible sans défiler sur un téléphone.
+  const tetes = [...html.matchAll(/data-rb-scroll-section="path"/g)].map((m) => html.slice(m.index)); assert.equal(tetes.length, 2);
+  for (const t of tetes) assert.ok(t.indexOf('{{ finale.titre }}') < t.indexOf('class="rb-path-head"'));
 });
 
 test('attestation finale, réseau lent : quitter l\'écran pendant l\'envoi ne la perd pas, et ne la redemande pas', async () => {

@@ -2918,7 +2918,7 @@ class Component extends DCLogic {
     if(avant) return dire("est-faite", tr("✅ Attestation finale enregistrée le ","✅ Final certificate saved on ")+this.jourDit(avant.date),
       tr("Un quiz a été refait depuis. Vous pouvez en enregistrer une nouvelle.","A quiz was retaken since. You can save a new one."), tr("Ouvrir mon attestation","Open my certificate"));
     return dire("", tr("🎓 8 modules réussis","🎓 8 modules passed"),
-      tr("Votre attestation finale reste à enregistrer. Signez-la.","Your final certificate is not saved yet. Sign it."), tr("Signer mon attestation finale →","Sign my final certificate →"));
+      tr("Votre attestation finale reste à enregistrer. Signez-la.","Your final certificate is not saved yet. Sign it."), tr("Signer mon attestation finale\u00a0→","Sign my final certificate\u00a0→"));
   }
   /* Le PDF porte la signature donnée dans ce cadre, jamais celle d'un module. Celle de l'attestation finale déjà envoyée reste. */
   ouvrirCert = ()=>{
