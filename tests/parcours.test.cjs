@@ -874,3 +874,51 @@ test('leçons, fiches et modes n’emploient que des mots écrits sur la machine
   // L'écran est en anglais : la leçon 1.2 donne son mot dans les deux langues.
   for (const lang of ['fr', 'en']) { const l = [...harness({ lang }).app.lessonPhrases(0, 1)].join('\n'); for (const mot of ['Direct Mode', 'Linear', 'Path']) assert.match(l, new RegExp('(l.écran :|on the screen:) ' + mot)); }
 });
+
+test('en tête de chacune des 55 leçons : trois lignes courtes et une règle 🛑, FR et EN, avant le texte du manuel', () => {
+  const mots = (t) => t.split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w)).length;
+  const plat = (t) => ' ' + t.toLowerCase().replace(/[’']/g, ' ').replace(/[^\p{L}\d° ]/gu, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  const nombres = {};
+  for (const lang of ['fr', 'en']) {
+    const h = harness({ lang });
+    let n = 0;
+    nombres[lang] = [];
+    h.app.M().forEach((mod, mi) => {
+      Object.assign(h.app.state, { view: 'module', activeId: mi });
+      const reponses = h.app.quizFor(mi).flatMap((q) => [].concat(q.correct).map((i) => (q.options || [])[i])).filter((r) => r && mots(r) > 4).map(plat);
+      h.app.renderVals().mod.sections.forEach((s) => {
+        const lignes = [...s.guideItems, s.guideStop], ici = `${lang} ${s.ref}`;
+        n++;
+        assert.ok(s.hasGuide && s.guideItems.length === 3 && s.guideStop, ici + ' : trois lignes et une règle');
+        for (const t of lignes) {
+          assert.ok(mots(t) <= 14, `${ici} : ${mots(t)} mots, « ${t} »`);
+          assert.doesNotMatch(t, /[—–]|##|\*\*/, `${ici} : ${t}`);
+          for (const r of reponses) assert.ok(!plat(t).includes(r.trim()), `${ici} recopie une réponse du quiz : ${t}`);
+        }
+        nombres[lang].push(lignes.join(' ').match(/\d+/g) || []);
+      });
+    });
+    assert.equal(n, 55);
+  }
+  assert.deepEqual(nombres.fr, nombres.en, 'mêmes nombres, FR et EN');
+  // Chaque bloc FR dit de quelles pages il vient (« ER » : l'évaluation des risques).
+  const src = lire('app.js'), d = src.indexOf('var FIELD_GUIDES_FR = ['), c = vm.createContext({});
+  vm.runInContext(src.slice(d, src.indexOf('\n];', d) + 3), c);
+  for (const g of c.FIELD_GUIDES_FR.flat()) assert.ok(g.pages.length && g.pages.every((p) => p === 'ER' || (p >= 6 && p <= 87)), g.title);
+  // Affiché avant le chronomètre et avant le texte, dans les deux gabarits.
+  for (const gabarit of lire('index.html').split('id="rb-template').slice(1)) {
+    const [a, b, e] = ['class="rb-field-guide"', 'class="rb-lesson-suivi"', 'class="rb-manual-details"'].map((x) => gabarit.indexOf(x));
+    assert.ok(a > 0 && a < b && b < e, 'ordre du gabarit');
+  }
+});
+
+test('les repères se taisent sur ce que personne n’a confirmé sur la machine', () => {
+  // Sens des manettes en DIRECT, manettes des stabilisateurs, bouton jaune, geste d'ouverture du grappin (RA-A01, A07, A09, A17).
+  for (const lang of ['fr', 'en']) {
+    const { app } = harness({ lang });
+    app.M().forEach((mod, mi) => mod.sections.forEach((_, si) => {
+      const g = app.lessonGuide(mi, si);
+      for (const t of [...g.items, g.stop]) assert.doesNotMatch(t, /jaune TRAJ|bouton jaune|yellow (PATH |TRAJ\w* )?button|JS[123]|vers le haut|toggle up|double/i, `${mi + 1}.${si + 1} : ${t}`);
+    }));
+  }
+});
