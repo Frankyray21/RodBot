@@ -3844,8 +3844,8 @@ class Component extends DCLogic {
       etapesTitre:this.tr("Les 4 étapes","The 4 steps"),
       etapes:[
         { n:"1", t:this.tr("Téléchargez le fichier sur la tablette ("+APK_TAILLE+").","Download the file on the tablet ("+APK_TAILLE.replace("Mo","MB")+").") },
-        { n:"2", t:this.tr("Ouvrez le fichier. Android demande d'accepter les « sources inconnues ».","Open the file. Android asks you to allow « unknown sources ».") },
-        { n:"3", t:this.tr("Touchez « Installer ». L'icône RodBot LP apparaît.","Tap « Install ». The RodBot LP icon appears.") },
+        { n:"2", t:this.tr("Ouvrez le fichier. Android demande d'accepter les « sources inconnues ».","Open the file. Android asks you to allow \"unknown sources\".") },
+        { n:"3", t:this.tr("Touchez « Installer ». L'icône RodBot LP apparaît.","Tap \"Install\". The RodBot LP icon appears.") },
         { n:"4", t:this.tr("Pour une mise à jour : réinstallez par-dessus. Rien à effacer.","To update: install over it. Nothing to erase.") }
       ],
       reseau:this.tr("⚠️ Le téléchargement demande du réseau. Faites-le avant de descendre.",
@@ -3853,16 +3853,16 @@ class Component extends DCLogic {
       // Cas vécu sur le terrain : Samsung bloque même quand Play Protect est éteint.
       blocTitre:this.tr("🛑 Si Android refuse d'installer","🛑 If Android refuses to install"),
       blocSamsung:this.tr("Samsung : le « Bloqueur automatique » bloque, même si Play Protect est éteint.",
-                          "Samsung: the « Auto Blocker » blocks, even with Play Protect off."),
+                          "Samsung: the \"Auto Blocker\" blocks, even with Play Protect off."),
       blocChemin:this.tr("Paramètres → Sécurité et confidentialité → Bloqueur automatique.",
                          "Settings → Security and privacy → Auto Blocker."),
       blocEtapes:this.tr("Éteignez-le, installez l'app, puis rallumez-le.",
                          "Turn it off, install the app, then turn it back on."),
       blocAutres:this.tr("Autres marques : autorisez les « sources inconnues » pour votre navigateur.",
-                         "Other brands: allow « unknown sources » for your browser."),
+                         "Other brands: allow \"unknown sources\" for your browser."),
       ios:/iP(hone|ad|od)/.test(navigator.userAgent||""),
       iosNote:this.tr("ℹ️ Sur iPhone et iPad, ce fichier ne fonctionne pas. Utilisez « Installer l'app ».",
-                      "ℹ️ On iPhone and iPad this file does not work. Use « Install the app »."),
+                      "ℹ️ On iPhone and iPad this file does not work. Use \"Install the app\"."),
       version:this.tr("Version "+APP_VERSION+" · signée · mise à jour à chaque changement du site",
                       "Version "+APP_VERSION+" · signed · rebuilt on every site change"),
       open:this.openApkQr, close:this.closeApkQr
@@ -3901,7 +3901,7 @@ class Component extends DCLogic {
             : dlEnCours ? this.tr("Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable. Gardez la page ouverte. Si le réseau coupe, le téléchargement reprend tout seul.",
                                   "About "+DL_TAILLE.replace("Mo","MB")+", once. Wi-Fi is best. Keep the page open. If the network drops, the download resumes by itself.")
             : dlPlein ? this.tr("La formation prend environ "+DL_TAILLE+". Effacez des photos, des vidéos ou des applications. "+(dlHors ? "Revenez ensuite avec du réseau." : "Touchez ensuite « Réessayer »."),
-                                "The training takes about "+DL_TAILLE.replace("Mo","MB")+". Delete photos, videos or apps. "+(dlHors ? "Then come back with network." : "Then tap « Try again »."))
+                                "The training takes about "+DL_TAILLE.replace("Mo","MB")+". Delete photos, videos or apps. "+(dlHors ? "Then come back with network." : "Then tap \"Try again\"."))
             : dlHors ? this.tr("Il manque des fichiers. Revenez avec du réseau : le téléchargement reprendra.",
                                "Some files are missing. Come back with network: the download will resume.")
             : this.tr("Téléchargez tout avant de descendre sous terre. Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable.",

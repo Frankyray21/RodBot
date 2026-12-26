@@ -118,7 +118,7 @@ test('mise à jour pendant une signature ou un texte : la recharge attend, puis 
 test('carte « Hors ligne » : place qui manque, dite en clair avec quoi faire et un bouton (RA-F08)', async () => {
   for (const [lang, titre, quoi, bouton] of [
     ['fr', 'Pas assez de place sur l\'appareil', /environ 120 Mo\. Effacez des photos, des vidéos ou des applications\. Touchez ensuite « Réessayer »\./, 'Réessayer'],
-    ['en', 'Not enough space on the device', /about 120 MB\. Delete photos, videos or apps\. Then tap « Try again »\./, 'Try again']]) {
+    ['en', 'Not enough space on the device', /about 120 MB\. Delete photos, videos or apps\. Then tap "Try again"\./, 'Try again']]) {
     const h = harness({ lang });
     const carte = () => h.app.renderVals().dl;
     h.context.dlMaj({ type: 'PRECACHE_ETAT', prets: 67, total: 400, enCours: false, plein: true });
@@ -142,6 +142,14 @@ test('carte « Hors ligne » : place qui manque, dite en clair avec quoi faire e
   }
   const html = lire('index.html');
   assert.equal(html.split('>{{ dl.bouton }}</button>').length - 1, 2);
+});
+
+test('en anglais, les textes d’installation n’ont pas de guillemets français', () => {
+  const { app } = harness({ lang: 'en' }), dits = [];
+  const prendre = (v) => { if (typeof v === 'string') dits.push(v); else if (Array.isArray(v)) v.forEach(prendre); else if (v && typeof v === 'object') Object.values(v).forEach(prendre); };
+  prendre(app.renderVals().apk); prendre(app.renderVals().dl);
+  assert.ok(dits.some((x) => /unknown sources/.test(x)) && dits.length > 20, 'textes lus : ' + dits.length);
+  for (const x of dits) assert.doesNotMatch(x, /[«»]/, x);
 });
 
 test('installation refusée à la première visite : la carte offre de réessayer, et « Réessayer » redemande le service worker (RA-F08)', async () => {
