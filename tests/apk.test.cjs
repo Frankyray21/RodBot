@@ -227,6 +227,7 @@ test('texte du téléphone à 200 % : rien ne sort de l’écran dans les leçon
   assert.equal(styles(/<button onClick="\{\{ m\.pick \}\}"[^>]*? style="([^"]*flex-wrap:wrap[^"]*)"/g).length, 4, 'modes du voyant');
   assert.match(lire('interface.css'), /\.rb-3d-carte \{\s*display: flex; flex-wrap: wrap;/, 'cartes 3D');
   assert.match(lire('interface.css'), /\.rb-3d-txt \{ flex: 1 1 min-content; \}/, 'texte des cartes 3D');
+  for (const [, r] of lire('interface.css').matchAll(/\.rb-3d-ic \{([^}]*)\}/g)) assert.doesNotMatch(r, /[; ]width:/, 'pictogramme posé sur les mots');
   assert.doesNotMatch(HTML, /<span style="[^"]*nowrap[^"]*">(?:&#8776; <strong data-rb-lesson-rest|\{\{ s\.estLabel \}\})/, 'temps de lecture');
   assert.match(lire('interface.css'), /\.rb-choix-nom \{[^}]*overflow-wrap: anywhere/, 'titres des deux cartes de l’accueil');
 });

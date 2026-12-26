@@ -388,7 +388,7 @@ html, body { overflow-x: clip; }
 .rb-3d-carte-sim { border-left: 4px solid #d92624; }
 .rb-3d-carte:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -24px rgba(20,20,19,.55); border-color: #d92624; }
 .rb-3d-carte:focus-visible { outline: 3px solid #d92624; outline-offset: 2px; }
-.rb-3d-ic { flex: none; font-size: 26px; line-height: 1; width: 34px; text-align: center; }
+.rb-3d-ic { flex: none; font-size: 26px; line-height: 1; min-width: 34px; text-align: center; }
 .rb-3d-txt { flex: 1 1 min-content; }
 .rb-3d-txt strong { display: block; font-weight: 800; font-size: 15px; line-height: 1.25; margin-bottom: 3px; }
 .rb-3d-txt small { display: block; font-size: 12.5px; line-height: 1.45; color: #535252; }
@@ -410,7 +410,7 @@ html, body { overflow-x: clip; }
   .rb-scene3d { aspect-ratio: 16 / 11; }
   .rb-3d-grid { grid-template-columns: 1fr; gap: 10px; }
   .rb-3d-carte { padding: 13px 13px; min-height: 72px; gap: 6px 11px; }
-  .rb-3d-ic { font-size: 23px; width: 28px; }
+  .rb-3d-ic { font-size: 23px; min-width: 28px; }
   .rb-3d-note { font-size: 12.5px; padding: 10px 12px; }
   .rb-scene3d-slot { margin-bottom: 18px; }
   .rb-scene3d-barre { padding: 8px; }
