@@ -374,7 +374,9 @@ export class RodBot {
     let faute = null, c = this.collision();
     const insiste = this.tRepos; this.tRepos = 0;   // poussée continue sur une tige qui repose encore (s)
     if (c && c.startsWith('c_')) c = this.ceder(c);
-    else if (!c && this.flex) this.revenir(dt);
+    // les mâchoires se sont centrées sur la tige que la tête tient encore : la pince ne revient pas tant que la tête ne l'a pas lâchée,
+    // sinon la tige bougeait toute seule, et l'apprenant recevait la faute sans avoir touché au mât
+    else if (!c && this.flex && !(this.tigeTenue && this.tigeTenue.offerte)) this.revenir(dt);
     const cible = { ...this.j };
     const poser = f => { for (const k of JOINTS) this.j[k] = avant[k] + (cible[k] - avant[k]) * f; this.appliquer(); };
     if (contactDur(c)) {
@@ -532,6 +534,7 @@ export class RodBot {
       if (!this.tigeTenue && this.mach < 0.12 && this.machPrec >= 0.12) {
         const c = this.chercherTige(TOL_PINCE, ANG_PINCE);
         if (c) this.prendre(c.tige, 'pince', c);
+        else this.evts.push({ t: 'vide' });   // refermées sans tige
       }
     } else {
       const t = this.tigeTenue;
@@ -881,6 +884,15 @@ export class RodBot {
     }
     return best;
   }
+  /** Place de la tige t dans la pince (m) : x, de côté ; y, sous le siège (0 : contre les sabots). */
+  ecartPince(t) {
+    const c = this.centreTige(t.obj, new THREE.Vector3()), ax = this.axeTige(t.obj, new THREE.Vector3());
+    c.addScaledVector(ax, this.pointSerrage(new THREE.Vector3()).sub(c).dot(ax)).applyMatrix4(_m.copy(this.n.incl.matrixWorld).invert());
+    return { x: c.x, y: c.y - SIEGE_Y };
+  }
+  /** Mât immobile, les mâchoires qui se ferment prennent-elles la tige présentée par la tête ? De côté, la pince cède et se centre :
+   *  mesuré, oui à 5,7 cm, non à 6,2 cm. */
+  priseSure(t) { const e = this.ecartPince(t); return Math.abs(e.x) < 0.055 && Math.abs(e.y) < TOL_PINCE; }
   prendre(t, par, c = null) {
     // nouvelle prise (la tige reposait) : la faute « loin du centre » peut de nouveau être donnée, une fois
     if (t.etat !== 'main') t.fauteCentre = false;

@@ -289,17 +289,22 @@ test('scénario 7 : grappin vide laissé dans le mât, 🆘 dit de l’éloigner
 });
 
 test('grappin sur la tige offerte par la tête : « fermez le grappin », jamais « aimant » ; sur les tiges du bac, l’aimant', () => {
-  const corps = lire('simulateur/js/controle.js').match(/case 'contact':\n([\s\S]*?)\n        case 'faute'/)[1];
-  const jouer = ({ offerte = true, d = 0.1, mach = 1, tenue = null, aimant = false, quoi = 'c_tiges', sansTige = false }) => {
-    const dit = [], vec = x => ({ distanceTo: () => x });
-    const sys = { sansTige, bus: { evt() {} }, temps: 10, tContact: 0, toast: (k, s = '') => dit.push(k + s), rb: { tigeTenue: tenue, aimantOn: aimant, mach, tiges: [{ etat: 'bac' }, { etat: 'foreuse', offerte, obj: {} }], centreTige: () => vec(d), pointSerrage: v => v } };
-    new Function('e', 't', 'THREE', 'switch (1) { case 1: {' + corps.replace(/\n\s*break;\s*$/, '') + '} }').call(sys, { quoi }, k => k, { Vector3: class {} });
+  const source = lire('simulateur/js/controle.js'), corps = source.match(/case 'contact':\n([\s\S]*?)\n        case 'faute'/)[1], pres = source.match(/\n  offertePres\(d = 1\) \{([\s\S]*?)\n  \}\n/)[1];
+  const jouer = ({ offerte = true, d = 0.1, mach = 1, tenue = null, aimant = false, quoi = 'c_tiges', sansTige = false, sure = true }) => {
+    const dit = [], vec = x => ({ distanceTo: () => x }), T3 = { Vector3: class {} };
+    const sys = { sansTige, bus: { evt() {} }, temps: 10, tContact: 0, toast: (k, s = '') => dit.push(k + s), offertePres(m = 1) { return new Function('d', 'THREE', pres).call(this, m, T3); },
+      rb: { tigeTenue: tenue, aimantOn: aimant, mach, tiges: [{ etat: 'bac' }, { etat: 'foreuse', offerte, obj: {} }], centreTige: () => vec(d), pointSerrage: v => v, priseSure: () => sure } };
+    new Function('e', 't', 'THREE', 'switch (1) { case 1: {' + corps.replace(/\n\s*break;\s*$/, '') + '} }').call(sys, { quoi }, k => k, T3);
     return dit.join('|');
   };
   assert.equal(jouer({}), 't_contact_offerte');
-  assert.equal(jouer({ mach: 0 }), 't_contact_tiges', 'grappin fermé : ni « fermez-le », ni l’aimant');
+  // trop de côté pour que les mâchoires la prennent : centrer d'abord. Jamais « une tige voisine » : la foreuse n'en présente qu'une
+  for (const quoi of ['c_tiges', 'c_griffes']) assert.equal(jouer({ quoi, sure: false }), 't_contact_decentre', quoi);
+  assert.ok(/centrez-le, puis fermez-le/.test(T.t_contact_decentre[0]) && /center it, then close it/.test(T.t_contact_decentre[1]));
+  assert.equal(jouer({ mach: 0 }), 't_r_centrer', 'grappin fermé : ouvrir, centrer, fermer ; jamais l’aimant');
+  assert.ok(/Ouvrez.*centrez.*fermez/.test(T.t_r_centrer[0]) && /Open.*center.*close/.test(T.t_r_centrer[1]));
   assert.equal(jouer({ d: 3 }), 't_contact_tiges t_aimant_conseil', 'dans le bac'); assert.equal(jouer({ offerte: false }), 't_contact_tiges t_aimant_conseil');
-  assert.equal(jouer({ d: 3, aimant: true }), 't_contact_tiges'); assert.equal(jouer({ quoi: 'c_griffes' }), 't_contact_griffes');
+  assert.equal(jouer({ d: 3, aimant: true }), 't_contact_tiges'); assert.equal(jouer({ quoi: 'c_griffes', d: 3 }), 't_contact_griffes', 'dans le bac');
   assert.match(T.t_contact_offerte[0], /PINCE \+ levier vers le bas/); assert.match(T.t_contact_offerte[1], /PINCE \+ lever down/);
   // scénario 10, essai sans tige : ni aimant ni « centrez », seulement lever le mât ; ailleurs, monter d'abord, puis l'axe et le centre
   for (const quoi of ['c_tiges', 'c_griffes']) assert.equal(jouer({ d: 3, sansTige: true, quoi }), 't_contact_lever', quoi);

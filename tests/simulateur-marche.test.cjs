@@ -91,6 +91,37 @@ test('scénario 7 : la tête ne reprend pas la dernière tige qu’elle vient de
   assert.ok(!evts.includes('arrachee') && !evts.includes('approche'), evts.join());
 });
 
+test('scénario 7 : grappin un peu de côté, on le ferme sans bouger le mât : la tige ne bouge pas et la tête la lâche ; trop de côté, on dit de centrer', async () => {
+  const { rb, foreuse, sys, R, evts, poser } = await monde(2), { THREE } = base, dits = [];
+  sys.bus = { toast: m => dits.push(m), evt() {}, faute: c => evts.push(c) };
+  const { t } = await module_('simulateur/js/i18n.js'), centre = o => rb.centreTige(o.obj, new THREE.Vector3());
+  const pas = (s, fin = () => false) => { for (let i = 0; i < s * 30; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); const e = rb.majTiges(1 / 30, foreuse, true); sys.evenementsMachine(); if (e) evts.push(e); if (fin()) return true; } return false; };
+  sys.pretDirect(); R.evts.push({ t: 'mode', mode: 'DIRECT' }); poser({ ...ATTENTE, epaule: 35, tele: 0 }); foreuse.remonter(true);
+  // degrés de pivot à côté de l'axe : 0,8° et 1° font 3,5 et 4,4 cm ; à 1,4° (6,2 cm) les mâchoires butent. arrive : mât posé là, grappin ouvert
+  const arriver = ds => {
+    poser({ ...ATTENTE, epaule: 35, tele: 0 }); rb.mach = rb.machCible = 1; rb.appliquer(); assert.ok(pas(120, () => foreuse.etat === 'r_offre'), 'la tête présente une tige'); pas(1);
+    // il avance jusqu'à toucher la tige, puis s'arrête juste avant
+    const a = k => poser(Object.fromEntries(Object.keys(FOREUSE).map(j => [j, ATTENTE[j] + (FOREUSE[j] + (j === 'slew' ? ds : 0) - ATTENTE[j]) * k / 300])));
+    let k = 0; while (k < 300 && !rb.collision()) a(++k); a(k - 1); assert.equal(rb.collision(), null);
+    evts.length = dits.length = 0; return foreuse.tige;
+  };
+  const fermer = () => { R.pince = true; R.js2 = -1; pas(1.4); R.pince = false; R.js2 = 0; };
+  const finir = o => { rb.tigeTenue = null; rb.tenuePar = null; o.cale = null; rb.ranger(o, { i: rb.cases.findIndex(c => !c.occupee), x: rb.cases[0].x, sens: 1 }); };
+  for (const [ds, aimant] of [[0.8, 'bas'], [-1, 'haut']]) {
+    const o = arriver(ds), c0 = centre(o); R.aimant = aimant;
+    fermer(); assert.equal(rb.tenuePar, 'pince', ds + '°'); assert.ok(Math.abs(rb.flex) > 0.2, 'la pince a cédé pour se centrer');
+    pas(1); assert.ok(centre(o).distanceTo(c0) < 0.002, ds + '° : la tige a bougé de ' + (centre(o).distanceTo(c0) * 100).toFixed(1) + ' cm');
+    assert.ok(pas(5, () => evts.includes('liberee')), 'la tête lâche la tige : ' + evts); assert.ok(!evts.includes('arrachee'), evts.join());
+    assert.ok(!dits.includes(t('t_r_centrer')), dits.join(' | ')); pas(2); assert.ok(Math.abs(rb.flex) < 1e-9, 'lâchée, la pince revient à sa place'); finir(o); R.aimant = 'bas'; for (const x of rb.nouvellesTiges(1)) foreuse.enfoncer(x);
+  }
+  // le mât bouge pendant que la tête tient la tige : toujours la faute
+  let o = arriver(1); assert.ok(rb.priseSure(o), 'l’écran dit de fermer'); fermer(); assert.equal(rb.tigeTenue, o); R.js1 = { x: -0.6, y: 0, tw: 0 }; pas(1.5); R.js1 = { x: 0, y: 0, tw: 0 };
+  assert.ok(evts.includes('arrachee'), evts.join()); pas(1); finir(o);
+  // trop de côté : centrer d'abord ; fermé quand même, on dit d'ouvrir, de centrer, puis de fermer. Il n'y a pas de tiges voisines
+  o = arriver(1.4); assert.equal(rb.priseSure(o), false); fermer(); assert.equal(rb.tigeTenue, null);
+  assert.ok(dits.includes(t('t_r_centrer')) && !dits.includes(t('t_mach_bloquee')), dits.join(' | '));
+});
+
 test('télécommande inclinée pendant l’appairage : 🆘 dit de la remettre à plat, pas de peser sur COMMENCER', async () => {
   const { sys, R } = await monde();
   sys.appaire = false; sys.teleOn = true; R.cle = true; R.au = false;
