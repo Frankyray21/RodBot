@@ -192,3 +192,17 @@ test("dans l'application, aucun lien interne ne vise un dossier (simulateur, ate
   assert.equal(HTML.split('href="simulateur/index.html"').length - 1, 2);
   assert.equal(HTML.split('href="simulateur/index.html?lang=en"').length - 1, 2);
 });
+
+test('« Retour » d’Android recule d’un écran dans l’app, et ne la quitte qu’à l’accueil', () => {
+  // Capacitor ne gère pas « Retour » : l'APK quittait l'app depuis une leçon, un quiz ou une signature en cours.
+  const java = lire('apk/android/app/src/main/java/io/github/frankyray21/rodbot/MainActivity.java');
+  const code = java.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  assert.ok(code.includes('import androidx.activity.OnBackPressedCallback;'));
+  // Le pont, donc la page, existe avant l'enregistrement ; « true » : actif dès le départ.
+  assert.match(code, /void onCreate\(Bundle (\w+)\) \{ super\.onCreate\(\1\); getOnBackPressedDispatcher\(\)\.addCallback\(this, new OnBackPressedCallback\(true\) \{/);
+  // La page recule d'abord (popstate → retourRecu dans app.js) ; sans rien derrière, l'app quitte l'écran.
+  assert.match(code, /void handleOnBackPressed\(\) \{ WebView page = getBridge\(\) == null \? null : getBridge\(\)\.getWebView\(\); if \(page != null && page\.canGoBack\(\)\) page\.goBack\(\); else moveTaskToBack\(true\); \}/);
+  // Une app qui vise Android 16 ne reçoit plus onBackPressed() : la surcharger ne servirait à rien.
+  assert.ok(+lire('apk/android/variables.gradle').match(/targetSdkVersion = (\d+)/)[1] >= 36);
+  assert.doesNotMatch(code, /void onBackPressed\(/);
+});
