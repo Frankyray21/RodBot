@@ -1764,8 +1764,11 @@ class Component extends DCLogic {
     if(S.mpage!=null) d += 1;
     if(S.imgView) d += 1;
     if(S.rrcInfoOpen) d += 1;
-    return d;
+    return d || (this.parDessus() ? 1 : 0);
   }
+  /* Visite guidée, « Pas vous ? » ou question de veille : posées par-dessus l'écran ouvert, dont l'entrée suffit à « Retour ».
+     À l'accueil il en faut une, sinon « Retour » quitterait l'app au lieu de les fermer. */
+  parDessus(){ return this._tourStep!=null || !!this.state.quiEst; }
   sousAccueil(){ return this.state.home==='formation' || this.state.home==='savoir'; }
   /* Chaque entrée de l'historique porte son niveau. Un appui long sur « Retour », ou un second « Retour » avant la fin
      du premier, saute deux écrans avec un seul avis : on en ferme autant, sinon le « Retour » suivant quitterait la
@@ -1914,6 +1917,7 @@ class Component extends DCLogic {
   /* Relance le tour depuis le pied de page (revient d'abord à l'accueil). */
   tourReplay = ()=>{
     ptEnter(null,null);
+    this._tourStep=0;   // elle prend dans l'historique la place de l'écran fermé
     this.setState({ view:'home', home:'choix', graded:false, answers:{}, manualDetailKey:null }, ()=>{
       this.defiler();
       this.tourOpen(0);
@@ -1929,7 +1933,18 @@ class Component extends DCLogic {
       window.removeEventListener('animationend', this._tourRepos);
       this._tourRepos = null;
     }
-    if(markDone){ try{ localStorage.setItem('rodbot_tour_done','1'); }catch(e){} }
+    if(!markDone) return;   // la question de veille prend sa place
+    try{ localStorage.setItem('rodbot_tour_done','1'); }catch(e){}
+    const y=window.scrollY;
+    this.syncHistory();
+    this.defiler(()=>window.scrollTo(0,y));
+  }
+  /* Deux écrans changés d'un seul geste : l'historique est remis d'accord une fois, à la fin. Une entrée ajoutée pendant
+     un recul encore en route le ferait prendre pour un « Retour » de la personne. */
+  dUnCoup(f){
+    this._enRetour=true;
+    try { f(); } finally { this._enRetour=false; }
+    this.syncHistory();
   }
   syncHistory(){
     try{
@@ -2397,14 +2412,14 @@ class Component extends DCLogic {
     this.invalidateIdentityRequests();
     this.sigStrokes=[]; this._sigSent=null;
     if(Object.keys(completed).length || Object.keys(attempts).length) try{ localStorage.setItem("rodbot_prog_dirty","1"); }catch(e){}
-    this.setState({ quiEst:"", attEmpId:"", nomUtilise:false, recus:{}, completed, attempts,
+    this.dUnCoup(()=>this.setState({ quiEst:"", attEmpId:"", nomUtilise:false, recus:{}, completed, attempts,
       attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:"" }, ()=>{
       this.persist();
       this.noterActivite();
       const champ=()=>ROOT && ROOT.querySelector('input[list="rb-emp-list"]');
       const viser=()=>{ const c=champ(); if(c){ try{ c.focus(); c.select(); }catch(e){} } this.fetchEmpSuggestions(this.state.name); };
       if(ROOT && !champ()) this.setState({ view:"suivi" }, viser); else viser();
-    });
+    }));
   };
   /* ---------- Tablette en veille ----------
      Une minuterie s'arrête quand l'appareil dort ; l'heure, non. La dernière activité est donc
