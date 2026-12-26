@@ -129,7 +129,8 @@ const CENTRE_TIGE = 0.05;   // FOREUSE et PLATEAU 2 se règlent avec une tige te
 
 // Guide de dépannage du manuel (section 12). Chaque panne : le symptôme montré au départ (sy), la page du guide
 // [manuel FR, manuel EN], l'état que la vraie cause aurait laissé (poser) et la cause corrigée (ok).
-const arretUrgence = s => { s.securite = false; s.arret = 'AU'; s.foreuseArretee = true; };   // le RodBot et la foreuse arrêtés (2.4)
+// L'arrêt d'urgence a coupé l'aimant (autocollant du panneau, page 14) : une tige qu'il tenait seul tombe. C'est la panne, pas une faute.
+const arretUrgence = s => { s.securite = false; s.arret = 'AU'; s.foreuseArretee = true; if (s.rb.tenuePar === 'aimant') s.rb.tigeTenue.panne = true; s.rb.aimantOn = false; };   // le RodBot et la foreuse arrêtés (2.4)
 const teleEteinte = s => { s.teleOn = false; s.appaire = false; };
 export const PANNES = {
   // le panneau est passé À DISTANCE télécommande éteinte : arrêt d'urgence (p. 67)

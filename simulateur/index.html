@@ -267,7 +267,8 @@
         if (garde.demarre || voile.hidden) return;
         var el = e.target;
         if (el && el !== window) { if (el.tagName === 'SCRIPT') garde.echec('fichier', fautif() || el.src); return; }
-        garde.echec(webgl2() ? 'demarrage' : 'webgl', e.message);
+        // appareil sans 3D : le message dit déjà tout ; la ligne technique, en anglais, ne sert à personne
+        if (webgl2()) garde.echec('demarrage', e.message); else garde.echec('webgl');
       }, true);
       // Délai dépassé : ni la barre ni un fichier n'ont bougé pendant 40 s de temps libre.
       // Le temps compte par tours de minuterie : la construction du modèle, qui occupe le processeur, n'en fait pas partie.
