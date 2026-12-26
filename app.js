@@ -1837,6 +1837,7 @@ class Component extends DCLogic {
       this._tourRepos = ()=>{ if(this._tourStep!=null) this.tourPlace(); };
       window.addEventListener('resize', this._tourRepos);
       window.addEventListener('scroll', this._tourRepos, true);
+      window.addEventListener('animationend', this._tourRepos);   // les cartes arrivent en montant : le cadre les suit
     }
     host.setAttribute('aria-label', L.t);
     var last = (i===TOUR_STEPS.length-1);
@@ -1922,6 +1923,7 @@ class Component extends DCLogic {
     if(this._tourRepos){
       window.removeEventListener('resize', this._tourRepos);
       window.removeEventListener('scroll', this._tourRepos, true);
+      window.removeEventListener('animationend', this._tourRepos);
       this._tourRepos = null;
     }
     if(markDone){ try{ localStorage.setItem('rodbot_tour_done','1'); }catch(e){} }
