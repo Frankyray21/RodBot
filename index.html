@@ -6,9 +6,9 @@
 <title>Formation opérateur, RodBot LP</title>
 <meta name="description" content="Formation a l exploitation du systeme robotise Borterra RodBot LP, basee sur le manuel de l operateur OM 10667.">
 <!-- three.js pour la machine 3D de l'accueil (scene3d.js charge 3d/js/viewer-v6.js à la demande) -->
-<script type="importmap">{"imports":{"three":"./3d/vendor/three/three.module.min.js","three/addons/":"./3d/vendor/three/addons/"}}</script>
+<script type="importmap">{"imports":{"three":"./3d/vendor/three/three.module.min.js","three/addons/":"./3d/vendor/three/addons/","./3d/js/viewer-v6.js":"./3d/js/viewer-v6.js?v=1.173.0","./3d/js/galerie.js":"./3d/js/galerie.js?v=1.173.0","./3d/js/motion.js":"./3d/js/motion.js?v=1.173.0","./3d/eclate/rig.js":"./3d/eclate/rig.js?v=1.173.0","./3d/eclate/model.js":"./3d/eclate/model.js?v=1.173.0","./3d/eclate/kit.js":"./3d/eclate/kit.js?v=1.173.0","./3d/eclate/layout.js":"./3d/eclate/layout.js?v=1.173.0","./3d/eclate/salete.js":"./3d/eclate/salete.js?v=1.173.0","./3d/eclate/asm/index.js":"./3d/eclate/asm/index.js?v=1.173.0","./3d/eclate/asm/frame.js":"./3d/eclate/asm/frame.js?v=1.173.0","./3d/eclate/asm/pedestal.js":"./3d/eclate/asm/pedestal.js?v=1.173.0","./3d/eclate/asm/crane.js":"./3d/eclate/asm/crane.js?v=1.173.0","./3d/eclate/asm/gripper.js":"./3d/eclate/asm/gripper.js?v=1.173.0","./3d/eclate/asm/hoses.js":"./3d/eclate/asm/hoses.js?v=1.173.0","./3d/eclate/asm/electrical.js":"./3d/eclate/asm/electrical.js?v=1.173.0","./3d/eclate/asm/accessories.js":"./3d/eclate/asm/accessories.js?v=1.173.0"}}</script>
 <link rel="stylesheet" href="fonts/fonts.css?v=1.173.0">
-<link rel="stylesheet" href="styles.css?v=1.8.21">
+<link rel="stylesheet" href="styles.css?v=1.173.0">
 <link rel="stylesheet" href="interface.css?v=1.173.0">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#141413">
@@ -105,7 +105,7 @@
 
   <!-- Bannière discrète (6 s) : confirme une restauration de progression -->
   <sc-if value="{{ showProgRestored }}" hint-placeholder-val="{{ false }}">
-    <div role="status" style="background:rgba(62,156,90,.1);border-bottom:1px solid rgba(62,156,90,.28);padding:8px 28px;text-align:center;font-weight:700;font-size:12.5px;color:#2F7D48">✓ {{ progRestoredMsg }}</div>
+    <div role="status" style="background:rgba(62,156,90,.1);border-bottom:1px solid rgba(62,156,90,.28);padding:8px 28px;text-align:center;font-weight:700;font-size:12.5px;color:#286C3E">✓ {{ progRestoredMsg }}</div>
   </sc-if>
   <sc-if value="{{ nonGarde }}" hint-placeholder-val="{{ false }}">
     <div class="rb-nongarde">{{ nonGarde }}</div>
@@ -552,7 +552,7 @@
               </sc-if>
               <span style="display:block;font-size:13.5px;line-height:1.5;color:#535252">{{ dl.detail }}</span>
               <sc-if value="{{ dl.aFaire }}" hint-placeholder-val="{{ false }}">
-              <button onClick="{{ dl.relancer }}" style="min-height:44px;margin-top:12px;font-family:inherit;background:#D92624;color:#FFFFFF;border:none;padding:11px 18px;font-weight:800;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#B71F1D">Tout télécharger ↓</button>
+              <button onClick="{{ dl.relancer }}" style="min-height:44px;margin-top:12px;font-family:inherit;background:#D92624;color:#FFFFFF;border:none;padding:11px 18px;font-weight:800;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#B71F1D">{{ dl.bouton }}</button>
               </sc-if>
             </span>
           </div>
@@ -901,7 +901,7 @@
             </sc-if>
           </div>
           <sc-if value="{{ mod.done }}" hint-placeholder-val="{{ false }}">
-            <span style="display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:14px;color:#2F7D48;background:rgba(62,156,90,.12);padding:12px 18px">✓ Module validé : {{ mod.score }}%</span>
+            <span style="display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:14px;color:#286C3E;background:rgba(62,156,90,.12);padding:12px 18px">✓ Module validé : {{ mod.score }}%</span>
           </sc-if>
           <sc-if value="{{ mod.quizOpen }}" hint-placeholder-val="{{ true }}">
             <button onClick="{{ startQuiz }}" style="background:#D92624;color:#FFFFFF;border:none;padding:14px 26px;font-weight:800;font-size:14px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;transition:background .15s,transform .15s" style-hover="background:#B71F1D;transform:translateY(-2px)">{{ mod.quizCta }} →</button>
@@ -915,8 +915,8 @@
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Pratiquer</div>
             <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
-            <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
-              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
+            <ul class="rb-pratique-liens">
+              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li><a href="{{ p.href }}">{{ p.titre }}</a></li></sc-for>
             </ul>
             <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
@@ -1046,8 +1046,8 @@
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Pratiquer</div>
             <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
-            <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
-              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
+            <ul class="rb-pratique-liens">
+              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li><a href="{{ p.href }}">{{ p.titre }}</a></li></sc-for>
             </ul>
             <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
@@ -1419,7 +1419,7 @@
             <div style="display:flex;gap:12px;align-items:flex-start;background:rgba(62,156,90,.1);border-left:5px solid #2F7D48;padding:13px 15px;margin-bottom:14px">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F7D48" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M8.2 12.4l2.6 2.6L16 9.8"/></svg>
               <span style="min-width:0">
-                <span style="display:block;font-weight:800;font-size:14px;line-height:1.35;color:#2F7D48">{{ preQuiz.pretTitre }}</span>
+                <span style="display:block;font-weight:800;font-size:14px;line-height:1.35;color:#286C3E">{{ preQuiz.pretTitre }}</span>
                 <span style="display:block;font-size:13px;line-height:1.45;color:#535252;margin-top:2px">{{ preQuiz.pretSous }}</span>
               </span>
             </div>
@@ -1620,7 +1620,7 @@
 
   <!-- Discreet banner (6 s): confirms a progress restore -->
   <sc-if value="{{ showProgRestored }}" hint-placeholder-val="{{ false }}">
-    <div role="status" style="background:rgba(62,156,90,.1);border-bottom:1px solid rgba(62,156,90,.28);padding:8px 28px;text-align:center;font-weight:700;font-size:12.5px;color:#2F7D48">✓ {{ progRestoredMsg }}</div>
+    <div role="status" style="background:rgba(62,156,90,.1);border-bottom:1px solid rgba(62,156,90,.28);padding:8px 28px;text-align:center;font-weight:700;font-size:12.5px;color:#286C3E">✓ {{ progRestoredMsg }}</div>
   </sc-if>
   <sc-if value="{{ nonGarde }}" hint-placeholder-val="{{ false }}">
     <div class="rb-nongarde">{{ nonGarde }}</div>
@@ -2067,7 +2067,7 @@
               </sc-if>
               <span style="display:block;font-size:13.5px;line-height:1.5;color:#535252">{{ dl.detail }}</span>
               <sc-if value="{{ dl.aFaire }}" hint-placeholder-val="{{ false }}">
-              <button onClick="{{ dl.relancer }}" style="min-height:44px;margin-top:12px;font-family:inherit;background:#D92624;color:#FFFFFF;border:none;padding:11px 18px;font-weight:800;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#B71F1D">Download everything ↓</button>
+              <button onClick="{{ dl.relancer }}" style="min-height:44px;margin-top:12px;font-family:inherit;background:#D92624;color:#FFFFFF;border:none;padding:11px 18px;font-weight:800;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:background .15s" style-hover="background:#B71F1D">{{ dl.bouton }}</button>
               </sc-if>
             </span>
           </div>
@@ -2416,7 +2416,7 @@
             </sc-if>
           </div>
           <sc-if value="{{ mod.done }}" hint-placeholder-val="{{ false }}">
-            <span style="display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:14px;color:#2F7D48;background:rgba(62,156,90,.12);padding:12px 18px">✓ Module passed, {{ mod.score }}%</span>
+            <span style="display:inline-flex;align-items:center;gap:9px;font-weight:700;font-size:14px;color:#286C3E;background:rgba(62,156,90,.12);padding:12px 18px">✓ Module passed, {{ mod.score }}%</span>
           </sc-if>
           <sc-if value="{{ mod.quizOpen }}" hint-placeholder-val="{{ true }}">
             <button onClick="{{ startQuiz }}" style="background:#D92624;color:#FFFFFF;border:none;padding:14px 26px;font-weight:800;font-size:14px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;transition:background .15s,transform .15s" style-hover="background:#B71F1D;transform:translateY(-2px)">{{ mod.quizCta }} →</button>
@@ -2430,8 +2430,8 @@
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Practice</div>
             <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
-            <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
-              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
+            <ul class="rb-pratique-liens">
+              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li><a href="{{ p.href }}">{{ p.titre }}</a></li></sc-for>
             </ul>
             <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
@@ -2561,8 +2561,8 @@
           <div data-rb-pratique style="margin-top:22px;background:#FFFFFF;border:1px solid rgba(29,30,27,.15);border-left:6px solid #D92624;padding:22px 24px;color:#1D1E1B">
             <div style="font-weight:800;font-size:19px;margin-bottom:6px">🎮 Practice</div>
             <div style="font-size:15px;line-height:1.5;color:#535252">{{ pratique.consigne }}</div>
-            <ul style="margin:8px 0 16px;padding-left:20px;font-size:15px;line-height:1.7;font-weight:700">
-              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li>{{ p.titre }}</li></sc-for>
+            <ul class="rb-pratique-liens">
+              <sc-for list="{{ pratique.scenarios }}" as="p" hint-placeholder-count="2"><li><a href="{{ p.href }}">{{ p.titre }}</a></li></sc-for>
             </ul>
             <a href="{{ pratique.href }}" style="display:inline-flex;align-items:center;min-height:48px;background:#1D1E1B;color:#FFFFFF;padding:12px 22px;font-weight:800;font-size:14px;text-decoration:none" style-hover="background:#D92624">{{ pratique.bouton }}</a>
           </div>
@@ -2743,7 +2743,7 @@
             <canvas class="rb-sig" width="600" height="200" style="display:block;width:100%;height:130px;touch-action:none;background:#FFFFFF;border:1px dashed rgba(29,30,27,.4);cursor:crosshair"></canvas>
             <sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier" onClick="{{ sig.taper }}">{{ sig.taperLabel }}</button></sc-if>
           </div>
-          <p style="font-size:15px;line-height:1.6;color:#3A3B38;max-width:540px;margin:0 auto 26px">has completed and passed the field training for the <strong style="color:#1D1E1B">Borterra RodBot LP robotic system</strong>: {{ totalModules }} modules and {{ totalSections }} lessons from the operator's manual OM 10667.</p>
+          <p style="font-size:15px;line-height:1.6;color:#3A3B38;max-width:540px;margin:0 auto 26px">has completed and passed the field training for the <strong style="color:#1D1E1B">Borterra RodBot LP robotic system</strong>: {{ totalModules }} modules and {{ totalSections }} lessons from the operator's manual OM 10631.</p>
 
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 28px">
             <sc-for list="{{ certModules }}" as="cm" hint-placeholder-count="8">
@@ -2762,7 +2762,7 @@
             </div>
             <div style="text-align:left">
               <div style="font-weight:700;font-size:12px;color:#666560;letter-spacing:.02em">REFERENCE</div>
-              <div style="font-weight:700;font-size:14px;color:#1D1E1B">OM 10667 · R0 · BM260024</div>
+              <div style="font-weight:700;font-size:14px;color:#1D1E1B">OM 10631 · R0 · BM260024</div>
             </div>
             <div style="text-align:right">
               <div style="font-weight:700;font-size:12px;color:#666560;letter-spacing:.02em">OVERALL SCORE</div>
@@ -2934,7 +2934,7 @@
             <div style="display:flex;gap:12px;align-items:flex-start;background:rgba(62,156,90,.1);border-left:5px solid #2F7D48;padding:13px 15px;margin-bottom:14px">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F7D48" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M8.2 12.4l2.6 2.6L16 9.8"/></svg>
               <span style="min-width:0">
-                <span style="display:block;font-weight:800;font-size:14px;line-height:1.35;color:#2F7D48">{{ preQuiz.pretTitre }}</span>
+                <span style="display:block;font-weight:800;font-size:14px;line-height:1.35;color:#286C3E">{{ preQuiz.pretTitre }}</span>
                 <span style="display:block;font-size:13px;line-height:1.45;color:#535252;margin-top:2px">{{ preQuiz.pretSous }}</span>
               </span>
             </div>

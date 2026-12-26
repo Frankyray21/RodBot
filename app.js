@@ -119,8 +119,12 @@ function melanger(n, refuser){
 function estMelange(a, n){ return Array.isArray(a) && a.length === n && a.slice().sort(function (x, y) { return x - y; }).every(function (v, i) { return v === i; }); }
 /* Noms proposés à la fois, au plus : le Worker n'en rend pas davantage. */
 var SUG_MAX = 8;
-/* Hauteur que l'en-tête cache en haut de l'écran : 0 quand il défile avec la page (téléphone couché). */
-function enTeteCollant(header){ return header && getComputedStyle(header).position==="sticky" ? header.offsetHeight : 0; }
+/* Hauteur que l'en-tête cache en haut de l'écran : 0 quand il défile avec la page (téléphone couché) ;
+   téléphone debout, la rangée du nom part au défilement (« top » négatif, interface.css). */
+function enTeteCollant(header){
+  var s=header && getComputedStyle(header);
+  return s && s.position==="sticky" ? header.offsetHeight + Math.min(0, parseFloat(s.top)||0) : 0;
+}
 function veilleMs(){ return (typeof window !== 'undefined' && window.__RB_IDLE_MS_OVERRIDE) || (30 * 60 * 1000); }
 /* Zone lue par les lecteurs d'écran. Elle vit hors de #app : le gabarit est redessiné à chaque
    changement, et une zone recréée avec son texte n'est pas lue. */
@@ -186,13 +190,34 @@ function dlDemander(){
     navigator.serviceWorker.ready.then(function (r) {
       if (r.active) r.active.postMessage({ type: 'PRECACHE' });
     });
+    // Installation refusée (place, réseau coupé) : le navigateur a retiré le service worker, « ready » ne viendrait jamais.
+    navigator.serviceWorker.getRegistration().then(function (r) { if (!r) return dlInstaller(); })
+      .catch(function () { if (COMP && dlPhase(COMP.state.dl || {}) === 'encours') dlMaj({ enCours: false }); });
   } catch (e) {}
 }
-function dlPhase(d){ return !d.connu ? 'inconnu' : d.enCours ? 'encours' : (d.total > 0 && d.prets >= d.total) ? 'pret' : 'afaire'; }
+/* Première visite : une installation refusée laissait la carte sur « Vérification du contenu… », sans bouton. */
+function dlInstaller(){
+  return navigator.serviceWorker.register('sw.js').then(function (reg) {
+    var w = reg && !reg.active && reg.installing;
+    if (w) w.addEventListener('statechange', function () {
+      if (w.state === 'redundant' && !reg.active && COMP && !(COMP.state.dl || {}).plein) dlMaj({ enCours: false });
+    });
+    return reg;
+  });
+}
+/* Nouvelle version prête : la page se recharge une seule fois, jamais sous une signature ou un texte en cours (RA-B16). */
+function rechargerQuandLibre(){
+  if (COMP && COMP.saisieEnCours()) { setTimeout(rechargerQuandLibre, 1000); return; }
+  // Marque le rechargement pour que l'écran de démarrage ne clignote pas
+  // une 2e fois après la mise à jour (« on voit l'ancienne avant »).
+  try { sessionStorage.setItem('rb_reloading', '1'); } catch (e) {}
+  location.reload();
+}
+function dlPhase(d){ return !d.connu ? 'inconnu' : d.enCours ? 'encours' : (d.total > 0 && d.prets >= d.total) ? 'pret' : d.plein ? 'plein' : 'afaire'; }
 function dlMaj(etat){
   if (!COMP) return;
   var avant = COMP.state.dl || {};
-  var apres = { prets: etat.prets|0, total: etat.total|0, enCours: !!etat.enCours, connu: true, sansSW: false };
+  var apres = { prets: etat.prets|0, total: etat.total|0, enCours: !!etat.enCours, connu: true, sansSW: false, plein: !!etat.plein };
   COMP.state.dl = apres;
   if (dlPhase(avant) !== dlPhase(apres)) { COMP.setState({ dl: apres }); return; }
   // Même phase : mise à jour douce du compteur et de la barre, sans re-rendu.
@@ -1714,10 +1739,9 @@ class Component extends DCLogic {
   /* Fenêtre du code QR : installer l'app Android en scannant avec la tablette. */
   openApkQr = ()=> this.setState({ apkQr:true });
   closeApkQr = ()=> this.setState({ apkQr:false });
-  /* Carte « Hors ligne » (accueil, Documents) : relance le téléchargement, ou
-     ajoute le modèle 3D (27 Mo) au contenu gardé sur l'appareil. */
+  /* Carte « Hors ligne » (accueil, Documents) : relance le téléchargement du contenu gardé sur l'appareil. */
   dlRelancer = ()=>{
-    const dl=Object.assign({}, this.state.dl||{}, { enCours:true, connu:true });
+    const dl=Object.assign({}, this.state.dl||{}, { enCours:true, connu:true, plein:false });
     this.setState({ dl }, ()=>dlDemander());
   };
   manualPrev = ()=> this.setState(s=>({ mpage: Math.max(1, (s.mpage||1)-1) }));
@@ -1735,6 +1759,20 @@ class Component extends DCLogic {
     if(S.imgView) d += 1;
     if(S.rrcInfoOpen) d += 1;
     return d;
+  }
+  /* Chaque entrée de l'historique porte son niveau. Un appui long sur « Retour », ou un second « Retour » avant la fin
+     du premier, saute deux écrans avec un seul avis : on en ferme autant, sinon le « Retour » suivant quitterait la
+     page avec un écran encore ouvert. */
+  retourRecu(e){
+    var pas=(this._appDepth||0)-((e.state && e.state.rbDepth)||0);
+    if(this._suppressPop){ this._suppressPop--; if(pas<=0) return; }   // repli demandé par un bouton d'ici
+    if(this.appDepth()<=0) return;              // déjà à l'accueil : on laisse quitter la page
+    pas=Math.max(1, pas);
+    this._appDepth=Math.max(0, (this._appDepth||0)-pas);
+    this._enRetour=true;                        // l'historique est remis d'accord une seule fois, à la fin
+    try { do { this.navBackOne(); } while(--pas>0 && this.appDepth()>0 && !this.state.attRemind); }
+    finally { this._enRetour=false; }
+    this.syncHistory();
   }
   navBackOne(){
     var S=this.state;
@@ -1878,7 +1916,7 @@ class Component extends DCLogic {
   }
   syncHistory(){
     try{
-      if(!window.history || !history.pushState) return;
+      if(this._enRetour || !window.history || !history.pushState) return;
       if(this._appDepth===undefined) this._appDepth=0;
       var d=this.appDepth();
       if(d>this._appDepth){
@@ -1886,7 +1924,7 @@ class Component extends DCLogic {
         this._appDepth=d;
       } else if(d<this._appDepth){
         var diff=d-this._appDepth;   // négatif : repli via un bouton interne → on retire les entrées en trop
-        this._suppressPop=true;
+        this._suppressPop=(this._suppressPop||0)+1;
         this._appDepth=d;
         history.go(diff);
       }
@@ -2225,6 +2263,7 @@ class Component extends DCLogic {
      suggestion du registre. Relit aussitôt sa progression sauvegardée. */
   pickSuggestion = (sg)=>{
     if(!sg || !sg.id || !sg.name) return;
+    const puce=document.activeElement, depuisPuce=!!(puce && puce.closest && puce.closest(".rb-name-sugg"));
     // Un autre employé que celui déjà confirmé : ses modules ne sont pas ceux à l'écran.
     this.relireFormation();
     if(this.state.attEmpId && sg.id!==this.state.attEmpId) this.clearIdentity();
@@ -2234,6 +2273,10 @@ class Component extends DCLogic {
     }
     this.clearSuggestionsUI();
     this.setState({ name:sg.name, attEmpId:sg.id, attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:"" }, ()=>{
+      // La puce touchée vient de disparaître avec le foyer : au clavier, la touche Tab repartirait du haut de la page.
+      // Il passe sur « Pas vous ? », à côté du nom retenu : la suite est la signature.
+      const suite=depuisPuce && document.querySelector(".rb-nom-fixe button");
+      if(suite) suite.focus({ preventScroll:true });
       this.persist();
       this.progPullNow(true);
       if(this.progDirty()) this.progPushSoon();   // quiz fait avant de donner son nom
@@ -2557,6 +2600,16 @@ class Component extends DCLogic {
     return (this._sigSent && !this.sigVide(this._sigSent)) ? this._sigSent : [];
   }
   sigPdfEmpty(){ return this.sigVide(this.sigForPdf()); }
+  /* Une mise à jour qui recharge la page effacerait la signature tracée ou le texte en cours : elle attend que
+     l'attestation soit enregistrée, ou que la personne quitte l'écran. L'attestation finale garde sa signature
+     pour le PDF, même une fois enregistrée : là, la recharge attend la sortie de l'écran. */
+  saisieEnCours(){
+    const S=this.state, champ=document.activeElement;
+    if(document.querySelector("canvas.rb-sig") && (S.attSending || this.sigStrokes.length)) return true;
+    if(S.view==="cert" && !this.sigPdfEmpty()) return true;
+    if(S.view==="quiz" && S.qbCommentKey) return true;   // avis sur une question : gardé nulle part avant l'envoi
+    return !!champ && /^(INPUT|TEXTAREA)$/.test(champ.tagName);
+  }
   /* Nom de fichier lisible partout : accents retires, espaces en tirets. */
   pdfFileName(name, date){
     let base="";
@@ -2592,13 +2645,13 @@ class Component extends DCLogic {
     const dateLongue=now.toLocaleDateString(en?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"});
     const heure=heureConnue ? now.toLocaleTimeString(loc,{hour:"2-digit",minute:"2-digit"}) : "";
     const iso=now.getFullYear()+"-"+("0"+(now.getMonth()+1)).slice(-2)+"-"+("0"+now.getDate()).slice(-2);
-    const nMod=M.length;
+    const nMod=M.length, om=en ? "OM 10631" : "OM 10667";   // chaque langue a son manuel (même révision, même projet)
     return {
       name:(S.name||"").trim(),
       date:dateLongue, heure:heure,
       phrase: en
-        ? "has completed and passed the field training for the Borterra RodBot LP robotic system: "+nMod+" modules and "+nSec+" lessons from operator manual OM 10667. The pass mark is 70 % per module."
-        : "a suivi et validé la formation terrain du système robotisé Borterra RodBot LP : "+nMod+" modules et "+nSec+" leçons tirés du manuel de l'opérateur OM 10667. Le seuil de réussite est de 70 % par module.",
+        ? "has completed and passed the field training for the Borterra RodBot LP robotic system: "+nMod+" modules and "+nSec+" lessons from operator manual "+om+". The pass mark is 70 % per module."
+        : "a suivi et validé la formation terrain du système robotisé Borterra RodBot LP : "+nMod+" modules et "+nSec+" leçons tirés du manuel de l'opérateur "+om+". Le seuil de réussite est de 70 % par module.",
       cles:[
         { k:this.tr("SCORE GLOBAL","OVERALL SCORE"), v:overall+" %", rouge:true },
         { k:this.tr("MODULES VALIDÉS","MODULES PASSED"), v:M.filter((m,i)=>this.moduleDone(i)).length+" / "+nMod },
@@ -2622,7 +2675,7 @@ class Component extends DCLogic {
                    "Local copy · RodBot LP "+APP_VERSION+" · English · "+(S.attQueued?"Kept on the device, sent when the network returns.":S.attDone?"Sent to the training registry.":"Not yet sent to the registry.")),
       fileName:this.pdfFileName(S.name, iso),
       labels:{
-        marque:"BORTERRA RODBOT LP", ref:"OM 10667 · R0 · BM260024",
+        marque:"BORTERRA RODBOT LP", ref:om+" · R0 · BM260024",
         titre:this.tr("ATTESTATION DE FORMATION","TRAINING CERTIFICATE"),
         atteste:this.tr("Ce document atteste que","This document certifies that"),
         detail:this.tr("DÉTAIL PAR MODULE","MODULE BY MODULE"),
@@ -2886,7 +2939,8 @@ class Component extends DCLogic {
     if(res.attestations>0) this.setState({ attQueued:false, attLinked:res.relie }, ()=>this.persist());
     else if(res.refuses>0) this.setState({ attQueued:false, attDone:false, attError:this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again.") });
   }
-  /* Fin d'un module, et après son quiz : les scénarios du simulateur, ou l'exercice de l'atelier 3D, qui font pratiquer ses gestes. */
+  /* Fin d'un module, et après son quiz : les scénarios du simulateur, ou l'exercice de l'atelier 3D, qui font pratiquer ses gestes.
+     Chaque titre ouvre son exercice (RA-C09) : le numéro du titre est celui du scénario, « 6. Personne dans la zone » = s6. */
   pratique(){
     const SCENARIOS={
       3:[["1. Mise en marche","1. Start up"],["8. Changer la batterie","8. Change the battery"]],
@@ -2894,13 +2948,15 @@ class Component extends DCLogic {
       6:[["6. Personne dans la zone","6. Person in the zone"],["2. Livrer une tige en DIRECT","2. Deliver a rod in DIRECT"],["3. Livrer une tige en LINÉAIRE","3. Deliver a rod in LINEAR"],["4. Régler et utiliser la TRAJECTOIRE","4. Set up and use PATH mode"],["7. Remonter les tiges","7. Pull out the rods"]],
       7:[["9. Dépannage","9. Troubleshooting"],["10. Vérifications du début de quart","10. Start-of-shift checks"]]
     };
-    const EXERCICES={ 1:["Trouver les quatre arrêts","Find the four stops","emergency-points"], 2:["Explorer le coffret IHM","Explore the HMI panel","panel"] };
-    const en=this.state.lang==="en", ex=EXERCICES[this.state.activeId];
-    if(ex) return { montrer:true, consigne:this.tr("Dans l'atelier 3D, faites cet exercice :","In the 3D workshop, do this exercise:"), scenarios:[{ titre:this.tr(ex[0],ex[1]) }],
-      bouton:this.tr("Ouvrir l'atelier 3D →","Open the 3D workshop →"), href:"3d/index.html?exercise="+ex[2]+"&lang="+(en?"en":"fr") };
-    const liste=SCENARIOS[this.state.activeId]||[];
-    return { montrer:liste.length>0, consigne:this.tr("Dans le simulateur, choisissez un de ces scénarios :","In the simulator, choose one of these scenarios:"), scenarios:liste.map(t=>({ titre:this.tr(t[0],t[1]) })),
-      bouton:this.tr("Ouvrir le simulateur →","Open the simulator →"), href:"simulateur/index.html"+(en?"?lang=en":"") };
+    const EXERCICES={ 1:["Trouver les quatre arrêts","Find the four stops","emergency-points"], 2:["Explorer le coffret IHM","Explore the HMI panel","panel"], 3:["Repérer les commandes radio","Find the radio controls","radio-points"] };
+    const lang=this.state.lang==="en"?"en":"fr", ex=EXERCICES[this.state.activeId], liste=SCENARIOS[this.state.activeId]||[];
+    const atelier=ex && "3d/index.html?exercise="+ex[2]+"&lang="+lang;
+    if(ex && !liste.length) return { montrer:true, consigne:this.tr("Touchez l'exercice pour l'ouvrir dans l'atelier 3D :","Tap the exercise to open it in the 3D workshop:"), scenarios:[{ titre:this.tr(ex[0],ex[1]), href:atelier }],
+      bouton:this.tr("Ouvrir l'atelier 3D →","Open the 3D workshop →"), href:atelier };
+    const scenarios=liste.map(t=>({ titre:this.tr(t[0],t[1]), href:"simulateur/index.html?scenario=s"+parseInt(t[0],10)+"&lang="+lang }));
+    if(ex) scenarios.push({ titre:this.tr("Atelier 3D : ","3D workshop: ")+this.tr(ex[0],ex[1]), href:atelier });
+    return { montrer:liste.length>0, consigne:this.tr("Touchez un scénario pour l'ouvrir dans le simulateur :","Tap a scenario to open it in the simulator:"), scenarios,
+      bouton:this.tr("Ouvrir le simulateur →","Open the simulator →"), href:"simulateur/index.html"+(lang==="en"?"?lang=en":"") };
   }
   /* Quiz raté : la leçon (numéro affiché) qui porte la réponse de chaque question, dans l'ordre d'origine
      de QUIZ2. La page ne suffit pas : deux leçons peuvent la partager. tests/parcours.test.cjs relit les 40. */
@@ -3332,7 +3388,7 @@ class Component extends DCLogic {
       if(checked){
         const ok=this.quizCorrect(q,sel);
         base.quiz.fb={ ok:ok, label:this.quizVerdict(ok),
-          bg:ok?"rgba(62,156,90,.1)":"rgba(217,38,36,.08)", bar:ok?"#2F7D48":"#D92624", fg:ok?"#2F7D48":"#B71F1D",
+          bg:ok?"rgba(62,156,90,.1)":"rgba(217,38,36,.08)", bar:ok?"#2F7D48":"#D92624", fg:ok?"#286C3E":"#B71F1D",
           text:q.fb||"", answerText:this.quizAnswerText(q), page:this.pageQuiz(q), pageHref:this.pdfAt(this.pageQuiz(q)), hasPage:!!q.page, open:(()=>this.openManual(this.pageQuiz(q))) };
       } else { base.quiz.fb=null; }
 
@@ -3780,21 +3836,24 @@ class Component extends DCLogic {
     const dlPret=!!dl.connu && !dl.sansSW && dl.total>0 && dl.prets>=dl.total;
     const dlEnCours=!!dl.connu && !!dl.enCours;
     const dlAFaire=!!dl.connu && !dl.sansSW && !dlPret && !dlEnCours;
+    const dlPlein=dlAFaire && !!dl.plein;   // l'appareil a refusé l'écriture : plus de place
     let dlHors=false; try { dlHors=!navigator.onLine; } catch(e){}
     base.dl={
       web:!IS_NATIVE, natif:IS_NATIVE,
       pret:dlPret, enCours:dlEnCours,
       aFaire:!IS_NATIVE && dlAFaire && !dlHors,
       pct:dl.total ? Math.round(dl.prets/dl.total*100) : 0,
-      count:dl.connu && !dl.sansSW ? (dl.prets+" / "+dl.total) : "…",
+      count:dl.connu && !dl.sansSW && dl.total ? (dl.prets+" / "+dl.total) : "…",
       unite:this.tr("fichiers","files"),
-      picto:(IS_NATIVE || dlPret) ? "✅" : dlEnCours ? "⏳" : dl.sansSW ? "⚠️" : "⬇️",
+      picto:(IS_NATIVE || dlPret) ? "✅" : dlEnCours ? "⏳" : (dl.sansSW || dlPlein) ? "⚠️" : "⬇️",
+      bouton:dlPlein ? this.tr("Réessayer","Try again") : this.tr("Tout télécharger ↓","Download everything ↓"),
       couleur:(IS_NATIVE || dlPret) ? "#2F7D48" : dlEnCours ? "#E8A33A" : "#D92624",
       titre:IS_NATIVE ? this.tr("Tout est dans l'application","Everything is in the app")
            : dl.sansSW ? this.tr("Hors ligne indisponible ici","Offline not available here")
            : dlPret ? this.tr("Prêt pour le terrain","Ready for the field")
            : dlEnCours ? this.tr("Téléchargement en cours…","Downloading…")
            : !dl.connu ? this.tr("Vérification du contenu…","Checking content…")
+           : dlPlein ? this.tr("Pas assez de place sur l'appareil","Not enough space on the device")
            : dlHors ? this.tr("Téléchargement incomplet","Download incomplete")
            : this.tr("Contenu à télécharger","Content to download"),
       detail:IS_NATIVE ? this.tr("Leçons, manuel, quiz, modèle 3D et simulateur : aucun réseau requis. Les attestations partent au retour du réseau.",
@@ -3805,6 +3864,8 @@ class Component extends DCLogic {
                                "Lessons, manual, PDFs, 3D model and simulator are on the device. You can go underground.")
             : dlEnCours ? this.tr("Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable. Gardez la page ouverte. Si le réseau coupe, le téléchargement reprend tout seul.",
                                   "About "+DL_TAILLE.replace("Mo","MB")+", once. Wi-Fi is best. Keep the page open. If the network drops, the download resumes by itself.")
+            : dlPlein ? this.tr("La formation prend environ "+DL_TAILLE+". Effacez des photos, des vidéos ou des applications. "+(dlHors ? "Revenez ensuite avec du réseau." : "Touchez ensuite « Réessayer »."),
+                                "The training takes about "+DL_TAILLE.replace("Mo","MB")+". Delete photos, videos or apps. "+(dlHors ? "Then come back with network." : "Then tap « Try again »."))
             : dlHors ? this.tr("Il manque des fichiers. Revenez avec du réseau : le téléchargement reprendra.",
                                "Some files are missing. Come back with network: the download will resume.")
             : this.tr("Téléchargez tout avant de descendre sous terre. Environ "+DL_TAILLE+", une seule fois. Le Wi-Fi est préférable.",
@@ -4302,12 +4363,9 @@ function bootRodbot() {
       var __reloaded = false;
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (!__hadController || __reloaded) return; __reloaded = true;
-        // Marque le rechargement pour que l'écran de démarrage ne clignote pas
-        // une 2e fois après la mise à jour (« on voit l'ancienne avant »).
-        try { sessionStorage.setItem('rb_reloading', '1'); } catch (e) {}
-        location.reload();
+        rechargerQuandLibre();
       });
-      navigator.serviceWorker.register('sw.js').then(function (reg) {
+      dlInstaller().then(function (reg) {
         // sans réseau, la vérification échoue : c'est normal sous terre, on ne le signale pas
         try { var u = reg.update(); if (u && u.catch) u.catch(function () {}); } catch (e) {}
       }).catch(function () {});
@@ -4383,13 +4441,7 @@ function bootRodbot() {
     else if(e.key==='ArrowRight') COMP.manualNext();
   });
   // Bouton RETOUR du navigateur / de la tablette : ferme le manuel ou remonte d'un écran
-  window.addEventListener('popstate', function(){
-    if(!COMP) return;
-    if(COMP._suppressPop){ COMP._suppressPop=false; return; }
-    if(COMP.appDepth()<=0) return;              // déjà à l'accueil : on laisse quitter la page
-    COMP._appDepth = Math.max(0, (COMP._appDepth||0)-1);
-    COMP.navBackOne();
-  });
+  window.addEventListener('popstate', function(e){ if(COMP) COMP.retourRecu(e); });
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootRodbot);
 else bootRodbot();

@@ -60,11 +60,20 @@ html, body { overflow-x: clip; }
   font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px;
 }
 .rb-lien-page:hover { color: #b71f1d; border-color: #d92624; }
+/* « Pratiquer » : chaque titre ouvre son exercice, sur toute la largeur de la carte. */
+.rb-pratique-liens { display: grid; gap: 8px; margin: 10px 0 16px; padding: 0; list-style: none; }
+.rb-pratique-liens a {
+  display: flex; align-items: center; min-height: 48px; padding: 8px 14px;
+  border: 1px solid rgba(29,30,27,.22); color: #1d1e1b; font-weight: 700; font-size: 15px; line-height: 1.35;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.rb-pratique-liens a:hover { color: #b71f1d; border-color: #d92624; }
 /* Nom déjà confirmé : il ne s'écrit plus par-dessus, « Pas vous ? » demande d'abord. */
 .rb-nom-fixe { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 2px 0 14px; }
 .rb-nom-fixe.est-centre { justify-content: center; }
 .rb-nom-fixe-nom { font-weight: 800; font-size: 18px; color: #1d1e1b; overflow-wrap: anywhere; min-width: 0; }
 .rb-nom-fixe.est-grand .rb-nom-fixe-nom { font-weight: 900; font-size: 30px; line-height: 1.15; }
+#app input[list="rb-emp-list"] { min-height: 46px; box-sizing: border-box; }   /* champ du nom : un doigt ganté le touche */
 .rb-nom-fixe button {
   min-height: 44px; padding: 8px 6px; background: none; border: 0; cursor: pointer;
   font: inherit; font-weight: 700; font-size: 13px; color: #535252;
@@ -420,7 +429,6 @@ html, body { overflow-x: clip; }
   .rb-path-actions > button { width: 100%; justify-content: center; }
   .rb-savoir-visuel { padding: 16px 20px 0; }
   :root { --rb-sticky-height: 110px; }
-  :root:has(.rb-worker-badge) { --rb-sticky-height: 154px; }
   #app .rb-topbar-inner {
     display: grid !important; grid-template-columns: minmax(0, 1fr) auto auto;
     padding: 6px 12px !important; gap: 0 8px !important; min-height: 60px;
@@ -438,6 +446,12 @@ html, body { overflow-x: clip; }
   #app .rb-topbar-inner > div:first-of-type:has(.rb-worker-badge),
   #app .rb-topbar-inner > div:first-of-type:has(button) { display: flex !important; }
   #app .rb-worker-badge { display: inline-flex !important; min-height: 42px; max-width: none !important; flex: 1; }
+  /* Le nom se range au-dessus et part avec la page : en haut restent la langue, le manuel et les onglets, comme sans nom. */
+  #app .rb-topbar-inner:has(.rb-worker-badge) { grid-template-rows: 44px minmax(48px, auto); }
+  #app .rb-topbar-inner:has(.rb-worker-badge) > * { grid-row: 2; }
+  #app .rb-topbar-inner:has(.rb-worker-badge) > div:first-of-type { grid-row: 1; border-top: 0; }
+  #app .rb-topbar:has(.rb-worker-badge) { top: -44px !important; }
+  #app .rb-topbar:has(.rb-worker-badge ~ button:focus-visible) { top: 0 !important; }
   #app .rb-worker-name { overflow: hidden; }
   #app .rb-lang-switch { margin: 0 !important; grid-column: 2; grid-row: 1; }
   #app .rb-lang-switch button { min-width: 44px !important; padding: 7px 8px !important; font-size: 13px !important; }
@@ -476,6 +490,11 @@ html, body { overflow-x: clip; }
   html { scroll-behavior: auto !important; }
   .rb-home-hero *, .rb-home-tools *, .rb-quick-nav * { animation: none !important; transition: none !important; }
 }
+
+/* Même écran redessiné après un toucher, ou fenêtre déjà ouverte : le fondu est déjà fini à la première image
+   (voir interface.js). « animation: none » changerait l'ordre des calques : l'écran passerait devant l'en-tête. */
+#app.rb-meme-ecran [style*="rbFade"]:not([data-rb-dialog]), #app.rb-meme-ecran .rb-stagger > *,
+#app .rb-deja, #app .rb-deja [style*="rbPop"] { animation-delay: -1s !important; }
 
 /* Après « Question suivante » : 0,5 s sans réponse possible, le temps que le doigt se lève (voir reposEcran). */
 .rb-repos { pointer-events: none; }

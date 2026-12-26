@@ -59,8 +59,8 @@
 
   function libelles() {
     if (!btn) return;
-    if (casse) { btn.hidden = true; return; }
-    btn.hidden = false;
+    // Appareil sans 3D : l'affiche reste, le bouton et le texte de chargement partent, le lien suit la langue.
+    btn.hidden = casse;
     if (!demande) btn.textContent = tr('Charger la machine en 3D', 'Load the machine in 3D');
     else if (!pret) btn.textContent = tr('Chargement…', 'Loading…');
     else btn.textContent = pause ? tr('Animer la machine', 'Animate the machine')
@@ -70,7 +70,7 @@
       lien.textContent = tr('Explorer la machine en 3D ↗', 'Explore the machine in 3D ↗');
       lien.setAttribute('href', '3d/index.html?lang=' + (en() ? 'en' : 'fr'));
     }
-    if (etat) etat.textContent = pret ? '' : (demande ? tr('Chargement de la machine…', 'Loading the machine…') : '');
+    if (etat) etat.textContent = demande && !pret && !casse ? tr('Chargement de la machine…', 'Loading the machine…') : '';
   }
 
   /* La choregraphie, en une seule fonction sans effet de bord pour qu'elle

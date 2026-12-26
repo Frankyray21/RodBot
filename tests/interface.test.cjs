@@ -79,11 +79,49 @@ test('les ressources d’interface et la version sont cohérentes', () => {
   const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
   const version = read('app.js').match(/var APP_VERSION = '([^']+)'/)[1];
   const html = read('index.html'), sw = read('sw.js');
-  for (const file of ['app.js', 'pdf.js', 'interface.js', 'interface.css']) {
+  // styles.css a gardé longtemps le même numéro : dix minutes après une mise en ligne, l'ancien style habillait la page neuve.
+  for (const file of ['app.js', 'pdf.js', 'interface.js', 'interface.css', 'styles.css', 'fonts/fonts.css']) {
     assert.ok(html.includes(file + '?v=' + version), file + ' versionné');
     assert.ok(sw.includes("'./" + file + "'"), file + ' précaché');
   }
   assert.ok(sw.includes('rodbot-formation-v' + version));
+});
+
+/* Chaque toucher redessine toute la page : son fondu d'arrivée rejouait à chaque fois, et l'écran clignotait. */
+test('même écran redessiné après un toucher : pas de nouveau fondu ; un nouvel écran garde le sien', () => {
+  const { beforeRender } = require('../interface.js');
+  const classes = new Set(), app = { contains: () => false, classList: { toggle: (c, oui) => (oui ? classes.add(c) : classes.delete(c)) } };
+  const state = { view: 'module', activeId: 1, lang: 'fr', home: 'formation', qIdx: 0, graded: false };
+  const sansFondu = (patch) => { Object.assign(state, patch); beforeRender(app, { state }); return classes.has('rb-meme-ecran'); };
+  globalThis.document = { activeElement: null };
+  try {
+    assert.equal(sansFondu({}), false, 'première arrivée');
+    for (const toucher of [{ openKey: '1-2' }, { mpage: 21 }, { mpage: 22 }, { mpage: null }, { attName: 'Al' }]) assert.equal(sansFondu(toucher), true, JSON.stringify(toucher));
+    for (const ecran of [{ view: 'quiz' }, { qIdx: 1 }, { graded: true }, { view: 'module', graded: false }, { activeId: 2 }, { view: 'home' }, { home: 'choix' }, { lang: 'en' }]) {
+      assert.equal(sansFondu(ecran), false, JSON.stringify(ecran));
+      assert.equal(sansFondu({ qSel: 1 }), true, 'toucher après ' + JSON.stringify(ecran));
+    }
+  } finally { delete globalThis.document; }
+  // La règle couvre tous les fondus du gabarit ; une fenêtre garde celui de son ouverture, jamais aux touchers suivants.
+  const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8'), css = read('interface.css');
+  assert.match(css, /#app\.rb-meme-ecran \[style\*="rbFade"\]:not\(\[data-rb-dialog\]\), #app\.rb-meme-ecran \.rb-stagger > \*,\s*#app \.rb-deja, #app \.rb-deja \[style\*="rbPop"\] \{ animation-delay: -1s !important; \}/);
+  // Une seconde suffit à finir chacun de ces fondus.
+  for (const [, duree] of read('index.html').matchAll(/animation:rb(?:Fade|Pop) ([\d.]+)s/g)) assert.ok(+duree < 1, duree);
+  assert.match(read('styles.css'), /\.rb-stagger>\*\{animation:rbRise \.55s/);
+  assert.match(read('interface.js'), /if \(nextType === modalType\) dialog\.classList\.add\('rb-deja'\)/);
+});
+
+/* Le navigateur annonce un lien interne comme un « Retour » : « Aller au contenu » fermait le module ouvert. */
+test('« Aller au contenu » déplace le foyer sans toucher à l\'historique', () => {
+  const vm = require('node:vm'), ecoutes = {}, gestes = [];
+  const contenu = { scrollIntoView: () => gestes.push('vu'), focus: () => gestes.push('foyer') };
+  const document = { addEventListener: (type, f) => { ecoutes[type] = f; }, getElementById: (id) => (id === 'rb-main' ? contenu : null) };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'interface.js'), 'utf8'), { window: {}, document });
+  const clic = (selecteur) => { let retenu = false; ecoutes.click({ target: { closest: (s) => (s === selecteur ? {} : null) }, preventDefault: () => { retenu = true; } }); return retenu; };
+  assert.equal(clic('.rb-skip'), true); assert.deepEqual(gestes, ['vu', 'foyer']);
+  assert.equal(clic('.rb-manual-link'), false, 'les autres liens s’ouvrent'); assert.equal(gestes.length, 2);
+  const liens = [...fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').matchAll(/<a[^>]*href="#[^"]*"[^>]*>/g)].map((m) => m[0]);
+  assert.ok(liens.length && liens.every((l) => l.includes('rb-skip')), 'autre lien interne : il fermerait l’écran');
 });
 
 test('le générateur PDF est chargé avant app.js', () => {
@@ -189,6 +227,47 @@ test('textes gris : assez foncés pour être lus sous terre', () => {
   // Rouge des mots-clés dans une leçon et gris des petits titres, sur le fond crème des encadrés.
   const rouge = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8').match(/##\(\[\^#\]\+\)##\/g, '<strong style="color:(#[0-9A-F]{6})/)[1];
   for (const c of [rouge, '#666560']) assert.ok(contraste(c, '#EFEEE9') >= 4.5, c + ' : ' + contraste(c, '#EFEEE9').toFixed(2));
+  // Vert des bonnes nouvelles (« Bonne réponse », « Module validé », « Reprise ») : du texte sur vert pâle, posé sur le fond crème.
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const surCreme = (teinte, part) => '#' + [1, 3, 5].map((i) => Math.round(teinte[(i - 1) / 2] * part + parseInt('#FAF9F5'.slice(i, i + 2), 16) * (1 - part)).toString(16).padStart(2, '0')).join('');
+  const verts = [app.match(/bg:ok\?"rgba\(62,156,90,(\.\d+)\)"[^\n]*fg:ok\?"(#[0-9A-F]{6})"/).slice(1)];
+  for (const m of html.matchAll(/style="([^"]*background:rgba\(62,156,90,(\.\d+)\)[^"]*)"/g)) { const c = /(?:^|;)color:(#[0-9A-F]{6})/.exec(m[1]); if (c) verts.push([m[2], c[1]]); }
+  for (const m of html.matchAll(/color:(#[0-9A-F]{6})">\{\{ preQuiz\.pretTitre \}\}/g)) verts.push(['.1', m[1]]);
+  assert.ok(verts.length >= 9, 'verts lus : ' + verts.length);
+  for (const [part, c] of verts) { const fond = surCreme([62, 156, 90], Number(part)); assert.ok(contraste(c, fond) >= 4.5, `${c} sur ${fond} : ${contraste(c, fond).toFixed(2)}`); }
+});
+
+test('champ du nom : 44 px de haut au moins, sur les quatre écrans qui le montrent (RA-D03)', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), css = fs.readFileSync(path.join(__dirname, '..', 'interface.css'), 'utf8');
+  assert.equal(html.split('<input value="{{ traineeName }}"').length - 1, 8);
+  assert.equal((html.match(/<input value="\{\{ traineeName \}\}"[^>]* list="rb-emp-list"/g) || []).length, 8, 'même repère partout');
+  assert.ok(Number(/#app input\[list="rb-emp-list"\] \{[^}]*min-height: (\d+)px/.exec(css)[1]) >= 44);
+});
+
+/* Choix du nom au clavier : la puce touchée disparaît avec le foyer. Sans relais, Tab repartait du haut de la page. */
+test('après le choix du nom, le foyer reste à côté du nom retenu (RA-D20)', () => {
+  const vm = require('node:vm');
+  for (const [lieu, depuis] of [['puce', true], ['ailleurs', false]]) for (const vue of ['quiz', 'suivi']) {
+    const stock = new Map([['rodbot_lang', 'fr']]);
+    const pasVous = { foyer: 0, focus(o) { this.foyer += 1; this.options = o; } };
+    const actif = { closest: (s) => (lieu === 'puce' && s === '.rb-name-sugg' ? {} : null) };
+    const contexte = vm.createContext({
+      console, Date, navigator: { onLine: false },
+      localStorage: { getItem: (k) => stock.get(k) ?? null, setItem: (k, v) => stock.set(k, String(v)), removeItem: (k) => stock.delete(k) },
+      document: { hidden: false, readyState: 'loading', activeElement: actif, addEventListener() {}, getElementById: () => null, querySelectorAll: () => [], querySelector: (s) => (s === '.rb-nom-fixe button' ? pasVous : null) },
+      window: { addEventListener() {}, scrollTo() {} }, setTimeout: () => 1, clearTimeout() {}, fetch: () => new Promise(() => {})
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8'), contexte, { filename: 'app.js' });
+    // Le vrai rendu efface la puce : le foyer ne peut être posé qu'après lui.
+    let rendus = 0; contexte.rendu = () => { rendus += 1; contexte.document.activeElement = null; if (rendus === 1) assert.equal(pasVous.foyer, 0, 'foyer posé avant le rendu'); };
+    vm.runInContext('fullRender=function(){ rendu(); }; softRender=function(){}; COMP=new Component({});', contexte);
+    contexte.COMP.state.view = vue;
+    contexte.COMP.pickSuggestion({ id: 'recAAAAAAAAAAAAAA', name: 'Alice Tremblay' });
+    assert.ok(rendus >= 1);
+    assert.equal(contexte.COMP.nomFixe(), true, 'le nom retenu et « Pas vous ? » sont à l’écran');
+    assert.equal(pasVous.foyer, depuis ? 1 : 0, `${vue} depuis ${lieu}`);
+    if (depuis) assert.equal(pasVous.options.preventScroll, true);
+  }
 });
 
 test("le bouton de fin de leçon ne se confond plus avec l'état « lue »", () => {

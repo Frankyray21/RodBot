@@ -36,6 +36,9 @@ function harness() {
   // Réseau muet (sous terre) : la requête part et n'obtient jamais de réponse, sauf liberer().
   let muet = null;
   let enAttente = [];
+  // Place qui reste sur l'appareil, en fichiers : au-delà, le navigateur refuse l'écriture (QuotaExceededError).
+  let place = Infinity;
+  const occuper = () => { if (place <= 0) throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' }); place -= 1; };
   // Écriture du cache retenue jusqu'à liberer l'écriture (premier chargement d'un gros fichier).
   let ecritureRetenue = null;
   // Horloge du service worker (minuteries et Date.now), avancée à la main par les essais.
@@ -68,12 +71,14 @@ function harness() {
         async put(key, response) {
           const copie = response.clone();
           if (ecritureRetenue) await ecritureRetenue.promesse;
+          occuper();
           store.set(keyOf(key), copie);
         },
         async keys() { return [...store.keys()].map((url) => ({ url })); },
         async delete(key) { return store.delete(keyOf(key)); },
         async addAll(keys) {
           for (const key of keys) {
+            occuper();
             precached.push(keyOf(key));
             if (typeof key !== 'string') modesInstallation.push(key.cache);
             const nom = typeof key === 'string' ? key : './' + keyOf(key).slice(BASE.length);
@@ -118,6 +123,8 @@ function harness() {
     get skipped() { return skipped; },
     get enAttente() { return enAttente.map((r) => r.key); },
     failStorage() { storageFails = true; },
+    limiterPlace(fichiers) { place = fichiers; },
+    versionEnPlace() { self.registration = { active: {} }; },
     seed(cache, path, body, options) {
       getStore(cache).set(keyOf(path), new Response(body, options));
     },
@@ -475,6 +482,41 @@ test('le téléchargement annonce son avancement aux pages et ETAT répond au de
   assert.equal(h.networkCalls.filter((u) => u === BASE + hdr).length, 1);
 });
 
+test('appareil presque plein : le téléchargement s\'arrête, le dit, et repart quand la place revient (RA-F08)', async () => {
+  const h = harness();
+  const contexte = vm.createContext({ self: { addEventListener() {}, location: { href: BASE + 'sw.js', origin: new URL(BASE).origin } }, URL, caches: {} });
+  vm.runInContext(source + '\n;globalThis.__liste = PRECACHE;', contexte);
+  for (const url of contexte.__liste) h.network.set(new URL(url, BASE).href, new Response('contenu'));
+  h.limiterPlace(67);
+  await h.message({ type: 'PRECACHE' });
+  let dernier = h.messages.filter((m) => m.type === 'PRECACHE_ETAT').pop();
+  assert.equal(dernier.plein, true);
+  assert.equal(dernier.enCours, false);
+  assert.equal(dernier.prets, 67, 'ce qui est entré est compté');
+  assert.ok(h.networkCalls.length <= 70, 'les fichiers suivants ne descendent pas pour rien : ' + h.networkCalls.length);
+  // « Réessayer » avec de la place : il finit, et ne parle plus de place.
+  h.limiterPlace(Infinity);
+  await h.message({ type: 'PRECACHE' });
+  dernier = h.messages.filter((m) => m.type === 'PRECACHE_ETAT').pop();
+  assert.equal(dernier.prets, dernier.total);
+  assert.ok(!dernier.plein);
+});
+
+test('appareil plein dès la première visite : la page l\'apprend ; pendant une mise à jour, l\'ancienne version reste et rien n\'est dit (RA-F08)', async () => {
+  const h = harness();
+  h.limiterPlace(10);
+  await assert.rejects(h.lifecycle('install'), { name: 'QuotaExceededError' });
+  assert.equal(h.skipped, false);
+  const dit = h.messages.filter((m) => m.type === 'PRECACHE_ETAT');
+  assert.equal(dit.length, 1);
+  assert.deepEqual([dit[0].plein, dit[0].enCours, dit[0].prets], [true, false, 0]);
+  assert.ok(dit[0].total > 300);
+  const maj = harness();
+  maj.versionEnPlace(); maj.limiterPlace(10);
+  await assert.rejects(maj.lifecycle('install'), { name: 'QuotaExceededError' });
+  assert.equal(maj.messages.length, 0);
+});
+
 test('le téléchargement par défaut ne contient plus que l\'éclairage du modèle 3D', () => {
   // Sous terre, l'atelier 3D doit marcher comme le reste : rien à demander.
   const declared = source.match(/const MODELE_3D = \[([^\]]+)\]/)[1];
@@ -499,7 +541,8 @@ test('le simulateur opérateur démarre hors ligne dès l\'installation, en fran
     assert.equal(await (await h.request(`${file}?v=9.9.9`)).text(), `core:./${file}`);
   }
   // « simulateur/index.html… » : adresses des liens de l'accueil (dans l'APK, une adresse de dossier sert l'accueil).
-  for (const page of ['simulateur/', 'simulateur/?lang=en', 'simulateur/index.html', 'simulateur/index.html?lang=en']) {
+  // « Pratiquer » ouvre un scénario précis (?scenario=) : la même page, hors ligne aussi.
+  for (const page of ['simulateur/', 'simulateur/?lang=en', 'simulateur/index.html', 'simulateur/index.html?lang=en', 'simulateur/index.html?scenario=s6&lang=fr', 'simulateur/index.html?scenario=s10&lang=en']) {
     assert.equal(await (await h.request(page, { mode: 'navigate' })).text(), 'core:./simulateur/index.html');
   }
   // un module absent ne reçoit jamais la page à la place du script
@@ -526,6 +569,23 @@ test('simulateur : la page, le style et les modules d\'une autre version sont se
   h.network.clear();
   assert.equal(await (await h.request('simulateur/?lang=en', { mode: 'navigate' })).text(), page(VERSION));
   assert.equal(await (await h.request('simulateur/vendor/three.module.min.js?v=187')).text(), 'moteur');
+});
+
+test('atelier 3D et vue éclatée : la page d\'une autre version est servie, jamais gardée avec les modules d\'ici', async () => {
+  const h = harness();
+  await h.lifecycle('install');
+  for (const [page, marque] of [['3d/index.html', 'css/styles.css?v='], ['3d/eclate.html', './eclate/main.js?v=']]) {
+    assert.ok(readFileSync(join(__dirname, '..', page), 'utf8').includes(marque + VERSION), page + ' : repère de version introuvable');
+    h.network.set(BASE + page + '?lang=fr', new Response(`neuve ${marque}9.9.9`));
+    assert.equal(await (await h.request(page + '?lang=fr', { mode: 'navigate' })).text(), `neuve ${marque}9.9.9`);
+    h.network.clear();
+    assert.equal(await (await h.request(page + '?lang=en', { mode: 'navigate' })).text(), 'core:./' + page, page + ' : la copie d\'ici reste');
+    // La page de cette version, elle, rafraîchit la copie.
+    h.network.set(BASE + page, new Response(`ici ${marque}${VERSION}`));
+    await h.request(page, { mode: 'navigate' });
+    h.network.clear();
+    assert.equal(await (await h.request(page, { mode: 'navigate' })).text(), `ici ${marque}${VERSION}`);
+  }
 });
 
 test('mise à jour coupée en route : l\'appareil garde l\'ancienne version entière, jamais une page neuve avec un vieux app.js', async () => {

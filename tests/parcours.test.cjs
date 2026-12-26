@@ -66,6 +66,107 @@ test('avant l\'envoi, l\'attestation dit ce que le bouton va faire, jamais « en
   }
 });
 
+test('mise à jour pendant une signature ou un texte : la recharge attend, puis se fait (RA-B16)', () => {
+  const essai = (preparer) => {
+    const h = harness();
+    const e = { h, recharges: 0, cadre: true };
+    h.context.location = { reload() { e.recharges++; } };
+    h.context.sessionStorage = { setItem() {} };
+    h.context.document.querySelector = (s) => (s === 'canvas.rb-sig' && e.cadre ? {} : null);
+    h.lireModule(1);
+    Object.assign(h.app.state, { view: 'quiz', graded: true });
+    preparer(h);
+    h.context.rechargerQuandLibre();
+    return e;
+  };
+  const trait = () => [Array.from({ length: 12 }, (_, i) => ({ x: i, y: i }))];
+  const secondes = (e, n) => { for (let i = 0; i < n; i++) e.h.passer(1000); return e.recharges; };
+  // Rien en cours : tout de suite, comme avant. Un quiz commencé est repris après la recharge (rodbot_reprise_v1).
+  assert.equal(essai(() => {}).recharges, 1);
+  // Signature tracée : tant qu'elle n'est ni enregistrée ni abandonnée.
+  let e = essai((h) => { h.app.sigStrokes = trait(); });
+  assert.equal(secondes(e, 90), 0, 'signature effacée par la mise à jour');
+  e.h.app.state.attSending = true; e.h.app._sigSent = e.h.app.sigStrokes; e.h.app.sigStrokes = [];
+  assert.equal(secondes(e, 5), 0, 'envoi en cours');
+  Object.assign(e.h.app.state, { attSending: false, attDone: true });
+  assert.equal(secondes(e, 3), 1, 'enregistrée : une seule recharge');
+  e = essai((h) => { h.app.sigStrokes = trait(); });
+  e.cadre = false; e.h.app.state.view = 'home';
+  assert.equal(secondes(e, 2), 1, 'écran quitté');
+  // Attestation finale enregistrée : son PDF a encore besoin de la signature.
+  e = essai((h) => { Object.assign(h.app.state, { view: 'cert', attDone: true }); h.app._sigSent = trait(); });
+  assert.equal(secondes(e, 60), 0, 'le PDF perdrait sa signature');
+  e.h.app.state.view = 'home'; e.cadre = false;
+  assert.equal(secondes(e, 2), 1);
+  // Nom ou recherche en cours de frappe, puis avis sur une question.
+  e = essai((h) => { h.context.document.activeElement = { tagName: 'INPUT' }; });
+  assert.equal(secondes(e, 30), 0);
+  e.h.context.document.activeElement = { tagName: 'BODY' };
+  assert.equal(secondes(e, 2), 1);
+  e = essai((h) => { Object.assign(h.app.state, { graded: false, qbCommentKey: '1-0', qbComment: 'pas clair' }); });
+  assert.equal(secondes(e, 30), 0);
+  e.h.app.state.qbCommentKey = null;
+  assert.equal(secondes(e, 2), 1);
+  assert.match(source, /addEventListener\('controllerchange', function \(\) \{\s*if \(!__hadController \|\| __reloaded\) return; __reloaded = true;\s*rechargerQuandLibre\(\);/);
+});
+
+test('carte « Hors ligne » : place qui manque, dite en clair avec quoi faire et un bouton (RA-F08)', async () => {
+  for (const [lang, titre, quoi, bouton] of [
+    ['fr', 'Pas assez de place sur l\'appareil', /environ 120 Mo\. Effacez des photos, des vidéos ou des applications\. Touchez ensuite « Réessayer »\./, 'Réessayer'],
+    ['en', 'Not enough space on the device', /about 120 MB\. Delete photos, videos or apps\. Then tap « Try again »\./, 'Try again']]) {
+    const h = harness({ lang });
+    const carte = () => h.app.renderVals().dl;
+    h.context.dlMaj({ type: 'PRECACHE_ETAT', prets: 67, total: 400, enCours: false, plein: true });
+    assert.deepEqual([carte().titre, carte().bouton, carte().aFaire, carte().count, carte().picto], [titre, bouton, true, '67 / 400', '⚠️']);
+    assert.match(carte().detail, quoi);
+    // Sans réseau : pas de bouton, donc aucune phrase qui y renvoie.
+    h.context.navigator.onLine = false;
+    assert.equal(carte().aFaire, false);
+    assert.equal(carte().titre, titre);
+    assert.doesNotMatch(carte().detail, /Réessayer|Try again/);
+    h.context.navigator.onLine = true;
+    // « Réessayer » : le téléchargement repart. Le cas normal ne change pas.
+    carte().relancer();
+    assert.equal(carte().enCours, true);
+    assert.equal(carte().aFaire, false);
+    h.context.dlMaj({ prets: 70, total: 400, enCours: false });
+    assert.equal(carte().titre, lang === 'fr' ? 'Contenu à télécharger' : 'Content to download');
+    assert.equal(carte().bouton, lang === 'fr' ? 'Tout télécharger ↓' : 'Download everything ↓');
+    h.context.dlMaj({ prets: 400, total: 400, enCours: false });
+    assert.equal(carte().pret, true);
+  }
+  const html = lire('index.html');
+  assert.equal(html.split('>{{ dl.bouton }}</button>').length - 1, 2);
+});
+
+test('installation refusée à la première visite : la carte offre de réessayer, et « Réessayer » redemande le service worker (RA-F08)', async () => {
+  const h = harness();
+  const vider = async () => { for (let i = 0; i < 4; i++) await new Promise((ok) => setImmediate(ok)); };
+  const inscriptions = [], surEtat = [];
+  const essai = { refuse: false };
+  h.context.navigator.serviceWorker = {
+    ready: new Promise(() => {}), getRegistration: async () => undefined,
+    register: async (u) => { inscriptions.push(u); if (essai.refuse) throw new TypeError('réseau'); const w = { state: 'installing', addEventListener: (_, f) => surEtat.push([w, f]) }; return { active: null, installing: w }; }
+  };
+  const carte = () => h.app.renderVals().dl;
+  h.context.dlDemander(); await vider();
+  assert.deepEqual(inscriptions, ['sw.js']);
+  assert.equal(carte().titre, 'Vérification du contenu…');
+  const refuser = () => { const [w, f] = surEtat.pop(); w.state = 'redundant'; f(); };
+  refuser();
+  assert.deepEqual([carte().titre, carte().aFaire, carte().count], ['Contenu à télécharger', true, '…']);
+  carte().relancer(); await vider();
+  assert.equal(inscriptions.length, 2, 'le service worker est redemandé');
+  assert.equal(carte().enCours, true);
+  // Le motif arrive (place) : il n'est pas remplacé par le message général.
+  h.context.dlMaj({ prets: 0, total: 400, enCours: false, plein: true });
+  refuser();
+  assert.equal(carte().titre, 'Pas assez de place sur l\'appareil');
+  essai.refuse = true;
+  carte().relancer(); await vider();
+  assert.equal(carte().aFaire, true, 'inscription impossible : le bouton revient');
+});
+
 test('double toucher sur « Question suivante » : l\'écran attend une demi-seconde', () => {
   const h = harness();
   h.lireModule(1);
@@ -247,6 +348,28 @@ test('signature au clavier : le nom tapé signe, et le PDF le dit', () => {
   // bouton éteint tant que le propriétaire n'a pas accepté cette signature au registre
   assert.equal(lire('index.html').split('<sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier"').length - 1, 6);
   assert.match(source, /var SIGNATURE_CLAVIER = false;/);
+});
+
+test('l’attestation cite le manuel de sa langue : OM 10667 en français, OM 10631 en anglais, à l’écran comme dans le PDF (RA-D19)', () => {
+  const html = lire('index.html');
+  const milieu = html.indexOf('OPERATOR\'S MANUAL OM 10631');   // pied de l'accueil anglais : tout ce qui suit est en anglais
+  assert.ok(milieu > 0);
+  const ecran = { fr: html.slice(html.indexOf('</head>'), milieu), en: html.slice(milieu) };
+  for (const [lang, om, autre] of [['fr', 'OM 10667', 'OM 10631'], ['en', 'OM 10631', 'OM 10667']]) {
+    const { app } = harness({ lang });
+    app.state.completed = Object.fromEntries(app.M().map((_, i) => [i, { score: 100 }]));
+    Object.assign(app.state, { view: 'cert', name: 'Alice Tremblay' });
+    const window = {};
+    new Function('window', lire('pdf.js'))(window);
+    const d = app.certPdfPayload();
+    assert.equal(d.labels.ref, om + ' · R0 · BM260024');
+    assert.ok(d.phrase.includes(om) && !JSON.stringify(d).includes(autre), lang);
+    const pdf = Buffer.from(window.RodbotPdf.attestation(d)).toString('latin1');
+    assert.ok(pdf.includes(om) && !pdf.includes(autre), 'PDF ' + lang);
+    // Le même numéro sur l'attestation à l'écran, et aucun renvoi au manuel de l'autre langue dans cette moitié de la page.
+    assert.ok(ecran[lang].includes(`>${om} · R0 · BM260024</div>`), 'écran ' + lang);
+    if (lang === 'en') assert.ok(!ecran.en.includes(autre));
+  }
 });
 
 test('attestation finale : des leçons lues sur un autre appareil ne deviennent pas « 0 lue »', () => {
@@ -437,7 +560,7 @@ test('suggestions de nom : redessinées après chaque rendu, et une liste coupé
 });
 
 test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vrais scénarios', () => {
-  const noms = lire('simulateur/js/i18n.js');
+  const noms = lire('simulateur/js/i18n.js'), scenarios = lire('simulateur/js/scenarios.js');
   for (const lang of ['fr', 'en']) {
     const h = harness({ lang });
     for (let i = 0; i < 8; i++) for (const view of ['module', 'quiz']) {
@@ -450,11 +573,23 @@ test('modules 4, 6, 7 et 8 : « Pratiquer » mène au simulateur et nomme de vra
       // Module 7 : le scénario le plus important pour la sécurité vient en premier (RA-C09).
       if (i === 6) assert.equal(p.scenarios[0].titre, lang === 'fr' ? '6. Personne dans la zone' : '6. Person in the zone');
       assert.equal(p.href, 'simulateur/index.html' + (lang === 'en' ? '?lang=en' : ''));
-      p.scenarios.forEach((s) => assert.ok(noms.includes(`'${s.titre}'`), 'scénario inconnu du simulateur : ' + s.titre));
+      const simu = p.scenarios.filter((s) => s.href.startsWith('simulateur/'));
+      simu.forEach((s) => assert.ok(noms.includes(`'${s.titre}'`), 'scénario inconnu du simulateur : ' + s.titre));
+      // Toucher un titre ouvre CE scénario, dans la langue affichée : le numéro du titre est celui de son identifiant (RA-C09).
+      for (const s of simu) {
+        const id = 's' + parseInt(s.titre, 10);
+        assert.equal(s.href, `simulateur/index.html?scenario=${id}&lang=${lang}`);
+        assert.ok(scenarios.includes(`id: '${id}', titre: '${id}'`), 'scénario absent du simulateur : ' + id);
+        assert.match(noms, new RegExp(`\\b${id}: \\['${id.slice(1)}\\. `), 'titre et identifiant ne vont pas ensemble : ' + id);
+      }
+      // Module 4 : l'exercice des commandes radio, dans l'atelier 3D, en plus des scénarios.
+      const reste = p.scenarios.filter((s) => !simu.includes(s));
+      assert.deepEqual(Array.from(reste, (s) => [s.titre, s.href]), i === 3
+        ? [[lang === 'fr' ? 'Atelier 3D : Repérer les commandes radio' : '3D workshop: Find the radio controls', `3d/index.html?exercise=radio-points&lang=${lang}`]] : []);
     }
   }
   const html = lire('index.html');
-  for (const m of ['data-rb-pratique', '{{ pratique.consigne }}', '{{ pratique.bouton }}', '{{ pratique.href }}']) assert.equal(html.split(m).length - 1, 4, m + ' : module et résultat, français et anglais');
+  for (const m of ['data-rb-pratique', '{{ pratique.consigne }}', '{{ pratique.bouton }}', '{{ pratique.href }}', '<a href="{{ p.href }}">{{ p.titre }}</a>']) assert.equal(html.split(m).length - 1, 4, m + ' : module et résultat, français et anglais');
 });
 
 test('modules 2 et 3 : « Pratiquer » mène à leur exercice de l’atelier 3D, dans la langue affichée (RA-C09)', () => {
@@ -469,7 +604,20 @@ test('modules 2 et 3 : « Pratiquer » mène à leur exercice de l’atelier 3D,
     assert.ok(atelier.includes(`id:'${exercice}'`), 'exercice absent de l’atelier : ' + exercice);
     assert.match(p.consigne + p.bouton, lang === 'fr' ? /atelier 3D/ : /3D workshop/);
     assert.equal(p.scenarios.length, 1);
+    assert.equal(p.scenarios[0].href, p.href, 'toucher le titre ouvre le même exercice que le bouton');
     assert.ok(atelier.includes(p.scenarios[0].titre), 'titre inconnu de l’atelier : ' + p.scenarios[0].titre);
+  }
+});
+
+test('module 4 : l’exercice des commandes radio porte le titre et l’identifiant de l’atelier 3D (RA-C09)', () => {
+  const atelier = lire('3d/js/training-ui.js') + lire('3d/js/i18n.js');
+  assert.ok(atelier.includes("id:'radio-points'"));
+  for (const lang of ['fr', 'en']) {
+    const h = harness({ lang });
+    h.lireModule(3);
+    h.app.state.view = 'module';
+    const ex = h.app.renderVals().pratique.scenarios.at(-1);
+    assert.ok(atelier.includes(ex.titre.split(': ')[1]), 'titre inconnu de l’atelier : ' + ex.titre);
   }
 });
 
@@ -613,6 +761,82 @@ test('en anglais, chaque renvoi ouvre la page qui porte le sujet : VEILLE 51, po
   // La figure du mât de la base de connaissances anglaise est celle du manuel anglais, gardée hors ligne (RA-A22).
   const html = lire('index.html'), anglais = html.slice(html.indexOf('id="rb-template-en"'));
   assert.match(anglais, /img\/fig-en\/p13\.jpg/); assert.doesNotMatch(anglais, /mat-annote/); assert.ok(lire('sw.js').includes("'./img/fig-en/p13.jpg'"));
+});
+
+/* Téléphone debout : avec un nom, l'en-tête collé prenait 151 px, le quart d'un petit écran. */
+test('téléphone debout : la rangée du nom part au défilement, et les leçons se posent sous ce qui reste', () => {
+  const h = harness(), css = lire('interface.css');
+  const telephone = css.slice(css.indexOf('@media (max-width: 720px)'));
+  const rangee = +telephone.match(/:has\(\.rb-worker-badge\) \{ grid-template-rows: (\d+)px/)[1];
+  assert.equal(+telephone.match(/\.rb-topbar:has\(\.rb-worker-badge\) \{ top: -(\d+)px !important/)[1], rangee, 'ce qui dépasse en haut est la rangée du nom, juste elle');
+  assert.doesNotMatch(css, /:root:has\(\.rb-worker-badge\) \{ --rb-sticky-height: 1/, 'même hauteur collée avec ou sans nom');
+  const mesure = (position, top, hauteur) => { h.context.getComputedStyle = () => ({ position, top }); return h.context.enTeteCollant({ offsetHeight: hauteur }); };
+  assert.equal(mesure('sticky', '-' + rangee + 'px', 108 + rangee), 108);
+  assert.equal(mesure('sticky', '0px', 108), 108);
+  assert.equal(mesure('sticky', 'auto', 116), 116);
+  assert.equal(mesure('static', '-' + rangee + 'px', 152), 0, 'téléphone couché');
+  assert.equal(h.context.enTeteCollant(null), 0);
+});
+
+/* Historique du navigateur. Des sauts rapprochés (deux « Retour », ou « Fermer » puis « Retour ») n'en font souvent
+   qu'un, avec un seul avis ; séparés, chacun a le sien. */
+function avecHistorique(h, { separes = false } = {}) {
+  const pile = [null], sauts = [], app = h.app, H = { ici: 0, sorti: false };
+  const hist = { pushState(s) { pile.length = H.ici + 1; pile.push(s); H.ici++; }, go(n) { sauts.push(n); } };
+  Object.assign(h.context, { history: hist }); h.context.window.history = hist;
+  vm.runInContext('fullRender=function(){ COMP.syncHistory(); };', h.context);
+  H.arrive = (retours = 0) => {
+    if (retours) sauts.push(-retours);
+    while (sauts.length && !H.sorti) {
+      H.ici += separes ? sauts.shift() : sauts.splice(0).reduce((a, b) => a + b, 0);
+      if (H.ici < 0) H.sorti = true; else app.retourRecu({ state: pile[H.ici] });
+    }
+  };
+  return H;
+}
+
+test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est quittée que depuis l\'accueil', () => {
+  const ouvrir = (h) => { h.app.openModule(1); h.app.openManual(21); };
+  let h = harness(), H = avecHistorique(h);
+  ouvrir(h); assert.equal(H.ici, 2);
+  H.arrive(1); assert.equal(h.app.state.mpage, null); assert.equal(h.app.state.view, 'module');
+  H.arrive(1); assert.equal(h.app.state.view, 'home'); assert.equal(H.ici, 0);
+  ouvrir(h); H.arrive(2);
+  assert.equal(h.app.state.view, 'home', 'module resté ouvert : le « Retour » suivant quittait la page');
+  // « Fermer », puis « Retour » avant la fin du repli : les deux arrivent ensemble.
+  ouvrir(h); h.app.closeManual(); H.arrive(1);
+  assert.equal(h.app.state.view, 'home');
+  // Résultat du quiz sans attestation : le rappel reste à l'écran, même pour un saut.
+  h.lireModule(1); Object.assign(h.app.state, { view: 'quiz', graded: true, attDone: false }); h.app.setState({});
+  assert.equal(H.ici, 2); H.arrive(2);
+  assert.equal(h.app.state.attRemind, true); assert.equal(h.app.state.view, 'quiz'); assert.equal(H.ici, 2);
+
+  // Deux fenêtres fermées coup sur coup : le second avis n'est pas un « Retour » de la personne.
+  h = harness(); H = avecHistorique(h, { separes: true });
+  ouvrir(h); h.app.openImg('x.jpg'); h.app.closeImg(); h.app.closeManual(); H.arrive();
+  assert.equal(h.app.state.view, 'module'); assert.equal(H.ici, 1);
+
+  // Toutes les suites de quatre gestes : tant qu'un écran est ouvert, l'historique a de quoi le fermer.
+  const gestes = {
+    module: (a) => a.openModule(1), manuel: (a) => a.openManual(21), image: (a) => a.openImg('x.jpg'), fermer: (a) => a.closeManual(),
+    accueil: (a) => a.goHome(), quiz: (a) => a.setState({ view: 'quiz', activeId: 1, graded: true, attDone: false }),
+    retour: (a, H) => H.arrive(1), saut: (a, H) => H.arrive(2), attendre: (a, H) => H.arrive()
+  };
+  const noms = Object.keys(gestes);
+  h = harness();
+  for (let k = 0; k < 2 * noms.length ** 4; k++) {
+    const suite = Array.from({ length: 4 }, (_, i) => noms[Math.floor(k / 2 / noms.length ** i) % noms.length]);
+    Object.assign(h.app.state, { view: 'home', activeId: null, graded: false, mpage: null, imgView: null, attRemind: false });
+    Object.assign(h.app, { _appDepth: 0, _suppressPop: 0, _attRemindShown: false });
+    H = avecHistorique(h, { separes: k % 2 === 1 });
+    for (const g of suite) {
+      const ouverts = h.app.appDepth();
+      gestes[g](h.app, H);
+      if (H.sorti) { assert.ok(ouverts < (g === 'saut' ? 2 : 1), suite.join(', ') + ' : page quittée avec ' + ouverts + ' écran(s) ouvert(s)'); break; }
+    }
+    H.arrive();
+    if (!H.sorti) assert.ok(H.ici >= h.app.appDepth(), suite.join(', ') + ' : ' + H.ici + ' entrée(s) pour ' + h.app.appDepth() + ' écran(s)');
+  }
 });
 
 test('en anglais, les grands mots en arrière-plan sont en anglais', () => {
