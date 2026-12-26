@@ -364,7 +364,7 @@
               <span style="font-size:36px;line-height:1;flex:none">🛑</span>
               <div style="font-weight:900;font-size:17px;letter-spacing:.02em;text-transform:uppercase;color:#FFFFFF;line-height:1.25">Aucun système de vision</div>
             </div>
-            <button onClick="{{ pgVision.open }}" title="Ouvrir la page {{ pgVision.n }} du manuel" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:12px;letter-spacing:.04em;color:#FFFFFF;background:rgba(20,20,19,.24);border:1.5px solid #FFFFFF;min-height:44px;padding:8px 14px;cursor:pointer;white-space:nowrap" style-hover="background:rgba(20,20,19,.42)"><span style="font-weight:800;font-size:13px">📖</span>Voir la page {{ pgVision.n }} du manuel</button>
+            <button onClick="{{ pgVision.open }}" title="Ouvrir la page {{ pgVision.n }} du manuel" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:12px;letter-spacing:.04em;color:#FFFFFF;background:rgba(20,20,19,.24);border:1.5px solid #FFFFFF;min-height:44px;padding:8px 14px;cursor:pointer" style-hover="background:rgba(20,20,19,.42)"><span style="font-weight:800;font-size:13px">📖</span>Voir la page {{ pgVision.n }} du manuel</button>
           </div>
           <div style="font-size:14.5px;line-height:1.6;color:#FFFFFF">Le RodBot ne voit <strong>ni les travailleurs ni les équipements</strong> dans sa zone.</div>
         </div>
@@ -377,7 +377,7 @@
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.15);overflow:hidden;display:flex;flex-direction:column">
           <div style="padding:16px 22px 13px;border-bottom:1px solid rgba(29,30,27,.12);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
             <div style="font-weight:800;font-size:12px;letter-spacing:.03em;color:#666560">FIGURE DU MANUEL</div>
-            <button onClick="{{ pgMat.open }}" title="Ouvrir la page {{ pgMat.n }} du manuel" style="font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;background:none;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:5px 12px;white-space:nowrap;cursor:pointer" style-hover="background:rgba(217,38,36,.08)">📖 MANUEL · P. {{ pgMat.n }}</button>
+            <button onClick="{{ pgMat.open }}" title="Ouvrir la page {{ pgMat.n }} du manuel" style="font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;background:none;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:5px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.08)">📖 MANUEL · P. {{ pgMat.n }}</button>
           </div>
           <div style="background:#fff;padding:24px 28px 22px"><img src="img/mat-annote.png" alt="Figure annotée du mât articulé : pivotement, articulation (épaule), télescope, joint rotatif (poignet), rotation, inclinaison, grappin" loading="lazy" width="628" height="762" style="display:block;width:100%;max-width:530px;margin:0 auto;height:auto"></div>
         </div>
@@ -390,7 +390,7 @@
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.15);overflow:hidden">
           <div style="padding:16px 22px 13px;border-bottom:1px solid rgba(29,30,27,.12);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
             <div style="font-weight:800;font-size:12px;letter-spacing:.03em;color:#666560">VUE DE DESSUS ET VUE DE CÔTÉ · PIVOTEMENT 330°, ZONE MORTE 30°</div>
-            <button onClick="{{ pgPortee.open }}" title="Ouvrir la page {{ pgPortee.n }} du manuel" style="font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;background:none;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:5px 12px;white-space:nowrap;cursor:pointer" style-hover="background:rgba(217,38,36,.08)">📖 MANUEL · P. {{ pgPortee.n }}</button>
+            <button onClick="{{ pgPortee.open }}" title="Ouvrir la page {{ pgPortee.n }} du manuel" style="font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;background:none;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:5px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.08)">📖 MANUEL · P. {{ pgPortee.n }}</button>
           </div>
           <div style="background:#fff;padding:20px 24px"><img src="img/portee.webp" alt="Zone de travail du RodBot : portée de 3 m (R119 po) et 1,9 m (R75 po), zone morte de 30 degrés, hauteur 5 m (180 po)" loading="lazy" width="1024" height="636" style="display:block;width:100%;max-width:820px;margin:0 auto;height:auto"></div>
         </div>
@@ -407,7 +407,7 @@
             <div style="font-weight:800;font-size:12px;letter-spacing:.03em;color:#666560;margin-bottom:14px">CHOISISSEZ UN MODE</div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <sc-for list="{{ simModes }}" as="m" hint-placeholder-count="7">
-                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
+                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
                   <span style="font-weight:700;font-size:12px;letter-spacing:.02em;min-width:64px;color: {{ m.tagFg }}">{{ m.tag }}</span>
                   {{ m.name }}
                 </button>
@@ -666,7 +666,7 @@
             <div style="font-weight:800;font-size:12px;letter-spacing:.03em;color:#666560;margin-bottom:14px">CHOISISSEZ UN MODE</div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <sc-for list="{{ simModes }}" as="m" hint-placeholder-count="7">
-                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
+                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
                   <span style="font-weight:700;font-size:12px;letter-spacing:.02em;min-width:64px;color: {{ m.tagFg }}">{{ m.tag }}</span>
                   {{ m.name }}
                 </button>
@@ -1908,7 +1908,7 @@
               <span style="font-size:36px;line-height:1;flex:none">🛑</span>
               <div style="font-weight:900;font-size:17px;letter-spacing:.02em;text-transform:uppercase;color:#FFFFFF;line-height:1.25">No vision system</div>
             </div>
-            <button onClick="{{ pgVision.open }}" title="Open manual page {{ pgVision.n }}" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:12px;letter-spacing:.04em;color:#FFFFFF;background:rgba(20,20,19,.24);border:1.5px solid #FFFFFF;min-height:44px;padding:8px 14px;cursor:pointer;white-space:nowrap" style-hover="background:rgba(20,20,19,.42)"><span style="font-weight:800;font-size:13px">📖</span>View manual page {{ pgVision.n }}</button>
+            <button onClick="{{ pgVision.open }}" title="Open manual page {{ pgVision.n }}" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:12px;letter-spacing:.04em;color:#FFFFFF;background:rgba(20,20,19,.24);border:1.5px solid #FFFFFF;min-height:44px;padding:8px 14px;cursor:pointer" style-hover="background:rgba(20,20,19,.42)"><span style="font-weight:800;font-size:13px">📖</span>View manual page {{ pgVision.n }}</button>
           </div>
           <div style="font-size:14.5px;line-height:1.6;color:#FFFFFF">The RodBot does not see <strong>workers or equipment</strong> in its area.</div>
         </div>
@@ -1921,7 +1921,7 @@
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.15);overflow:hidden;display:flex;flex-direction:column">
           <div style="padding:16px 22px 13px;border-bottom:1px solid rgba(29,30,27,.12);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
             <div style="font-weight:800;font-size:12px;letter-spacing:.03em;color:#666560">MANUAL FIGURE</div>
-            <button onClick="{{ pgMat.open }}" title="Open manual page {{ pgMat.n }}" style="font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;background:none;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:5px 12px;white-space:nowrap;cursor:pointer" style-hover="background:rgba(217,38,36,.08)">📖 MANUAL · P. {{ pgMat.n }}</button>
+            <button onClick="{{ pgMat.open }}" title="Open manual page {{ pgMat.n }}" style="font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;background:none;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:5px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.08)">📖 MANUAL · P. {{ pgMat.n }}</button>
           </div>
           <div style="background:#fff;padding:24px 28px 22px"><img src="img/fig-en/p13.jpg" alt="Manual figure of the arm: J1 slew, J2 hoist, J3 telescope, J4 wrist, J5 rotate, J6 tilt, J7 gripper" loading="lazy" width="977" height="1495" style="display:block;width:100%;max-width:530px;margin:0 auto;height:auto"></div>
         </div>
@@ -1934,7 +1934,7 @@
         <div style="background:#FFFFFF;border:1px solid rgba(29,30,27,.15);overflow:hidden">
           <div style="padding:16px 22px 13px;border-bottom:1px solid rgba(29,30,27,.12);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
             <div style="font-weight:800;font-size:12px;letter-spacing:.03em;color:#666560">TOP VIEW AND SIDE VIEW · 330° SLEW, 30° DEAD ZONE</div>
-            <button onClick="{{ pgPortee.open }}" title="Open manual page {{ pgPortee.n }}" style="font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;background:none;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:5px 12px;white-space:nowrap;cursor:pointer" style-hover="background:rgba(217,38,36,.08)">📖 MANUAL · P. {{ pgPortee.n }}</button>
+            <button onClick="{{ pgPortee.open }}" title="Open manual page {{ pgPortee.n }}" style="font-weight:700;font-size:12px;letter-spacing:.02em;color:#D92624;background:none;border:1px solid rgba(217,38,36,.4);min-height:44px;padding:5px 12px;cursor:pointer" style-hover="background:rgba(217,38,36,.08)">📖 MANUAL · P. {{ pgPortee.n }}</button>
           </div>
           <div style="background:#fff;padding:20px 24px"><img src="img/portee.webp" alt="RodBot work envelope: reach 3 m (R119 in) and 1.9 m (R75 in), 30 degree dead zone, height 5 m (180 in)" loading="lazy" width="1024" height="636" style="display:block;width:100%;max-width:820px;margin:0 auto;height:auto"></div>
         </div>
@@ -1951,7 +1951,7 @@
             <div style="font-weight:800;font-size:12px;letter-spacing:.03em;color:#666560;margin-bottom:14px">CHOOSE A MODE</div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <sc-for list="{{ simModes }}" as="m" hint-placeholder-count="7">
-                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
+                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
                   <span style="font-weight:700;font-size:12px;letter-spacing:.02em;min-width:64px;color: {{ m.tagFg }}">{{ m.tag }}</span>
                   {{ m.name }}
                 </button>
@@ -2210,7 +2210,7 @@
             <div style="font-weight:800;font-size:12px;letter-spacing:.03em;color:#666560;margin-bottom:14px">CHOOSE A MODE</div>
             <div style="display:flex;flex-direction:column;gap:8px">
               <sc-for list="{{ simModes }}" as="m" hint-placeholder-count="7">
-                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;align-items:center;gap:12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
+                <button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="text-align:left;padding:13px 16px;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-weight:700;font-size:14px;transition:background .15s;border:1.5px solid {{ m.border }};background: {{ m.bg }};color: {{ m.fg }}">
                   <span style="font-weight:700;font-size:12px;letter-spacing:.02em;min-width:64px;color: {{ m.tagFg }}">{{ m.tag }}</span>
                   {{ m.name }}
                 </button>

@@ -222,6 +222,11 @@ test('texte du téléphone à 200 % : rien ne sort de l’écran dans les leçon
   // « Mon suivi » : l'état du module (« Non commencé ») passe sous le titre au lieu de l'écraser.
   deux('ligne de « Mon suivi »', /<button onClick="\{\{ r\.open \}\}" style="([^"]*)"/g, /flex-wrap:wrap/);
   deux('titre dans « Mon suivi »', /<span style="([^"]*)">\s*<span style="[^"]*">\{\{ r\.title \}\}/g, /flex:1 1 min-content/, /min-width:0/);
+  // Page « Base de connaissances » : un seul bloc trop large y poussait toute la colonne hors de l'écran.
+  assert.equal(styles(/<button onClick="\{\{ pg(?:Vision|Mat|Portee)\.open \}\}"[^>]*? style="((?:(?!nowrap)[^"])*)"/g).length, 6, '« Voir la page … du manuel »');
+  assert.equal(styles(/<button onClick="\{\{ m\.pick \}\}"[^>]*? style="([^"]*flex-wrap:wrap[^"]*)"/g).length, 4, 'modes du voyant');
+  assert.match(lire('interface.css'), /\.rb-3d-carte \{\s*display: flex; flex-wrap: wrap;/, 'cartes 3D');
+  assert.match(lire('interface.css'), /\.rb-3d-txt \{ flex: 1 1 min-content; \}/, 'texte des cartes 3D');
   assert.doesNotMatch(HTML, /<span style="[^"]*nowrap[^"]*">(?:&#8776; <strong data-rb-lesson-rest|\{\{ s\.estLabel \}\})/, 'temps de lecture');
   assert.match(lire('interface.css'), /\.rb-choix-nom \{[^}]*overflow-wrap: anywhere/, 'titres des deux cartes de l’accueil');
 });

@@ -380,7 +380,7 @@ html, body { overflow-x: clip; }
 .rb-3d-passerelle:hover { background: #d92624; }
 .rb-3d-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
 .rb-3d-carte {
-  display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 14px 16px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 76px; padding: 14px 16px;
   background: #fff; border: 1px solid rgba(29,30,27,.15); color: #1d1e1b; text-decoration: none;
   transition: transform .16s, box-shadow .16s, border-color .16s;
 }
@@ -389,11 +389,11 @@ html, body { overflow-x: clip; }
 .rb-3d-carte:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -24px rgba(20,20,19,.55); border-color: #d92624; }
 .rb-3d-carte:focus-visible { outline: 3px solid #d92624; outline-offset: 2px; }
 .rb-3d-ic { flex: none; font-size: 26px; line-height: 1; width: 34px; text-align: center; }
-.rb-3d-txt { min-width: 0; flex: 1; }
+.rb-3d-txt { flex: 1 1 min-content; }
 .rb-3d-txt strong { display: block; font-weight: 800; font-size: 15px; line-height: 1.25; margin-bottom: 3px; }
 .rb-3d-txt small { display: block; font-size: 12.5px; line-height: 1.45; color: #535252; }
 .rb-3d-page {
-  flex: none; align-self: flex-start; font-weight: 800; font-size: 12px; letter-spacing: .02em;
+  flex: none; align-self: flex-start; margin-left: auto; font-weight: 800; font-size: 12px; letter-spacing: .02em;
   color: #d92624; white-space: nowrap; padding-top: 2px;
 }
 
@@ -409,7 +409,7 @@ html, body { overflow-x: clip; }
   .rb-choix { grid-template-columns: 1fr; gap: 14px; }
   .rb-scene3d { aspect-ratio: 16 / 11; }
   .rb-3d-grid { grid-template-columns: 1fr; gap: 10px; }
-  .rb-3d-carte { padding: 13px 13px; min-height: 72px; gap: 11px; }
+  .rb-3d-carte { padding: 13px 13px; min-height: 72px; gap: 6px 11px; }
   .rb-3d-ic { font-size: 23px; width: 28px; }
   .rb-3d-note { font-size: 12.5px; padding: 10px 12px; }
   .rb-scene3d-slot { margin-bottom: 18px; }
