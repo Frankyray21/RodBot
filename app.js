@@ -1556,17 +1556,18 @@ class Component extends DCLogic {
   }
 
   scrollHomeSection = (key)=>{
-    const scroll = ()=>{
+    const scroll = (doux)=>{
       const el=ROOT&&ROOT.querySelector('[data-rb-scroll-section="'+key+'"]');
       if(!el) return;
       const header=ROOT.querySelector('.rb-topbar');
       const y=el.getBoundingClientRect().top+window.scrollY-enTeteCollant(header)-16;
-      window.scrollTo({top:Math.max(0,y),behavior:"smooth"});
+      window.scrollTo({top:Math.max(0,y),behavior:doux?"smooth":"auto"});
     };
     const page=this.homePageOf(key);
     if(this.state.view!=="home" || this.state.home!==page){
-      this.setState({view:"home",home:page,graded:false,answers:{}},()=>requestAnimationFrame(scroll));
-    } else scroll();
+      // Autre page : droit à la section. Pendant un défilement doux, les images qui se chargent l'arrêtaient trop haut.
+      this.setState({view:"home",home:page,graded:false,answers:{}},()=>this.defiler(()=>requestAnimationFrame(()=>scroll(false))));
+    } else scroll(true);
   };
 
   teardownTocSpy(){
@@ -1757,8 +1758,12 @@ class Component extends DCLogic {
      du premier, saute deux écrans avec un seul avis : on en ferme autant, sinon le « Retour » suivant quitterait la
      page avec un écran encore ouvert. */
   retourRecu(e){
-    var pas=(this._appDepth||0)-((e.state && e.state.rbDepth)||0);
-    if(this._suppressPop){ this._suppressPop--; if(pas<=0) return; }   // repli demandé par un bouton d'ici
+    var pas=(this._appDepth||0)-((e.state && e.state.rbDepth)||0), defile=this._defile;
+    this._defile=null;
+    if(this._suppressPop){                      // repli demandé par un bouton d'ici
+      this._suppressPop--;
+      if(pas<=0){ if(defile) requestAnimationFrame(defile); return; }
+    }
     if(this.appDepth()<=0) return;              // déjà à l'accueil : on laisse quitter la page
     pas=Math.max(1, pas);
     this._appDepth=Math.max(0, (this._appDepth||0)-pas);
@@ -1892,7 +1897,7 @@ class Component extends DCLogic {
   tourReplay = ()=>{
     ptEnter(null,null);
     this.setState({ view:'home', home:'choix', graded:false, answers:{}, manualDetailKey:null }, ()=>{
-      window.scrollTo(0,0);
+      this.defiler();
       this.tourOpen(0);
     });
   };
@@ -1918,11 +1923,15 @@ class Component extends DCLogic {
       } else if(d<this._appDepth){
         var diff=d-this._appDepth;   // négatif : repli via un bouton interne → on retire les entrées en trop
         this._suppressPop=(this._suppressPop||0)+1;
+        this._defile=null;
         this._appDepth=d;
         history.go(diff);
       }
     }catch(e){}
   }
+  /* Fermer un écran recule dans l'historique : un instant plus tard, le navigateur remet l'ancien défilement de l'accueil.
+     La place voulue (haut de page, section) est donc reprise une fois le recul fini (retourRecu). */
+  defiler(f=()=>window.scrollTo(0,0)){ f(); if(this._suppressPop) this._defile=f; }
   manualPagesFor(idx){
     var seq=(a,b)=>{ var r=[]; for(var i=a;i<=b;i++) r.push(i); return r; };
     var MAP=[
@@ -2112,10 +2121,10 @@ class Component extends DCLogic {
      L'accueil ne propose que deux choses : apprendre, ou chercher une
      reponse. Tout le reste vit derriere l'un des deux. Un travailleur qui
      arrive sur le site ne doit pas avoir a trancher entre huit sections. */
-  goHome = ()=> { ptEnter(null,null); this.setState({ preQuiz:false, view:"home", home:"choix", graded:false, answers:{}, manualDetailKey:null },()=>window.scrollTo(0,0)); };
-  goHomeChoix = ()=> { this.setState({ view:"home", home:"choix" },()=>window.scrollTo(0,0)); };
-  goFormation = ()=> { ptEnter(null,null); this.setState({ view:"home", home:"formation", graded:false, answers:{} },()=>window.scrollTo(0,0)); };
-  goSavoir = ()=> { ptEnter(null,null); this.setState({ view:"home", home:"savoir", graded:false, answers:{} },()=>window.scrollTo(0,0)); };
+  goHome = ()=> { ptEnter(null,null); this.setState({ preQuiz:false, view:"home", home:"choix", graded:false, answers:{}, manualDetailKey:null },()=>this.defiler()); };
+  goHomeChoix = ()=> { this.setState({ view:"home", home:"choix" },()=>this.defiler()); };
+  goFormation = ()=> { ptEnter(null,null); this.setState({ view:"home", home:"formation", graded:false, answers:{} },()=>this.defiler()); };
+  goSavoir = ()=> { ptEnter(null,null); this.setState({ view:"home", home:"savoir", graded:false, answers:{} },()=>this.defiler()); };
   /* Quelle page d'accueil contient telle section ? Sert aux ancres du menu. */
   homePageOf(key){ return (key==="path") ? "formation" : (key==="overview" ? "choix" : "savoir"); }
   openModule = (i)=> { if(!this.M()[i]) return; ptEnter(i,'module'); this.sigStrokes=[]; this.setState({ preQuiz:false, view:"module", activeId:i, openKey:i+'-0', manualDetailKey:null, graded:false, attSending:false, attDone:false, attQueued:false, attError:"" },()=>window.scrollTo(0,0)); };
@@ -2340,7 +2349,7 @@ class Component extends DCLogic {
       progRestoredMsg:"", suiviHist:null, suiviHistState:"", showInstallHelp:false,
       rrcInfoOpen:false, estopped:false, klaxon:false,
       ...formation
-    },()=>window.scrollTo(0,0));
+    },()=>this.defiler());
   }
   /* ---------- Tablette partagée : « Pas vous ? » ----------
      Dès qu'un nom est confirmé, ou qu'une attestation est partie à ce nom, il ne

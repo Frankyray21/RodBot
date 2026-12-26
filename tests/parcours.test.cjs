@@ -756,19 +756,36 @@ test('téléphone debout : la rangée du nom part au défilement, et les leçons
 /* Historique du navigateur. Des sauts rapprochés (deux « Retour », ou « Fermer » puis « Retour ») n'en font souvent
    qu'un, avec un seul avis ; séparés, chacun a le sien. */
 function avecHistorique(h, { separes = false } = {}) {
-  const pile = [null], sauts = [], app = h.app, H = { ici: 0, sorti: false };
+  const pile = [null], sauts = [], images = [], app = h.app, H = { ici: 0, sorti: false, defilement: [] };
   const hist = { pushState(s) { pile.length = H.ici + 1; pile.push(s); H.ici++; }, go(n) { sauts.push(n); } };
-  Object.assign(h.context, { history: hist }); h.context.window.history = hist;
+  Object.assign(h.context, { history: hist, requestAnimationFrame: (f) => images.push(f) }); h.context.window.history = hist;
+  h.context.window.scrollTo = (x, y) => H.defilement.push(y);
   vm.runInContext('fullRender=function(){ COMP.syncHistory(); };', h.context);
   H.arrive = (retours = 0) => {
     if (retours) sauts.push(-retours);
     while (sauts.length && !H.sorti) {
       H.ici += separes ? sauts.shift() : sauts.splice(0).reduce((a, b) => a + b, 0);
-      if (H.ici < 0) H.sorti = true; else app.retourRecu({ state: pile[H.ici] });
+      if (H.ici < 0) { H.sorti = true; return; }
+      app.retourRecu({ state: pile[H.ici] });
+      H.defilement.push('ancienne place');   // le navigateur la remet à la fin de chaque recul
+      while (images.length) images.shift()();
     }
   };
   return H;
 }
+
+test('« Accueil » depuis un module : le haut de la page, même après le recul de l\'historique ; un écran fermé garde sa place', () => {
+  const h = harness(), H = avecHistorique(h), app = h.app;
+  const fin = (geste) => { H.defilement.length = 0; geste(); H.arrive(); return H.defilement.at(-1); };
+  for (const aller of [app.goHome, app.goFormation, app.goSavoir, app.goHomeChoix]) { app.openModule(1); assert.equal(fin(aller), 0); assert.equal(app.state.view, 'home'); }
+  // Le manuel fermé, la leçon reste où on la lisait : c'est le navigateur qui la remet en place.
+  app.openModule(1); app.openManual(21); assert.equal(fin(app.closeManual), 'ancienne place');
+  app.openManual(21); assert.equal(fin(() => { app.goHome(); app.openModule(1); app.openManual(21); app.closeManual(); }), 'ancienne place', 'une place voulue plus tôt ne revient pas');
+  // « Pratique » du menu : la section, pas l'ancien défilement.
+  const section = { getBoundingClientRect: () => ({ top: 4000 }) }; h.context.ROOT.querySelector = (s) => (s.includes('practice') ? section : null);
+  Object.assign(h.context.window, { scrollY: 0, scrollTo: (o) => H.defilement.push(o.top) }); h.context.getComputedStyle = () => ({});
+  assert.equal(fin(() => app.scrollHomeSection('practice')), 4000 - 16);
+});
 
 test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est quittée que depuis l\'accueil', () => {
   const ouvrir = (h) => { h.app.openModule(1); h.app.openManual(21); };
