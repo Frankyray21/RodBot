@@ -510,7 +510,8 @@ test('tablette partagée : « tout effacer » arrête aussi le scénario, le son
   assert.match(lire('simulateur/js/scenarios.js'), /id: 'libre'[^\n]*init: c => \{ c\.sys\.pretDirect\(\); \}/);
   assert.match(lire('simulateur/js/controle.js').match(/\n  pretDirect\(\) \{\n    this\.remiseAZero\(\);/)[0], /remiseAZero/);
   // chaque clé gardée sur l'appareil : effacée, remise, ou gardée exprès (langue, qualité d'image, qui joue)
-  const cles = new Set(); for (const f of fs.readdirSync(path.join(racine, 'simulateur/js'))) for (const m of lire('simulateur/js/' + f).matchAll(/'(rodbot[-_][a-z0-9_-]+)'/g)) cles.add(m[1]);
+  const cles = new Set(), modules = fs.readdirSync(path.join(racine, 'simulateur/js'), { withFileTypes: true }).filter(f => f.isFile() && /^[^.].*\.js$/.test(f.name));   // un outil peut y laisser un dossier caché
+  for (const { name: f } of modules) for (const m of lire('simulateur/js/' + f).matchAll(/'(rodbot[-_][a-z0-9_-]+)'/g)) cles.add(m[1]);
   assert.deepEqual([...cles].filter(k => !/^rodbot-formation-/.test(k)).sort(), ['rodbot-sim-courbe', 'rodbot-sim-meilleurs', 'rodbot-sim-qualite', 'rodbot-sim-qui', 'rodbot-sim-resultats', 'rodbot-sim-son', 'rodbot-sim-valves', 'rodbot_activite_v1', 'rodbot_formation_v3', 'rodbot_lang'],
     'nouvelle clé : dire ici si elle est à la personne (nouvelOperateur) ou à l’appareil');
   // rien ne s'efface sans le dire : le second toucher prévient que le scénario s'arrête, le message dit ce qui est parti
@@ -604,4 +605,162 @@ test('repère jaune de 🆘 : jamais par-dessus le résultat, les scénarios ou 
       f[id].hidden = true; r.afficher(); assert.deepEqual([o.etiquette.hidden, classes.size], [false, 1], id + ' fermée');
     }
   } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
+});
+
+test('repère jaune : éteint au dépannage (9) et aux vérifications (10), même s’il était allumé avant ; remis à zéro à chaque lancement', async () => {
+  const { Reperes, DELAI_AUTO } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  globalThis.document = { getElementById: () => null };
+  try {
+    let cause = 'q_veille', sc = { id: 'libre', libre: true };
+    const sys = { temps: 0, aideCachee: false, tOuvre: 0, blocage: () => (cause ? { k: cause } : null), batterie: 1, teleOn: true, appaire: true, distance: true, arret: null, mode: 'VEILLE' };
+    const r = new Reperes({ t: k => k, sys: () => sys, evalu: () => ({ sc }), R: { cle: true, au: false }, vueTele: () => false }), passer = s => { for (let i = 0; i < s * 30; i++) { sys.temps += 1 / 30; r.pas(); } };
+    for (const [id, cachee] of [['s9', true], ['s10', false]]) for (const k of ['q_allumer', 'q_au', 'q_au_tele', 'q_inclin', 'q_batt', 'q_cle', 'q_rearmer', 'q_veille', 'q_defaut']) {
+      Object.assign(sys, { aideCachee: false }); sc = { id: 'libre', libre: true }; cause = 'q_veille'; passer(DELAI_AUTO + 1);
+      assert.equal(r.cible().et, 'r_direct', 'pratique libre : le repère aide');
+      sc = { id }; sys.aideCachee = cachee; cause = k; passer(1 / 30); assert.equal(r.cible(), null, id + ', ' + k + ' : le repère donnait la réponse');
+      sys.tIgnore = sys.temps; passer(DELAI_AUTO + 1); r.message('t_cle'); r.aide(); assert.equal(r.cible(), null, id + ', ' + k + ' : il ne se rallume pas');
+    }
+    // lancement : rien ne reste du scénario d'avant, les 12 s repartent de zéro
+    Object.assign(sys, { aideCachee: false }); sc = { id: 's1' }; cause = 'q_veille'; r.raz(); passer(DELAI_AUTO - 1); assert.equal(r.cible(), null); passer(2); assert.equal(r.cible().et, 'r_direct');
+    r.raz(); assert.equal(r.cible(), null);
+  } finally { delete globalThis.document; }
+  assert.match(main, /\n  evalu\.demarrer\(sc\);\n  if \(reperes\) reperes\.raz\(\);/, 'lancerScenario remet le repère à zéro');
+});
+
+test('repère jaune : l’étiquette ne se pose jamais sur une fenêtre ouverte, sauf celle de la commande à toucher', async () => {
+  const { Reperes } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  // toutes les fenêtres de la page sont connues du repère
+  const connues = [...lire('simulateur/js/repere.js').matchAll(/const (?:A_LIRE|AUTRES) = \[([^\]]*)\]/g)].flatMap(m => m[1].match(/[a-z]+/g));
+  assert.deepEqual(connues.sort(), [...html.matchAll(/<section id="([a-z]+)" class="fenetre /g)].map(m => m[1]).sort());
+  const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top }), classes = new Set();
+  const f = Object.fromEntries(['aide', 'guide', 'qr', 'deplacer', 'panneau', 'leviers'].map(id => [id, { hidden: true, getBoundingClientRect: () => rect(8, 57, 352, 357) }]));
+  const tele = { getBoundingClientRect: () => rect(0, 366, 360, 740) }, bouton = (r, dans = {}) => ({ getBoundingClientRect: () => r, closest: q => dans[q] || null, classList: { add: c => classes.add(c), remove: c => classes.delete(c) } });
+  const page = { '#pn-reset': bouton(rect(40, 200, 200, 244), { '.fenetre': f.panneau }) }, direct = bouton(rect(100, 380, 180, 424), { '#tele': tele });
+  let cause = 'q_veille';
+  const o = { t: k => k, sys: () => ({ temps: 0, blocage: () => ({ k: cause }), distance: true }), evalu: () => null, R: { cle: true }, anneau: { hidden: true, style: {} }, etiquette: { hidden: true, textContent: '', style: {}, get offsetWidth() { return this.hidden ? 0 : 170; }, get offsetHeight() { return this.hidden ? 0 : 34; } } };
+  const r = new Reperes(o); r.actif = { source: 'blocage', cle: cause, t0: 0 };
+  Object.assign(globalThis, { document: { getElementById: id => f[id] || null, querySelector: q => page[q] || direct }, innerWidth: 360, innerHeight: 740 });
+  try {
+    r.afficher(); assert.deepEqual([o.etiquette.hidden, o.etiquette.style.top, classes.size], [false, '322px', 1]);
+    for (const id in f) {
+      f[id].hidden = false; r.afficher(); r.afficher(); assert.deepEqual([o.etiquette.hidden, classes.size], [true, 1], id + ' : étiquette cachée, la commande pulse toujours');
+      f[id].hidden = true; r.afficher(); assert.deepEqual([o.etiquette.hidden, o.etiquette.style.top], [false, '322px'], id + ' fermée');
+    }
+    // la commande est dans la fenêtre : l'étiquette reste près d'elle
+    cause = 'q_rearmer'; r.actif = { source: 'blocage', cle: cause, t0: 0 }; f.panneau.hidden = false; r.afficher(); assert.deepEqual([r.cible().cible, o.etiquette.hidden, o.etiquette.style.top], ['#pn-reset', false, '156px']);
+  } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
+  // sa largeur ne dépend plus de sa place : collée au bord droit, elle se pliait sur trois lignes
+  assert.match(lire('simulateur/sim.css'), /#repere-txt \{[^}]*width: max-content;/);
+});
+
+test('carte « Pratiquer » : ?scenario=s1 à s10 lance ce scénario une seule fois, consigne dépliée ; autre valeur, la pratique libre', () => {
+  const liste = [...lire('simulateur/js/scenarios.js').matchAll(/ id: '(libre|s\d+)', titre:/g)].map(m => ({ id: m[1], libre: m[1] === 'libre' })); assert.equal(liste.length, 11);
+  const corps = main.match(/\nlet demande = [\s\S]*?\nfunction debut\(\) \{[\s\S]*?\n\}\n/)[0];
+  const ouvrir = (recherche, { note = false, valves = false } = {}) => {
+    const j = [], location = { href: 'https://x.ca/RodBot/simulateur/index.html' + recherche, get search() { return new URL(this.href).search; } };
+    const history = { state: { a: 1 }, replaceState: (e, _, u) => { assert.deepEqual(e, { a: 1 }, 'l’état de l’historique reste'); location.href = String(u); } };
+    const debut = new Function('SCENARIOS', 'location', 'history', 'lancerScenario', 'scenarioNote', 'ui', 'valvesLimitees', 't', 'armerRetour', corps + 'return debut;')(
+      liste, location, history, sc => j.push(sc.id), () => note, { plier: p => j.push('plier ' + p), toast: k => j.push(k) }, () => valves, k => k, () => assert.ok(!/scenario/.test(location.search), 'les entrées de Retour gardent l’adresse nettoyée'));
+    return { j, debut, location };
+  };
+  for (let i = 1; i <= 10; i++) for (const lang of ['fr', 'en']) {
+    const { j, debut, location } = ouvrir(`?scenario=s${i}&lang=${lang}`);
+    assert.equal(location.search, `?scenario=s${i}&lang=${lang}`, 'le lien reste entier tant que le scénario n’est pas lancé (mise à jour, question « qui »)');
+    assert.equal(debut(), true); assert.deepEqual(j, ['s' + i, 'plier false']); assert.equal(location.search, '?lang=' + lang, 'recharger la page ne le relance pas');
+    assert.equal(debut(), false); assert.equal(j.length, 2, 'réponse à « qui » plus tard : rien ne repart');
+  }
+  for (const r of ['', '?lang=en', '?scenario=', '?scenario=s11', '?scenario=S6', '?scenario=libre', '?scenario=s0&lang=fr', '?scenario=%F0%9F']) {
+    const { j, debut, location } = ouvrir(r); assert.equal(debut(), false, r); assert.deepEqual(j, [], r); assert.ok(!/scenario/.test(location.search), r);
+  }
+  // scénario noté déjà en cours : il ne se perd pas ; réglage lent : toujours dit, après le lancement (qui vide les messages)
+  assert.deepEqual([ouvrir('?scenario=s6', { note: true })].map(o => [o.debut(), o.j.length]), [[false, 0]]);
+  const lent = ouvrir('?scenario=s2', { valves: true }); lent.debut(); assert.deepEqual(lent.j, ['s2', 'plier false', 'limite_ihm']);
+  // au démarrage, ou après la réponse à « Est-ce encore vous ? »
+  assert.match(main, /\n  lancerScenario\(SCENARIOS\[0\]\);\n  quiEstLa\(true\);\n  if \(\$\('qui'\)\.hidden\) debut\(\);/);
+  assert.match(main, /\$\('qi-moi'\)\.onclick = \(\) => \{[^\n]*ui\.fenetre\('qui', false\); debut\(\); \};/);
+  assert.match(main, /\$\('qi-autre'\)\.onclick = \(\) => \{[^\n]*nouvelOperateur\(\); if \(debut\(\)\) ui\.toast\(t\('res_efface'\)\); \};/);
+});
+
+test('Retour (touche, geste, navigateur) : ferme la fenêtre, sinon demande « Quitter le scénario ? », sinon ramène à la formation, sans boucle', () => {
+  const corps = main.match(/\nconst ENTREES = \d+;\n[\s\S]*?\nfunction brancherRetour\(fermerDessus\) \{[\s\S]*?\n\}\n/)[0];
+  // historique d'un navigateur : la liste des entrées, les pages (doc) et l'événement popstate dans la même page
+  const monde = ({ avant = ['app'], api = true, refuse = false, etat = null, note = false } = {}) => {
+    const m = { voile: true /* caché */, liste: [...avant.map(doc => ({ doc })), { doc: 'sim', state: etat, url: 'https://x.ca/RodBot/simulateur/index.html?lang=fr' }], i: avant.length, note, langue: 'fr', fenetres: [], question: null, t: 0, ecoute: {} };
+    const cour = () => m.liste[m.i];
+    m.aller = d => { const j = m.i + d; if (j < 0 || j >= m.liste.length) { if (j < 0) m.sorti = true; return; } m.i = j; if (cour().doc === 'sim' && m.ecoute.popstate) m.ecoute.popstate(); };
+    const history = { get state() { return cour().state || null; }, get length() { return m.liste.length; }, go: d => m.aller(d),
+      replaceState: (e, _, u) => { if (refuse) throw new Error('refusé'); Object.assign(cour(), { state: e, url: String(u) }); },
+      pushState: (e, _, u) => { if (refuse) throw new Error('refusé'); m.liste.length = m.i + 1; m.liste.push({ doc: 'sim', state: e, url: String(u) }); m.i++; } };
+    const location = { get href() { return cour().url; }, origin: 'https://x.ca', replace: u => { m.liste[m.i] = { doc: u }; } };
+    const quitter = suite => { m.fenetres.push('quitter'); m.question = () => { m.fenetres.pop(); suite(); }; };
+    const f = new Function('history', 'location', 'window', 'document', 'lang', '$', 'scenarioNote', 'quitterScenario', 'addEventListener', 'performance', corps + 'return { armerRetour, brancherRetour };')(
+      history, location, api ? { navigation: { currentEntry: { index: avant.length } } } : {}, { referrer: avant.length ? 'https://x.ca/RodBot/' : '' }, () => m.langue, id => (id === 'chargement' ? { hidden: m.voile } : { href: 'formation' }), () => m.note, quitter, (n, g) => { m.ecoute[n] = g; }, { now: () => m.t });
+    f.brancherRetour(() => { if (!m.fenetres.length) return false; m.fenetres.pop(); return true; });
+    m.demarrer = () => f.armerRetour(); m.retour = (dt = 2000) => { m.t += dt; m.aller(-1); }; m.page = () => cour().doc; m.adresse = () => cour().url;
+    return m;
+  };
+  for (const api of [true, false]) {
+    // scénario noté : la question, la page reste ; double appui : la question ne disparaît pas ; Retour ensuite la ferme (« Continuer »)
+    let m = monde({ api, note: true }); m.demarrer(); m.retour(); assert.deepEqual([m.page(), m.fenetres], ['sim', ['quitter']]);
+    m.retour(200); assert.deepEqual([m.page(), m.fenetres], ['sim', ['quitter']], 'double appui'); m.retour(); assert.deepEqual([m.page(), m.fenetres], ['sim', []]);
+    m.retour(); assert.deepEqual(m.fenetres, ['quitter']); m.question(); assert.deepEqual([m.page(), m.i], ['app', 0], '« Quitter » : la page d’où l’on vient');
+    // fenêtre ouverte : elle se ferme, dix fois de suite s'il le faut ; puis, en pratique libre, la formation
+    m = monde({ api }); m.demarrer(); for (let i = 0; i < 10; i++) { m.fenetres.push('menu'); m.retour(); assert.deepEqual([m.page(), m.fenetres], ['sim', []]); }
+    assert.equal(m.liste.length, 5, 'l’historique ne grossit pas'); m.retour(); assert.deepEqual([m.page(), m.i], ['app', 0]);
+    // ouvert par un code QR, sans page d'avant : la formation prend la place du simulateur, puis Retour quitte. Pas de boucle.
+    m = monde({ api, avant: [] }); m.demarrer(); m.retour(); assert.deepEqual([m.page(), m.i], ['formation', 0]); m.retour(); assert.ok(m.sorti);
+  }
+  // page rechargée au-dessus des entrées, question « qui » encore ouverte (rien n'est armé) : le premier Retour compte
+  let m = monde({ avant: ['app', 'sim', 'sim', 'sim'], etat: { simRetour: 3, avant: true } }); m.liste.slice(1, 4).forEach((e, k) => { e.state = { simRetour: k, avant: true }; e.url = m.adresse(); });
+  m.fenetres.push('qui'); m.retour(); assert.deepEqual([m.page(), m.fenetres], ['sim', []]); m.retour(); assert.deepEqual([m.page(), m.i], ['app', 0]);
+  // langue changée : l'entrée retrouvée par Retour la garde aussi, un rechargement ne revient pas au français
+  m = monde(); m.demarrer(); m.langue = 'en'; m.fenetres.push('aide'); m.retour(); assert.match(m.adresse(), /lang=en$/);
+  // « Avancer » ne ferme rien ; page revenue de la mémoire du navigateur : armée de nouveau
+  m = monde(); m.demarrer(); m.aller(-1); m.liste.length && (m.i = 1); m.ecoute.pageshow({ persisted: true }); assert.equal(m.i, 4); m.fenetres.push('menu'); m.ecoute.popstate(); assert.deepEqual(m.fenetres, ['menu']);
+  // affichage 3D interrompu, le voile cache la page : Retour s'en va, la question resterait dessous
+  m = monde({ note: true }); m.demarrer(); m.voile = false; m.retour(); assert.deepEqual([m.page(), m.fenetres], ['app', []]);
+  // historique refusé (page intégrée) : rien ne casse, Retour quitte la page comme avant
+  m = monde({ refuse: true }); m.demarrer(); m.retour(); assert.equal(m.page(), 'app');
+  // branché au départ, avec le même geste qu'Échap
+  assert.match(main, /\n  brancherRetour\(fermerDessus\);\n/); assert.match(main, /if \(e\.key === 'Escape' && fermerDessus\(\)\) return;/);
+  assert.match(main.match(/\nfunction debut\(\) \{[\s\S]*?\n\}\n/)[0], /\n  armerRetour\(\);\n/);
+});
+
+test('téléphone debout : le menu ☰ s’arrête au-dessus de l’arrêt d’urgence, l’étiquette jaune du menu aussi', async () => {
+  const css = lire('simulateur/sim.css');
+  const debout = css.match(/@media \(max-width: 699px\) and \(orientation: portrait\) \{\n  \.outils \{([^}]*)\}\n  \.outils\.ouvert \{ display: grid; \}/);
+  assert.ok(debout, 'deux colonnes sur un téléphone debout'); assert.match(debout[1], /grid-template-columns: 1fr 1fr;/);
+  assert.match(debout[1], /max-height: max\(96px, calc\(var\(--au-haut, 100vh\) - var\(--haut\) - 12px\)\);/, 'borné par le haut du champignon');
+  assert.match(css, /\n  \.outils \{[^}]*overflow: auto; touch-action: pan-y;/, 'plus haut que cela, il défile');
+  // le haut du champignon est mesuré de nouveau quand l'écran change de hauteur
+  assert.match(main, /\n  addEventListener\('resize', majTele\);/);
+  // l'étiquette d'une ligne du menu : sous le menu s'il y a de la place, jamais sur le champignon. La ligne pulse toujours.
+  const { Reperes } = await import(require('node:url').pathToFileURL(path.join(racine, 'simulateur/js/repere.js')).href);
+  const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top }), el = r => ({ getBoundingClientRect: () => rect(...r) });
+  for (const [l, h, menu, au, cachee] of [[320, 568, [8, 54, 312, 273], [168, 283, 230, 345], true], [375, 667, [19, 54, 367, 286], [203, 382, 265, 444], false], [360, 740, [8, 54, 352, 286], [0, 0, 0, 0], false]]) {
+    const classes = new Set(), outils = el(menu), ligne = { ...el([l / 2, 60, l - 20, 104]), closest: q => (q.startsWith('#outils') ? outils : null), classList: { add: c => classes.add(c), remove: c => classes.delete(c) } };
+    const etiquette = { hidden: true, textContent: '', style: {}, get offsetWidth() { return this.hidden ? 0 : 200; }, get offsetHeight() { return this.hidden ? 0 : 34; } };
+    const r = new Reperes({ t: k => k, sys: () => ({ temps: 0, blocage: () => ({ k: 'q_rearmer' }) }), evalu: () => null, R: {}, anneau: { hidden: true, style: {} }, etiquette });
+    r.actif = { source: 'blocage', cle: 'q_rearmer', t0: 0 };
+    Object.assign(globalThis, { document: { getElementById: id => (id === 'b-au' ? el(au) : null), querySelector: q => (q === '#btn-panneau' ? ligne : null) }, innerWidth: l, innerHeight: h });
+    try { r.afficher(); r.afficher(); } finally { for (const k of ['document', 'innerWidth', 'innerHeight']) delete globalThis[k]; }
+    assert.deepEqual([etiquette.hidden, etiquette.style.top, classes.size], [cachee, menu[3] + 8 + 'px', 1], l + ' × ' + h);
+  }
+});
+
+test('langue changée : aucun message ni « dernier message » ne reste dans l’ancienne ; la réponse de 🆘 à l’écran est redite', () => {
+  const corps = main.match(/\$\('btn-langue'\)\.onclick = \(\) => \{\n([\s\S]*?)\n  \};/)[1];
+  const jouer = classes => {
+    const j = [], el = {}, toasts = { liste: classes.map(c => ({ c, langue: 'fr' })), querySelector: q => { assert.equal(q, '.quoi:not(.fin)'); return toasts.liste.find(x => x.c === 'quoi') || null; } };
+    const $ = id => (id === 'toasts' ? toasts : el[id] ||= { textContent: 'phrase en français' });
+    const m = { langue: 'fr' }, rien = () => {}, ui = { viderToasts: () => { toasts.liste.length = 0; }, toast: (texte, c) => { toasts.liste.push({ c, langue: texte }); $('m-dernier').textContent = texte; }, mission: () => j.push('mission'), majLeviers: rien, compact: {} };
+    // le reste de la fonction (fenêtres à refaire) n'est pas l'objet de cet essai
+    const debut = corps.slice(0, corps.indexOf('remplirMenu();'));
+    const dpMsg = new Function('$', 'ui', 'setLang', 'lang', 'vue', 'modeVue', 'messageQuoi', 'evalu', 'let dpMsg = { m: "phrase en français" };' + debut + 'return dpMsg;')(
+      $, ui, l => { m.langue = l; }, () => m.langue, rien, 'op', () => m.langue, { sc: { id: 's6' } });
+    return { toasts: toasts.liste, dernier: $('m-dernier').textContent, dpMsg, j };
+  };
+  assert.deepEqual(jouer(['', 'alerte']), { toasts: [], dernier: '', dpMsg: null, j: ['mission'] });
+  assert.deepEqual(jouer(['', 'quoi']), { toasts: [{ c: 'quoi', langue: 'en' }], dernier: 'en', dpMsg: null, j: ['mission'] });
+  assert.deepEqual(jouer([]), { toasts: [], dernier: '', dpMsg: null, j: ['mission'] });
 });
