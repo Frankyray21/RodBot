@@ -490,6 +490,10 @@ test('progression de l’apprenant : meilleur résultat par scénario, reprise d
   const m = P.lire(ids, s);
   assert.deepEqual(m.s2, { score: 85, reussi: true, essais: 3 });
   assert.deepEqual(P.bilan(m, ids), { reussis: 2, total: 3, suivant: 's3' });
+  // une bonne note « À reprendre » (conduites touchées, mât levé) ne passe pour la note d'une réussite ni avant, ni après
+  const n = {}; P.noter(n, 's1', 90, false); assert.deepEqual(n.s1, { score: 90, reussi: false, essais: 1 });
+  P.noter(n, 's1', 75, true); assert.deepEqual(n.s1, { score: 75, reussi: true, essais: 2 }); P.noter(n, 's1', 95, false); assert.deepEqual(n.s1, { score: 75, reussi: true, essais: 3 });
+  P.noter(n, 's1', 80, true); assert.deepEqual(n.s1, { score: 80, reussi: true, essais: 4 });
   assert.deepEqual(P.bilan(P.noter({ ...m }, 's3', 100, true), ids).suivant, null, 'tout réussi');
   // une valeur abîmée dans le stockage ne bloque pas le menu
   mem[P.CLE] = '{abîmé';

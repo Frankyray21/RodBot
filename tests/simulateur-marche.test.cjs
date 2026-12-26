@@ -177,9 +177,9 @@ test('tige échappée : elle finit au sol, hors de la foreuse et à portée du g
     while (t.etat === 'chute' && n++ < 180) {
       rb.majTiges(1 / 30, null, true);
       const c = centre(); assert.ok(Math.hypot(c.x - avant.x, c.z - avant.z) < 0.08, nom + ' : saut'); avant = c;
-      // à aucun pas elle ne traverse la foreuse ni la pince : 2 cm au plus
-      const a = rb.axeTige(t.obj, new THREE.Vector3()), long = Array.from({ length: 41 }, (_, i) => c.clone().addScaledVector(a, (i / 40 - 0.5) * 1.829));
-      const touche = long.some(q => foreuse.touche(q, 0.0435, 'tige')); if (!touche) sortie = true;   // une pose de l'essai commence contre le porteur
+      // à aucun pas elle ne traverse la foreuse ni la pince : 2 cm au plus. Ses bouts sont plats : la dernière sphère s'arrête au bout, dont le centre reste dehors
+      const a = rb.axeTige(t.obj, new THREE.Vector3()), long = Array.from({ length: 41 }, (_, i) => c.clone().addScaledVector(a, (i / 40 - 0.5) * 1.742));
+      const touche = long.some(q => foreuse.touche(q, 0.0435, 'tige')) || [-0.9144, 0.9144].some(s => foreuse.touche(c.clone().addScaledVector(a, s), 0, 'tige')); if (!touche) sortie = true;   // une pose de l'essai commence contre le porteur
       assert.ok(!touche || !sortie && n < 15, nom + ' : elle traverse la foreuse, pas ' + n);
       for (const x of pince) { const d = x.p.clone().sub(c), k = Math.max(-0.9145, Math.min(0.9145, d.dot(a))); assert.ok(d.addScaledVector(a, -k).length() > x.r + 0.0435, nom + ' : elle traverse la pince, pas ' + n); }
     }
@@ -196,6 +196,24 @@ test('tige échappée : elle finit au sol, hors de la foreuse et à portée du g
   let n = 0, remontees = 0;
   while (t.etat === 'chute' && n++ < 300) { const y = o.position.y; rb.majTiges(1 / 30, null, true); if (o.position.y > y + 0.05) remontees++; }
   assert.equal(t.etat, 'sol'); assert.ok(n < 75 && remontees <= 2, `va-et-vient : ${remontees} remontées en ${(n / 30).toFixed(1)} s`);
+});
+
+test('tiges échappées l’une après l’autre, câbles et flexibles au sol : aucune ne traverse la foreuse, la pince ni une tige au sol', async () => {
+  const { rb, foreuse, poser } = await monde(2), { THREE } = base, V = THREE.Vector3, sol = [];
+  rb.liaison = (await module_('simulateur/js/env.js')).construireLiaisons(new THREE.Scene());
+  const long = u => { const c = rb.centreTige(u.obj, new V()), a = rb.axeTige(u.obj, new V()); return Array.from({ length: 37 }, (_, i) => c.clone().addScaledVector(a, (i / 36 - 0.5) * 1.74)); };   // bouts plats : la dernière sphère s'arrête au bout
+  const ecart = (p, q) => Math.min(...p.map(x => Math.min(...q.map(y => x.distanceTo(y)))));
+  for (const [nom, p] of [['au point ATTENTE', ATTENTE], ['dans le mât', FOREUSE], ['devant la pince de la foreuse', { slew: 90, epaule: 7.1, tele: 0.49, poignet: 35.5, rot: 90, incl: -19.4 }], ['encore au point ATTENTE', ATTENTE]]) {
+    poser(p); const t = tenir(rb, 'TIGE_' + (10 + sol.length)), pince = rb.pointsControle().filter(x => x.quoi !== 'tige'); let n = 0;
+    rb.mach = rb.machCible = 1; assert.equal(rb.relacher(), 'chute', nom);
+    while (t.etat === 'chute' && n++ < 180) {
+      rb.majTiges(1 / 30, null, true); const l = long(t), ici = `${nom}, pas ${n} : `;
+      assert.ok(!l.some(q => foreuse.touche(q, 0.0435, 'tige')), ici + 'elle traverse la foreuse');
+      for (const x of pince) assert.ok(ecart(l, [x.p]) > x.r + 0.0435, ici + 'elle traverse la pince');
+      for (const u of sol) assert.ok(ecart(l, long(u)) > 2 * 0.0635 - 0.02, ici + 'elle traverse une tige au sol');
+    }
+    assert.equal(t.etat, 'sol', nom + ' : au repos en moins de 6 s'); assert.ok(rb.aPortee(t), nom + ' : à portée'); sol.push(t);
+  }
 });
 
 test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à portée, il faut la ranger', async () => {
@@ -254,6 +272,23 @@ test('contact dur : la tige s’arrête au même endroit à toutes les vitesses,
   const cote = { slew: 45, epaule: 8, tele: 0.17, poignet: 30, rot: 90, incl: 0 };
   const P = [[{ x: -1 }, 4, 0.5], [{ x: -0.2 }, 12, 1.5]].map(([c, s, r]) => essai(cote, c, s, 100, 'slew', r));
   for (const x of P) { assert.equal(x.faute, 'f_foreuse'); assert.equal(x.aide, 'q_contact'); assert.ok(Math.abs(x.arret - P[0].arret) < 0.1, 'arrêt à ' + x.arret); }
+});
+
+test('conduites du toit : la tige tenue compte un contact quand elle les touche, par son corps ou par ses bouts plats, pas à 6 cm', async () => {
+  const { rb, poser } = await monde(), { SERVICES } = await module_('simulateur/js/env.js'), { THREE } = base;
+  tenir(rb, rb.tiges[0].nom);
+  // air (m) entre la tige, cylindre à bouts plats, et la conduite la plus proche : points serrés sur sa surface
+  const air = () => {
+    const o = rb.tigeTenue.obj, c = rb.centreTige(o, new THREE.Vector3()), a = rb.axeTige(o, new THREE.Vector3()), u = new THREE.Vector3(a.y, -a.x, 0).normalize(), w = a.clone().cross(u); let m = 9;
+    for (let i = 0; i <= 90; i++) for (let k = 0; k < 24; k++) { const p = c.clone().addScaledVector(a, (i / 90 - 0.5) * 1.8288).addScaledVector(u, 0.0635 * Math.cos(k * Math.PI / 12)).addScaledVector(w, 0.0635 * Math.sin(k * Math.PI / 12)); for (const s of SERVICES) m = Math.min(m, Math.hypot(p.y - s.a.y, p.z - s.a.z) - s.r); }
+    return m;
+  };
+  // deux poses où un bout monte vers les conduites d'air et d'eau, une où le corps de la tige passe dessous
+  for (const p of [{ slew: 34.47, tele: 0.42, poignet: 32.59, rot: -76.59, incl: 12.25 }, ATTENTE, { slew: 60, tele: 0.914, poignet: -20, rot: 90, incl: 0 }]) {
+    let e = 45; poser({ ...p, epaule: e }); assert.equal(rb.collision(), null, 'départ libre');
+    while (e < 71 && !rb.collision()) poser({ ...p, epaule: e += 0.05 });
+    assert.equal(rb.collision(), 'f_services', JSON.stringify(p)); assert.ok(Math.abs(air()) < 0.005, `levage ${e.toFixed(2)} : ${(air() * 100).toFixed(1)} cm`);
+  }
 });
 
 test('tiges au sol : jamais l’une dans l’autre, et le RodBot s’arrête avant d’en écraser une', async () => {
@@ -789,6 +824,51 @@ test('scénario 5 : pose de transport et place derrière la machine, avant de ro
   // retour au poste : la pose, sans l'étape « derrière »
   debut(-5.3, LEVE, false); assert.ok(!('st_derriere' in etapes())); rouler(0); assert.equal(etapes().st_pose_transport, null); assert.equal(etapes().st_deplacer_poste, true);
   assert.deepEqual([GRAVITE.f_pose, GRAVITE.f_a_cote], [['majeure', 10], ['majeure', 10]], 'poids inchangés');
+});
+
+test('à reprendre, même avec une bonne note : conduites du toit touchées, ou RodBot déplacé mât levé ; le bilan dit pourquoi, la page et quoi refaire', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(0), { SCENARIOS, Evaluation, NOTES } = await module_('simulateur/js/scenarios.js'), { lire: progres } = await module_('simulateur/js/progres.js'), T = textesSim();
+  const BAS = { slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 }, dits = [], bilans = [], ctx = { f: {}, rb, sys, foreuse, derriere: () => true };
+  const ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {}, resultat: (...x) => bilans.push(x) });
+  sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  const debut = (id, mat) => {
+    rb.chenilles.g = rb.chenilles.d = 0; rb.racine.position.set(0, 0, 0); rb.verins = [0, 0, 0, 0]; rb.mach = rb.machCible = 1; for (const k in rb.v) rb.v[k] = 0; poser(mat);
+    sys.derive = 0; sys.fauteContact = null; ev.demarrer(SCENARIOS.find(s => s.id === id)); clearTimeout(ev.tFin); sys.pretDirect(); sys.mode = 'DIRECT'; manette(sys, R, 0.2); dits.length = 0;
+  };
+  const mode = m => { R.evts.push({ t: 'mode', mode: m }); manette(sys, R, 0.1); }, rouler = s => { mode('DEPLENT'); R.js2 = 1; for (let i = 0; i < s * 30; i++) sys.pas(1 / 30, { j: {}, mach: 0 }); R.js2 = 0; manette(sys, R, 0.2); };
+  const fin = () => { ev.etat = ev.etat.map(() => true); return ev.note(); };   // toutes les étapes faites
+  const ecrans = async (n, k, pages) => {
+    for (const [i, l] of ['fr', 'en'].entries()) {
+      const e = await ecranResultat(l, ev.sc, n, ev.fautes), page = l === 'fr' ? `(manuel, page ${pages[0]})` : `(manual, page ${pages[1]})`;
+      assert.ok(e.includes(T.echoue[i]) && !e.includes('✅'), e); assert.ok(e.includes(`👉 ${T[k][i]} ${page}`), e); assert.ok(e.includes(T.a_reprendre[i]), e); assert.ok(e.includes(T.seuil[i]), e);
+    }
+  };
+  // conduites du toit : le grappin monte dessous et les touche. Arrêté juste avant, rien ne compte.
+  const SOUS = { slew: 90, epaule: 50, tele: 0.8, poignet: 30, rot: 0, incl: 0 };
+  debut('s2', SOUS); manette(sys, R, 4, { y: -1 }); const arret = rb.j.epaule;
+  debut('s2', SOUS); while (rb.j.epaule < arret - 4) manette(sys, R, 0.1, { y: -1 }); while (rb.j.epaule < arret - 0.8) manette(sys, R, 0.1, { y: -0.15 }); manette(sys, R, 1);
+  assert.ok(rb.j.epaule < arret, 'arrêté avant'); assert.deepEqual([ev.fautes, dits], [[], []]); let n = fin(); assert.deepEqual([n.score, n.reussi, n.reprendre], [100, true, []]);
+  debut('s2', SOUS); manette(sys, R, 4, { y: -1 }); assert.deepEqual(ev.fautes.map(f => [f.code, f.grav, f.pts]), [['f_services', 'majeure', 15]]); assert.ok(dits.includes('⚠️ ' + (await module_('simulateur/js/i18n.js')).t('f_services')), 'le contact est dit');
+  n = fin(); assert.deepEqual([n.score, n.reussi, n.critique, n.manque.length], [85, false, false, 0]); await ecrans(n, 'res_services', [55, 52]);
+  // l'historique et la progression suivent ; un autre essai réussi avec une note plus basse montre sa propre note
+  localStorage.m = {}; ev.terminer(); assert.equal(bilans.pop()[1].reussi, false);
+  assert.deepEqual(JSON.parse(localStorage.getItem('rodbot-sim-resultats')).map(x => [x.id, x.score, x.reussi]), [['s2', 85, false]]); assert.deepEqual(progres(NOTES).s2, { score: 85, reussi: false, essais: 1 });
+  // le mât part seul et touche : ce n'est pas la faute de l'opérateur
+  debut('s2', { slew: 20, epaule: 66, tele: 0.8, poignet: 30, rot: 0, incl: 0 }); let seul = false; sys.derive = 1; for (let i = 0; i < 12 * 30 && !seul; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); seul = rb.touche === 'f_services'; } manette(sys, R, 1); sys.derive = 0; manette(sys, R, 1);
+  assert.ok(seul, 'il touche'); assert.deepEqual(ev.fautes, []); assert.equal(fin().reussi, true);
+  // rouler mât levé, puis le baisser en route : toutes les étapes, 90 %, à reprendre. Le mode le dit avant le premier geste.
+  const LEVE = '⚠️ Le mât est levé'; assert.ok(T.t_ralenti_leve[0].startsWith(LEVE));
+  debut('s5', { ...BAS, epaule: 45, poignet: -45 }); mode('DEPLENT'); assert.equal(dits.filter(m => m.startsWith(LEVE)).length, 1); assert.deepEqual(ev.fautes, []); rouler(1);
+  assert.ok(rb.racine.position.x < -0.1, 'il a roulé'); poser(BAS); rouler(1); assert.deepEqual(ev.fautes.map(f => [f.code, f.grav, f.pts]), [['f_pose', 'majeure', 10]]);
+  n = fin(); assert.deepEqual([n.score, n.reussi, n.critique, n.manque.length], [90, false, false, 0]); await ecrans(n, 'res_mat_leve', [53, 49]);
+  // pose de transport, à 5° près : jamais « levé », aucun message
+  for (const epaule of [0, 3, 7.9]) { debut('s5', { ...BAS, epaule }); rouler(1); assert.deepEqual([ev.fautes, dits.filter(m => m.startsWith(LEVE))], [[], []], 'levage ' + epaule); assert.equal(fin().reussi, true); }
+  // mât baissé, mais de travers : la pose manque (10 points), le mât n'est pas levé
+  debut('s5', { ...BAS, slew: 20 }); rouler(1); n = fin(); assert.deepEqual([ev.fautes.length, n.score, n.reussi, n.reprendre], [1, 90, true, []]);
+  // puis levé et reparti en moins de 4 s, avant même l'arrêt complet : la faute n'est comptée qu'une fois, mais c'est à reprendre
+  debut('s5', { ...BAS, slew: 20 }); rouler(0.3); mode('DIRECT'); poser({ ...BAS, epaule: 30, poignet: -30 }); rouler(0.3); assert.ok(ev.duree - ev.fautes[0].s < 4, 'en moins de 4 s'); n = fin(); assert.deepEqual([ev.fautes.length, n.score, n.reussi], [1, 90, false]); await ecrans(n, 'res_mat_leve', [53, 49]);
+  // un nouveau scénario repart sans reproche ; en pratique libre, rien n'est à reprendre
+  debut('s2', SOUS); assert.equal(fin().reussi, true); debut('libre', SOUS); manette(sys, R, 4, { y: -1 }); assert.deepEqual(ev.fautes.map(f => [f.code, f.reprendre]), [['f_services', false]]);
 });
 
 test('scénario 6 : « redémarrer » se coche seulement après un vrai arrêt d’urgence ; manettes lâchées, l’étape est sans objet', async () => {

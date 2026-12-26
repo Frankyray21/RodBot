@@ -315,6 +315,8 @@ export class Systeme {
     if (m === 'DEPLENT' && this.rb.mach < 0.95) { this.toast('t_ralenti_ferme'); this.bus.evt('ralenti_refuse'); return; } // 11.4.1
     // le manuel ne refuse le mode que mâchoires fermées ; une tige pendue à l'aimant seul n'est pourtant pas la pose de transport
     if (m === 'DEPLENT' && this.rb.tigeTenue) this.toast('t_ralenti_tige');
+    // rouler avec le mât levé met le scénario « À reprendre » : on le dit avant le premier geste
+    else if (m === 'DEPLENT' && this.matLeve) this.toast('t_ralenti_leve');
     if (this.config) { this.finReglage(); this.toast('t_config_fin'); }
     this.mode = m; this.traj = null; this.butee = null; this.avertir(m); this.bus.evt('mode', m);
     if (m === 'VEILLE') this.toastAide('t_veille');
@@ -602,10 +604,11 @@ export class Systeme {
       // le message n'est donné que s'il y avait d'autres points à effacer
       const p1 = this.points.PLATEAU1, autres = Object.keys(this.points).some(n => n !== 'PLATEAU1');
       this.points = p1 ? { PLATEAU1: p1 } : {}; this.destBac = 'PLATEAU1'; this.destForeuse = 'FOREUSE'; if (autres) this.toast('t_points_effaces');
-      if (!this.enPoseTransport()) this.bus.faute('f_pose');
+      if (!this.enPoseTransport()) this.faute('f_pose', this.matLeve ? 'leve' : null);
       this.bus.evt('deplacement');
     }
-    if (!roule) this.dejaDeplace = false;
+    // chaque départ est regardé, aussi quand le mât a bougé pendant que les chenilles finissaient de ralentir (3 s)
+    if (!roule || this.mode !== 'DEPLENT') this.dejaDeplace = false;
     this.roule = roule;
     if (faute) {
       this.fauteContact1(faute);
@@ -655,12 +658,14 @@ export class Systeme {
     return code === 'f_foreuse' ? 'vide' : code === 'f_sol' && rb.tiges.some(x => x.etat === 'sol') ? 'ramasser' : null;
   }
 
+  // « Levage : abaissé au maximum » (11.4.1, page 52), à 5° près : la pose de transport et la faute « mât levé » lisent la même limite
+  get matLeve() { return this.rb.j.epaule >= POSE_TRANSPORT.epaule + 5; }
   // sansTige : la pose du mât seule, pour dire à l'opérateur que seule la tige est de trop
   enPoseTransport(sansTige) {
     const j = this.rb.j;
     // 11.4.1 (page 52) : pivot droit, mât en bas, télescope rentré, grappin pendant, ouvert et vide
     if (this.rb.tigeTenue && !sansTige) return false;
-    return Math.abs(j.slew) < 8 && j.epaule < POSE_TRANSPORT.epaule + 5 && j.tele < 0.03 && Math.abs(this.rb.assiette) < 12 && this.rb.mach > 0.95;
+    return Math.abs(j.slew) < 8 && !this.matLeve && j.tele < 0.03 && Math.abs(this.rb.assiette) < 12 && this.rb.mach > 0.95;
   }
 
   // Vitesse maximale d'une articulation, limite de valve comprise (8.5). Elle vaut dans tous les modes du mât.

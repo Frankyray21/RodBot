@@ -1165,7 +1165,7 @@ ui.majEtapes = ev => {
   }
 };
 // « (majeure, 10 points en moins, à 0:42) »
-ui.detail = (f, temps = true) => [t(f.grav), t('pts_moins').replace('{n}', f.pts), temps ? t('moment').replace('{t}', fmt(f.s)) : ''].filter(Boolean).join(', ');
+ui.detail = (f, temps = true) => [t(f.grav), t('pts_moins').replace('{n}', f.pts), f.reprendre ? t('a_reprendre') : '', temps ? t('moment').replace('{t}', fmt(f.s)) : ''].filter(Boolean).join(', ');
 ui.majFautes = ev => {
   $('m-fautes').innerHTML = ev.fautes.map(f => `<div class="ft ${f.grav}">⚠️ ${t(f.code)} <small>(${ui.detail(f)})</small></div>`).join('');
 };
@@ -1178,10 +1178,12 @@ ui.resultat = (sc, r, fautes) => {
   // le conseil du manuel vient avec la première faute de sa sorte ; les rappels, sans point en moins, suivent les fautes
   const cles = [...fautes, ...rappels].map(x => (conseilDe(x) || [])[0]);
   const conseil = (f, i) => { const c = conseilDe(f); return c && cles.indexOf(c[0]) === i ? `<div class="conseil">👉 ${t(c[0])}${c[1] ? ` <small>${t('cs_page').replace('{p}', c[en ? 2 : 1])}</small>` : ''}</div>` : ''; };
-  const raisons = r.reussi ? [] : [manque.length ? 'res_manque' : '', r.critique ? 'res_critique' : '', r.score < 70 ? 'res_note' : ''].filter(Boolean);
+  // conduites touchées ou machine déplacée mât levé : dit en premier, avec la page du manuel ; la note peut être bonne
+  const graves = (r.reprendre || []).map(([k, fr, an]) => `${t(k)} <small>${t('cs_page').replace('{p}', en ? an : fr)}</small>`);
+  const raisons = r.reussi ? [] : [...graves, ...[manque.length ? 'res_manque' : '', r.critique ? 'res_critique' : '', r.score < 70 ? 'res_note' : ''].filter(Boolean).map(k => t(k))];
   el.innerHTML = `<div class="f-tete"><b id="res-t">${t(sc.titre)}</b><button class="fermer" id="r-x" aria-label="${t('fermer_f')}" title="${t('fermer_f')}"><span aria-hidden="true">✕</span></button></div>
     <div class="res ${r.reussi ? 'ok' : 'ko'}"><div class="score">${r.score}${pc}</div><div>${r.reussi ? '✅ ' + t('reussi') : '🛑 ' + t('echoue')}</div></div>
-    ${raisons.length ? `<ul class="raisons">${raisons.map(k => `<li>👉 ${t(k)}</li>`).join('')}</ul>` : ''}
+    ${raisons.length ? `<ul class="raisons">${raisons.map(x => `<li>👉 ${x}</li>`).join('')}</ul>` : ''}
     ${r.bilan ? `<p class="res-bilan">ℹ️ ${t(r.bilan.cle).replace('{j}', r.bilan.j ? t(r.bilan.j) : '').replace('{v}', r.bilan.v != null ? decimale(r.bilan.v) : '')} ${t(r.bilan.page).replace('{p}', r.bilan.p[en ? 1 : 0])}</p>` : ''}
     <p class="res-ligne">📊 ${t('etapes_ok')}${dp} ${r.faites - (r.sautees || 0) - sans.length} / ${r.n}${r.sautees ? ' · ' + t('etapes_so').replace('{n}', r.sautees) : ''}${sans.map(k => ' · 1 ' + t(k)).join('')} · ${t('temps')}${dp} ${fmt(r.temps)}</p>
     ${manque.length ? `<h4>${t('refaire')}</h4><ol class="a-refaire">${manque.map(m => `<li value="${m.i + 1}">${t(m.k)}${m.passe ? ` <small>(${t(m.passe)})</small>` : ''}</li>`).join('')}</ol>` : ''}

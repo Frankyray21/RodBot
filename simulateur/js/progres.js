@@ -11,11 +11,12 @@ const VIDE = { getItem: () => null, setItem() {}, removeItem() {} };
 function stockage() { try { return window.localStorage || VIDE; } catch (e) { return VIDE; } }
 const lireJSON = (s, k) => { try { return JSON.parse(s.getItem(k) || 'null'); } catch (e) { return null; } };
 
-/** Ajoute un résultat au tableau m (modifié et rendu) : meilleure note, réussi une fois au moins, nombre d'essais. */
+/** Ajoute un résultat au tableau m (modifié et rendu) : meilleure note, réussi une fois au moins, nombre d'essais.
+    La note montrée avec ✅ est celle d'un essai réussi : 85 % « À reprendre » (conduites touchées, mât levé) ne la remplace pas. */
 export function noter(m, id, score, reussi) {
-  const a = m[id] || { score: 0, reussi: false, essais: 0 };
+  const a = m[id] || { score: 0, reussi: false, essais: 0 }, ok = !!reussi;
   const n = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
-  m[id] = { score: Math.max(a.score, n), reussi: a.reussi || !!reussi, essais: a.essais + 1 };
+  m[id] = { score: ok === a.reussi ? Math.max(a.score, n) : ok ? n : a.score, reussi: a.reussi || ok, essais: a.essais + 1 };
   return m;
 }
 

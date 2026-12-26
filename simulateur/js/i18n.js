@@ -273,6 +273,7 @@ const T = {
   t_au_tourner: ['Pour déverrouiller : tenez le champignon 1 seconde (on le tourne).', 'To release it: hold the red head for 1 second (you twist it).'],
   t_personne_arrete: ['🛑 Quelqu’un entre dans la zone. Vous êtes arrêté : ne bougez plus rien.', '🛑 Someone enters the zone. You are stopped: do not move anything.'],
   t_ralenti_tige: ['⚠️ Une tige pend au grappin. 👉 Rangez-la dans le bac avant de rouler.', '⚠️ A rod hangs from the gripper. 👉 Put it back in the rack before travelling.'],
+  t_ralenti_leve: ['⚠️ Le mât est levé. 👉 Baissez-le au maximum avant de rouler.', '⚠️ The arm is raised. 👉 Lower it all the way before you crawl.'],
   t_ralenti_ferme: ['Impossible : grappin fermé. Ouvrez-le avant DÉP. LENTE (mode ralenti).', 'Not allowed: gripper closed. Open it before DÉP. LENTE (Crawl).'],
   t_veille: ['Mode VEILLE : aucune commande n’est traitée. 👉 Pour bouger le mât : DIRECT ou LINÉAIRE (touches 2 ou 3).', 'STANDBY mode: no command is processed. 👉 To move the arm: DIRECT or LINÉAIRE (keys 2 or 3).'],
   // au doigt : sans les touches du clavier. Petit écran : les modes sont dans le tiroir « Télécommande ».
@@ -528,11 +529,15 @@ const T = {
   // limite des consignes de valve (8.5) laissée sous 100 % : au démarrage, et avec 🆘 quand rien ne bloque
   limite_ihm: ['⚠️ Vitesse limitée à l’IHM. 👉 Panneau 24 V, ⚙️ Paramètres système, ▶, « Valeurs par défaut ».', '⚠️ Speed limited on the HMI. 👉 24 V panel, ⚙️ System Settings, ▶, “Restore default values”.'],
   fin_scenario: ['Terminer et voir la note', 'Finish and see score'],
-  seuil: ['Pour réussir : toutes les étapes, 70 % ou plus, aucune faute critique.', 'To pass: all steps, 70% or more, no critical fault.'],
+  seuil: ['Pour réussir : toutes les étapes, 70 % ou plus, aucune faute critique. Ne touchez jamais les conduites du toit. Ne roulez jamais avec le mât levé.', 'To pass: all steps, 70% or more, no critical fault. Never touch the pipes overhead. Never crawl with the arm raised.'],
   // écran de résultat : pourquoi c'est à reprendre, et quoi refaire
   res_manque: ['Il manque des étapes.', 'Some steps are missing.'],
   res_critique: ['Une faute critique empêche de réussir.', 'A critical fault means you cannot pass.'],
   res_note: ['La note est sous 70 %.', 'The score is below 70%.'],
+  // à reprendre même avec une bonne note : pourquoi, et quoi refaire. La page du manuel suit.
+  res_services: ['Le mât ou la tige a touché les conduites du toit. Ce contact peut blesser gravement ou tuer. Refaites le scénario sans les toucher.', 'The arm or the rod hit the pipes overhead. This contact can badly injure or kill. Do the scenario again without touching them.'],
+  res_mat_leve: ['Le RodBot a roulé avec le mât levé. Il est alors moins stable. Refaites le scénario : baissez le mât au maximum avant de rouler.', 'The RodBot crawled with the arm raised. It is then less stable. Do the scenario again: lower the arm all the way before you crawl.'],
+  a_reprendre: ['scénario à reprendre', 'scenario to do again'],
   refaire: ['À refaire', 'To redo'], retenir: ['À retenir, sans point en moins', 'To remember, no points off'],
   pts_moins: ['{n} points en moins', '{n} points off'], moment: ['à {t}', 'at {t}'],
   // étapes
