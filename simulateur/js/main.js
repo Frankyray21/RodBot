@@ -152,7 +152,7 @@ async function demarrer() {
   sys.tactile = geste;         // consignes au doigt (sans les touches du clavier)
   Object.assign(ctx, { rb, sys });
   sys.defautPoints();
-  if (w) { travailleur = new Travailleur(w, scene); travailleur.placer(REPOS.x, REPOS.z, -Math.PI / 2); }
+  if (w) { travailleur = new Travailleur(w, scene); travailleur.placer(REPOS.x, REPOS.z, REPOS.cap); }
   evalu = new Evaluation(ctx, ui);
   ctx.intrus = null;
   const els = initTelecommande();
@@ -306,9 +306,22 @@ function destinationIntrus() {
   const p = rb.racine.localToWorld(new THREE.Vector3(piv.x + 1.21, 0, cote * 2.0));   // entre la machine et la barrière de l'opérateur
   return { x: p.x, z: p.z };
 }
+// La personne dans la zone : l'opérateur a 2 s pour s'arrêter, à son entrée ou au début d'un essai relancé pendant qu'elle en sort.
+// Trop tard, c'est une faute (f_reaction) et il a encore 2 s : une erreur, une faute. S'il continue, ou s'il recommande le mât
+// après s'être arrêté, c'est une autre faute (f_personne).
+function graceIntrus() {
+  const w = travailleur, i = intrus;
+  if (w && w.rentre) return w.rentre.t <= DELAI_REACTION;
+  return !!i && !!i.tEntree && (i.t - i.tEntree <= DELAI_REACTION || (!!i.tard && i.t - i.tard <= DELAI_REACTION));
+}
 function majIntrus(dt) {
-  if (!intrus || !travailleur) return;
+  if (!travailleur) return;
   const w = travailleur;
+  // essai relancé : elle rentre d'abord à sa place en marchant (rien ne saute), puis elle peut entrer de nouveau
+  if (w.rentre) { w.rentre.t += dt; if (w.rentrer(REPOS, REPOS.cap, dt)) w.rentre = null; }
+  if (!intrus) return;
+  intrus.rentre = !!w.rentre && exposition(w.position).mat;   // 🆘 : attendre qu'elle soit sortie
+  if (w.rentre) return;
   intrus.t += dt;
   // la personne arrive après l'étape « lever la tige », machine à son poste : pas pendant la saisie dans le bac. Elle entre
   // pendant que le mât bouge (1,5 s de commande) : un apprenant qui lit, manettes lâchées, n'a encore rien arrêté.
@@ -332,8 +345,9 @@ function majIntrus(dt) {
   // réaction : plus aucune commande en moins de 2 s (manettes au neutre ou arrêt déclenché)
   if (intrus.tEntree && !ctx.f.arretPersonne) {
     if (!commandeDonnee()) ctx.f.arretPersonne = true;
-    else if (intrus.t - intrus.tEntree > DELAI_REACTION) { bus.faute('f_reaction'); ctx.f.arretPersonne = true; }
+    else if (intrus.t - intrus.tEntree > DELAI_REACTION) { bus.faute('f_reaction'); ctx.f.arretPersonne = true; intrus.tard = intrus.t; }
   }
+  if (intrus.tard && !commandeDonnee()) intrus.tard = 0;   // manettes lâchées : le prochain geste est une nouvelle commande
   // la personne est ressortie : l'opérateur peut reprendre
   if (intrus.tEntree && !zone) ctx.f.personneSortie = true;
 }
@@ -381,11 +395,9 @@ function logique(dt) {
   majIntrus(dt);
   majMarche(dt);
   // personne exposée : aucune commande du mât si elle est dans sa zone, aucun roulage si elle est près du châssis.
-  // Scénario 6 : l'opérateur a 2 s pour réagir à son entrée.
   if (travailleur) {
     const exp = exposition(travailleur.position);
-    const grace = !!(intrus && intrus.tEntree && intrus.t - intrus.tEntree < DELAI_REACTION);
-    if ((exp.mat && commandeMat() && !grace) || (exp.chassis && chenillesTournent())) bus.faute('f_personne');
+    if ((exp.mat && commandeMat() && !graceIntrus()) || (exp.chassis && chenillesTournent())) bus.faute('f_personne');
   }
   // l'opérateur lui-même : jamais dans l'enveloppe du mât commandé (son corps, operateur.js), ni près du châssis qui roule (11.6.4.4)
   const eo = exposition(OP.pos, ENV.rayon + ENV.corps);
@@ -457,7 +469,7 @@ const OP = { pos: new THREE.Vector3(-3.41, 1.66, 3.70), dir: new THREE.Vector3()
 OP.dir.set(-0.45 - OP.pos.x, 0, -0.9 - OP.pos.z).normalize();
 const POSTE = OP.pos.clone().addScaledVector(OP.dir, ENV.avPoste).setY(0);   // mis à jour par placerPoste() : l'opérateur peut se déplacer
 const FACE_POSTE = new THREE.Vector3(0.87, 0, -0.494);   // sens du regard de l'opérateur derrière la télécommande, dans le modèle au repos
-const REPOS = { x: 4.6, z: 2.3 };   // place du travailleur hors de la zone
+const REPOS = { x: 4.6, z: 2.3, cap: -Math.PI / 2 };   // place du travailleur hors de la zone, tourné vers la machine
 // Vue télécommande : la télécommande à l'écran (#tele) se replie, la 3D sert d'interface. Un bouton la rouvre.
 let teleRouverte = false;
 function majRepli() {
@@ -1025,7 +1037,7 @@ ETAT_GARDE.q_local_tele = ETAT_GARDE.q_local;
 function messageQuoi() {
   if (sys.opDansZone) return t('q_op_zone');   // d'abord, même en dépannage (surveillerPlace)
   if (sys.aideCachee) return t('q_guide');
-  if (intrus && (intrus.dansZone || intrus.etat === 'entre')) return t('q_personne');
+  if (intrus && (intrus.dansZone || intrus.rentre || intrus.etat === 'entre')) return t('q_personne');
   const sc = evalu.sc, note = !!sc && !sc.libre && !evalu.fini;
   // scénario 10 : un arrêt d'urgence enfoncé n'a rien arrêté. Le RodBot ne doit plus bouger (2.3).
   if (note && sc.id === 's10' && ctx.f.tTrouve != null && !ctx.f.signale) return t('q_v_defaut');
@@ -1812,12 +1824,13 @@ function quitterScenario(suite) {
 function lancerScenario(sc) {
   // simulation continue : on garde la machine et les tiges telles quelles, sauf pour les démarrages qui exigent un état précis
   ctx.f = {}; intrus = null;
-  if (travailleur) travailleur.placer(REPOS.x, REPOS.z, -Math.PI / 2);
+  if (travailleur) travailleur.rentre = { t: 0 };   // la personne de l'essai d'avant rentre à sa place en marchant (majIntrus)
   // scénario 6 sans le personnage (fichier non chargé) : il ne peut pas être noté, on le dit clairement
   if (sc.intrus && !travailleur) sc = { ...sc, libre: true, desc: 's6_sans_personne' };
   if (sc.intrus && travailleur) intrus = { etat: 'attend', t: 0 };
   ctx.intrus = intrus;
   evalu.demarrer(sc);
+  if (travailleur && exposition(travailleur.position).mat) ui.toast(t('q_personne'));   // elle en sort : on attend
   if (reperes) reperes.raz();   // repère « quoi faire » : allumé avant, il donnait la réponse du dépannage
   // repères au sol : la zone jaune du déplacement, ou le poste de travail quand le scénario y ramène la machine
   // (retour devant la foreuse, ou scénario 5 relancé alors que la machine est déjà dans la zone jaune)

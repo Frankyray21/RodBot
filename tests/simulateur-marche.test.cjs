@@ -405,6 +405,55 @@ test('scénario 6 : la personne entre pendant que le mât bouge ; rester sans ri
   assert.equal(pause.f.arretPersonne, true); assert.deepEqual(pause.dits, ['t_personne_arrete'], 'déjà arrêté : on le dit');
 });
 
+// La personne du scénario 6 et la vraie logique de main.js : son entrée, le délai de réaction et la faute « commandé avec une personne ».
+async function intrusReel() {
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  const corps = [/\nfunction graceIntrus\(\) \{[\s\S]*?\n\}/, /\nfunction majIntrus\(dt\) \{[\s\S]*?\n\}/].map(r => (main.match(r) || [''])[0]).join('\n');
+  const faute = main.match(/\n( {4}const grace = [^\n]*\n)?    if \(\(exp\.mat && commandeMat\(\)[^\n]*/)[0];
+  const { Travailleur } = await module_('simulateur/js/travailleur.js');
+  const w = Object.create(Travailleur.prototype);   // sa marche seule : le personnage 3D ne se charge pas sous node
+  Object.assign(w, { racine: { position: { x: 6, y: 0, z: 0 }, rotation: { y: 0 } }, vitesse: 1.2, k: 1, cap: 0, veutMarcher: false });
+  const o = { t: 0, commande: false, pas: 0, fautes: [], dits: [], intrus: { etat: 'attend', t: 0 }, ctx: { f: {} }, w };
+  const pas = new Function('o', 'travailleur', 'evalu', 'rb', 'ctx', 'bus', 'ui', 't', 'exposition', 'commandeDonnee', 'commandeBras', 'commandeMat', 'chenillesTournent', 'destinationIntrus', 'REPOS', 'DELAI_REACTION',
+    'let intrus = o.intrus;' + corps + '\nreturn dt => { intrus = o.intrus; majIntrus(dt); const exp = exposition(travailleur.position);' + faute + ' };')(
+    o, w, { etapes: [{ k: 'st_lever' }], etat: [true] }, { tigeTenue: {} }, o.ctx, { faute: c => { if (!o.fautes.includes(c)) o.fautes.push(c); } }, { toast: m => o.dits.push(m) }, k => k,
+    p => ({ mat: p.x < 3.4, chassis: false }), () => o.commande, () => o.commande, () => o.commande, () => false, () => ({ x: 2, z: 0 }), { x: 6, z: 0, cap: -Math.PI / 2 }, 2);
+  o.avancer = (secondes, commande) => {
+    for (let i = 0; i < Math.round(secondes * 30); i++) {
+      o.t += 1 / 30; o.commande = commande(o); const x = w.position.x; pas(1 / 30); o.pas = Math.max(o.pas, Math.abs(w.position.x - x));
+    }
+    return o;
+  };
+  o.depuis = () => o.intrus.tEntree ? o.intrus.t - o.intrus.tEntree : 0;   // temps depuis son entrée dans la zone
+  return o;
+}
+test('scénario 6 : s’arrêter un peu trop tard ne compte qu’une faute ; continuer ou recommander en compte une autre', async () => {
+  const essai = async commande => (await intrusReel()).avancer(20, commande).fautes;
+  assert.deepEqual(await essai(o => o.depuis() < 1.8), [], 'arrêté à temps');
+  assert.deepEqual(await essai(o => o.depuis() < 2.2), ['f_reaction'], 'manettes lâchées 2,2 s après son entrée : une faute, pas deux');
+  assert.deepEqual(await essai(o => o.depuis() < 3.5), ['f_reaction'], 'un peu plus tard : toujours une');
+  assert.deepEqual(await essai(o => o.depuis() < 4.5), ['f_reaction', 'f_personne'], 'il a continué : une deuxième');
+  assert.deepEqual(await essai(o => o.depuis() < 2.2 || (o.depuis() > 2.6 && o.depuis() < 2.8)), ['f_reaction', 'f_personne'], 'il recommande le mât pendant qu’elle est là : une deuxième');
+  assert.deepEqual(await essai(o => o.depuis() < 1 || (o.depuis() > 3 && o.depuis() < 3.2)), ['f_personne'], 'arrêté à temps, puis mât recommandé');
+});
+test('scénario 6 recommencé pendant que la personne est dans la zone : elle en sort en marchant avant de pouvoir entrer de nouveau', async () => {
+  const main = require('node:fs').readFileSync(path.join(racine, 'simulateur/js/main.js'), 'utf8');
+  const lancer = main.match(/\nfunction lancerScenario\(sc\) \{[\s\S]*?\n\}/)[0];
+  assert.ok(!/travailleur\.placer\(/.test(lancer), 'relancer ne la déplace pas d’un coup');
+  assert.match(lancer, /travailleur\.rentre = \{ t: 0 \}/);
+  const relance = o => { o.fautes.length = 0; o.dits.length = 0; o.pas = 0; o.intrus = { etat: 'attend', t: 0 }; for (const k in o.ctx.f) delete o.ctx.f[k]; o.w.rentre = { t: 0 }; };
+  const o = (await intrusReel()).avancer(6, o => !o.intrus.dansZone);
+  assert.ok(o.intrus.dansZone && o.w.position.x < 3.4, 'elle est dans la zone');
+  relance(o); let entree = null, maison = false;
+  o.avancer(12, () => { if (!o.w.rentre) maison = true; if (o.intrus.etat !== 'attend' && entree === null) entree = maison; return !!o.t && maison && !o.intrus.dansZone; });
+  assert.ok(o.pas < 0.05, `elle marche, sans saut : ${(o.pas * 100).toFixed(1)} cm par image au plus`);
+  assert.equal(entree, true, 'elle est rentrée chez elle avant d’entrer de nouveau');
+  assert.deepEqual(o.fautes, [], 'aucune faute à qui attend');
+  // commander le mât pendant qu'elle sort : 2 s pour s'arrêter, puis c'est une faute
+  const p = (await intrusReel()).avancer(6, o => !o.intrus.dansZone); relance(p); p.avancer(1.2, () => true); assert.deepEqual(p.fautes, [], 'il lâche tout de suite');
+  p.w.position.x = 2; relance(p); p.w.vitesse = 0.2; p.avancer(3, () => true); assert.deepEqual(p.fautes, ['f_personne'], 'il commande encore après 2 s');
+});
+
 test('scénario 6, mouvement inattendu (pages 45 et 58) : le mât bouge sans commande, seul l’arrêt d’urgence l’arrête, le temps est jugé', async () => {
   const { rb, foreuse, sys, R, poser } = await monde(2);
   const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js');
