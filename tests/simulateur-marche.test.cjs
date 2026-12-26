@@ -791,6 +791,51 @@ test('scénario 5 : pose de transport et place derrière la machine, avant de ro
   assert.deepEqual([GRAVITE.f_pose, GRAVITE.f_a_cote], [['majeure', 10], ['majeure', 10]], 'poids inchangés');
 });
 
+test('à reprendre, même avec une bonne note : conduites du toit touchées, ou RodBot déplacé mât levé ; le bilan dit pourquoi, la page et quoi refaire', async () => {
+  const { rb, foreuse, sys, R, poser } = await monde(0), { SCENARIOS, Evaluation, NOTES } = await module_('simulateur/js/scenarios.js'), { lire: progres } = await module_('simulateur/js/progres.js'), T = textesSim();
+  const BAS = { slew: 0, epaule: 3, tele: 0, poignet: -3, rot: 0, incl: 0 }, dits = [], bilans = [], ctx = { f: {}, rb, sys, foreuse, derriere: () => true };
+  const ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {}, resultat: (...x) => bilans.push(x) });
+  sys.bus = { toast: m => dits.push(m), evt: (n, d) => ev.evt(n, d), faute: c => ev.faute(c) };
+  const debut = (id, mat) => {
+    rb.chenilles.g = rb.chenilles.d = 0; rb.racine.position.set(0, 0, 0); rb.verins = [0, 0, 0, 0]; rb.mach = rb.machCible = 1; for (const k in rb.v) rb.v[k] = 0; poser(mat);
+    sys.derive = 0; sys.fauteContact = null; ev.demarrer(SCENARIOS.find(s => s.id === id)); clearTimeout(ev.tFin); sys.pretDirect(); sys.mode = 'DIRECT'; manette(sys, R, 0.2); dits.length = 0;
+  };
+  const mode = m => { R.evts.push({ t: 'mode', mode: m }); manette(sys, R, 0.1); }, rouler = s => { mode('DEPLENT'); R.js2 = 1; for (let i = 0; i < s * 30; i++) sys.pas(1 / 30, { j: {}, mach: 0 }); R.js2 = 0; manette(sys, R, 0.2); };
+  const fin = () => { ev.etat = ev.etat.map(() => true); return ev.note(); };   // toutes les étapes faites
+  const ecrans = async (n, k, pages) => {
+    for (const [i, l] of ['fr', 'en'].entries()) {
+      const e = await ecranResultat(l, ev.sc, n, ev.fautes), page = l === 'fr' ? `(manuel, page ${pages[0]})` : `(manual, page ${pages[1]})`;
+      assert.ok(e.includes(T.echoue[i]) && !e.includes('✅'), e); assert.ok(e.includes(`👉 ${T[k][i]} ${page}`), e); assert.ok(e.includes(T.a_reprendre[i]), e); assert.ok(e.includes(T.seuil[i]), e);
+    }
+  };
+  // conduites du toit : le grappin monte dessous et les touche. Arrêté juste avant, rien ne compte.
+  const SOUS = { slew: 90, epaule: 50, tele: 0.8, poignet: 30, rot: 0, incl: 0 };
+  debut('s2', SOUS); manette(sys, R, 4, { y: -1 }); const arret = rb.j.epaule;
+  debut('s2', SOUS); while (rb.j.epaule < arret - 4) manette(sys, R, 0.1, { y: -1 }); while (rb.j.epaule < arret - 0.8) manette(sys, R, 0.1, { y: -0.15 }); manette(sys, R, 1);
+  assert.ok(rb.j.epaule < arret, 'arrêté avant'); assert.deepEqual([ev.fautes, dits], [[], []]); let n = fin(); assert.deepEqual([n.score, n.reussi, n.reprendre], [100, true, []]);
+  debut('s2', SOUS); manette(sys, R, 4, { y: -1 }); assert.deepEqual(ev.fautes.map(f => [f.code, f.grav, f.pts]), [['f_services', 'majeure', 15]]); assert.ok(dits.includes('⚠️ ' + (await module_('simulateur/js/i18n.js')).t('f_services')), 'le contact est dit');
+  n = fin(); assert.deepEqual([n.score, n.reussi, n.critique, n.manque.length], [85, false, false, 0]); await ecrans(n, 'res_services', [55, 52]);
+  // l'historique et la progression suivent ; un autre essai réussi avec une note plus basse montre sa propre note
+  localStorage.m = {}; ev.terminer(); assert.equal(bilans.pop()[1].reussi, false);
+  assert.deepEqual(JSON.parse(localStorage.getItem('rodbot-sim-resultats')).map(x => [x.id, x.score, x.reussi]), [['s2', 85, false]]); assert.deepEqual(progres(NOTES).s2, { score: 85, reussi: false, essais: 1 });
+  // le mât part seul et touche : ce n'est pas la faute de l'opérateur
+  debut('s2', { slew: 20, epaule: 66, tele: 0.8, poignet: 30, rot: 0, incl: 0 }); let seul = false; sys.derive = 1; for (let i = 0; i < 12 * 30 && !seul; i++) { sys.pas(1 / 30, { j: {}, mach: 0 }); seul = rb.touche === 'f_services'; } manette(sys, R, 1); sys.derive = 0; manette(sys, R, 1);
+  assert.ok(seul, 'il touche'); assert.deepEqual(ev.fautes, []); assert.equal(fin().reussi, true);
+  // rouler mât levé, puis le baisser en route : toutes les étapes, 90 %, à reprendre. Le mode le dit avant le premier geste.
+  const LEVE = '⚠️ Le mât est levé'; assert.ok(T.t_ralenti_leve[0].startsWith(LEVE));
+  debut('s5', { ...BAS, epaule: 45, poignet: -45 }); mode('DEPLENT'); assert.equal(dits.filter(m => m.startsWith(LEVE)).length, 1); assert.deepEqual(ev.fautes, []); rouler(1);
+  assert.ok(rb.racine.position.x < -0.1, 'il a roulé'); poser(BAS); rouler(1); assert.deepEqual(ev.fautes.map(f => [f.code, f.grav, f.pts]), [['f_pose', 'majeure', 10]]);
+  n = fin(); assert.deepEqual([n.score, n.reussi, n.critique, n.manque.length], [90, false, false, 0]); await ecrans(n, 'res_mat_leve', [53, 49]);
+  // pose de transport, à 5° près : jamais « levé », aucun message
+  for (const epaule of [0, 3, 7.9]) { debut('s5', { ...BAS, epaule }); rouler(1); assert.deepEqual([ev.fautes, dits.filter(m => m.startsWith(LEVE))], [[], []], 'levage ' + epaule); assert.equal(fin().reussi, true); }
+  // mât baissé, mais de travers : la pose manque (10 points), le mât n'est pas levé
+  debut('s5', { ...BAS, slew: 20 }); rouler(1); n = fin(); assert.deepEqual([ev.fautes.length, n.score, n.reussi, n.reprendre], [1, 90, true, []]);
+  // puis levé et reparti en moins de 4 s, avant même l'arrêt complet : la faute n'est comptée qu'une fois, mais c'est à reprendre
+  debut('s5', { ...BAS, slew: 20 }); rouler(0.3); mode('DIRECT'); poser({ ...BAS, epaule: 30, poignet: -30 }); rouler(0.3); assert.ok(ev.duree - ev.fautes[0].s < 4, 'en moins de 4 s'); n = fin(); assert.deepEqual([ev.fautes.length, n.score, n.reussi], [1, 90, false]); await ecrans(n, 'res_mat_leve', [53, 49]);
+  // un nouveau scénario repart sans reproche ; en pratique libre, rien n'est à reprendre
+  debut('s2', SOUS); assert.equal(fin().reussi, true); debut('libre', SOUS); manette(sys, R, 4, { y: -1 }); assert.deepEqual(ev.fautes.map(f => [f.code, f.reprendre]), [['f_services', false]]);
+});
+
 test('scénario 6 : « redémarrer » se coche seulement après un vrai arrêt d’urgence ; manettes lâchées, l’étape est sans objet', async () => {
   const { rb, foreuse, sys } = await monde(2), { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), T = textesSim();
   const dits = [], ctx = { f: {}, rb, sys, foreuse }, ev = new Evaluation(ctx, { toast: m => dits.push(m), mission() {}, majEtapes() {}, majFautes() {} });
