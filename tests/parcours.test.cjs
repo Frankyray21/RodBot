@@ -411,6 +411,64 @@ test('signature au clavier : le nom tapé signe, et le PDF le dit', () => {
   assert.equal(lire('index.html').split('<sc-if value="{{ sig.clavier }}" hint-placeholder-val="{{ false }}"><button type="button" class="rb-sig-clavier" onClick="{{ sig.taper }}"').length - 1, 6);
 });
 
+test('attestation finale : le PDF porte la signature donnée dans ce cadre, jamais celle d’un module (RA-B19)', () => {
+  for (const [lang, obligatoire, pourPdf] of [['fr', 'SIGNATURE (OBLIGATOIRE)', 'SIGNATURE (SEULEMENT POUR LE PDF)'], ['en', 'SIGNATURE (REQUIRED)', 'SIGNATURE (ONLY FOR THE PDF)']]) {
+    const ouvrir = (donnees) => {
+      const h = harness({ lang, donnees }), app = h.app, pdf = [];
+      h.context.RodbotPdf = { attestation: (d) => d }; h.context.requestAnimationFrame = () => {};
+      app.pdfSave = (d) => { pdf.push(d.strokes.texte || d.strokes); };
+      app.sigDataUrl = () => 'data:image/png;base64,AAAA';
+      app.state.completed = Object.fromEntries(app.M().map((_, i) => [i, { score: 100 }]));
+      app.state.name = 'Alice Tremblay';
+      return { h, app, pdf, telecharger: () => { const n = pdf.length; app.downloadCertPdf(); return pdf.length > n ? pdf.at(-1) : app.state.pdfError; }, sig: () => { const { label, etat } = app.renderVals().sig; return [label, etat]; } };
+    };
+    const signerModule = ({ h, app }, m) => {
+      app.openModule(m); app.state.attempts = { [m]: 100 }; app.sigTaper(); app.sigStrokes.texte = 'module ' + m;
+      h.context.navigator.onLine = false; app.submitModuleAttestation(); assert.equal(app.state.attDone, true);
+    };
+    let e = ouvrir(), { app } = e; const manque = app.sigManque();
+    signerModule(e, 7);
+    assert.deepEqual(e.sig(), ['SIGNATURE', 'rb-sig-figee'], 'envoyée : plus rien à effacer');
+    app.ouvrirCert();
+    assert.deepEqual(e.sig(), [obligatoire, '']);
+    assert.equal(e.telecharger(), manque, 'signature du module 8 reprise sur un cadre vide');
+    app.sigTaper(); assert.equal(e.telecharger(), 'Alice Tremblay');
+    // Enregistrée : le cadre ne change plus, et sa signature reste pour le PDF, même après un détour.
+    app.submitAttestation(); assert.equal(app.state.attDone, true);
+    assert.deepEqual(e.sig(), ['SIGNATURE', 'rb-sig-figee']);
+    const ecoutes = {}; app.sigPaint = () => {}; app.sigWire({ addEventListener: (t, f) => { ecoutes[t] = f; } });
+    ecoutes.pointerdown({ preventDefault() { assert.fail('tracé par-dessus une signature envoyée'); } });
+    app.goHome(); app.ouvrirCert(); assert.equal(e.telecharger(), 'Alice Tremblay');
+    // De l'attestation finale à une leçon du module 8 : ni sa signature, ni son « enregistrée ».
+    app.openLesson(7, 0); assert.deepEqual([app.state.attDone, app.sigEmpty()], [false, true]);
+    // Un autre module signé ensuite, ou l'app rouverte : rien à refaire, mais le PDF demande une signature.
+    signerModule(e, 2); app.ouvrirCert();
+    for (const x of [e, ouvrir(Object.fromEntries(e.h.storage))]) {
+      x.app.ouvrirCert(); assert.equal(x.app.state.attDone, true);
+      assert.deepEqual(x.sig(), [pourPdf, '']); assert.equal(x.telecharger(), manque);
+      x.app.sigTaper(); assert.equal(x.telecharger(), 'Alice Tremblay');
+    }
+    // Pendant l'envoi, « Effacer » ne peut pas vider ce qui part ; envoi refusé : le cadre redevient libre.
+    e = ouvrir(); e.app.ouvrirCert(); e.app.sigTaper(); e.app.submitAttestation();
+    assert.equal(e.app.state.attSending, true); assert.equal(e.sig()[1], 'rb-sig-figee');
+    e.app.refuser('x', { attSending: false }); assert.deepEqual(e.sig(), [obligatoire, '']);
+  }
+  const html = lire('index.html');
+  assert.equal(html.split('<div class="{{ sig.etat }}"').length - 1, 6, 'les six cadres');
+  assert.match(lire('interface.css'), /\.rb-sig-figee button \{ visibility: hidden; \}/);
+});
+
+test('quiz recommencé : le nouveau résultat attend une nouvelle signature', () => {
+  const h = harness(), app = h.app;
+  h.lireModule(2); app.state.name = 'Alice Tremblay';
+  const finir = () => { const quiz = app.quizFor(2); Object.assign(app.state, { view: 'quiz', graded: false, qIdx: quiz.length - 1, qResults: quiz.map(() => true) }); app.quizNext(); assert.equal(app.state.graded, true); };
+  finir(); app.sigTaper(); app.retryQuiz(); finir();
+  assert.equal(app.sigEmpty(), true, 'signature de l’essai d’avant, pas encore envoyée');
+  app.sigTaper(); app._sigSent = app.sigStrokes; app.sigStrokes = []; app.state.attDone = true;
+  app.retryQuiz(); finir();
+  assert.deepEqual([app.sigPdfEmpty(), app.state.attDone], [true, false]);
+});
+
 test('l’attestation cite le manuel de sa langue : OM 10667 en français, OM 10631 en anglais, à l’écran comme dans le PDF (RA-D19)', () => {
   const html = lire('index.html');
   const milieu = html.indexOf('OPERATOR\'S MANUAL OM 10631');   // pied de l'accueil anglais : tout ce qui suit est en anglais
@@ -950,6 +1008,35 @@ test('« Retour » : un saut de deux écrans en ferme deux, et la page n\'est qu
     }
     H.arrive();
     if (!H.sorti) assert.ok(H.ici >= h.app.appDepth(), suite.join(', ') + ' : ' + H.ici + ' entrée(s) pour ' + h.app.appDepth() + ' écran(s)');
+  }
+});
+
+test('« Retour » qui laisse le même écran (visite fermée, question de veille, rappel) garde sa place dans la page', () => {
+  for (const tard of [false, true]) for (const [ouvrir, attendu] of [
+    [(a) => { a.goFormation(); a._tourStep = 1; }, 640],                                                    // visite, étape 2 : elle se ferme, le parcours reste
+    [(a) => { a.openModule(1); a.setState({ quiEst: 'retour' }); }, 640],                                   // « Toujours … ? » par-dessus une leçon
+    [(a) => a.setState({ view: 'quiz', activeId: 1, graded: true, attDone: false }), 640],                  // résultat pas enregistré : le rappel
+    [(a) => a.openModule(1), 'ancienne place']]) {                                                          // module fermé : la place de l'écran d'avant
+    const h = harness(), H = avecHistorique(h); H.tard = tard;
+    ouvrir(h.app); H.arrive(); h.context.window.scrollY = 640;
+    H.arrive(1); assert.equal(H.defilement.at(-1), attendu); assert.equal(H.sorti, false);
+  }
+});
+
+test('« Retour » ferme la recherche, pas l’écran dessous ni l’app ; une leçon trouvée prend sa place', () => {
+  for (const module of [false, true]) for (const fin of ['retour', '✕', 'leçon']) {
+    const h = harness(), H = avecHistorique(h), app = h.app, avis = [], fenetre = () => h.elements['rb-search'];
+    // Comme le navigateur : la fenêtre n'est plus ouverte tout de suite, l'avis « close » arrive après, et la retire.
+    h.context.window.RBInterface = { openSearch() {
+      const suivre = [() => { delete h.elements['rb-search']; }];
+      h.elements['rb-search'] = { open: true, addEventListener: (_, f) => suivre.push(f), close() { this.open = false; avis.push(...suivre); } };
+    } };
+    if (module) app.openModule(1);
+    app.renderVals().openSearch(); assert.equal(H.ici, 1);
+    if (fin === 'retour') H.arrive(1); else { fenetre().close(); if (fin === 'leçon') app.openLesson(2, 1); }
+    avis.splice(0).forEach((f) => f()); H.arrive();
+    const attendu = fin === 'leçon' ? ['module', 2, 1] : module ? ['module', 1, 1] : ['home', null, 0];
+    assert.deepEqual([app.state.view, app.state.activeId, H.ici, H.sorti, fenetre()], [...attendu, false, undefined], (module ? 'module, ' : 'accueil, ') + fin);
   }
 });
 

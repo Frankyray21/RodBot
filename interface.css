@@ -267,6 +267,7 @@ html, body { overflow-x: clip; }
 .rb-choix-nom {
   display: block; font-weight: 900; font-size: clamp(21px, 2.4vw, 26px); line-height: 1.1;
   letter-spacing: .01em; text-transform: uppercase; margin-bottom: 8px; color: #1d1e1b;
+  overflow-wrap: anywhere;   /* texte du téléphone à 200 % : « connaissances » ne tient plus sur une ligne */
 }
 .rb-choix-txt { display: block; font-size: 14.5px; line-height: 1.55; color: #535252; margin-bottom: 14px; }
 .rb-choix-meta {
@@ -379,7 +380,7 @@ html, body { overflow-x: clip; }
 .rb-3d-passerelle:hover { background: #d92624; }
 .rb-3d-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
 .rb-3d-carte {
-  display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 14px 16px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 76px; padding: 14px 16px;
   background: #fff; border: 1px solid rgba(29,30,27,.15); color: #1d1e1b; text-decoration: none;
   transition: transform .16s, box-shadow .16s, border-color .16s;
 }
@@ -387,12 +388,12 @@ html, body { overflow-x: clip; }
 .rb-3d-carte-sim { border-left: 4px solid #d92624; }
 .rb-3d-carte:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -24px rgba(20,20,19,.55); border-color: #d92624; }
 .rb-3d-carte:focus-visible { outline: 3px solid #d92624; outline-offset: 2px; }
-.rb-3d-ic { flex: none; font-size: 26px; line-height: 1; width: 34px; text-align: center; }
-.rb-3d-txt { min-width: 0; flex: 1; }
+.rb-3d-ic { flex: none; font-size: 26px; line-height: 1; min-width: 34px; text-align: center; }
+.rb-3d-txt { flex: 1 1 min-content; }
 .rb-3d-txt strong { display: block; font-weight: 800; font-size: 15px; line-height: 1.25; margin-bottom: 3px; }
 .rb-3d-txt small { display: block; font-size: 12.5px; line-height: 1.45; color: #535252; }
 .rb-3d-page {
-  flex: none; align-self: flex-start; font-weight: 800; font-size: 12px; letter-spacing: .02em;
+  flex: none; align-self: flex-start; margin-left: auto; font-weight: 800; font-size: 12px; letter-spacing: .02em;
   color: #d92624; white-space: nowrap; padding-top: 2px;
 }
 
@@ -408,8 +409,8 @@ html, body { overflow-x: clip; }
   .rb-choix { grid-template-columns: 1fr; gap: 14px; }
   .rb-scene3d { aspect-ratio: 16 / 11; }
   .rb-3d-grid { grid-template-columns: 1fr; gap: 10px; }
-  .rb-3d-carte { padding: 13px 13px; min-height: 72px; gap: 11px; }
-  .rb-3d-ic { font-size: 23px; width: 28px; }
+  .rb-3d-carte { padding: 13px 13px; min-height: 72px; gap: 6px 11px; }
+  .rb-3d-ic { font-size: 23px; min-width: 28px; }
   .rb-3d-note { font-size: 12.5px; padding: 10px 12px; }
   .rb-scene3d-slot { margin-bottom: 18px; }
   .rb-scene3d-barre { padding: 8px; }
@@ -518,3 +519,17 @@ html, body { overflow-x: clip; }
 
 /* Signature sans tracé, au clavier. */
 .rb-sig-clavier { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 0; background: none; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 14px; line-height: 1.35; text-align: left; color: #3a3b38; text-decoration: underline; text-underline-offset: 3px; }
+/* Signature envoyée : le cadre la montre, sans « Effacer ». Les boutons gardent leur place, pour que rien ne bouge sous le doigt. */
+.rb-sig-figee button { visibility: hidden; }
+.rb-sig-figee canvas { touch-action: auto !important; cursor: default !important; }
+
+/* 8 modules réussis : l'attestation finale, à l'accueil et sur le parcours. Rouge tant qu'elle reste à enregistrer, verte ensuite. */
+.rb-finale { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 0 0 22px; padding: 16px 18px; background: #fff; border: 1px solid rgba(29,30,27,.16); border-left: 6px solid #d92624; color: #1d1e1b; }
+.rb-finale-mots { flex: 1 1 230px; min-width: 0; }
+.rb-finale-mots strong { display: block; font-size: 17px; line-height: 1.3; }
+.rb-finale-mots span { display: block; margin-top: 4px; font-size: 14.5px; line-height: 1.45; color: #535252; }
+.rb-finale button { flex: 0 1 auto; min-width: 0; min-height: 48px; padding: 12px 20px; border: 1px solid #d92624; background: #d92624; color: #fff; font: inherit; font-weight: 800; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+.rb-finale button:hover { background: #b71f1d; }
+.rb-finale.est-faite { border-left-color: #2f7d48; }
+.rb-finale.est-faite button { background: transparent; border-color: rgba(29,30,27,.3); color: #1d1e1b; }
+@media (max-width: 560px) { .rb-finale button { width: 100%; padding: 12px 8px; } }

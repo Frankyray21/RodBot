@@ -140,7 +140,10 @@ var CERT_KEY = "rodbot_cert_remise";
 function certRefusee(p){
   try {
     var c = JSON.parse(localStorage.getItem(CERT_KEY) || "null");
-    if (p && p.module === CERT_MODULE && c && c.qui === (p.employeeId || String(p.name || "").toLowerCase())) localStorage.removeItem(CERT_KEY);
+    var qui = p && p.module === CERT_MODULE && (p.employeeId || String(p.name || "").toLowerCase());
+    if (!qui || !c) return;
+    if (c.qui === qui) localStorage.removeItem(CERT_KEY);
+    else if (c.avant && c.avant.qui === qui) localStorage.setItem(CERT_KEY, JSON.stringify({ refait: c.refait }));
   } catch (e) {}
 }
 var __obEnvoi = null;
@@ -313,8 +316,8 @@ var TOUR_STEPS = [
     fr: { t: 'Le quiz', x: 'À la fin du module : <strong>5 questions</strong>.<br>Il faut <strong>70 %</strong>.<br>La bonne réponse est expliquée tout de suite.' },
     en: { t: 'The quiz', x: 'At the end of the module: <strong>5 questions</strong>.<br>You need <strong>70%</strong>.<br>The right answer is explained right away.' } },
   { icon: '🎓',
-    fr: { t: 'L’attestation', x: 'Après le quiz, écrivez votre nom.<br>Puis <strong>touchez votre nom</strong> dans la liste.<br>Votre résultat est enregistré.' },
-    en: { t: 'The certificate', x: 'After the quiz, type your name.<br>Then <strong>tap your name</strong> in the list.<br>Your result is saved.' } },
+    fr: { t: 'L’attestation', x: 'Après le quiz, écrivez votre nom.<br><strong>Touchez votre nom</strong> dans la liste.<br><strong>Signez</strong> dans le cadre.<br>Puis touchez <strong>« Enregistrer mon attestation »</strong>.' },
+    en: { t: 'The certificate', x: 'After the quiz, type your name.<br><strong>Tap your name</strong> in the list.<br><strong>Sign</strong> in the box.<br>Then tap <strong>“Save my certificate”</strong>.' } },
   { icon: '📋', sel: '#rb-tour-suivi', home: 'choix',
     fr: { t: 'Mon suivi', x: 'Touchez ce bouton pour voir vos modules réussis.<br>Même sur un autre appareil.' },
     en: { t: 'My progress', x: 'Tap this button to see your passed modules.<br>Even on another device.' } },
@@ -1764,8 +1767,20 @@ class Component extends DCLogic {
     if(S.mpage!=null) d += 1;
     if(S.imgView) d += 1;
     if(S.rrcInfoOpen) d += 1;
-    return d;
+    return d || (this.parDessus() ? 1 : 0);
   }
+  /* Visite guidée, « Pas vous ? », question de veille ou recherche : posées par-dessus l'écran ouvert, dont l'entrée suffit à
+     « Retour ». À l'accueil il en faut une, sinon « Retour » quitterait l'app au lieu de les fermer. */
+  parDessus(){ return this._tourStep!=null || !!this.state.quiEst || !!this.recherche(); }
+  recherche(){ const f=document.getElementById('rb-search'); return f && f.open ? f : null; }
+  /* La recherche est une fenêtre du navigateur (interface.js), hors du gabarit : l'historique la suit à l'ouverture et à la fermeture. */
+  ouvrirRecherche = ()=>{
+    if(!window.RBInterface) return;
+    window.RBInterface.openSearch(this);
+    const f=this.recherche();
+    if(f) f.addEventListener('close', ()=>this.syncHistory());
+    this.syncHistory();
+  };
   sousAccueil(){ return this.state.home==='formation' || this.state.home==='savoir'; }
   /* Chaque entrée de l'historique porte son niveau. Un appui long sur « Retour », ou un second « Retour » avant la fin
      du premier, saute deux écrans avec un seul avis : on en ferme autant, sinon le « Retour » suivant quitterait la
@@ -1777,16 +1792,20 @@ class Component extends DCLogic {
       this._suppressPop--;
       if(pas<=0){ if(defile) requestAnimationFrame(()=>{ defile(); requestAnimationFrame(defile); }); return; }
     }
-    if(this.appDepth()<=0) return;              // déjà à l'accueil : on laisse quitter la page
+    var ouverts=this.appDepth(), y=window.scrollY, garder=()=>window.scrollTo(0,y);
+    if(ouverts<=0) return;                      // déjà à l'accueil : on laisse quitter la page
     pas=Math.max(1, pas);
     this._appDepth=Math.max(0, (this._appDepth||0)-pas);
     this._enRetour=true;                        // l'historique est remis d'accord une seule fois, à la fin
     try { do { this.navBackOne(); } while(--pas>0 && this.appDepth()>0 && !this.state.attRemind); }
     finally { this._enRetour=false; }
     this.syncHistory();
+    // L'écran n'a pas changé (visite fermée, question ou rappel affiché) : il garde sa place, pas celle de l'écran d'avant.
+    if(this.appDepth()>=ouverts) requestAnimationFrame(()=>{ garder(); requestAnimationFrame(garder); });
   }
   navBackOne(){
-    var S=this.state;
+    var S=this.state, f=this.recherche();
+    if(f){ f.close(); return; }
     // Au retour de veille, il faut répondre : Retour ne contourne pas la question.
     if(S.quiEst){ this.setState(S.quiEst==="nom" ? { quiEst:"" } : {}); return; }
     if(this._tourStep!=null){ this.tourClose(true); return; }
@@ -1914,6 +1933,7 @@ class Component extends DCLogic {
   /* Relance le tour depuis le pied de page (revient d'abord à l'accueil). */
   tourReplay = ()=>{
     ptEnter(null,null);
+    this._tourStep=0;   // elle prend dans l'historique la place de l'écran fermé
     this.setState({ view:'home', home:'choix', graded:false, answers:{}, manualDetailKey:null }, ()=>{
       this.defiler();
       this.tourOpen(0);
@@ -1929,7 +1949,18 @@ class Component extends DCLogic {
       window.removeEventListener('animationend', this._tourRepos);
       this._tourRepos = null;
     }
-    if(markDone){ try{ localStorage.setItem('rodbot_tour_done','1'); }catch(e){} }
+    if(!markDone) return;   // la question de veille prend sa place
+    try{ localStorage.setItem('rodbot_tour_done','1'); }catch(e){}
+    const y=window.scrollY;
+    this.syncHistory();
+    this.defiler(()=>window.scrollTo(0,y));
+  }
+  /* Deux écrans changés d'un seul geste : l'historique est remis d'accord une fois, à la fin. Une entrée ajoutée pendant
+     un recul encore en route le ferait prendre pour un « Retour » de la personne. */
+  dUnCoup(f){
+    this._enRetour=true;
+    try { f(); } finally { this._enRetour=false; }
+    this.syncHistory();
   }
   syncHistory(){
     try{
@@ -2157,9 +2188,10 @@ class Component extends DCLogic {
   openLesson = (mi,si)=>{
     if(!this.M()[mi] || !this.M()[mi].sections[si]) return;
     ptEnter(mi,'module');
-    // Autre module : l'attestation affichée repart à zéro, comme dans openModule.
-    const neuf=this.state.activeId!==mi ? { attSending:false, attDone:false, attQueued:false, attError:"" } : {};
-    if(this.state.activeId!==mi) this.sigStrokes=[];
+    // Autre module, ou retour de l'attestation finale : l'attestation affichée repart à zéro, comme dans openModule.
+    const autre=this.state.activeId!==mi || this.state.view==="cert";
+    const neuf=autre ? { attSending:false, attDone:false, attQueued:false, attError:"" } : {};
+    if(autre) this.sigStrokes=[];
     this.setState({view:'module',activeId:mi,openKey:mi+'-'+si,manualDetailKey:null,graded:false,...neuf},()=>{
       this.defiler(()=>this.ancrerLecon(si, false));
       const item=ROOT.querySelector('[data-rb-lesson-index="'+si+'"]');
@@ -2309,7 +2341,7 @@ class Component extends DCLogic {
       this.progPullNow(true);
       if(this.progDirty()) this.progPushSoon();   // quiz fait avant de donner son nom
       if(this.state.view==="suivi") this.fetchSuiviHist();
-      else if(this.state.view==="cert") this.demanderCertAuRegistre();
+      else this.demanderCertAuRegistre();
     });
   };
   /* Fiche touchée au registre : elle seule distingue deux employés du même nom. Vide si le nom n'est pas confirmé. */
@@ -2397,14 +2429,14 @@ class Component extends DCLogic {
     this.invalidateIdentityRequests();
     this.sigStrokes=[]; this._sigSent=null;
     if(Object.keys(completed).length || Object.keys(attempts).length) try{ localStorage.setItem("rodbot_prog_dirty","1"); }catch(e){}
-    this.setState({ quiEst:"", attEmpId:"", nomUtilise:false, recus:{}, completed, attempts,
+    this.dUnCoup(()=>this.setState({ quiEst:"", attEmpId:"", nomUtilise:false, recus:{}, completed, attempts,
       attDone:false, attQueued:false, attLinked:false, attSending:false, attError:"", progRestoredMsg:"", suiviHist:null, suiviHistState:"" }, ()=>{
       this.persist();
       this.noterActivite();
       const champ=()=>ROOT && ROOT.querySelector('input[list="rb-emp-list"]');
       const viser=()=>{ const c=champ(); if(c){ try{ c.focus(); c.select(); }catch(e){} } this.fetchEmpSuggestions(this.state.name); };
       if(ROOT && !champ()) this.setState({ view:"suivi" }, viser); else viser();
-    });
+    }));
   };
   /* ---------- Tablette en veille ----------
      Une minuterie s'arrête quand l'appareil dort ; l'heure, non. La dernière activité est donc
@@ -2518,7 +2550,7 @@ class Component extends DCLogic {
         if(!this.identityCurrent(token) || request!==this._pullRequest) return;
         if(!(d && d.ok)) return;   // registre en panne : relire à la prochaine occasion, pas dans 6 h
         try{ localStorage.setItem("rodbot_prog_pull_t", String(Date.now())); }catch(e){}
-        this.progMerge(d.progress);
+        if(this.progMerge(d.progress)) this.demanderCertAuRegistre();   // nouvel appareil : l'attestation finale est peut-être déjà faite
       })
       .catch(()=>{});
   };
@@ -2572,7 +2604,7 @@ class Component extends DCLogic {
     c.__rbSig = true;
     const self=this;
     let cur=null, tape=null;   // tape : nom tapé qu'un vrai tracé remplace, mais pas un doigt qui frôle le cadre
-    c.addEventListener('pointerdown', function(e){ e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} if(self.sigStrokes.texte){ tape=self.sigStrokes; self.sigStrokes=[]; } cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
+    c.addEventListener('pointerdown', function(e){ if(self.sigFigee()) return; e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){} if(self.sigStrokes.texte){ tape=self.sigStrokes; self.sigStrokes=[]; } cur=[self.sigPt(c,e)]; self.sigStrokes.push(cur); self.sigPaint(c); });
     c.addEventListener('pointermove', function(e){ if(!cur) return; e.preventDefault(); cur.push(self.sigPt(c,e)); self.sigPaint(c); });
     const end=function(){ if(cur && tape && self.sigEmpty()){ self.sigStrokes=tape; self.sigPaint(c); } cur=tape=null; };
     c.addEventListener('pointerup', end);
@@ -2639,6 +2671,9 @@ class Component extends DCLogic {
     return (this._sigSent && !this.sigVide(this._sigSent)) ? this._sigSent : [];
   }
   sigPdfEmpty(){ return this.sigVide(this.sigForPdf()); }
+  sigEnvoyee(finale){ this._sigSent=Object.assign(this.sigStrokes,{ finale }); this.sigStrokes=[]; }
+  /* Envoyée, ou en train de partir : le cadre la montre, sans « Effacer ». La personne n'a plus rien à y faire. */
+  sigFigee(){ const S=this.state; return !!S.attSending || (!!S.attDone && this.sigEmpty() && !this.sigPdfEmpty()); }
   /* Une mise à jour qui recharge la page effacerait la signature (tracée ou tapée) ou le texte en cours : elle attend que
      l'attestation soit enregistrée, ou que la personne quitte l'écran. L'attestation finale garde sa signature
      pour le PDF, même une fois enregistrée : là, la recharge attend la sortie de l'écran. */
@@ -2785,24 +2820,34 @@ class Component extends DCLogic {
     // Sans réseau (sous terre) ou service injoignable : l'attestation est gardée
     // sur l'appareil et part toute seule au retour du réseau. Rien n'est perdu :
     // elle est écrite dans la file AVANT l'envoi, puis retirée à la réponse.
-    const id=obAjouter(payload, navigator.onLine);
+    const id=obAjouter(payload, navigator.onLine), refait=this.certNote().refait;
+    // Attestation finale reçue ou gardée : c'est noté même si la personne a déjà quitté l'écran. L'accueil le dit.
+    const noter=(faite)=>{
+      if(this._certEnvoi===request) this._certEnvoi=0;
+      if(!finale || !this.identityCurrent(token)) return;
+      if(faite && this.certNote().refait===refait) this.noterCertRemise();
+      if(this.state.view==="home") this.setState({});
+      else if(this.state.view==="cert" && !current()) this.setState(this.etatCert());
+    };
     const garder=()=>{
       obLiberer(id);
+      noter(!!id);
       if(!current()){ fin(); return; }
       if(!id){ this.refuser(this.tr("Mémoire de l'appareil pleine. Attestation non gardée : réessayez avec du réseau.","Device storage is full. Certificate not kept: try again with a network."), { attSending:false }); return; }
-      this._sigSent=this.sigStrokes; this.sigStrokes=[];
-      if(finale) this.noterCertRemise();
+      this.sigEnvoyee(finale);
       this.setState({ attSending:false, attDone:true, attQueued:true, attLinked:false, attDeja:"", attError:"", pdfError:"", nomUtilise:true }, ()=>this.persist());
     };
     // Réponse arrivée sur un autre écran : ne rien afficher, mais ne pas rester sur « Envoi en cours ».
     const fin=()=>{ if(request===this._attRequest) this.state.attSending=false; };
     if(!navigator.onLine){ garder(); return; }
+    if(finale) this._certEnvoi=request;
     this.setState({ attSending:true, attError:"" });
     envoyerRegistre(payload).then(d=>{
       if(!d){ garder(); return; }
       obRetirer(id);
+      noter(!!d.ok);
       if(!current()){ fin(); return; }
-      if(d.ok){ this._sigSent=this.sigStrokes; this.sigStrokes=[]; if(finale) this.noterCertRemise(); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, pdfError:"", nomUtilise:true }, ()=>this.persist()); obVider(); }
+      if(d.ok){ this.sigEnvoyee(finale); this.setState({ attSending:false, attDone:true, attQueued:false, attDeja:"", attLinked:!!d.linked, pdfError:"", nomUtilise:true }, ()=>this.persist()); obVider(); }
       else this.refuser(d.error||this.tr("Envoi refusé.","Submission refused."), { attSending:false });
     }, garder);
   }
@@ -2811,12 +2856,17 @@ class Component extends DCLogic {
   certQui(){ return this.state.attEmpId || (this.state.name||"").trim().toLowerCase(); }
   certNote(){ try{ return JSON.parse(localStorage.getItem(CERT_KEY)||"null") || {}; }catch(e){ return {}; } }
   certRemise(){ const c=this.certNote(); return c.date && c.qui && c.qui===this.certQui() ? c : null; }
-  noterQuizRefait(){ try{ localStorage.setItem(CERT_KEY, JSON.stringify({ refait:Date.now() })); }catch(e){} }
+  /* La date de celle d'avant reste dite à l'accueil : un quiz refait ne la retire pas du registre. */
+  noterQuizRefait(refait=Date.now(), avant=this.certRemise() || this.certNote().avant){
+    try{ localStorage.setItem(CERT_KEY, JSON.stringify({ refait, ...(avant ? { avant:{ qui:avant.qui, date:avant.date } } : {}) })); }catch(e){}
+  }
+  certAvant(){ const a=this.certNote().avant; return a && a.date && a.qui===this.certQui() ? a : null; }
   /* Envoyée d'un autre appareil, ou avant « Pas vous ? » sur la tablette partagée : le registre la connaît.
      Fiche confirmée seulement, et rien si un quiz a été refait ici depuis. */
   noterCertDuRegistre(lignes){
     const c=(lignes||[]).find(h=>h.module===CERT_MODULE && /^\d{4}-\d\d-\d\d/.test(h.date)), refait=this.certNote().refait;
-    if(!c || !this.idRegistre() || this.certRemise() || (refait && !(Date.parse(c.quand)>refait))) return;
+    if(!c || !this.idRegistre() || this.certRemise()) return;
+    if(refait && !(Date.parse(c.quand)>refait)){ this.noterQuizRefait(refait, { qui:this.certQui(), date:c.date.slice(0,10) }); return; }
     this.noterCertRemise(c.date.slice(0,10), Date.parse(c.quand));
   }
   demanderCertAuRegistre(){
@@ -2824,8 +2874,10 @@ class Component extends DCLogic {
     if(!this.idRegistre() || this.certRemise() || !navigator.onLine || !this.allDone()) return;
     fetch(ATTEST_ENDPOINT+"?hist="+encodeURIComponent(name)+this.idAdresse()).then(r=>r.json()).then(d=>{
       if(!d || !d.ok || !this.identityCurrent(token)) return;
+      const note=()=>JSON.stringify(this.certNote()), avant=note();
       this.noterCertDuRegistre(d.results);
-      if(this.state.view==="cert" && !this.state.attSending && !this.state.attDone && this.certRemise()) this.setState(this.etatCert());
+      if(this.state.view==="home"){ if(note()!==avant) this.setState({}); }   // rien de neuf : l'écran ne se refait pas sous le doigt
+      else if(this.state.view==="cert" && !this.state.attSending && !this.state.attDone && this.certRemise()) this.setState(this.etatCert());
     }).catch(()=>{});
   }
   /* Sans argument : envoyée d'ici, à l'instant. L'heure n'est gardée que si elle est de ce jour-là. */
@@ -2840,12 +2892,40 @@ class Component extends DCLogic {
     const c=this.certRemise(), quand=c ? new Date(c.date+"T"+(c.heure||"12:00")) : new Date();
     return isNaN(quand) ? { quand:new Date(), heureConnue:true } : { quand, heureConnue:!c || !!c.heure };
   }
+  /* Attestation finale partie, réponse pas encore reçue (réseau lent) : ni à refaire, ni encore enregistrée. */
+  certPart(){ return !!this._certEnvoi && this._certEnvoi===this._attRequest; }
   etatCert(){
     const c=this.certRemise();
-    return { attSending:false, attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
-      attQueued:!!c && obLire().some(e=>e.p && e.p.module===CERT_MODULE) };
+    return { attSending:!c && this.certPart(), attDone:!!c, attDeja:c ? c.date : "", attLinked:false, attError:"",
+      attQueued:!!c && this.certEnFile() };
   }
-  ouvrirCert = ()=>{ ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); this.defiler(); this.demanderCertAuRegistre(); };
+  certEnFile(){
+    const nom=x=>(x||"").trim().toLowerCase();
+    return obLire().some(e=>e.p && e.p.module===CERT_MODULE && nom(e.p.name)===nom(this.state.name));
+  }
+  jourDit(iso){ return new Date(iso+"T12:00").toLocaleDateString(this.state.lang==="en"?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"}); }
+  /* Accueil et parcours, 8 modules réussis : l'attestation finale reste à enregistrer, ou elle l'est, et depuis quand. */
+  etatFinale(){
+    if(this.state.view!=="home" || !this.allDone()) return { montrer:false };
+    const c=this.certRemise(), avant=this.certAvant(), tr=(fr,en)=>this.tr(fr,en);
+    const dire=(etat,titre,texte,bouton)=>({ montrer:true, etat, titre, texte, bouton, ouvrir:this.ouvrirCert });
+    if(!c && this.certPart()) return dire("est-faite", tr("⏳ Attestation finale : envoi en cours","⏳ Final certificate: sending"),
+      tr("Attendez la réponse du registre.","Wait for the registry to answer."), tr("Voir mon attestation","View my certificate"));
+    if((c || avant) && this.certEnFile()) return dire("est-faite", tr("📥 Attestation finale gardée sur l'appareil","📥 Final certificate kept on the device"),
+      tr("Signée le ","Signed on ")+this.jourDit((c || avant).date)+tr(". Envoi automatique au retour du réseau.",". Sent automatically when the network returns."), tr("Voir mon attestation","View my certificate"));
+    if(c) return dire("est-faite", tr("✅ Attestation finale enregistrée","✅ Final certificate saved"),
+      tr("Le ","On ")+this.jourDit(c.date)+tr(". Rien d'autre à faire.",". Nothing else to do."), tr("Voir mon attestation","View my certificate"));
+    if(avant) return dire("est-faite", tr("✅ Attestation finale enregistrée le ","✅ Final certificate saved on ")+this.jourDit(avant.date),
+      tr("Un quiz a été refait depuis. Vous pouvez en enregistrer une nouvelle.","A quiz was retaken since. You can save a new one."), tr("Ouvrir mon attestation","Open my certificate"));
+    return dire("", tr("🎓 8 modules réussis","🎓 8 modules passed"),
+      tr("Votre attestation finale reste à enregistrer. Signez-la.","Your final certificate is not saved yet. Sign it."), tr("Signer mon attestation finale\u00a0→","Sign my final certificate\u00a0→"));
+  }
+  /* Le PDF porte la signature donnée dans ce cadre, jamais celle d'un module. Celle de l'attestation finale déjà envoyée reste. */
+  ouvrirCert = ()=>{
+    if(!this.certPart()) this.sigStrokes=[];
+    if(!(this._sigSent && this._sigSent.finale && this.certRemise())) this._sigSent=null;
+    ptEnter(null,null); this.setState({ view:"cert", ...this.etatCert(), pdfError:"", pdfOk:false }); this.defiler(); this.demanderCertAuRegistre();
+  };
   /* Attestation FINALE (vue « cert ») : exige les 8 modules validés. */
   submitAttestation = ()=>{
     const S=this.state;
@@ -2974,9 +3054,14 @@ class Component extends DCLogic {
   }
   /* Une attestation gardée hors ligne vient de partir : l'écran dit ce que le registre a répondu. */
   apresEnvoiDiffere(res){
-    if(!res || !this.state.attQueued) return;
+    if(!res) return;
+    if(!this.state.attQueued){ if(this.state.view==="home" && (res.attestations>0 || res.refuses>0)) this.setState({}); return; }
     if(res.attestations>0) this.setState({ attQueued:false, attLinked:res.relie }, ()=>this.persist());
-    else if(res.refuses>0) this.refuser(this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again."), { attQueued:false, attDone:false });
+    else if(res.refuses>0){
+      if(this._sigSent && this.sigEmpty()) this.sigStrokes=this._sigSent;   // à renvoyer : la signature revient dans le cadre
+      this._sigSent=null;
+      this.refuser(this.tr("Envoi refusé par le registre. Réessayez.","Refused by the registry. Try again."), { attQueued:false, attDone:false });
+    }
   }
   /* Fin d'un module, et après son quiz : les scénarios du simulateur, ou l'exercice de l'atelier 3D, qui font pratiquer ses gestes.
      Chaque titre ouvre son exercice (RA-C09) : le numéro du titre est celui du scénario, « 6. Personne dans la zone » = s6. */
@@ -3139,6 +3224,7 @@ class Component extends DCLogic {
     const passed=pct>=70;
     this._attRequest=(this._attRequest||0)+1;   // la réponse d'une ancienne attestation ne vaut pas pour ce résultat
     this.noterQuizRefait();   // une nouvelle attestation finale est permise
+    this.sigStrokes=[]; this._sigSent=null;   // nouvel essai, nouvelle signature
     this.setState(s=>{
       const completed={...s.completed};
       if(passed) completed[s.activeId]={ score: Math.max(pct,(completed[s.activeId]&&completed[s.activeId].score)||0) };
@@ -3200,10 +3286,11 @@ class Component extends DCLogic {
       progressDone: this.tr(doneCount+" / "+total+" modules validés", doneCount+" / "+total+" modules passed"),
       progressHint: this.tr("La progression augmente quand vous réussissez un quiz.",
                             "Progress increases when you pass a quiz."),
+      finale:this.etatFinale(),
       manualUrl:this.manualBase(), raUrl:this.RA,
       goHome:this.goHome, startFirst:this.startFirst, scrollToSafety:this.scrollToSafety,
       openPath:()=>this.scrollHomeSection('path'), openPractice:()=>this.scrollHomeSection('practice'), openDocuments:()=>this.scrollHomeSection('documents'),
-      openSearch:()=>{ if(window.RBInterface) window.RBInterface.openSearch(this); },
+      openSearch:this.ouvrirRecherche,
       navHome:this.tr('Accueil','Home'),navModules:this.tr('Modules','Modules'),navPractice:this.tr('Pratique','Practice'),navSearch:this.tr('Rechercher','Search'),
       ctaLabel, tocHomeMode, tocModuleMode, tocNowLabel, tocNowTitle,
       // Accueil : barre de reprise quand la formation est commencée (façon page de cours)
@@ -3587,7 +3674,10 @@ class Component extends DCLogic {
       save:this.attRemindSave, go:this.attRemindGo
     };
     // Cadre de signature (obligatoire pour toute attestation)
-    base.sig={ label:this.tr("SIGNATURE (OBLIGATOIRE)","SIGNATURE (REQUIRED)"),
+    const figee=this.sigFigee();
+    base.sig={ label:figee ? "SIGNATURE" : S.view==="cert" && S.attDone ? this.tr("SIGNATURE (SEULEMENT POUR LE PDF)","SIGNATURE (ONLY FOR THE PDF)")
+                 : this.tr("SIGNATURE (OBLIGATOIRE)","SIGNATURE (REQUIRED)"),
+               etat:figee ? "rb-sig-figee" : "",
                clearLabel:this.tr("Effacer","Clear"), clear:this.sigClear,
                clavier:SIGNATURE_CLAVIER, taper:this.sigTaper, taperLabel:"⌨️ "+this.sigTaperLabel() };
     base.traineeName=S.name; base.setName=this.setName;
@@ -3703,7 +3793,7 @@ class Component extends DCLogic {
       sending:S.attSending, done:S.attDone, error:S.attError, hasError:!!S.attError,
       idle:!S.attSending && !S.attDone,
       doneMsg: S.attQueued ? this.tr("📥 Attestation gardée sur l'appareil.","📥 Certificate kept on the device.")
-               : S.attDeja ? this.tr("✓ Déjà enregistrée le ","✓ Already saved on ")+new Date(S.attDeja+"T12:00").toLocaleDateString(S.lang==="en"?"en-CA":"fr-FR",{day:"numeric",month:"long",year:"numeric"})+"."
+               : S.attDeja ? this.tr("✓ Déjà enregistrée le ","✓ Already saved on ")+this.jourDit(S.attDeja)+"."
                            : this.tr("✓ Attestation enregistrée au registre.","✓ Certificate saved to the registry."),
       linkedMsg: S.attQueued ? this.tr("Envoi automatique au retour du réseau.","Sent automatically when the network returns.")
                : S.attDeja ? this.tr("Rien d'autre à faire.","Nothing else to do.")
@@ -4350,8 +4440,8 @@ function bootRodbot() {
   // progression restée « à pousser » suite à une panne réseau.
   try {
     COMP.progDirtyFlush();
-    COMP.progPullNow(false);
-    window.addEventListener('online', function () { COMP.progDirtyFlush(); COMP.progPullNow(false); });
+    COMP.progPullNow(false); COMP.demanderCertAuRegistre();
+    window.addEventListener('online', function () { COMP.progDirtyFlush(); COMP.progPullNow(false); COMP.demanderCertAuRegistre(); });
   } catch (e) {}
   // Appareil partagé (tablette de chantier) : après 30 min sans aucune
   // interaction, on demande « Êtes-vous toujours … ? » (voir verifierVeille). La

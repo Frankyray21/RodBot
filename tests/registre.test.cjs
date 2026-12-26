@@ -275,6 +275,81 @@ test('attestation finale déjà envoyée d\'un autre appareil : le registre le d
   assert.equal(c.requests.length, 0);
 });
 
+test('8 modules réussis : l\'accueil et le parcours disent que l\'attestation finale reste à enregistrer, puis sa date (RA-D22)', async () => {
+  const NOEL = new Date(2026, 11, 22, 9, 5).getTime(), CERT = { module: 'Formation complète (8/8)', date: '2026-12-22', score: '90 %', quand: new Date(NOEL).toISOString() };
+  const reussir = (h) => { h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; }); };
+  /* Ce que disent les deux pages : la même chose. */
+  const dit = (h) => {
+    const pages = [h.app.goHome, () => h.app.setState({ home: 'formation' })].map((aller) => { aller(); const { montrer, etat, titre, texte, bouton } = h.app.renderVals().finale; return [montrer, etat, titre + ' | ' + texte, bouton]; });
+    assert.deepEqual(pages[0], pages[1]); return pages[0];
+  };
+  for (const [lang, reste, signer, date, garde, refait] of [
+    ['fr', /attestation finale reste à enregistrer/, /Signer mon attestation finale/, /enregistrée \| Le 22 décembre 2026\./, /gardée sur l'appareil \| Signée le 22 décembre 2026\. Envoi automatique/, /enregistrée le 22 décembre 2026 \| Un quiz a été refait depuis/],
+    ['en', /final certificate is not saved yet/, /Sign my final certificate/, /saved \| On December 22, 2026\./, /kept on the device \| Signed on December 22, 2026\. Sent automatically/, /saved on December 22, 2026 \| A quiz was retaken since/]]) {
+    let h = site({ maintenant: NOEL }); h.app.state.lang = lang; h.resultat();
+    assert.equal(dit(h)[0], false, 'un seul module réussi : rien');
+    reussir(h);
+    let [montrer, etat, mots, bouton] = dit(h);
+    assert.deepEqual([montrer, etat], [true, '']); assert.match(mots, reste); assert.match(bouton, signer);
+    h.app.renderVals().finale.ouvrir(); assert.equal(h.app.state.view, 'cert');
+    h.signer(); h.app.submitAttestation(); await flush(); h.requests.at(-1).repondre({ ok: true, linked: true }); await flush();
+    [montrer, etat, mots] = dit(h); assert.equal(etat, 'est-faite'); assert.match(mots, date); assert.doesNotMatch(mots, reste);
+    // Quiz refait ensuite : elle est toujours au registre ; une nouvelle est permise.
+    h.app.noterQuizRefait(); h.app.noterQuizRefait();
+    [, etat, mots] = dit(h); assert.equal(etat, 'est-faite'); assert.match(mots, refait);
+    h.app.ouvrirCert(); assert.equal(h.app.renderVals().attest.idle, true);
+    // La personne suivante ne lit pas la date de celle d'avant.
+    h.app.pickSuggestion({ id: 'b', name: 'Bob' }); reussir(h); assert.match(dit(h)[2], reste);
+
+    // Sous terre : gardée sur l'appareil. Puis refusée par le registre : elle reste à enregistrer, même après un quiz refait.
+    for (const encore of [false, true]) {
+      h = site({ onLine: false, maintenant: NOEL }); h.app.state.lang = lang; h.resultat(); reussir(h);
+      h.app.ouvrirCert(); h.signer(); h.app.submitAttestation(); await flush();
+      if (encore) h.app.noterQuizRefait();
+      assert.match(dit(h)[2], garde);
+      const apres = site({ storage: h.storage, maintenant: NOEL }); apres.app.state.lang = lang; let rendus = 0;
+      const rendre = apres.app.setState.bind(apres.app); apres.app.setState = (...x) => { rendus++; rendre(...x); };
+      assert.match(dit(apres)[2], garde); rendus = 0;
+      const fini = apres.vider(); await flush(); apres.requests[0].repondre({ ok: false, error: 'x' }, 400); apres.app.apresEnvoiDiffere(await fini);
+      assert.equal(rendus, 1, 'l\'accueil est redessiné'); assert.match(dit(apres)[2], reste);
+    }
+  }
+  // Nouvel appareil : les modules arrivent du registre, et l'accueil lui demande aussi la date de l'attestation finale.
+  const h = site({ maintenant: NOEL + 9e9 }); Object.assign(h.app.state, { name: 'Alice', attEmpId: EMP });
+  h.app.progPullNow(true);
+  h.requests.at(-1).repondre({ ok: true, progress: { pq: Object.fromEntries(h.app.M().map((_, i) => [i, { s: 90, done: 1 }])) } }); await flush();
+  assert.match(h.requests.at(-1).url, /\?hist=Alice/);
+  h.requests.at(-1).repondre({ ok: true, results: [CERT] }); await flush();
+  assert.match(dit(h)[2], /enregistrée \| Le 22 décembre 2026\./);
+  // Les deux pages, en français et en anglais, montrent le bloc et son bouton.
+  const html = lire('index.html');
+  for (const b of ['{{ finale.montrer }}', '{{ finale.titre }}', '{{ finale.texte }}', 'onClick="{{ finale.ouvrir }}">{{ finale.bouton }}']) assert.equal(html.split(b).length - 1, 4, b);
+  // Au parcours, le bloc passe avant le titre et ses boutons : visible sans défiler sur un téléphone.
+  const tetes = [...html.matchAll(/data-rb-scroll-section="path"/g)].map((m) => html.slice(m.index)); assert.equal(tetes.length, 2);
+  for (const t of tetes) assert.ok(t.indexOf('{{ finale.titre }}') < t.indexOf('class="rb-path-head"'));
+});
+
+test('attestation finale, réseau lent : quitter l\'écran pendant l\'envoi ne la perd pas, et ne la redemande pas', async () => {
+  for (const [reponse, accueil] of [['reçue', /enregistrée \| Le /], ['coupée', /gardée sur l'appareil/], ['refusée', /reste à enregistrer/]]) for (const revenir of [false, true]) {
+    const h = site(), ou = reponse + (revenir ? ', revenu' : ', parti'); h.resultat();
+    h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
+    const dit = () => { h.app.goHome(); const f = h.app.renderVals().finale; return f.titre + ' | ' + f.texte; };
+    h.app.ouvrirCert(); h.signer(); h.app.submitAttestation(); await flush();
+    const envoi = h.requests.at(-1);
+    assert.match(dit(), /envoi en cours/, ou);
+    if (revenir) {
+      h.app.ouvrirCert(); const v = h.app.renderVals();
+      assert.deepEqual([v.attest.sending, v.sig.etat], [true, 'rb-sig-figee'], ou);
+      h.app.submitAttestation(); await flush();
+    }
+    if (reponse === 'coupée') envoi.couper(); else envoi.repondre(reponse === 'reçue' ? { ok: true, linked: true } : { ok: false, error: 'Nom manquant.' }, reponse === 'reçue' ? 200 : 400);
+    await flush();
+    if (revenir) assert.deepEqual([h.app.renderVals().attest.done, h.app.sigPdfEmpty()], [reponse !== 'refusée', false], ou + ' : la signature reste pour le PDF, ou pour réessayer');
+    assert.match(dit(), accueil, ou);
+    assert.equal(h.requests.filter((r) => r.body && r.body.module === 'Formation complète (8/8)').length, 1, ou);
+  }
+});
+
 test('attestation finale gardée hors ligne puis refusée : elle n\'est plus dite « déjà enregistrée »', async () => {
   const h = site({ onLine: false }); h.resultat();
   h.app.M().forEach((_, i) => { h.app.state.completed[i] = { score: 90 }; });
@@ -286,6 +361,12 @@ test('attestation finale gardée hors ligne puis refusée : elle n\'est plus dit
   apres.app.ouvrirCert();
   assert.equal(apres.app.renderVals().attest.idle, true, 'le bouton est de nouveau offert');
   assert.equal(apres.app.certRemise(), null);
+  // Écran resté ouvert : la signature revient dans le cadre, il suffit de renvoyer.
+  const ici = site({ onLine: false }); ici.resultat(); ici.app.state.completed = h.app.state.completed;
+  ici.app.ouvrirCert(); ici.signer(); ici.app.submitAttestation(); await flush();
+  ici.context.navigator.onLine = true; const refus = ici.vider(); await flush();
+  ici.requests.at(-1).repondre({ ok: false, error: 'Nom manquant.' }, 400); ici.app.apresEnvoiDiffere(await refus);
+  assert.deepEqual([ici.app.renderVals().attest.idle, ici.app.sigEmpty()], [true, false]);
 });
 
 test('attestation d\'un module revenu du registre : « lues sur un autre appareil », jamais « 0 leçon, 0 s »', async () => {

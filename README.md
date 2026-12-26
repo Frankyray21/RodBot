@@ -24,6 +24,8 @@ l'application, l'atelier 3D, la vue éclatée et le simulateur.
   Le score obtenu y est écrit. Une attestation de formation complète suit les 8 modules.
   La signature se trace dans le cadre, ou se fait au clavier avec « Je signe en tapant mon nom ».
   L'image envoyée au registre et le PDF disent alors « Signé au clavier ».
+  Chaque attestation a sa signature : le PDF final porte celle donnée dans son propre cadre.
+  Après le 8e module, l'accueil et le parcours disent si l'attestation finale reste à enregistrer, ou sa date.
   Envoi au registre Airtable (voir [DEPLOIEMENT-ATTESTATIONS.md](DEPLOIEMENT-ATTESTATIONS.md))
   et copie PDF faite sur l'appareil.
 - **Mon suivi** : progression, temps de lecture et attestations déjà envoyées.
@@ -286,6 +288,7 @@ application Android. Elle fonctionne à 100 % sans réseau dès l'installation.
   désinstaller (le `versionCode` suit `APP_VERSION`).
 - **Dans l'app** : pas de service worker ni de téléchargement ; les PDF
   s'ouvrent avec le lecteur du téléphone ; l'attestation PDF aussi.
+  « Retour » recule d'un écran (`MainActivity.java`) ; à l'accueil, il quitte l'app.
 - **Signature** : clé de développement publique dans `apk/android/keystore/`
   (voir son README pour passer à une clé privée via les secrets du dépôt).
 - **Construire soi-même** (Android SDK requis) :

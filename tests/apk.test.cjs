@@ -192,3 +192,42 @@ test("dans l'application, aucun lien interne ne vise un dossier (simulateur, ate
   assert.equal(HTML.split('href="simulateur/index.html"').length - 1, 2);
   assert.equal(HTML.split('href="simulateur/index.html?lang=en"').length - 1, 2);
 });
+
+test('« Retour » d’Android recule d’un écran dans l’app, et ne la quitte qu’à l’accueil', () => {
+  // Capacitor ne gère pas « Retour » : l'APK quittait l'app depuis une leçon, un quiz ou une signature en cours.
+  const java = lire('apk/android/app/src/main/java/io/github/frankyray21/rodbot/MainActivity.java');
+  const code = java.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  assert.ok(code.includes('import androidx.activity.OnBackPressedCallback;'));
+  // Le pont, donc la page, existe avant l'enregistrement ; « true » : actif dès le départ.
+  assert.match(code, /void onCreate\(Bundle (\w+)\) \{ super\.onCreate\(\1\); getOnBackPressedDispatcher\(\)\.addCallback\(this, new OnBackPressedCallback\(true\) \{/);
+  // La page recule d'abord (popstate → retourRecu dans app.js) ; sans rien derrière, l'app quitte l'écran.
+  assert.match(code, /void handleOnBackPressed\(\) \{ WebView page = getBridge\(\) == null \? null : getBridge\(\)\.getWebView\(\); if \(page != null && page\.canGoBack\(\)\) page\.goBack\(\); else moveTaskToBack\(true\); \}/);
+  // Une app qui vise Android 16 ne reçoit plus onBackPressed() : la surcharger ne servirait à rien.
+  assert.ok(+lire('apk/android/variables.gradle').match(/targetSdkVersion = (\d+)/)[1] >= 36);
+  assert.doesNotMatch(code, /void onBackPressed\(/);
+});
+
+test('texte du téléphone à 200 % : rien ne sort de l’écran dans les leçons, ni « Installer maintenant », ni « Mon suivi » (RA-E07)', () => {
+  // L'app Android suit la taille du texte du téléphone. Mesuré au navigateur, 360 et 800 px, lettres doublées : ces blocs dépassaient.
+  // Aucun ne doit donc interdire le retour à la ligne, ni refuser de rétrécir (flex:none, ou min-width par défaut).
+  const styles = (motif) => [...HTML.matchAll(motif)].map((m) => m[1]);
+  const deux = (nom, motif, permis, interdit) => {
+    const l = styles(motif); assert.equal(l.length, 2, nom + ' : en français et en anglais');
+    for (const s of l) { if (permis) assert.match(s, permis, nom); if (interdit) assert.doesNotMatch(s, interdit, nom); }
+  };
+  deux('« Installer maintenant »', /<button onClick="\{\{ pwa\.installer \}\}" style="([^"]*)"/g, /min-width:0/, /flex:none|nowrap/);
+  deux('étape d’une leçon', /<span sc-html="\{\{ st\.text \}\}" style="([^"]*)"/g, /min-width:0;overflow-wrap:anywhere/);
+  deux('avertissement', /<div style="([^"]*)">\s*<span aria-hidden="true" style="[^"]*">\{\{ b\.wIcon \}\}/g, /flex-wrap:wrap/);
+  deux('« Leçon lue »', /<button class="rb-lesson-mark"[^>]*? style="([^"]*)"/g, /max-width:112px;min-width:min-content/);
+  // « Mon suivi » : l'état du module (« Non commencé ») passe sous le titre au lieu de l'écraser.
+  deux('ligne de « Mon suivi »', /<button onClick="\{\{ r\.open \}\}" style="([^"]*)"/g, /flex-wrap:wrap/);
+  deux('titre dans « Mon suivi »', /<span style="([^"]*)">\s*<span style="[^"]*">\{\{ r\.title \}\}/g, /flex:1 1 min-content/, /min-width:0/);
+  // Page « Base de connaissances » : un seul bloc trop large y poussait toute la colonne hors de l'écran.
+  assert.equal(styles(/<button onClick="\{\{ pg(?:Vision|Mat|Portee)\.open \}\}"[^>]*? style="((?:(?!nowrap)[^"])*)"/g).length, 6, '« Voir la page … du manuel »');
+  assert.equal(styles(/<button onClick="\{\{ m\.pick \}\}"[^>]*? style="([^"]*flex-wrap:wrap[^"]*)"/g).length, 4, 'modes du voyant');
+  assert.match(lire('interface.css'), /\.rb-3d-carte \{\s*display: flex; flex-wrap: wrap;/, 'cartes 3D');
+  assert.match(lire('interface.css'), /\.rb-3d-txt \{ flex: 1 1 min-content; \}/, 'texte des cartes 3D');
+  for (const [, r] of lire('interface.css').matchAll(/\.rb-3d-ic \{([^}]*)\}/g)) assert.doesNotMatch(r, /[; ]width:/, 'pictogramme posé sur les mots');
+  assert.doesNotMatch(HTML, /<span style="[^"]*nowrap[^"]*">(?:&#8776; <strong data-rb-lesson-rest|\{\{ s\.estLabel \}\})/, 'temps de lecture');
+  assert.match(lire('interface.css'), /\.rb-choix-nom \{[^}]*overflow-wrap: anywhere/, 'titres des deux cartes de l’accueil');
+});
