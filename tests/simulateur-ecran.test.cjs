@@ -355,7 +355,8 @@ test('barre du haut : aucun titre coupé ; au téléphone debout, le numéro de 
 
 test('service worker refusé par le navigateur : le simulateur démarre quand même, sans copie hors ligne', () => {
   const corps = main.match(/\nfunction horsLigne\(\) \{([\s\S]*?)\n\}\n/)[1];
-  const jouer = navigateur => new Function('window', 'navigator', 'location', 'performance', 'fetch', corps)({ addEventListener() {} }, navigateur, { protocol: 'https:', origin: 'https://x' }, { getEntriesByType: () => [] }, async () => {});
+  const jouer = navigateur => new Function('window', 'navigator', 'location', 'performance', 'fetch', 'document', 'copie', 'majCopie', 'setTimeout', 'clearTimeout', corps)({ addEventListener() {} }, navigateur, { protocol: 'https:', origin: 'https://x' }, { getEntriesByType: () => [] }, async () => {},
+    { addEventListener() {} }, {}, () => false, () => 0, () => {});
   assert.doesNotThrow(() => jouer({ get serviceWorker() { throw new Error('refusé'); } })); assert.doesNotThrow(() => jouer({}));
   const dits = [], pret = Promise.resolve({ active: { postMessage: m => dits.push(m.type) } });
   let change; jouer({ serviceWorker: { controller: {}, ready: pret, addEventListener(nom, f) { if (nom === 'controllerchange') change = f; }, register: async u => { dits.push(u); return { update: async () => {} }; } } });
@@ -538,6 +539,64 @@ test('première visite : le poids à télécharger est annoncé avant, et c’es
   for (const x of [fr, en]) { const dit = Number(x.match(/(\d+) M[oB]/)[1]); assert.ok(Math.abs(dit - mo) < 0.05 * mo, dit + ' annoncés, ' + mo.toFixed(1) + ' Mo en vrai'); }
 });
 
+// La vraie fonction horsLigne() de main.js, devant un service worker simulé et une horloge simulée.
+async function copieReelle(o = {}) {
+  const corps = main.match(/\nfunction horsLigne\(\) \{([\s\S]*?)\n\}\n/)[1], suite = main.match(/\nconst copie = \{[\s\S]*?\nfunction remplirCopie\(\) \{[\s\S]*?\n\}\n/)[0];
+  const ligne = { textContent: '' }, dits = [], envois = [], ecoute = {}, minuteries = new Map(); let maintenant = 0, numero = 0;
+  const r = { ligne, dits, envois, i: o.i || 0, reseau: true, inscriptions: 0 };
+  const travail = { addEventListener: (n, f) => { travail.dit = f; } }, reg = o.refus ? { active: null, installing: travail } : { active: { postMessage: m => envois.push(m.type) } };
+  r.refuser = async () => { r.enregistre = null; travail.state = 'redundant'; travail.dit(); await vider(); };
+  r.enregistre = reg;
+  const sw = { controller: o.controle ? {} : null, ready: o.refus ? new Promise(() => {}) : Promise.resolve(reg), addEventListener: (n, f) => { ecoute[n] = f; }, getRegistration: async () => r.enregistre, register: async () => { r.inscriptions++; r.enregistre = reg; return reg; } };
+  const document = { hidden: false, addEventListener: (n, f) => { ecoute[n] = f; } };
+  new Function('window', 'navigator', 'location', 'performance', 'fetch', 'document', '$', 'ui', 't', 'lang', 'setTimeout', 'clearTimeout', 'PAGES_GUIDE', suite + '(() => {' + corps + '\n})();')(
+    { addEventListener: (n, f) => { ecoute[n] = f; } }, { serviceWorker: sw, get onLine() { return r.reseau; } }, { protocol: 'https:', origin: 'https://x' }, { getEntriesByType: () => [] }, async () => {}, document,
+    () => ligne, { toast: m => dits.push(m) }, k => T[k][r.i], () => ['fr', 'en'][r.i], (cb, ms) => { minuteries.set(++numero, { quand: maintenant + ms, cb }); return numero; }, id => minuteries.delete(id), { fr: [], en: [] });
+  await vider();
+  r.recevoir = async (type, prets, total, enCours, plein) => { ecoute.message({ data: { type, prets, total, enCours, plein } }); await vider(); return ligne.textContent; };
+  r.passer = async ms => {
+    for (const fin = maintenant + ms; ;) {
+      const suivante = [...minuteries].filter(([, m]) => m.quand <= fin).sort((a, b) => a[1].quand - b[1].quand)[0];
+      if (!suivante) { maintenant = fin; return; }
+      minuteries.delete(suivante[0]); maintenant = suivante[1].quand; suivante[1].cb(); await vider();
+    }
+  };
+  r.revenir = async () => { ecoute.visibilitychange(); await vider(); };
+  r.demandes = () => envois.splice(0).filter(x => x === 'PRECACHE').length;
+  r.enAttente = () => minuteries.size;
+  return r;
+}
+test('copie sans réseau arrêtée : la place manque, on dit quoi faire ; un fichier manque, elle reprend seule', async () => {
+  for (const i of [0, 1]) {
+    // appareil plein
+    let r = await copieReelle({ i }); r.demandes();
+    assert.match(r.ligne.textContent, i ? /^📥 .* 0%\. Keep the page open\.$/ : /^📥 .* 0 %\. Gardez la page ouverte\.$/);
+    await r.recevoir('PRECACHE_ETAT', 40, 400, true); await r.recevoir('SIMULATEUR_ETAT', 16, 18, true);
+    assert.match(r.ligne.textContent, i ? /88%\. Keep the page open/ : /88 %\. Gardez la page ouverte/, 'des fichiers descendent');
+    await r.recevoir('PRECACHE_ETAT', 330, 400, false, true); await r.recevoir('SIMULATEUR_ETAT', 16, 18, false);
+    assert.equal(r.ligne.textContent, T.hr_plein[i].replace('{p}', i ? '88%' : '88 %'));
+    assert.match(r.ligne.textContent, i ? /not enough space on the device.*Delete photos.*open this page again/ : /pas assez de place sur l’appareil.*Effacez des photos.*Rouvrez ensuite cette page/); assert.doesNotMatch(r.ligne.textContent, /Gardez|Keep the page/);
+    r.demandes(); await r.passer(20 * 60000); assert.equal(r.demandes(), 0, 'plein : elle ne redescend pas en vain'); assert.equal(r.enAttente(), 0);
+    await r.revenir(); assert.equal(r.demandes(), 1, 'retour sur la page, place faite : elle reprend');
+    await r.recevoir('PRECACHE_ETAT', 330, 400, true); await r.recevoir('SIMULATEUR_ETAT', 16, 18, true); assert.match(r.ligne.textContent, /📥 .*88/, 'elle descend de nouveau');
+    // simulateur complet, le reste ne tient pas
+    await r.recevoir('SIMULATEUR_ETAT', 18, 18, true); assert.equal(await r.recevoir('PRECACHE_ETAT', 360, 400, false, true), T.hr_pret[i] + ' ' + T.hr_reste_plein[i].replace('{p}', i ? '90%' : '90 %'));
+    // un fichier manqué : la ligne le dit, la copie reprend seule, de moins en moins souvent, jamais sans réseau
+    r = await copieReelle({ i }); await r.recevoir('PRECACHE_ETAT', 399, 400, false); await r.recevoir('SIMULATEUR_ETAT', 17, 18, false); r.demandes();
+    assert.equal(r.ligne.textContent, T.hr_arret[i].replace('{p}', i ? '94%' : '94 %'));
+    await r.passer(16000); assert.equal(r.demandes(), 1, 'reprise après 15 s');
+    r.reseau = false; await r.passer(20 * 60000); assert.equal(r.demandes(), 0, 'sans réseau : rien'); r.reseau = true;
+    await r.passer(30 * 60000); const n = r.demandes(); assert.ok(n >= 5 && n <= 12, n + ' essais en 30 min');
+    await r.recevoir('PRECACHE_ETAT', 400, 400, false); await r.recevoir('SIMULATEUR_ETAT', 18, 18, false);
+    assert.equal(r.ligne.textContent, T.hr_pret[i]); assert.deepEqual(r.dits, [T.hr_pret[i]]); r.demandes(); await r.passer(20 * 60000); assert.equal(r.demandes() + r.enAttente(), 0, 'finie : plus rien à demander');
+  }
+  // service worker endormi en plein travail : après une minute de silence, on redemande où elle en est, puis elle reprend
+  let r = await copieReelle({ controle: true }); await r.recevoir('PRECACHE_ETAT', 100, 400, true); await r.recevoir('SIMULATEUR_ETAT', 6, 18, true); r.envois.length = 0;
+  await r.passer(61000); assert.deepEqual(r.envois, ['SIMULATEUR']); assert.match(await r.recevoir('SIMULATEUR_ETAT', 6, 18, false), /arrêtée à 33 %/); r.demandes(); await r.passer(16000); assert.equal(r.demandes(), 1);
+  // première visite, réseau coupé pendant l'installation : le navigateur retire le service worker ; la page l'installe de nouveau
+  r = await copieReelle({ refus: true }); assert.equal(r.inscriptions, 1); await r.refuser(); assert.match(r.ligne.textContent, /arrêtée à 0 %/); await r.passer(16000); assert.equal(r.inscriptions, 2);
+});
+
 test('copie sans réseau : la fenêtre Scénarios dit où elle en est, et un message dit quand elle est finie', () => {
   const corps = main.match(/\nconst copie = \{[\s\S]*?\nfunction remplirCopie\(\) \{[\s\S]*?\n\}\n/)[0];
   const jouer = (messages, i = 0) => {
@@ -556,7 +615,7 @@ test('copie sans réseau : la fenêtre Scénarios dit où elle en est, et un mes
   r = jouer([S(18), P(400)], 1); assert.deepEqual([r.dits, r.lus[1]], [[], T.hr_pret[1]], 'visites suivantes : la ligne seule');
   assert.deepEqual(jouer([[undefined, 1, 2], ['ETAT'], ['SIMULATEUR_ETAT', 0, 0]]).lus, [undefined, undefined, undefined], 'message étranger ignoré');
   // la ligne ne parle que de l'appareil : « prêt » pourrait se lire comme « vous êtes prêt »
-  for (const k of ['hr_encours', 'hr_pret', 'hr_reste']) { assert.doesNotMatch(T[k][0], /prêt/i); assert.doesNotMatch(T[k][1], /ready/i); }
+  for (const k of ['hr_encours', 'hr_pret', 'hr_reste', 'hr_arret', 'hr_plein', 'hr_reste_plein']) { assert.doesNotMatch(T[k][0], /prêt/i); assert.doesNotMatch(T[k][1], /ready/i); }
   assert.match(html, /<p class="note" id="menu-reseau"><\/p>/); assert.match(main, /remplirCopie\(\); remplirQualite\(\);\n\}/, 'aussi au changement de langue');
   // les pages du guide (scénario 9) sont gardées dès la première visite, avec les modèles et les textures
   assert.match(main.match(/const amorcer = \(\) => \{([\s\S]*?)\n  \};/)[1], /for \(const n of PAGES_GUIDE\[l\]\) fetch\(/);

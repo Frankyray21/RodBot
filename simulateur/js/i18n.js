@@ -523,8 +523,11 @@ const T = {
   res_efface: ['✅ Tout est effacé : résultats, réglages, points. Le prochain opérateur part de zéro.', '✅ All cleared: results, settings, points. The next operator starts from zero.'],
   // copie pour l'usage sans réseau (sw.js)
   hr_encours: ['📥 Copie pour l’usage sans réseau : {p}. Gardez la page ouverte.', '📥 Copy for use without network: {p}. Keep the page open.'],
+  hr_arret: ['⚠️ Copie arrêtée à {p}. 👉 Restez avec du réseau : elle reprend seule. Sinon, rouvrez cette page.', '⚠️ Copy stopped at {p}. 👉 Stay on a network: it resumes by itself. If not, open this page again.'],
+  hr_plein: ['⚠️ Copie arrêtée à {p} : pas assez de place sur l’appareil. 👉 Effacez des photos, des vidéos ou des applications. Rouvrez ensuite cette page avec du réseau.', '⚠️ Copy stopped at {p}: not enough space on the device. 👉 Delete photos, videos or apps. Then open this page again on a network.'],
   hr_pret: ['✅ Le simulateur marche sans réseau. Vous pouvez l’utiliser sous terre.', '✅ The simulator works without network. You can use it underground.'],
   hr_reste: ['📥 Le reste de la formation : {p}.', '📥 The rest of the training: {p}.'],
+  hr_reste_plein: ['⚠️ Le reste de la formation est arrêté à {p} : pas assez de place sur l’appareil.', '⚠️ The rest of the training stopped at {p}: not enough space on the device.'],
   // tablette partagée : mêmes mots que la question de la formation (app.js)
   qi_titre: ['Ces résultats sont-ils à vous ?', 'Are these results yours?'],
   qi_texte: ['Cet appareil garde les résultats et les réglages de la dernière personne.', 'This device keeps the last person’s results and settings.'],

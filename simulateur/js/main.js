@@ -211,33 +211,64 @@ function horsLigne() {
   const precache = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'PRECACHE' }); }).catch(() => {});
   // nouveau service worker : cette page accompagne son téléchargement jusqu'au bout
   sw.addEventListener('controllerchange', () => { precache(); if (!controleAuDepart) amorcer(); });
-  // sans réseau, la vérification de mise à jour échoue : c'est normal sous terre, on ne le signale pas
-  sw.register('../sw.js').then(reg => { try { const u = reg.update(); if (u && u.catch) u.catch(() => {}); } catch (e) {} return sw.ready; })
-    .then(() => { if (!controleAuDepart && sw.controller) amorcer(); }).catch(() => {});
-  precache();
-  window.addEventListener('online', precache);
   // ce que l'appareil garde déjà du simulateur, redemandé tant que sa copie n'est pas complète. Première visite : rien encore, on le dit.
   const etat = () => sw.ready.then(r => { if (r.active) r.active.postMessage({ type: 'SIMULATEUR' }); }).catch(() => {});
-  sw.addEventListener('message', e => { if (majCopie(e.data || {})) etat(); });
+  // Installation refusée (place, réseau coupé) : le navigateur retire le service worker, et `ready` ne viendrait jamais.
+  const refusee = () => { if (!copie.plein && !sw.controller) suivre({ type: 'PRECACHE_ETAT', prets: 0, total: 1, enCours: false }); };
+  // sans réseau, la vérification de mise à jour échoue : c'est normal sous terre, on ne le signale pas
+  const installer = () => sw.register('../sw.js').then(reg => {
+    const w = !reg.active && reg.installing;
+    if (w) w.addEventListener('statechange', () => { if (w.state === 'redundant' && !reg.active) refusee(); });
+    try { const u = reg.update(); if (u && u.catch) u.catch(() => {}); } catch (e) {}
+    return sw.ready;
+  }).then(() => { if (!controleAuDepart && sw.controller) amorcer(); }).catch(refusee);
+  // La copie s'arrête parfois avant la fin (fichier manqué, service worker endormi par le navigateur) : elle reprend seule, de
+  // 15 s à 5 min plus tard. Une minute sans nouvelles : on redemande où elle en est. Place manquante : au retour sur la page.
+  let minuterie = 0, attente = 15;
+  const finie = () => copie.sim === 1 && copie.tout === 1;
+  const reprendre = () => { Promise.resolve(sw.getRegistration && sw.getRegistration()).then(r => r ? precache().then(etat) : installer()).catch(() => {}); };
+  const veiller = () => {
+    clearTimeout(minuterie);
+    if (finie() || copie.plein) return;
+    minuterie = setTimeout(() => {
+      if (copie.cours) etat(); else if (navigator.onLine !== false) { attente = Math.min(2 * attente, 300); reprendre(); }
+      veiller();
+    }, 1000 * (copie.cours ? 60 : attente));
+  };
+  const suivre = d => {
+    const { sim, tout } = copie;
+    if (majCopie(d)) etat();
+    if (copie.sim > sim || copie.tout > tout) attente = 15;   // elle avance
+    veiller();
+  };
+  installer();
+  precache();
+  window.addEventListener('online', reprendre);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !copie.cours && !finie()) reprendre(); });
+  sw.addEventListener('message', e => suivre(e.data || {}));
   if (!controleAuDepart) majCopie({ type: 'SIMULATEUR_ETAT', prets: 0, total: 1 });
-  etat();
+  etat(); veiller();
 }
 // Parts gardées sur l'appareil, de 0 à 1, dites par le service worker (sw.js) : le simulateur, puis toute la formation.
 // null : pas de réponse (application Android : tout y est déjà ; navigation privée).
-const copie = { sim: null, tout: null };
+// cours : des fichiers descendent ; plein : la copie s'est arrêtée parce que la place manque.
+const copie = { sim: null, tout: null, cours: true, plein: false };
 // Rend vrai s'il faut redemander l'état du simulateur.
 function majCopie(d) {
   if (!d.total || (d.type !== 'SIMULATEUR_ETAT' && d.type !== 'PRECACHE_ETAT')) return false;
-  const avant = copie.sim;
-  copie[d.type === 'PRECACHE_ETAT' ? 'tout' : 'sim'] = d.prets / d.total;
+  const avant = copie.sim, tout = d.type === 'PRECACHE_ETAT';
+  copie[tout ? 'tout' : 'sim'] = d.prets / d.total;
+  copie.cours = d.enCours !== false;
+  if (tout || copie.cours) copie.plein = !!d.plein;
   if (avant !== null && avant < 1 && copie.sim === 1) ui.toast(t('hr_pret'));   // la copie vient de finir
   remplirCopie();
-  return d.type === 'PRECACHE_ETAT' && copie.sim !== 1;
+  return tout && copie.sim !== 1;
 }
 // Fenêtre Scénarios : une ligne dit si on peut descendre sous terre avec le simulateur
 function remplirCopie() {
-  const { sim, tout } = copie, p = x => Math.floor(100 * x) + (lang() === 'en' ? '%' : ' %');
-  $('menu-reseau').textContent = sim === null ? '' : sim < 1 ? t('hr_encours').replace('{p}', p(sim)) : t('hr_pret') + (tout !== null && tout < 1 ? ' ' + t('hr_reste').replace('{p}', p(tout)) : '');
+  const { sim, tout, cours, plein } = copie, dire = (k, x) => t(k).replace('{p}', Math.floor(100 * x) + (lang() === 'en' ? '%' : ' %'));
+  $('menu-reseau').textContent = sim === null ? '' : sim < 1 ? dire(plein ? 'hr_plein' : cours ? 'hr_encours' : 'hr_arret', sim)
+    : t('hr_pret') + (tout !== null && tout < 1 ? ' ' + dire(plein ? 'hr_reste_plein' : 'hr_reste', tout) : '');
 }
 
 // ---------- pannes et interruptions ----------
