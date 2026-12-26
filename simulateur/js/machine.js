@@ -79,7 +79,8 @@ const GLISSE = 1.5;             // vitesse (m/s) d'une tige en porte-à-faux qui
 // Chenilles au sol (manuel 1.1, page 9) : 71 po de long, 12 po de large, 46 po d'axe en axe. x, z : demi-longueur et axe (m).
 const CHENILLE = { x: 71 * 0.0254 / 2, z: COTES.track.gaugeHalf, demi: 12 * 0.0254 / 2 };
 const PAS_SOL = 2 * ROD_DIM.R + 0.004;   // deux tiges couchées côte à côte au sol
-const ALLEE = { z: [-1.3, -1.15, -1.45, -1.0], x0: -2.6, x1: 0.2, v: 1.2, tour: 2.6, frein: 1.1 };
+// pres : une rangée de plus, contre le RodBot, quand tout est plein (à partir de la 11e tige ; le grappin ne l'atteint pas).
+const ALLEE = { z: [-1.3, -1.15, -1.45, -1.0], pres: [-0.87], x0: -2.6, x1: 0.2, v: 1.2, tour: 2.6, frein: 1.1 };
 // Tige échappée contre la foreuse (contourner) : jeu (m) toléré avec ce qu'elle longe, demi-longueur contrôlée (les bouts sont plats : la
 // dernière sphère s'arrête au bout), points contrôlés d'un bout (-1) à l'autre (1), recul (m) pour sortir des mâchoires, distance (m) où
 // elle se lève pour passer sur une tige au sol, vitesses les plus grandes : de chute et de côté (m/s), et pour se coucher (rad/s)
@@ -974,7 +975,8 @@ export class RodBot {
     if (!ou) {
       const pl = this.placeLibre(t, ASSISE);
       if (pl) { this.ranger(t, pl); ou = 'bac'; }
-      else { this.scene.attach(t.obj); t.etat = 'chute'; t.chute = { v: 0, y0: t.obj.position.y }; ou = 'chute'; }
+      else { this.scene.attach(t.obj); t.etat = 'chute'; t.chute = { v: 0, y0: t.obj.position.y, seule: !!t.panne }; ou = 'chute'; }
+      t.panne = false;
     }
     this.evts.push({ t: 'relache', ou, tige: t });
     return ou;
@@ -996,13 +998,32 @@ export class RodBot {
     return { h, machine };
   }
 
-  /** Place libre dans l'allée devant la foreuse, pour la tige t : pas sur une tige déjà au sol. */
+  /** Place libre dans l'allée devant la foreuse, pour la tige t : au sol, pas sur une autre ; rangées pleines, dans le creux de deux
+   *  tiges déjà couchées, comme au bac. y : hauteur de son centre ; creux : les deux tiges qui la portent. */
   placeAllee(t, vers = t.obj.position.x) {
     const x = Math.max(ALLEE.x0, Math.min(ALLEE.x1, vers));
+    const sol = rangs => q => { const z = rangs.find(z => !this.solPris(t, q, z, 0)); return z === undefined ? null : { x: q, z, cap: 0, y: R_TIGE }; };
     // rangées pleines à cette hauteur de l'allée, ou flexibles de liaison au sol : la place libre la plus proche
-    for (let d = 0; d < ALLEE.x1 - ALLEE.x0 + 0.1; d += 0.1) for (const q of d ? [x + d, x - d] : [x]) if (q >= ALLEE.x0 && q <= ALLEE.x1) for (const z of ALLEE.z) if (!this.solPris(t, q, z, 0)) return { x: q, z, cap: 0 };
-    return { x, z: ALLEE.z[0], cap: 0 };
+    for (const place of [sol(ALLEE.z), q => this.creuxSol(t, q), sol(ALLEE.pres)]) {
+      for (let d = 0; d < ALLEE.x1 - ALLEE.x0 + 0.1; d += 0.1) for (const q of d ? [x + d, x - d] : [x]) { const pl = q >= ALLEE.x0 && q <= ALLEE.x1 ? place(q) : null; if (pl) return pl; }
+    }
+    return { x, z: ALLEE.z[0], cap: 0, y: R_TIGE };
   }
+  /** Le creux libre le plus bas entre deux tiges couchées dans l'axe de l'allée, pour y poser la tige t, son milieu en x. */
+  creuxSol(t, x) {
+    const L = L_TIGE, base = this.tiges.filter(s => s !== t && s.etat === 'sol' && Math.abs(this.axeTige(s.obj, _sc).z) < 0.04 && Math.abs(s.obj.position.x - x) < L / 4);
+    let best = null;
+    for (const s of base) for (const u of base) {
+      const a = s.obj.position, b = u.obj.position, e = (b.z - a.z) / 2, z = (a.z + b.z) / 2, y = Math.max(a.y, b.y) + Math.sqrt(Math.max(0, 4 * R_TIGE * R_TIGE - e * e));
+      if (e <= 0 || e > 0.8 * 2 * R_TIGE || Math.abs(a.y - b.y) > 0.01 || (best && best.y < y + 0.001)) continue;
+      if (this.liaison && this.liaison.coupe(this.poseSol(), _sa.set(x - L / 2, 0, z), _sb.set(x + L / 2, 0, z), R_TIGE)) continue;
+      const prise = this.tiges.some(o => { const p = o === t ? null : o.etat === 'sol' ? o.obj.position : o.etat === 'chute' && o.chute.allee; return !!p && Math.abs(p.x - x) < L && Math.hypot(p.z - z, p.y - y) < 2 * R_TIGE - 0.002; });
+      if (!prise) best = { x, z, cap: 0, y, creux: [s, u] };
+    }
+    return best;
+  }
+  /** Tige couchée dans un creux : celles qui la portent sont-elles toujours là ? */
+  porteeAuSol(t) { return t.portee.every(a => a.s.etat === 'sol' && Math.abs(a.s.obj.position.x - a.x) + Math.abs(a.s.obj.position.z - a.z) < 0.005); }
   /** La tige t, lâchée là où elle est, tomberait-elle sur la foreuse en se couchant ? */
   surForeuse(t) {
     const p = t.obj.position, ax = this.axeTige(t.obj, new THREE.Vector3()), plat = new THREE.Vector3(ax.x, 0, ax.z), a = new THREE.Vector3(), q = new THREE.Vector3();
@@ -1034,7 +1055,8 @@ export class RodBot {
     const pince = this.pointsControle().filter(x => x.quoi !== 'tige'), r = R_TIGE - k.jeu, a = new V(), b = new V(), m = new V();
     // une autre tige au sol près d'elle, avant d'arriver à sa place : elle passe par-dessus
     a.copy(p).addScaledVector(haut, -LONGE.demi).setY(R_TIGE); b.copy(p).addScaledVector(haut, LONGE.demi).setY(R_TIGE);
-    const saute = Math.abs(A.x - p.x) + Math.abs(A.z - p.z) > 1e-3 && autres.some(u => distSegSeg(u.a, u.b, a, b) < 2 * R_TIGE + LONGE.passe);
+    const loin = Math.abs(A.x - p.x) + Math.abs(A.z - p.z) > 1e-3, y0 = A.y || R_TIGE;
+    const saute = loin ? Math.max(0, ...autres.filter(u => distSegSeg(u.a, u.b, a, b) < 2 * R_TIGE + LONGE.passe).map(u => u.a.y - R_TIGE + 2 * R_TIGE + 0.005)) : 0;
     const libre = (c, h) => {
       a.copy(c).addScaledVector(h, -LONGE.demi); b.copy(c).addScaledVector(h, LONGE.demi);
       return !LONGE.pts.some(s => this.foreuse.touche(m.copy(c).addScaledVector(h, s * LONGE.demi), r, 'tige'))
@@ -1044,7 +1066,7 @@ export class RodBot {
     const essai = (couche, x, y, z, recul = 0) => {
       const h = couche ? tourne : haut, c = couche === 1 ? bas.clone().addScaledVector(h, L_TIGE / 2) : p.clone();
       c.x += x; c.y += y; c.z += z; c.addScaledVector(k.recul, recul);
-      const sol = Math.abs(h.y) * L_TIGE / 2 + R_TIGE * Math.hypot(h.x, h.z), dessus = sol + (saute ? 2 * R_TIGE + 0.005 : 0);
+      const sol = Math.abs(h.y) * L_TIGE / 2 + R_TIGE * Math.hypot(h.x, h.z), dessus = sol + (loin ? saute : y0 - R_TIGE);
       if (c.y < dessus) c.y = Math.max(sol, Math.min(dessus, Math.max(c.y, p.y) + (saute ? pas : 0)));
       if (c.distanceToSquared(p) < 1e-10 && (!couche || w < 1e-6)) return false;
       if (Math.hypot(c.x - p.x, c.z - p.z) > LONGE.cote * dt || !libre(c, h)) return false;
@@ -1061,7 +1083,7 @@ export class RodBot {
     // coincée : elle se fait un peu de place, au lieu de traverser tout droit
     if (!fait) { k.bloque += dt; k.jeu += 0.12 * dt; } else { k.bloque = 0; k.jeu = Math.max(LONGE.jeu, k.jeu - 0.04 * dt); }
     if (!fait && k.sortie < LONGE.recul && k.bloque > 0.1) { k.sortie = LONGE.recul; k.bloque = 0; return false; }
-    return k.bloque > 0.6 || k.t > 6 || (ang < 1e-3 && Math.abs(A.x - o.position.x) + Math.abs(A.z - o.position.z) < 1e-3 && o.position.y < R_TIGE + 1e-3);
+    return k.bloque > 0.6 || k.t > 6 || (ang < 1e-3 && Math.abs(A.x - o.position.x) + Math.abs(A.z - o.position.z) < 1e-3 && o.position.y < y0 + 1e-3);
   }
   /** Une tige couchée au sol, centre (x, z), cap (rad) : en toucherait-elle une autre, déjà au sol ou qui va s'y coucher ? */
   solPris(t, x, z, cap) {
@@ -1127,6 +1149,9 @@ export class RodBot {
   // Tiges qui tombent, puis foreuse. Retourne un événement de la foreuse ou null.
   majTiges(dt, foreuse, actif) {
     for (const t of this.tiges) {
+      // une tige qui en portait une autre est partie : celle du dessus retombe à côté. Ce n'est ni une chute ni une faute de plus.
+      if (t.portee && t.etat !== 'sol') t.portee = null;
+      else if (t.portee && !this.porteeAuSol(t)) { t.portee = null; t.etat = 'chute'; t.chute = { v: 0, y0: t.obj.position.y, tour: null, seule: true }; }
       if (t.etat !== 'chute') continue;
       const o = t.obj, ch = t.chute;
       if (ch.tour === undefined) ch.tour = this.foreuse && this.surForeuse(t) ? {} : null;
@@ -1143,6 +1168,8 @@ export class RodBot {
       const dessous = h < 2 * R_TIGE ? this.surTige(t, plat) : null;
       if (dessous && dessous.h > h) {
         h = dessous.h; machine = false;
+        // sa place est prise (tout était plein quand elle l'a choisie) : elle en cherche une autre, au lieu de partir seule dans la galerie
+        if (ch.allee && ch.allee.fait && !ch.allee.creux) ch.allee = this.placeAllee(t);
         if (!ch.allee && o.position.y <= h + R_TIGE + 0.02) ch.allee = this.placeCote(t, dessous.s);
       }
       const accroche = !!this.foreuse && [-0.5, ...POINTS_APPUI, 0.5].some(s => this.foreuse.touche(_d.copy(o.position).addScaledVector(ax, s * L_TIGE), R_TIGE, 'tige'));
@@ -1161,7 +1188,8 @@ export class RodBot {
       }
       // Portée d'un seul côté de son milieu (bord du socle, du châssis, de la foreuse) : elle bascule.
       // Elle glisse du côté du vide jusqu'à ce que plus rien ne la porte, puis elle tombe sur ce qui est dessous.
-      const porte = POINTS_APPUI.filter((s, i) => hs[i].h > h - R_TIGE), stable = (porte.some(s => s <= 0) && porte.some(s => s >= 0)) || ch.t > 10;   // jamais en l'air pour toujours
+      const porte = POINTS_APPUI.filter((s, i) => hs[i].h > h - R_TIGE), creux = !!(ch.allee && ch.allee.fait && ch.allee.creux);
+      const stable = creux || (porte.some(s => s <= 0) && porte.some(s => s >= 0)) || ch.t > 10;   // jamais en l'air pour toujours
       if (!stable && o.position.y <= h + R_TIGE + 0.02) {
         const sens = porte[0] > 0 ? -1 : 1;
         if (ch.sens === -sens && !ch.allee) ch.allee = this.placeAllee(t);   // en pont sur deux appuis : elle va dans l'allée, sans va-et-vient
@@ -1179,12 +1207,12 @@ export class RodBot {
         if (Math.abs(ax.y) < 0.03 && stable) {
           o.quaternion.premultiply(_q.setFromUnitVectors(ax, plat));
           const chute = Math.max(0, ch.y0 - (ch.yBac ?? o.position.y)), pl = this.placeLibre(t, ASSISE);
-          t.chute = null;
+          t.chute = null; t.portee = creux ? ch.allee.creux.map(s => ({ s, x: s.obj.position.x, z: s.obj.position.z })) : null;
           if (pl) this.ranger(t, pl);
           else if (machine) { this.caisse.attach(o); t.etat = 'pose'; }
           else t.etat = 'sol';
           // surTiges : elle est au-dessus du bac, sur les autres tiges, sans place à côté pour y rouler
-          this.evts.push({ t: 'pose', ou: pl ? 'bac' : machine ? 'machine' : 'sol', chute, tige: t, surTiges: !pl && ch.yBac !== undefined });
+          if (!ch.seule) this.evts.push({ t: 'pose', ou: pl ? 'bac' : machine ? 'machine' : 'sol', chute, tige: t, surTiges: !pl && ch.yBac !== undefined });
         }
       }
     }

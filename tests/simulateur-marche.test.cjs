@@ -261,6 +261,41 @@ test('tiges échappées l’une après l’autre, câbles et flexibles au sol : 
   }
 });
 
+test('tiges échappées en série : chacune posée en moins de 4 s, au sol ou dans le creux de deux autres, jamais empilées en l’air ni parties dans la galerie', async () => {
+  const R2 = 2 * 0.0635;
+  for (const [nom, p] of [['au point ATTENTE', ATTENTE], ['dans le mât', FOREUSE]]) {
+    const { rb, poser } = await monde(2), { THREE } = base; rb.liaison = (await module_('simulateur/js/env.js')).construireLiaisons(new THREE.Scene());
+    poser(p); const noms = rb.tiges.filter(t => t.etat === 'bac').map(t => t.obj.name).slice(0, 13), sol = []; assert.equal(noms.length, 13);
+    for (const n of noms) {
+      const t = tenir(rb, n), ici = `${nom}, tige ${sol.length + 1} : `; let k = 0;
+      rb.mach = rb.machCible = 1; rb.relacher(); while (t.etat === 'chute' && k < 300) { rb.majTiges(1 / 30, null, true); k++; }
+      const c = t.obj.position; assert.equal(t.etat, 'sol'); assert.ok(k < 120, ici + (k / 30).toFixed(1) + ' s');
+      assert.ok(c.x > -2.6 && c.x < 0.3 && c.z > -1.5 && c.z < -0.8, ici + `partie à x ${c.x.toFixed(2)}, z ${c.z.toFixed(2)}`);
+      const e = sol.map(u => Math.hypot(u.obj.position.y - c.y, u.obj.position.z - c.z)), dessous = sol.filter((u, i) => u.obj.position.y < c.y - 0.05 && e[i] < R2 + 0.007);
+      assert.ok(Math.min(R2, ...e) > R2 - 0.003, ici + 'dans une autre'); assert.ok(c.y < 0.07 || (dessous.some(u => u.obj.position.z < c.z) && dessous.some(u => u.obj.position.z > c.z)), ici + `en l’air, à ${c.y.toFixed(2)} m`);
+      assert.ok(sol.length > 9 || rb.aPortee(t), ici + 'hors de portée'); sol.push(t);
+    }
+  }
+  // une tige du dessous s'en va : celle qu'elle portait retombe à sa place, sans saut, sans message ni faute de plus
+  const { rb, poser } = await monde(2), sol = []; rb.liaison = (await module_('simulateur/js/env.js')).construireLiaisons(new base.THREE.Scene()); poser(ATTENTE);
+  for (const n of rb.tiges.filter(t => t.etat === 'bac').map(t => t.obj.name).slice(0, 5)) { const t = tenir(rb, n); rb.mach = rb.machCible = 1; rb.relacher(); for (let k = 0; k < 120; k++) rb.majTiges(1 / 30, null, true); sol.push(t); }
+  const haut = sol[4], bas = haut.portee[0].s, av = haut.obj.position.clone(); let saut = 0; assert.ok(av.y > 0.15); rb.evts.length = 0; bas.etat = 'main'; bas.obj.position.y = 9;
+  for (let k = 0; k < 120; k++) { rb.majTiges(1 / 30, null, true); saut = Math.max(saut, av.distanceTo(haut.obj.position)); av.copy(haut.obj.position); }
+  assert.equal(haut.etat, 'sol'); assert.ok(av.y < 0.07 && saut < 0.12, `hauteur ${av.y.toFixed(2)}, saut ${saut.toFixed(2)}`); assert.deepEqual(rb.evts.filter(e => e.t === 'pose'), [], 'personne ne l’a échappée');
+});
+
+test('scénario 9 lancé avec une tige tenue par l’aimant seul : les pannes d’arrêt d’urgence coupent l’aimant, elle tombe sans faute', async () => {
+  const { PANNES } = await module_('simulateur/js/scenarios.js');
+  for (const k of ['au_tele', 'au_chassis', 'au_leviers', 'batterie', 'cle', 'radio']) for (const par of ['aimant', 'pince']) {
+    const { rb, sys, foreuse } = await monde(1), tige = tenir(rb, 'TIGE_10'); rb.tenuePar = par; rb.aimantOn = true;
+    PANNES[k].poser({ sys, rb, foreuse, f: {} }); assert.equal(rb.aimantOn, false, k + ' : l’aimant est coupé');
+    if (par === 'pince') { assert.ok(!tige.panne, k + ' : serrée, elle reste'); continue; }
+    rb.evts.length = 0; rb.relacher(); for (let i = 0; i < 300 && tige.etat === 'chute'; i++) rb.majTiges(1 / 30, null, true);
+    assert.notEqual(tige.etat, 'chute'); assert.ok(!rb.evts.some(e => e.t === 'pose'), k + ' : c’est la panne, pas une faute');
+  }
+  Object.assign(base.R, { au: false, cle: true });   // l'état de la télécommande est commun aux essais
+});
+
 test('scénario 7 : une tige tombée hors de portée ne bloque plus la fin ; à portée, il faut la ranger', async () => {
   const { rb, foreuse, sys } = await monde(1), { THREE } = base;
   const { SCENARIOS, Evaluation } = await module_('simulateur/js/scenarios.js'), { t } = await module_('simulateur/js/i18n.js');
